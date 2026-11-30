@@ -32,9 +32,9 @@ public class LocalFunctionSwitchScopeTests
     }
 
     [Test]
-    public async Task EarlierSwitchSectionReference_ReportsMs0001AtDeclaration()
+    public async Task EarlierSwitchSectionReference_HoistsLexicalThisSafely()
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             [Transpile] public class Probe
             {
@@ -52,11 +52,15 @@ public class LocalFunctionSwitchScopeTests
             """
         );
 
-        var error = diagnostics.Single(d => d.Code == DiagnosticCodes.UnsupportedFeature);
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
 
-        await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
-        await Assert.That(error.Message).Contains("before its declaration");
-        await Assert.That(error.Location).IsNotNull();
+        var output = files["probe.ts"];
+
+        await Assert
+            .That(output.IndexOf("const f =", StringComparison.Ordinal))
+            .IsLessThan(output.IndexOf("switch (", StringComparison.Ordinal));
     }
 
     [Test]

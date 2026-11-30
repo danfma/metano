@@ -1,4 +1,6 @@
 using Metano.Compiler.Analysis;
+using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 
 namespace Metano.Compiler.TypeScript.Bridge;
@@ -26,17 +28,10 @@ internal static class SwitchSharedLocals
         IrSwitchStatement sw
     )
     {
-        // Bun initializes case-local function declarations at the case, unlike Node.
-        // A supported earlier reference needs its declaration in the enclosing block.
-        // Lexical-this declarations keep their position and their MS0001 safety check.
-        var functions = sw
-            .Cases.Where(section => !BindsDesignators(section))
-            .SelectMany(section => section.Body)
-            .OfType<IrLocalFunctionStatement>()
-            .Where(function =>
-                !function.UsesContainingInstance && function.IsReferencedBeforeDeclaration
-            )
-            .ToList();
+        // Sections are alternatives, not sequential scopes. Declare every direct
+        // local function before the switch, including inert lexical-this arrows,
+        // so all callees and captured section bindings share its enclosing scope.
+        var functions = sw.Cases.SelectMany(HoistableFunctions).ToList();
 
         var shared = sw
             .Cases.SelectMany(section => SharedDeclarations(section, sw))
@@ -79,7 +74,45 @@ internal static class SwitchSharedLocals
             )
             .ToList();
 
-        return ([.. declarations.Select(BeforeSwitch), .. functions], sw with { Cases = cases });
+        return (
+            [
+                .. declarations.Select(BeforeSwitch),
+                .. functions.Select(function =>
+                    function with
+                    {
+                        IsReferencedBeforeDeclaration = false,
+                    }
+                ),
+            ],
+            sw with
+            {
+                Cases = cases,
+            }
+        );
+    }
+
+    private static IEnumerable<IrLocalFunctionStatement> HoistableFunctions(IrSwitchCase section)
+    {
+        var designators = section
+            .Labels.OfType<IrPatternCaseLabel>()
+            .SelectMany(label => IrPatternDesignators.DeclaredBy(label.Pattern))
+            .Select(designator => designator.Name)
+            .ToList();
+
+        foreach (var function in section.Body.OfType<IrLocalFunctionStatement>())
+        {
+            if (IrReferencedNames.AnyIn(function.Function.Body ?? [], designators))
+            {
+                DroppedCodeDiagnostics.Report(
+                    $"Local function '{function.Function.Name}' captures a switch pattern designator; hoisting this capture is not supported.",
+                    function.Span is { } span ? IrSourceSpanLocations.ToLocation(span) : null
+                );
+
+                continue;
+            }
+
+            yield return function;
+        }
     }
 
     /// <summary>
