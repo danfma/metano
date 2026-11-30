@@ -130,9 +130,9 @@ public class LocalFunctionCounter
 public class LocalFunctionBag
 {
     private List<int> _items = new();
+    public int Count = 12;
 
     public string Prop => "abcd";
-    public int Count = 12;
 
     public string Run()
     {

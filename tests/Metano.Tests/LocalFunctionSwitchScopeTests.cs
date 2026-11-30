@@ -83,6 +83,7 @@ public class LocalFunctionSwitchScopeTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["probe.ts"]).Contains("const f =");
     }
 }

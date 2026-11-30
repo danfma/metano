@@ -39,7 +39,7 @@ public class Commands
         string? warningsNotAsErrors = null,
         string? noWarn = null,
         string[]? asset = null,
-        string? property = null
+        string[]? property = null
     )
     {
         var target = new DartTarget();
@@ -61,7 +61,7 @@ public class Commands
             NoCache: noCache,
             Assets: AssetFlagParser.Parse(asset),
             DiagnosticPolicy: policy,
-            Properties: MsBuildPropertyParser.ParseCliValue(property)
+            Properties: MsBuildPropertyParser.Parse(property)
         );
 
         async Task RunOnce()

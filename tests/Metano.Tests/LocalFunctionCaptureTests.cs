@@ -34,6 +34,7 @@ public class LocalFunctionCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["bag.ts"]).Contains("const add =");
     }
 
@@ -61,6 +62,7 @@ public class LocalFunctionCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["bag.ts"]).Contains("function read()");
     }
 
@@ -85,6 +87,7 @@ public class LocalFunctionCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["bag.ts"]).Contains("const outer =");
     }
 }

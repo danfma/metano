@@ -5,6 +5,7 @@ namespace Metano.Compiler;
 /// <summary>Parses the repeatable --property flags shared by the language CLIs.</summary>
 public static class MsBuildPropertyParser
 {
+    /// <summary>Folds repeated flags into ConsoleAppFramework's JSON array argument form.</summary>
     public static string[] NormalizeArguments(string[] arguments)
     {
         var remaining = new List<string>();
@@ -28,9 +29,6 @@ public static class MsBuildPropertyParser
 
         return remaining.ToArray();
     }
-
-    public static IReadOnlyDictionary<string, string> ParseCliValue(string? value) =>
-        Parse(value is null ? [] : System.Text.Json.JsonSerializer.Deserialize<string[]>(value));
 
     public static IReadOnlyDictionary<string, string> Parse(IEnumerable<string>? properties)
     {

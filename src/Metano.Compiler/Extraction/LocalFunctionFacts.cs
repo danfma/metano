@@ -31,6 +31,7 @@ internal static class LocalFunctionFacts
     )
     {
         var symbol = model.GetDeclaredSymbol(function);
+
         var scope = function
             .Ancestors()
             .FirstOrDefault(node => node is BlockSyntax or SwitchStatementSyntax);

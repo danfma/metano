@@ -14,6 +14,7 @@ public partial class PropertyForwardingTests
         try
         {
             var project = Path.Combine(root, "App.csproj");
+
             var targets = Path.Combine(
                 AppContext.BaseDirectory,
                 "MetanoBuild/Metano.Build.Common.targets"
@@ -42,10 +43,12 @@ public partial class PropertyForwardingTests
             );
 
             WriteArgumentCollector(root);
+
             var result = await RunDotnet(
                 root,
                 ["msbuild", project, "-t:Forward", "-maxcpucount:1", "-nologo"]
             );
+
             await Assert.That(result.ExitCode).IsEqualTo(0);
 
             var arguments = ReadForwardedArguments(root);
@@ -56,9 +59,11 @@ public partial class PropertyForwardingTests
             await Assert.That(arguments).Contains("Style=custom");
             await Assert.That(arguments).Contains("ExplicitEmpty=");
             await Assert.That(arguments).Contains("Empty=");
+
             await Assert
                 .That(arguments.Any(argument => argument.StartsWith("ImplicitEmpty=")))
                 .IsFalse();
+
             await Assert
                 .That(
                     arguments
@@ -93,6 +98,7 @@ public partial class PropertyForwardingTests
             var libraryRoot = Directory.CreateDirectory(Path.Combine(root, "Library")).FullName;
             var appRoot = Directory.CreateDirectory(Path.Combine(root, "App")).FullName;
             var generatorPath = Path.Combine(root, "IdentityGenerator.dll");
+
             var generator = CSharpCompilation.Create(
                 "IdentityGenerator",
                 [
@@ -128,6 +134,7 @@ public partial class PropertyForwardingTests
             await Assert.That(generator.Emit(generatorPath).Success).IsTrue();
 
             var library = Path.Combine(libraryRoot, "Library.csproj");
+
             new XDocument(
                 new XElement(
                     "Project",
@@ -150,11 +157,14 @@ public partial class PropertyForwardingTests
             ).Save(library);
 
             var app = Path.Combine(appRoot, "App.csproj");
+
             var targets = Path.Combine(
                 AppContext.BaseDirectory,
                 "MetanoBuild/Metano.Build.Common.targets"
             );
+
             var compiler = Path.Combine(AppContext.BaseDirectory, "Metano.Compiler.TypeScript.dll");
+
             new XDocument(
                 new XElement(
                     "Project",
@@ -200,6 +210,7 @@ public partial class PropertyForwardingTests
                 Path.Combine(appRoot, "Probe.cs"),
                 "[Metano.Annotations.Transpile] public static class Probe { public static string Read() => LibraryIdentity.GeneratedIdentity.Read(); }"
             );
+
             var build = await RunDotnet(appRoot, ["build", app, "-maxcpucount:1", "-nologo"]);
             await Assert.That(build.ExitCode).IsEqualTo(0);
 
@@ -207,6 +218,7 @@ public partial class PropertyForwardingTests
                 appRoot,
                 ["msbuild", app, "-t:Forward", "-maxcpucount:1", "-nologo"]
             );
+
             await Assert.That(forwarded.ExitCode).IsEqualTo(0);
             await Assert.That(File.Exists(Path.Combine(appRoot, "out/probe.ts"))).IsTrue();
             await Assert.That(forwarded.Output).DoesNotContain("ConsumerIdentity:Missing");
