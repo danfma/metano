@@ -94,7 +94,10 @@ internal sealed class TsClassMemberTable
     {
         if (
             method.OverloadName is not null
-            && IrMethodGroup.Of(method).DispatcherKind is IrDispatcherKind.None
+            && (
+                method.HasReservedPlainName
+                || IrMethodGroup.Of(method).DispatcherKind is IrDispatcherKind.None
+            )
         )
             return;
 

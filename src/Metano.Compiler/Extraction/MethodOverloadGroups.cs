@@ -172,7 +172,12 @@ internal static partial class MethodOverloadGroups
                 main,
                 InheritedOverloadsOf(type, name, main, policy),
                 IsSegregatedOverrides: false
-            );
+            )
+            {
+                RequiresDistinctNames =
+                    policy.SeparatesUndispatchedOverrideOverloads
+                    && (segregated.Count > 0 || InheritsReservedName(type, name, policy)),
+            };
         }
 
         if (segregated.Count > 0)
@@ -213,6 +218,21 @@ internal static partial class MethodOverloadGroups
 
     private static bool IsSegregatedOverride(DeclaredMember member) =>
         member.Symbol.IsOverride && member.Anchor is null;
+
+    private static bool InheritsReservedName(
+        INamedTypeSymbol type,
+        string name,
+        OverloadGroupingPolicy policy
+    )
+    {
+        for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
+        {
+            if (Of(parent, policy).Any(group => group.Name == name && group.RequiresDistinctNames))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the override chain of <paramref name="member"/> ends in a virtual

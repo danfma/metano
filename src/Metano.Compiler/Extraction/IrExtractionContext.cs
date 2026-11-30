@@ -35,6 +35,16 @@ public sealed record IrExtractionContext(
     /// <summary>The language target, the one <see cref="GroupingPolicy"/> names.</summary>
     public Metano.Annotations.TargetLanguage? Target => GroupingPolicy.Target;
 
+    /// <summary>The target's capability to keep a single override separate from new overloads.</summary>
+    public bool SeparatesUndispatchedOverrideOverloads
+    {
+        get => GroupingPolicy.SeparatesUndispatchedOverrideOverloads;
+        init
+        {
+            GroupingPolicy = GroupingPolicy with { SeparatesUndispatchedOverrideOverloads = value };
+        }
+    }
+
     /// <summary>The numeric conversions the core makes explicit for <see cref="Target"/>.</summary>
     internal NumericLoweringRules NumericLowering => NumericLoweringRules.For(Target);
 

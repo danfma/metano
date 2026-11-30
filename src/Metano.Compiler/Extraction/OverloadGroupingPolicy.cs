@@ -113,6 +113,12 @@ public sealed record OverloadGroupingPolicy(
     /// </summary>
     public bool HidesInternalMembers { get; init; }
 
+    /// <summary>
+    /// Whether overloads beside a segregated single-virtual override need distinct
+    /// fast-path names, even when the new group contains only one member (#841).
+    /// </summary>
+    public bool SeparatesUndispatchedOverrideOverloads { get; init; }
+
     /// <summary>The policy of a target that supplies no synthesized member names.</summary>
     public static OverloadGroupingPolicy For(TargetLanguage? target) => new(target, null);
 

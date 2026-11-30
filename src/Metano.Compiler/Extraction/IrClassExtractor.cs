@@ -543,6 +543,7 @@ public static class IrClassExtractor
         return widestFirst[0] with
         {
             Overloads = widestFirst.Count > 1 ? widestFirst.Skip(1).ToList() : null,
+            HasReservedPlainName = group.RequiresDistinctNames,
             InheritedOverloads = group
                 .InheritedOverloads?.Select(overload =>
                     InheritedSignatureOf(type, group.Name, overload, context)
