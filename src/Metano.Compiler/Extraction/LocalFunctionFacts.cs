@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
@@ -57,15 +58,25 @@ internal static class LocalFunctionFacts
         if (symbol is null || !visited.Add(symbol))
             return false;
 
-        foreach (var node in function.DescendantNodes())
+        foreach (var operation in model.GetOperation(function)?.DescendantsAndSelf() ?? [])
         {
-            if (node is ThisExpressionSyntax or BaseExpressionSyntax)
-                return true;
-
-            if (node is not SimpleNameSyntax name || LocalFunctionReferences.IsInsideNameOf(name))
+            if (LocalFunctionReferences.IsInsideNameOf(operation.Syntax))
                 continue;
 
-            var referenced = model.GetSymbolInfo(name).Symbol;
+            if (
+                operation is IInstanceReferenceOperation
+                {
+                    ReferenceKind: InstanceReferenceKind.ContainingTypeInstance
+                }
+            )
+                return true;
+
+            var referenced = operation switch
+            {
+                IInvocationOperation invocation => invocation.TargetMethod,
+                IMethodReferenceOperation reference => reference.Method,
+                _ => null,
+            };
 
             if (referenced is IMethodSymbol { MethodKind: MethodKind.LocalFunction } local)
             {
@@ -75,15 +86,6 @@ internal static class LocalFunctionFacts
                     && UsesContainingInstance(model, declaration, visited)
                 )
                     return true;
-            }
-            else if (
-                referenced
-                    is { IsStatic: false }
-                        and (IFieldSymbol or IPropertySymbol or IEventSymbol or IMethodSymbol)
-                && name.Parent is not MemberAccessExpressionSyntax
-            )
-            {
-                return true;
             }
         }
 

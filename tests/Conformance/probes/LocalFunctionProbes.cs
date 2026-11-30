@@ -57,6 +57,17 @@ public static class LocalFunctionProbes
 
     public static string LexicalThis() => new LocalFunctionCounter().Run();
 
+    public static string ImplicitInstanceReceivers() => new LocalFunctionBag().Run();
+
+    public static string ForeignInstanceReceivers()
+    {
+        string? text = "abc";
+        int Read() => (text?.Length ?? 0) + (text is { Length: > 0 } ? 1 : 0);
+        var result = Read();
+
+        return result.ToString();
+    }
+
     public static string OutAndDefaults()
     {
         static bool Read(out int value, int input = 4)
@@ -80,5 +91,23 @@ public class LocalFunctionCounter
         Count = 8;
 
         return first + ":" + Read(3);
+    }
+}
+
+public class LocalFunctionBag
+{
+    private List<int> _items = new();
+
+    public string Prop => "abcd";
+    public int Count = 12;
+
+    public string Run()
+    {
+        void Add(int value) => _items.Add(value);
+        int Read() => Prop.Length + Count.ToString().Length;
+        int Outer() => Read();
+        Add(3);
+
+        return _items.Count + ":" + Outer();
     }
 }
