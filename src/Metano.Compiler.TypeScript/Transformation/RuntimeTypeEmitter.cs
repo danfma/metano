@@ -700,8 +700,9 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     ) => RuntimeTypeNamed("ClassType", SelfType(type, tsName, typeArgument));
 
     /// <summary>
-    /// The type argument a class descriptor's open type is written with:
-    /// <c>unknown</c>, or <c>any</c> for the runtime class of a closed family lowered
+    /// The fallback for a class descriptor's open type arguments: unconstrained
+    /// parameters use <c>unknown</c>; mapped constraints otherwise take precedence.
+    /// The runtime class of a closed family always uses <c>any</c> when lowered
     /// to a union (spec 010 FR-C5). Its <c>with</c> names the union, and
     /// <c>Tree&lt;unknown&gt;</c> drops a fixed-instantiation case
     /// (<c>[unknown] extends [number] ? IntLeaf : never</c>), so the case's static
@@ -714,11 +715,13 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         new(name, [describedType], RuntimeHelperBinding: name);
 
     /// <summary>
-    /// The described type, with <c>unknown</c> for each type parameter — its
-    /// generic containers' included, which a nested type declares too (#436): a
+    /// The described type, with each parameter's mapped TypeScript constraint,
+    /// or <c>unknown</c> when unconstrained — generic containers' parameters
+    /// included, which a nested type declares too (#436): a
     /// static getter cannot name the class's own type parameters (TS2302), and the
-    /// descriptor describes the open definition. A parameter bounded over type
-    /// parameters is written <c>any</c> instead: <c>unknown</c> does not satisfy that
+    /// descriptor describes the open definition. Closed-family parameters and
+    /// parameters bounded over type parameters use <c>any</c> instead:
+    /// <c>unknown</c> does not satisfy that
     /// bound (TS2344 on <c>Component&lt;unknown&gt;</c> for
     /// <c>Component&lt;TSelf extends Component&lt;TSelf&gt;&gt;</c>).
     /// </summary>
