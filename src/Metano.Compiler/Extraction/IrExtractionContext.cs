@@ -160,6 +160,9 @@ public sealed record IrExtractionContext(
     /// </summary>
     public bool LowersInterpolatedStringHandlers { get; init; }
 
+    /// <summary>The target lowers statically satisfied pattern filters without runtime type tests.</summary>
+    public bool LowersStaticallySatisfiedPatterns { get; init; }
+
     /// <summary>
     /// <see cref="KeepsNativeCollections"/> for a code path that holds only the
     /// target language (the type mapper, the overload-group reporters).

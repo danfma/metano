@@ -146,6 +146,9 @@ public sealed record IrQuestionedType
 /// </summary>
 public sealed record IrRuntimeQuestion
 {
+    /// <summary>A pattern's type filter is proved by its input's static type; null still fails.</summary>
+    public bool IsStaticallySatisfied { get; init; }
+
     /// <summary>What the question asks.</summary>
     public required IrRuntimeQuestionKind Kind { get; init; }
 

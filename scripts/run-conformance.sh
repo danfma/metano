@@ -36,7 +36,7 @@ step() { echo "== $*" >&2; }
 
 if [ "$build" = 1 ]; then
   step "build the TypeScript CLI and metano-runtime"
-  dotnet build "$root/src/Metano.Compiler.TypeScript" -c Debug -v q -nologo -clp:ErrorsOnly >&2
+  dotnet build "$root/src/Metano.Compiler.TypeScript" -maxcpucount:1 -c Debug -v q -nologo -clp:ErrorsOnly >&2
   (cd "$root/targets/js/metano-runtime" && bun run build >&2)
 
   step "transpile the probes"

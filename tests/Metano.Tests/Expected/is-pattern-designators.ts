@@ -1,6 +1,6 @@
 import { isInt32 } from "metano-runtime";
 import { Circle } from "./circle.js";
-import { Node } from "./node.js";
+import type { Node } from "./node.js";
 import type { Shape } from "./shape.js";
 import { Square } from "./square.js";
 
@@ -54,7 +54,7 @@ export class Geometry {
     while (true) {
       let x: Node;
 
-      if (!(cursor instanceof Node && (x = cursor, true))) {
+      if (!(cursor != null && (x = cursor, true))) {
         break;
       }
 
@@ -65,7 +65,7 @@ export class Geometry {
     while (true) {
       let x: Node;
 
-      if (!(cursor instanceof Node && (x = cursor, true))) {
+      if (!(cursor != null && (x = cursor, true))) {
         break;
       }
 

@@ -990,7 +990,11 @@ public sealed partial class IrExpressionExtractor
                     InputType = PatternInputType(pattern),
                 },
             }
-            : new IrTypePattern(type, designator) { InputType = PatternInputType(pattern) };
+            : new IrTypePattern(type, designator)
+            {
+                InputType = PatternInputType(pattern),
+                IsStaticallySatisfied = PatternTypeSatisfaction.IsSatisfied(_semantic, pattern),
+            };
 
     /// <summary>
     /// The placeholder a type test in <paramref name="pattern"/> lowers to when
@@ -1000,6 +1004,12 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrPattern? UntestablePattern(SyntaxNode pattern, IrTypeRef type, bool binds)
     {
+        if (
+            _context.LowersStaticallySatisfiedPatterns
+            && PatternTypeSatisfaction.IsSatisfied(_semantic, pattern)
+        )
+            return null;
+
         if (
             MatchedType(pattern) is { } matched
             && _exceptionClassReporter.LacksRuntimeClass(matched)
@@ -1194,7 +1204,11 @@ public sealed partial class IrExpressionExtractor
                 designator,
                 ResolvePositionalElementMembers(recursive, operation),
                 InputMayBeNull(operation?.InputType)
-            );
+            )
+            {
+                IsStaticallySatisfied =
+                    type is not null && PatternTypeSatisfaction.IsSatisfied(_semantic, recursive),
+            };
         }
 
         var subpatterns = recursive.PropertyPatternClause?.Subpatterns ?? [];
@@ -1211,6 +1225,7 @@ public sealed partial class IrExpressionExtractor
         )
         {
             InputType = PatternInputType(recursive),
+            IsStaticallySatisfied = PatternTypeSatisfaction.IsSatisfied(_semantic, recursive),
         };
     }
 

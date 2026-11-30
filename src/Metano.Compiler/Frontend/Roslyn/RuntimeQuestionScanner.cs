@@ -767,6 +767,12 @@ internal sealed class RuntimeQuestionScanner
             {
                 InputType = inputType is null ? null : QuestionedInputOf(inputType),
                 Text = site.ToString(),
+                IsStaticallySatisfied =
+                    kind is IrRuntimeQuestionKind.Test
+                    && PatternTypeSatisfaction.IsSatisfied(
+                        _compilation.GetSemanticModel(site.SyntaxTree),
+                        site
+                    ),
             }
         );
 

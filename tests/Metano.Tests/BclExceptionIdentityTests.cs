@@ -627,7 +627,7 @@ public class BclExceptionIdentityTests
 
         await Assert.That(output).Contains("return o instanceof Error;");
         await Assert.That(output).Contains("if ($s instanceof ArgumentException) {");
-        await Assert.That(output).Contains("if ($s instanceof Error) {");
+        await Assert.That(output).Contains("if ($s != null) {");
     }
 
     [Test]
