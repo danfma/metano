@@ -59,10 +59,10 @@ public static class LocalFunctionProbes
 
     public static string ImplicitInstanceReceivers() => new LocalFunctionBag().Run();
 
-    public static string SwitchSectionHoisting()
-    {
-        var key = 1;
+    public static string SwitchSectionHoisting() => SwitchSectionHoistingCore(1);
 
+    private static string SwitchSectionHoistingCore(int key)
+    {
         switch (key)
         {
             case 1:
