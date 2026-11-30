@@ -25,10 +25,10 @@ public static partial class SymbolHelper
     /// <summary>The prefix of a C# tuple's default element names (<c>Item1</c>, …).</summary>
     private const string TupleItemPrefix = "Item";
 
-    /// <summary>The <see cref="HasExtensionMembers"/> answer per type, computed once.</summary>
+    /// <summary>The extension declarations per type; ignores are target-aware.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
         INamedTypeSymbol,
-        System.Runtime.CompilerServices.StrongBox<bool>
+        List<ISymbol>
     > ExtensionMemberHolders = new();
 
     /// <summary>
@@ -887,20 +887,17 @@ public static partial class SymbolHelper
 
     /// <summary>
     /// Whether a type declares extension members: a classic <c>this T</c>
-    /// extension method or a C# 14 <c>extension(...)</c> block, whatever their
-    /// accessibility or attributes. A target may emit such a static class as a
-    /// module of functions even without <c>[NoContainer]</c>. Computed once per
-    /// type, since the block test scans the declaring syntax.
+    /// extension method or a C# 14 <c>extension(...)</c> block member, excluding
+    /// declarations ignored for the target (#858). The cached declarations are
+    /// target-neutral; an ignore is evaluated for each target, including metadata.
     /// </summary>
-    public static bool HasExtensionMembers(this INamedTypeSymbol type) =>
+    public static bool HasExtensionMembers(
+        this INamedTypeSymbol type,
+        TargetLanguage? target = null
+    ) =>
         ExtensionMemberHolders
-            .GetValue(
-                type.OriginalDefinition,
-                definition => new System.Runtime.CompilerServices.StrongBox<bool>(
-                    DeclaresExtensionMembers(definition)
-                )
-            )
-            .Value;
+            .GetValue(type.OriginalDefinition, DeclaredExtensionMembers)
+            .Any(member => !HasIgnore(member, target));
 
     /// <summary>
     /// Whether a static class holding extension members is one the toolchain emits
@@ -920,24 +917,34 @@ public static partial class SymbolHelper
         && !HasImport(type)
         && !type.IsAmbient()
         && Extraction.IrTypeRefMapper.IsTranspilableType(type, target)
-        && type.HasExtensionMembers();
+        && type.HasExtensionMembers(target);
 
     /// <summary>
-    /// A classic extension method, or a C# 14 extension block: the block's
-    /// type for a type read from metadata (#761), its syntax for a source
-    /// type.
+    /// Classic methods and the actual declarations of C# 14 extension blocks.
+    /// Roslyn exposes the block's type in both source and metadata (#761);
+    /// a block alone is not a surviving extension member.
     /// </summary>
-    private static bool DeclaresExtensionMembers(INamedTypeSymbol type) =>
+    private static List<ISymbol> DeclaredExtensionMembers(INamedTypeSymbol type) =>
         type.GetMembers()
             .OfType<IMethodSymbol>()
-            .Any(method => method is { IsExtensionMethod: true, MethodKind: MethodKind.Ordinary })
-        || type.GetTypeMembers().Any(member => member.TypeKind == TypeKind.Extension)
-        || type.DeclaringSyntaxReferences.Any(reference =>
-            reference
-                .GetSyntax()
-                .DescendantNodes()
-                .Any(node => node.Kind().ToString() == "ExtensionBlockDeclaration")
-        );
+            .Where(method => method is { IsExtensionMethod: true, MethodKind: MethodKind.Ordinary })
+            .Cast<ISymbol>()
+            .Concat(
+                type.GetTypeMembers()
+                    .Where(block => block.TypeKind == TypeKind.Extension)
+                    .SelectMany(block => block.GetMembers())
+                    .Where(member =>
+                        member
+                            is IMethodSymbol
+                                {
+                                    MethodKind: MethodKind.Ordinary
+                                        or MethodKind.UserDefinedOperator
+                                        or MethodKind.Conversion
+                                }
+                                or IPropertySymbol
+                    )
+            )
+            .ToList();
 
     /// <summary>
     /// Whether the method is one module function a target emits (spec 013

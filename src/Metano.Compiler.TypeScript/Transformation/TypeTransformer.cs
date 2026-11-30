@@ -1443,9 +1443,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     internal static bool IsModuleShapedStaticClass(INamedTypeSymbol type) =>
         type.IsStatic
         && (
-            SymbolHelper.HasExportedAsModule(type)
-            || SymbolHelper.HasNoContainer(type)
-            || type.HasExtensionMembers()
+            type.IsContainerless()
+            || type.IsEmittedExtensionContainer(Metano.Annotations.TargetLanguage.TypeScript)
         );
 
     /// <summary>

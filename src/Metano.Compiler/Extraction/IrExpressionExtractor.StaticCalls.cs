@@ -21,7 +21,7 @@ public sealed partial class IrExpressionExtractor
             TypeReferenceTo(owner),
             type,
             SymbolHelper.IsContainerless(owner),
-            owner.HasExtensionMembers(),
+            owner.IsEmittedExtensionContainer(_target),
             isLifted
         );
     }

@@ -200,12 +200,14 @@ internal static class DispatchedMethodCalls
     private static bool IsNameable(IMethodSymbol method, OverloadGroupingPolicy policy) =>
         HasSourceIr(method.ContainingType)
         || (
-            !DeclaresModuleFunctions(method.ContainingType)
+            !DeclaresModuleFunctions(method.ContainingType, policy.Target)
             && MethodOverloadGroups.IsPinned(method, policy)
         );
 
-    private static bool DeclaresModuleFunctions(INamedTypeSymbol type) =>
-        type.IsStatic && (type.IsContainerless() || type.HasExtensionMembers());
+    private static bool DeclaresModuleFunctions(
+        INamedTypeSymbol type,
+        Metano.Annotations.TargetLanguage? target
+    ) => type.IsStatic && (type.IsContainerless() || type.IsEmittedExtensionContainer(target));
 
     /// <summary>
     /// A declaring type with syntax: declared in this compilation or in a
