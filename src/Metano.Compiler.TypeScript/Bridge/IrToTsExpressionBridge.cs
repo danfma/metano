@@ -856,7 +856,8 @@ public static partial class IrToTsExpressionBridge
 
     private static IReadOnlyList<TsType>? ArrayElementTypeArguments(IrArrayCreation creation) =>
         creation.ElementDefault is IrLiteral { Kind: IrLiteralKind.Null }
-        && creation.ElementType is not IrTypeParameterRef
+        && creation.ElementType
+            is not (IrTypeParameterRef or IrNullableTypeRef { Inner: IrTypeParameterRef })
             ? null
             : [ArrayElementType(creation)];
 
