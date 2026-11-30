@@ -46,7 +46,8 @@ internal static class UndispatchedOverrideShapeReporter
                                 ? "alongside multiple undispatched override roots."
                                 : "alongside a transpiled interface implementation."
                         ),
-                    group.DeclaredMembers.First().Symbol.Locations.FirstOrDefault()
+                    group.DeclaredMembers.FirstOrDefault()?.Symbol.Locations.FirstOrDefault()
+                        ?? type.Locations.FirstOrDefault()
                 )
             );
         }

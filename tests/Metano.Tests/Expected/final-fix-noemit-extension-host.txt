@@ -1,0 +1,11 @@
+export function extend(x: number): number {
+  return x;
+}
+
+export namespace Host {
+  export class Nested {
+    get value(): number {
+      return 7;
+    }
+  }
+}

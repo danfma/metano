@@ -48,7 +48,7 @@ public sealed class IrMethodGroup
 
     /// <summary>How the group declares its dispatcher.</summary>
     public IrDispatcherKind DispatcherKind =>
-        !Primary.IsStatic && Primary.HasReservedPlainName
+        Primary.HasReservedPlainName
             ? IrDispatcherKind.None
             : (InheritsDispatcher: Primary.InheritedOverloads is not null, AddsOverloads) switch
             {

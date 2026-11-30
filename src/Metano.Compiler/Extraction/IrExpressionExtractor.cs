@@ -3152,12 +3152,7 @@ public sealed partial class IrExpressionExtractor
     )
     {
         if (DispatchedMethodCalls.HasUnavailableDispatcher(method, _context))
-            return ReportUnsupported(
-                node,
-                "UnavailableOverloadDispatcher",
-                $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
-                MetanoDiagnosticSeverity.Error
-            );
+            return ReportUnavailableOverloadDispatcher(node, method);
 
         if (reference is not IrMemberAccess access)
             return reference;
@@ -3171,6 +3166,17 @@ public sealed partial class IrExpressionExtractor
                 Overload = new IrSelectedOverload(overloadRef),
             };
     }
+
+    private static IrUnsupportedExpression ReportUnavailableOverloadDispatcher(
+        SyntaxNode node,
+        IMethodSymbol method
+    ) =>
+        ReportUnsupported(
+            node,
+            "UnavailableOverloadDispatcher",
+            $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
+            MetanoDiagnosticSeverity.Error
+        );
 
     /// <summary>
     /// True when an instance method-group reference must
@@ -3351,12 +3357,7 @@ public sealed partial class IrExpressionExtractor
             return directOverloadCall;
 
         if (symbol is not null && DispatchedMethodCalls.HasUnavailableDispatcher(symbol, _context))
-            return ReportUnsupported(
-                inv,
-                "UnavailableOverloadDispatcher",
-                $"'{symbol.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
-                MetanoDiagnosticSeverity.Error
-            );
+            return ReportUnavailableOverloadDispatcher(inv, symbol);
 
         // LINQ chain detection (#20 pipe lowering). When this invocation
         // is the OUTERMOST stage of a System.Linq.Enumerable / Queryable

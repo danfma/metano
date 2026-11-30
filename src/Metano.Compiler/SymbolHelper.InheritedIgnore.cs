@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Metano.Annotations;
 using Microsoft.CodeAnalysis;
 
@@ -5,6 +7,17 @@ namespace Metano.Compiler;
 
 public static partial class SymbolHelper
 {
+    /// <summary>The ignore answer per actual symbol and target, without retaining symbols.</summary>
+    private static readonly ConditionalWeakTable<
+        ISymbol,
+        ConcurrentDictionary<(bool HasTarget, TargetLanguage Target), bool>
+    > IgnoreResults = new();
+
+    private static bool ComputeIgnore(ISymbol symbol, TargetLanguage? target) =>
+        HasTargetableFlag(symbol, "Ignore", target)
+        || HasInheritedIgnore(symbol, target)
+        || (AssociatedIgnoreOwner(symbol) is { } owner && HasIgnore(owner, target));
+
     private static ISymbol? AssociatedIgnoreOwner(ISymbol symbol) =>
         symbol switch
         {

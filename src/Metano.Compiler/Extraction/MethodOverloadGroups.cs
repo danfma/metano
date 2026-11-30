@@ -270,13 +270,21 @@ internal static partial class MethodOverloadGroups
 
             // A nearer emitted dispatcher supersedes older plain names. Empty
             // intermediates do not, and reserved fast-path groups retain the name.
-            return groups.Any(group =>
-                group.RequiresDistinctNames || group.IsSegregatedOverrides || !group.IsDispatched
-            );
+            return groups.Any(ReservesPlainName);
         }
 
         return false;
     }
+
+    private static bool ReservesPlainName(MethodOverloadGroup group) =>
+        group.RequiresDistinctNames
+        || group.IsSegregatedOverrides
+        || (!group.IsDispatched && group.Members.Any(IsVirtualInstanceMember));
+
+    private static bool IsVirtualInstanceMember(GroupMember member) =>
+        !member.IsStatic
+        && member.Declaration
+            is { IsVirtual: true } or { IsAbstract: true } or { IsOverride: true };
 
     /// <summary>
     /// Whether the override chain of <paramref name="member"/> ends in a virtual
