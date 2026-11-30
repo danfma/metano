@@ -812,6 +812,23 @@ public static partial class IrToTsExpressionBridge
     {
         if (creation.ElementDefault is IrReifiedDefaultExpression reified)
         {
+            if (
+                TypeParameterTsResolver.Resolve(reified.Type, context.TypeParameters)
+                is not { } descriptor
+            )
+            {
+                ExtractionDiagnostics.Report(
+                    new MetanoDiagnostic(
+                        MetanoDiagnosticSeverity.Error,
+                        DiagnosticCodes.UnsupportedFeature,
+                        $"Sized array default for type parameter '{reified.Type.Name}' has no runtime descriptor."
+                    )
+                );
+                return MapUnsupported(
+                    new IrUnsupportedExpression("ArrayCreationDefaultDescriptor")
+                );
+            }
+
             return new TsCallExpression(
                 new TsRuntimeHelperReference("arrayWithDefaults"),
                 [
@@ -819,8 +836,7 @@ public static partial class IrToTsExpressionBridge
                         AsArrayIndex(Map(creation.Length, context), creation.LengthKind),
                         creation
                     ),
-                    TypeParameterTsResolver.Resolve(reified.Type, context.TypeParameters)
-                        ?? new TsRuntimeHelperReference("UnknownType"),
+                    descriptor,
                 ],
                 TypeArguments: [ArrayElementType(creation)]
             );
