@@ -437,7 +437,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return hasZeroMember ? zero : new TsCastExpression(zero, enumType);
     }
 
-    private static IEnumerable<TsObjectProperty> Default(
+    private IEnumerable<TsObjectProperty> Default(
         INamedTypeSymbol type,
         TsExpression self,
         string? slot
@@ -548,10 +548,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return null;
     }
 
-    private static TsArrowFunction StructSlotFactoryLambda(
-        INamedTypeSymbol type,
-        TsExpression self
-    ) =>
+    private TsArrowFunction StructSlotFactoryLambda(INamedTypeSymbol type, TsExpression self) =>
         new(
             [new TsParameter("typeArguments", null)],
             [
@@ -564,16 +561,15 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ]
         );
 
-    private static TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type)
+    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type)
     {
-        var unknownType = new TsNamedType("unknown");
         var runtimeTypeTuple = new TsTupleType(
             [
-                .. type.TypeParameters.Select(_ =>
+                .. type.TypeParameters.Select(parameter =>
                     (TsType)
                         new TsNamedType(
                             "RuntimeType",
-                            [unknownType],
+                            [OpenTypeArgument(parameter, ArgumentOf(type))],
                             RuntimeHelperBinding: "RuntimeType"
                         )
                 ),
@@ -697,7 +693,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             )
         );
 
-    private static TsType ClassTypeOf(
+    private TsType ClassTypeOf(
         INamedTypeSymbol type,
         string tsName,
         string typeArgument = "unknown"
@@ -726,7 +722,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     /// bound (TS2344 on <c>Component&lt;unknown&gt;</c> for
     /// <c>Component&lt;TSelf extends Component&lt;TSelf&gt;&gt;</c>).
     /// </summary>
-    private static TsNamedType SelfType(
+    private TsNamedType SelfType(
         INamedTypeSymbol type,
         string tsName,
         string typeArgument = "unknown"
@@ -746,18 +742,21 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     }
 
     /// <summary>
-    /// The descriptor's erased argument, respecting non-null bounds (#842).
+    /// The descriptor's erased argument, using the declaration's context-aware
+    /// constraint mapper for both its self type and forwarded descriptor tuple (#842).
     /// </summary>
-    private static TsType OpenTypeArgument(ITypeParameterSymbol parameter, string fallback)
+    private TsType OpenTypeArgument(ITypeParameterSymbol parameter, string fallback)
     {
-        if (HasTypeParameterBound(parameter))
+        if (fallback == "any" || HasTypeParameterBound(parameter))
             return new TsNamedType("any");
 
-        if (!parameter.HasReferenceTypeConstraint && !parameter.HasNotNullConstraint)
-            return new TsNamedType(fallback);
+        var declaration = IrTypeParameterExtractor.Extract(
+            parameter,
+            _context.OriginResolver,
+            TargetLanguage.TypeScript
+        );
 
-        var declaration = IrTypeParameterExtractor.Extract(parameter, null);
-        var constraint = IrToTsTypeParameterMapper.Convert([declaration])![0].Constraint;
+        var constraint = IrToTsTypeParameterMapper.ConstraintOf(declaration, _context.BclOverrides);
 
         return constraint ?? new TsNamedType(fallback);
     }
