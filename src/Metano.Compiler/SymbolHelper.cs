@@ -891,10 +891,7 @@ public static partial class SymbolHelper
     /// declarations ignored for the target (#858). The cached declarations are
     /// target-neutral; an ignore is evaluated for each target, including metadata.
     /// </summary>
-    public static bool HasExtensionMembers(
-        this INamedTypeSymbol type,
-        TargetLanguage? target = null
-    ) =>
+    public static bool HasExtensionMembers(this INamedTypeSymbol type, TargetLanguage? target) =>
         ExtensionMemberHolders
             .GetValue(type.OriginalDefinition, DeclaredExtensionMembers)
             .Any(member => !HasIgnore(member, target));
@@ -918,6 +915,12 @@ public static partial class SymbolHelper
         && !type.IsAmbient()
         && Extraction.IrTypeRefMapper.IsTranspilableType(type, target)
         && type.HasExtensionMembers(target);
+
+    /// <summary>The shared target-aware static module shape for declarations and calls (#858).</summary>
+    public static bool DeclaresModuleFunctions(
+        this INamedTypeSymbol type,
+        TargetLanguage? target
+    ) => type.IsStatic && (type.IsContainerless() || type.IsEmittedExtensionContainer(target));
 
     /// <summary>
     /// Classic methods and the actual declarations of C# 14 extension blocks.

@@ -1441,11 +1441,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// barrel claim pass walks exactly these types (spec 013 FR-032).
     /// </summary>
     internal static bool IsModuleShapedStaticClass(INamedTypeSymbol type) =>
-        type.IsStatic
-        && (
-            type.IsContainerless()
-            || type.IsEmittedExtensionContainer(Metano.Annotations.TargetLanguage.TypeScript)
-        );
+        type.DeclaresModuleFunctions(Metano.Annotations.TargetLanguage.TypeScript);
 
     /// <summary>
     /// Class / struct / record fallback: prefer the <c>[PlainObject]</c>
