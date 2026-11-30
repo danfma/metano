@@ -341,7 +341,8 @@ public sealed class ReifiedTypeParameterAnalysis
                                 {
                                     IsReferenceType: false
                                 } parameter,
-                            }:
+                            }
+                            && !SizedArrayCreationFacts.HasConstantZeroLength(arrayCreation, model):
                     {
                         // A reference element has the shared null default; other T
                         // elements need their descriptor even without another runtime question.

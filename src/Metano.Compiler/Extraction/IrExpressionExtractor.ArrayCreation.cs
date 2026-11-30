@@ -1,3 +1,4 @@
+using Metano.Compiler.Analysis;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,8 +17,9 @@ public sealed partial class IrExpressionExtractor
     /// an enum member, <c>Guid.Empty</c>); <c>null</c> for any other shape,
     /// which stays unsupported. A target may also support a reified default;
     /// it must then preserve distinct mutable value defaults in each slot.
+    /// A constant-empty generic array needs no default and is a typed literal.
     /// </summary>
-    private IrArrayCreation? TryExtractSizedArray(ArrayCreationExpressionSyntax creation)
+    private IrExpression? TryExtractSizedArray(ArrayCreationExpressionSyntax creation)
     {
         if (creation.Initializer is not null)
             return null;
@@ -27,6 +29,18 @@ public sealed partial class IrExpressionExtractor
 
         if (_semantic.GetTypeInfo(creation).Type is not IArrayTypeSymbol { Rank: 1 } array)
             return null;
+
+        if (
+            _context.LowersGenericArrayCreation
+            && array.ElementType is ITypeParameterSymbol
+            && SizedArrayCreationFacts.HasConstantZeroLength(creation, _semantic)
+        )
+        {
+            return new IrArrayLiteral(
+                [],
+                IrTypeRefMapper.Map(array.ElementType, _originResolver, _target)
+            );
+        }
 
         var elementDefault = SizedArrayElementDefault(array.ElementType, creation);
 

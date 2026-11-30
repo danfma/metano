@@ -7,6 +7,42 @@ namespace Metano.Tests;
 public class GenericArrayCreationTests
 {
     [Test]
+    [Arguments("0")]
+    [Arguments("1 - 1")]
+    [Arguments("Zero")]
+    public async Task ConstantZeroLength_SkipsReificationAndDefaults(string length)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Transpile]
+            public static class Arrays
+            {
+                private const int Zero = 0;
+                public static T[] Empty<T>() => new T[{{length}}];
+                public static T[] Forward<T>() => Empty<T>();
+                public static int[] Integers() => Forward<int>();
+                public static string[] Strings() => Empty<string>();
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(files["arrays.ts"]).Contains("empty<T>(): T[]");
+        await Assert.That(files["arrays.ts"]).Contains("return [] as T[];");
+        await Assert.That(files["arrays.ts"]).Contains("Arrays.empty<T>()");
+        await Assert.That(files["arrays.ts"]).Contains("Arrays.forward<number>()");
+        await Assert.That(files["arrays.ts"]).Contains("Arrays.empty<string>()");
+        await Assert.That(files["arrays.ts"]).DoesNotContain("T$type");
+        await Assert.That(files["arrays.ts"]).DoesNotContain("Int32Type");
+        await Assert.That(files["arrays.ts"]).DoesNotContain("StringType");
+        await Assert.That(files["arrays.ts"]).DoesNotContain("arrayWithDefaults");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    [Test]
     public async Task PlainGenericMethod_SizedArrayTriggersReification()
     {
         var files = TranspileHelper.Transpile(
