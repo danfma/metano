@@ -1739,6 +1739,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         statement switch
         {
             TsReturnStatement { Expression: { } expr } => ContainsJsxInExpression(expr),
+            TsLocalFunctionStatement local => ContainsJsxInStatements(local.Function.Body),
             TsExpressionStatement exprStmt => ContainsJsxInExpression(exprStmt.Expression),
             TsThrowStatement throwStmt => ContainsJsxInExpression(throwStmt.Expression),
             TsYieldStatement yieldStmt => ContainsJsxInExpression(yieldStmt.Expression),

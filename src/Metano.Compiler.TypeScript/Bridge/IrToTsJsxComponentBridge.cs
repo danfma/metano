@@ -254,6 +254,15 @@ public static class IrToTsJsxComponentBridge
     ) =>
         stmt switch
         {
+            IrLocalFunctionStatement local => local with
+            {
+                Function = local.Function with
+                {
+                    Body = local.Function.Body is null
+                        ? null
+                        : RewriteList(local.Function.Body, propNames, referenced),
+                },
+            },
             IrExpressionStatement es => new IrExpressionStatement(
                 Rewrite(es.Expression, propNames, referenced)
             ),

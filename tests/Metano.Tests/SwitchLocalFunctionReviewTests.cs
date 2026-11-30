@@ -78,34 +78,6 @@ public class SwitchLocalFunctionReviewTests
     }
 
     [Test]
-    public async Task PatternDesignatorCapture_ReportsErrorAtDeclaration()
-    {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
-            """
-            [Transpile] public class Probe
-            {
-                public static int Run(object value)
-                {
-                    switch (value)
-                    {
-                        case int n: int H() => n; return H();
-                        default: return -1;
-                    }
-                }
-            }
-            """
-        );
-
-        var error = diagnostics.Single(diagnostic =>
-            diagnostic.Code == DiagnosticCodes.UnsupportedFeature
-        );
-
-        await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
-        await Assert.That(error.Message).Contains("designator");
-        await Assert.That(error.Location).IsNotNull();
-    }
-
-    [Test]
     public async Task CollidingSubject_IsEvaluatedOutsideFunctionWrapper()
     {
         var files = TranspileHelper.Transpile(

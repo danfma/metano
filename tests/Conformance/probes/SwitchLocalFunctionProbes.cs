@@ -79,6 +79,107 @@ public static class SwitchLocalFunctionProbes
     }
 
     public static string SubjectShadowing() => SwitchSubjectModule.Run().ToString();
+
+    public static string OwningDesignator() => OwningDesignatorCore(12).ToString();
+
+    private static int OwningDesignatorCore(object value)
+    {
+        switch (value)
+        {
+            case int n:
+                int Read() => n + 1;
+                int Call() => Read();
+                return Call();
+            default:
+                return -1;
+        }
+    }
+
+    public static string SharedSubjectShadowing() => SharedSubjectModule.Run().ToString();
+
+    public static string DeferredLoopControl()
+    {
+        var count = 0;
+        var sum = 0;
+        do
+        {
+            switch (count)
+            {
+                case 0:
+                    int Read()
+                    {
+                        for (var i = 0; i < 2; i++)
+                        {
+                            if (i == 0)
+                                continue;
+                            return 5;
+                        }
+                        return -1;
+                    }
+                    sum += Read();
+                    break;
+                default:
+                    sum += 2;
+                    break;
+            }
+            count++;
+        } while (Next(count, out var value) && value < 3);
+        return $"{count}:{sum}";
+    }
+
+    private static bool Next(int count, out int value)
+    {
+        value = count;
+        return true;
+    }
+
+    public static string ConstructorDeferredThis() =>
+        new LocalConstructorReceiver(11).Result.ToString();
+}
+
+public class LocalConstructorBase
+{
+    public int Value;
+
+    public LocalConstructorBase(int value)
+    {
+        Value = value;
+    }
+}
+
+public class LocalConstructorReceiver : LocalConstructorBase
+{
+    public int Result;
+
+    public LocalConstructorReceiver(int value)
+        : base(value)
+    {
+        int Read() => this.Value;
+        Result = Read();
+    }
+}
+
+[Metano.Annotations.ExportedAsModule]
+public static class SharedSubjectModule
+{
+    [Metano.Annotations.Name("sharedSubject")]
+    public static int Subject() => 1;
+
+    [Metano.Annotations.Name("sharedRun")]
+    public static int Run()
+    {
+        switch (Subject())
+        {
+            case 1:
+                int sharedSubject = 7;
+                return sharedSubject;
+            case 2:
+                sharedSubject = 9;
+                return sharedSubject;
+            default:
+                return -1;
+        }
+    }
 }
 
 public class SwitchFunctionReceiver

@@ -29,9 +29,9 @@ internal static class SwitchSharedLocals
     )
     {
         // Sections are alternatives, not sequential scopes. Declare every direct
-        // local function before the switch, including inert lexical-this arrows,
-        // so all callees and captured section bindings share its enclosing scope.
-        var functions = sw.Cases.SelectMany(HoistableFunctions).ToList();
+        // independent local function before the switch, including inert lexical-this
+        // arrows. A designator-bound callable and its callers stay in their section.
+        var functions = sw.Cases.SelectMany(section => HoistableFunctions(section, sw)).ToList();
 
         var shared = sw
             .Cases.SelectMany(section => SharedDeclarations(section, sw))
@@ -91,7 +91,10 @@ internal static class SwitchSharedLocals
         );
     }
 
-    private static IEnumerable<IrLocalFunctionStatement> HoistableFunctions(IrSwitchCase section)
+    private static IEnumerable<IrLocalFunctionStatement> HoistableFunctions(
+        IrSwitchCase section,
+        IrSwitchStatement sw
+    )
     {
         var designators = section
             .Labels.OfType<IrPatternCaseLabel>()
@@ -99,14 +102,40 @@ internal static class SwitchSharedLocals
             .Select(designator => designator.Name)
             .ToList();
 
-        foreach (var function in section.Body.OfType<IrLocalFunctionStatement>())
+        var functions = section.Body.OfType<IrLocalFunctionStatement>().ToList();
+        var confined = functions
+            .Where(function => IrReferencedNames.AnyIn(function.Function.Body ?? [], designators))
+            .Select(function => function.Function.Name)
+            .ToHashSet();
+
+        // A callable that reaches a designator-bound callable must share its block.
+        // Otherwise an apparently independent function would lose its callee when hoisted.
+        while (true)
         {
-            if (IrReferencedNames.AnyIn(function.Function.Body ?? [], designators))
+            var added = false;
+
+            foreach (var function in functions)
             {
-                DroppedCodeDiagnostics.Report(
-                    $"Local function '{function.Function.Name}' captures a switch pattern designator; hoisting this capture is not supported.",
-                    function.Span is { } span ? IrSourceSpanLocations.ToLocation(span) : null
-                );
+                if (
+                    !confined.Contains(function.Function.Name)
+                    && IrReferencedNames.AnyIn(function.Function.Body ?? [], confined)
+                )
+                    added |= confined.Add(function.Function.Name);
+            }
+
+            if (!added)
+                break;
+        }
+
+        foreach (var function in functions)
+        {
+            if (confined.Contains(function.Function.Name))
+            {
+                if (IsUsedInAnotherSection(function.Function.Name, section, sw))
+                    DroppedCodeDiagnostics.Report(
+                        $"Local function '{function.Function.Name}' captures a switch pattern designator; hoisting this capture is not supported.",
+                        function.Span is { } span ? IrSourceSpanLocations.ToLocation(span) : null
+                    );
 
                 continue;
             }

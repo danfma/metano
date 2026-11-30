@@ -23,6 +23,7 @@ namespace Metano.Compiler.Frontend.Roslyn;
 /// </summary>
 internal sealed class RuntimeQuestionScanner
 {
+    private readonly Dictionary<SyntaxTree, SemanticModel> _semanticModels = [];
     private readonly Compilation _compilation;
     private readonly TargetLanguage _target;
     private readonly OverloadGroupingPolicy _groupingPolicy;
@@ -147,7 +148,7 @@ internal sealed class RuntimeQuestionScanner
                 continue;
 
             var declaration = reference.GetSyntax();
-            var semantic = _compilation.GetSemanticModel(declaration.SyntaxTree);
+            var semantic = SemanticModelOf(declaration.SyntaxTree);
 
             foreach (var code in codeOf(declaration).OfType<SyntaxNode>())
             foreach (var root in OperationRootsOf(code, semantic))
@@ -769,12 +770,17 @@ internal sealed class RuntimeQuestionScanner
                 Text = site.ToString(),
                 IsStaticallySatisfied =
                     kind is IrRuntimeQuestionKind.Test
-                    && PatternTypeSatisfaction.IsSatisfied(
-                        _compilation.GetSemanticModel(site.SyntaxTree),
-                        site
-                    ),
+                    && PatternTypeSatisfaction.IsSatisfied(SemanticModelOf(site.SyntaxTree), site),
             }
         );
+
+    private SemanticModel SemanticModelOf(SyntaxTree tree)
+    {
+        if (!_semanticModels.TryGetValue(tree, out var semantic))
+            _semanticModels.Add(tree, semantic = _compilation.GetSemanticModel(tree));
+
+        return semantic;
+    }
 
     /// <summary>
     /// The static type of a tested value, with what its values can be at run time
