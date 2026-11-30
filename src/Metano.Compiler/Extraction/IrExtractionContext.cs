@@ -23,6 +23,9 @@ public sealed record IrExtractionContext(
 {
     private readonly bool _keepsCallEvaluationOrder;
 
+    /// <summary>Whether the target lowers block-scoped callable declarations.</summary>
+    public bool LowersLocalFunctions { get; init; }
+
     /// <summary>
     /// What the overload groups depend on besides the symbols (spec 013
     /// FR-039): the language target and the names it emits synthesized

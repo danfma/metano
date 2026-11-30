@@ -3,10 +3,7 @@ using Metano.Compiler.Diagnostics;
 namespace Metano.Tests;
 
 /// <summary>
-/// No target lowers a local function yet (FR-099): a used one reports an error at
-/// its declaration, since every reference to it throws; an unused one, one only
-/// a recursive call or <c>nameof</c> names, drops nothing that runs and reports
-/// nothing at the declaration.
+/// TypeScript lowers local declarations, calls and method groups without MS0001 (#782).
 /// </summary>
 public class LocalFunctionDeclarationTests
 {
@@ -17,41 +14,41 @@ public class LocalFunctionDeclarationTests
     [Arguments("Func<int> f = () => Twice(a); return f();")]
     [Arguments("Action<int> h = null!; h += x => Twice(x); return a;")]
     [Arguments("var r = Twice(a); return r;")]
-    public async Task UsedLocalFunction_ReportsAnErrorAtTheDeclaration(string body)
+    public async Task UsedLocalFunction_ReportsNoError(string body)
     {
         var errors = DeclarationErrors(body, "int Twice(int x) => x * 2;");
 
-        await Assert.That(errors).Count().IsEqualTo(1);
+        await Assert.That(errors).IsEmpty();
     }
 
     [Test]
-    public async Task ChainedLocalFunctions_EachReportAnError()
+    public async Task ChainedLocalFunctions_ReportNoError()
     {
         var errors = DeclarationErrors(
             "return Four(a);",
             "int Four(int x) => Twice(Twice(x)); int Twice(int x) => x * 2;"
         );
 
-        await Assert.That(errors).Count().IsEqualTo(2);
+        await Assert.That(errors).IsEmpty();
     }
 
     [Test]
-    public async Task GenericLocalFunction_ReportsAnErrorAtTheDeclaration()
+    public async Task GenericLocalFunction_ReportsNoError()
     {
         var errors = DeclarationErrors("return Id<int>(a) + Id(a);", "T Id<T>(T x) => x;");
 
-        await Assert.That(errors).Count().IsEqualTo(1);
+        await Assert.That(errors).IsEmpty();
     }
 
     [Test]
-    public async Task EventHandlerLocalFunction_ReportsAnErrorAtTheDeclaration()
+    public async Task EventHandlerLocalFunction_ReportsNoError()
     {
         var errors = DeclarationErrors(
             "Changed += OnChanged; return a;",
             "void OnChanged(int x) { }"
         );
 
-        await Assert.That(errors).Count().IsEqualTo(1);
+        await Assert.That(errors).IsEmpty();
     }
 
     [Test]

@@ -161,6 +161,7 @@ public static class IrNodeChildren
         {
             IrIfStatement ifs => [.. ifs.Then, .. ifs.Else ?? []],
             IrBlockStatement block => block.Statements,
+            IrLocalFunctionStatement local => local.Function.Body ?? [],
             IrForEachStatement fe => fe.Body,
             IrForStatement fs => [.. fs.Initializers, .. fs.Body],
             IrWhileStatement ws => ws.Body,

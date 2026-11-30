@@ -105,11 +105,14 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// Whether calls to <paramref name="method"/> can return their
     /// <c>out</c> values: an ordinary or extension method whose own
-    /// declaration the backends lower the same way (not a delegate, a local
-    /// function or an inline template).
+    /// declaration the backends lower the same way, including a supported local
+    /// function (not a delegate or an inline template).
     /// </summary>
-    private static bool ReturnsOutValues(IMethodSymbol method) =>
-        method.MethodKind is MethodKind.Ordinary or MethodKind.ReducedExtension
+    private bool ReturnsOutValues(IMethodSymbol method) =>
+        (
+            method.MethodKind is MethodKind.Ordinary or MethodKind.ReducedExtension
+            || (_context.LowersLocalFunctions && method.MethodKind == MethodKind.LocalFunction)
+        )
         && !SymbolHelper.HasEmit(method)
         && !SymbolHelper.HasInline(method);
 

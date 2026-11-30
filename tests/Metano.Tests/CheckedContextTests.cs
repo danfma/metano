@@ -139,13 +139,10 @@ public class CheckedContextTests
     }
 
     /// <summary>
-    /// Local functions are not supported by the transpiler (<c>MS0001</c>
-    /// <c>LocalFunctionStatement</c>, and one for each reference to it), so
-    /// only the <c>checked</c> block around one lowers; the local function
-    /// keeps its own reports.
+    /// A local function starts its own checked context, rather than inheriting its declaration's.
     /// </summary>
     [Test]
-    public async Task CheckedBlock_AroundALocalFunction_ReportsOnlyTheLocalFunction()
+    public async Task CheckedBlock_AroundALocalFunction_DoesNotReportUnsupportedCode()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -166,16 +163,8 @@ public class CheckedContextTests
 
         var messages = UnsupportedFeatures(diagnostics).Select(d => d.Message).ToList();
 
-        // The used declaration reports, and so does its reference (FR-099).
-        await Assert.That(messages).Count().IsEqualTo(2);
-
-        await Assert
-            .That(messages.Count(message => message.Contains("local function 'G'")))
-            .IsEqualTo(1);
-
-        await Assert
-            .That(messages.Count(message => message.Contains("Local function 'G'")))
-            .IsEqualTo(1);
+        await Assert.That(messages).IsEmpty();
+        await Assert.That(files["ops.ts"]).Contains("function g()");
 
         await Assert.That(files["ops.ts"]).DoesNotContain("CheckedStatement");
     }

@@ -3,10 +3,7 @@ using Metano.Compiler.Diagnostics;
 namespace Metano.Tests;
 
 /// <summary>
-/// Local functions are not lowered (their statement reports MS0001), so a
-/// reference to one has nothing to bind to: it reports MS0001 and becomes the
-/// throwing placeholder instead of a call on the enclosing type that fails
-/// when it runs (#677).
+/// Local-function references bind to the nested declaration, never a member (#782).
 /// </summary>
 public class LocalFunctionReferenceTests
 {
@@ -14,7 +11,7 @@ public class LocalFunctionReferenceTests
     [Arguments("return Twice(2); static int Twice(int x) => x * 2;")]
     [Arguments("static int Twice(int x) => x * 2; return Twice(2);")]
     [Arguments("var k = 3; return Twice(2); int Twice(int x) => x + k;")]
-    public async Task CallToALocalFunction_IsReportedAndNotPrintedAsAMemberCall(string body)
+    public async Task CallToALocalFunction_BindsWithoutAMemberCall(string body)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
@@ -34,8 +31,8 @@ public class LocalFunctionReferenceTests
             .Select(d => d.Message)
             .ToList();
 
-        await Assert.That(messages.Any(m => m.Contains("Local function 'Twice'"))).IsTrue();
-        await Assert.That(files["local.ts"]).Contains("Unsupported expression: LocalFunction");
+        await Assert.That(messages).IsEmpty();
+        await Assert.That(files["local.ts"]).Contains("function twice(x: number): number");
         await Assert.That(files["local.ts"]).DoesNotContain("Local.twice");
         await Assert.That(files["local.ts"]).DoesNotContain("this.twice");
     }

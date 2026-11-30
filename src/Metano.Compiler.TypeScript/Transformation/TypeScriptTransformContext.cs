@@ -687,6 +687,7 @@ public sealed class TypeScriptTransformContext(
             FormatStrings = TsFormatStrings.Instance,
             LowersInterpolatedStringHandlers = true,
             LowersStaticallySatisfiedPatterns = true,
+            LowersLocalFunctions = true,
             LowersByDeclarativeMapping = DeclarativeMappings.HasJsMappingFor,
             ReifiedTypeAnalysis = ReifiedTypeAnalysis,
         };

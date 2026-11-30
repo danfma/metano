@@ -238,7 +238,13 @@ internal static class LocalBindingDisambiguator
         if (model is null)
             return LocalBindingNames.Empty;
 
-        var collector = new BindingCollector(model, naming, context.GroupingPolicy);
+        var collector = new BindingCollector(
+            model,
+            naming,
+            context.GroupingPolicy,
+            context.LowersLocalFunctions
+        );
+
         var calledNames = CalledFunctionNames(roots, model, context.GroupingPolicy, naming);
 
         return Disambiguate(
@@ -447,7 +453,8 @@ internal static class LocalBindingDisambiguator
     private sealed class BindingCollector(
         SemanticModel semantic,
         LocalNaming naming,
-        OverloadGroupingPolicy policy
+        OverloadGroupingPolicy policy,
+        bool lowersLocalFunctions = false
     )
     {
         public IEnumerable<Binding> Collect(SyntaxNode root)
@@ -457,7 +464,14 @@ internal static class LocalBindingDisambiguator
                 if (DeclaredBinding(node) is not { } declaration)
                     continue;
 
-                if (declaration.Symbol is not (ILocalSymbol or IParameterSymbol))
+                if (
+                    declaration.Symbol
+                    is not (
+                        ILocalSymbol
+                        or IParameterSymbol
+                        or IMethodSymbol { MethodKind: MethodKind.LocalFunction }
+                    )
+                )
                     continue;
 
                 yield return ToBinding(
@@ -492,6 +506,13 @@ internal static class LocalBindingDisambiguator
         ) =>
             node switch
             {
+                LocalFunctionStatementSyntax function
+                    when lowersLocalFunctions
+                        && semantic.GetDeclaredSymbol(function) is { } symbol => (
+                    symbol,
+                    function.Identifier.ValueText,
+                    function.Parent ?? function
+                ),
                 ParameterSyntax parameter
                     when semantic.GetDeclaredSymbol(parameter)
                         is IParameterSymbol { IsDiscard: false } symbol => (
@@ -578,6 +599,7 @@ internal static class LocalBindingDisambiguator
             symbol switch
             {
                 ILocalSymbol local => !naming.IsPinned(local),
+                IMethodSymbol { MethodKind: MethodKind.LocalFunction } => true,
                 IParameterSymbol parameter => IrParameterNaming.IsRenamable(parameter),
                 _ => false,
             };

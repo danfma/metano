@@ -1696,7 +1696,13 @@ public sealed partial class IrExpressionExtractor
             return TypeReferenceFromIdentifier(symbol, generic.Identifier.ValueText);
 
         if (IsLocalFunction(symbol))
-            return ReportUnboundLocalFunction(generic, generic.Identifier.ValueText);
+            return _context.LowersLocalFunctions
+                ? WrapMethodGroupForDelegate(
+                    generic,
+                    symbol,
+                    new IrIdentifier(LocalNames.NameOf(symbol, generic.Identifier.ValueText))
+                )
+                : ReportUnboundLocalFunction(generic, generic.Identifier.ValueText);
 
         if (
             symbol
@@ -1756,7 +1762,13 @@ public sealed partial class IrExpressionExtractor
             return TypeReferenceFromIdentifier(symbol, id.Identifier.ValueText);
 
         if (IsLocalFunction(symbol))
-            return ReportUnboundLocalFunction(id, id.Identifier.ValueText);
+            return _context.LowersLocalFunctions
+                ? WrapMethodGroupForDelegate(
+                    id,
+                    symbol,
+                    new IrIdentifier(IdentifierNameOf(id, symbol))
+                )
+                : ReportUnboundLocalFunction(id, id.Identifier.ValueText);
 
         // Inline method expansion: when the enclosing extractor is
         // lowering an `[Inline]` method body, each use of a method
