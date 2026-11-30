@@ -31,9 +31,12 @@ internal static class LocalFunctionFacts
     )
     {
         var symbol = model.GetDeclaredSymbol(function);
+        var scope = function
+            .Ancestors()
+            .FirstOrDefault(node => node is BlockSyntax or SwitchStatementSyntax);
 
-        return function
-            .Parent?.DescendantNodes()
+        return scope
+            ?.DescendantNodes()
             .OfType<SimpleNameSyntax>()
             .Where(name =>
                 name.SpanStart < function.SpanStart && !LocalFunctionReferences.IsInsideNameOf(name)

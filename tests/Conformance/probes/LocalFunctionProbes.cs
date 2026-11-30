@@ -59,6 +59,25 @@ public static class LocalFunctionProbes
 
     public static string ImplicitInstanceReceivers() => new LocalFunctionBag().Run();
 
+    public static string SwitchSectionHoisting()
+    {
+        var key = 1;
+
+        switch (key)
+        {
+            case 1:
+                return Read().ToString();
+            case 2:
+                static int Read() => 7;
+                return "unused";
+            default:
+                return "missing";
+        }
+    }
+
+    public static string SwitchSectionLexicalThis() =>
+        new LocalFunctionCounter().SwitchRun(1).ToString();
+
     public static string ForeignInstanceReceivers()
     {
         string? text = "abc";
@@ -91,6 +110,20 @@ public class LocalFunctionCounter
         Count = 8;
 
         return first + ":" + Read(3);
+    }
+
+    public int SwitchRun(int key)
+    {
+        switch (key)
+        {
+            case 1:
+                int Read() => Count;
+                return Read();
+            case 2:
+                return -1;
+            default:
+                return -1;
+        }
     }
 }
 

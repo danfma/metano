@@ -22,17 +22,38 @@ internal static class SwitchSharedLocals
     /// The declarations to place before <paramref name="sw"/>, and the switch
     /// with those locals' declarations turned into assignments.
     /// </summary>
-    public static (
-        IReadOnlyList<IrVariableDeclaration> Declarations,
-        IrSwitchStatement Switch
-    ) Hoist(IrSwitchStatement sw)
+    public static (IReadOnlyList<IrStatement> Declarations, IrSwitchStatement Switch) Hoist(
+        IrSwitchStatement sw
+    )
     {
+        // Bun initializes case-local function declarations at the case, unlike Node.
+        // A supported earlier reference needs its declaration in the enclosing block.
+        // Lexical-this declarations keep their position and their MS0001 safety check.
+        var functions = sw
+            .Cases.Where(section => !BindsDesignators(section))
+            .SelectMany(section => section.Body)
+            .OfType<IrLocalFunctionStatement>()
+            .Where(function =>
+                !function.UsesContainingInstance && function.IsReferencedBeforeDeclaration
+            )
+            .ToList();
+
         var shared = sw
             .Cases.SelectMany(section => SharedDeclarations(section, sw))
             .Select(declaration => declaration.Name)
             .ToHashSet();
 
-        if (shared.Count == 0)
+        foreach (var declaration in SectionDeclarations(sw))
+        {
+            if (
+                functions.Any(function =>
+                    IrReferencedNames.AnyIn(function.Function.Body ?? [], [declaration.Name])
+                )
+            )
+                shared.Add(declaration.Name);
+        }
+
+        if (shared.Count == 0 && functions.Count == 0)
             return ([], sw);
 
         var hoistedNames = WithOutDeclarationSiblings(WithConstantDependencies(shared, sw), sw);
@@ -41,9 +62,24 @@ internal static class SwitchSharedLocals
             .Where(declaration => hoistedNames.Contains(declaration.Name))
             .ToList();
 
-        var cases = sw.Cases.Select(section => AssignHoisted(section, hoistedNames)).ToList();
+        var cases = sw
+            .Cases.Select(section =>
+                AssignHoisted(
+                    section with
+                    {
+                        Body = section
+                            .Body.Where(statement =>
+                                statement is not IrLocalFunctionStatement local
+                                || !functions.Contains(local)
+                            )
+                            .ToList(),
+                    },
+                    hoistedNames
+                )
+            )
+            .ToList();
 
-        return ([.. declarations.Select(BeforeSwitch)], sw with { Cases = cases });
+        return ([.. declarations.Select(BeforeSwitch), .. functions], sw with { Cases = cases });
     }
 
     /// <summary>
