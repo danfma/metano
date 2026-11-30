@@ -505,3 +505,17 @@ conditions you added by hand where they are.
   - [SampleTodo](../samples/SampleTodo/README.md) — basic records + enums
   - [SampleTodo.Service](../samples/SampleTodo.Service/README.md) — Hono CRUD
   - [SampleIssueTracker](../samples/SampleIssueTracker/README.md) — complex domain
+# MSBuild properties and source generators
+
+The standalone TypeScript and Dart CLIs evaluate project defaults unless you pass
+repeatable global properties, for example `--property Configuration=Release
+--property Style=B`. Each flag is `Name=Value` (split at the first `=`); empty values
+are supported and a repeated name uses its last value, case-insensitively. These
+properties reach `MSBuildWorkspace` and its source-generator execution.
+
+The build integration forwards `Configuration`, `Platform`, non-empty
+`TargetFramework`, and the current value of every `CompilerVisibleProperty` item.
+Add `<MetanoForwardedProperties>Style;AnotherProperty</MetanoForwardedProperties>`
+to forward additional names. Property changes invalidate the transpilation cache.
+Values are shell-quoted; Windows Exec rejects multiline values rather than silently
+changing them. This corrects baseline FR-035/FR-036 (#857).
