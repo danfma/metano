@@ -47,6 +47,17 @@ FR-093 and FR-094: the .NET text of a record's synthesized `ToString`. Records i
 
 ## Types
 
+### Wave 16 generic corrections
+
+| Area | Feature | Backend | Status | Code area | Test | Constraints |
+| --- | --- | --- | --- | --- | --- | --- |
+| Types | `class` / `class?` / `notnull` constraint emission | TS | Implemented | `Extraction/IrTypeParameterExtractor.cs`, `IR/IrTypeParameter.cs`, `Bridge/IrToTsTypeParameterMapper.cs` | `tests/Metano.Tests/GenericNullabilityConstraintTests.cs`, `tests/Metano.Tests/Wave16ConstraintReviewTests.cs` | FR-115 (#842): `{}` / `{} \| null`, composed with dependent bounds; declarations, descriptors and forwarding casts agree. Static non-nullish assignability, not a runtime class check. |
+| Calls | Non-inferable constructor type arguments | TS | Implemented | `Extraction/IrExpressionExtractor.ConstructorTypeParameters.cs`, `Bridge/IrToTsExpressionBridge.cs` (`KeepsTypeArguments`) | `tests/Metano.Tests/ConstructorTypeArgumentInferenceTests.cs`, `tests/Metano.Tests/Wave16ConstructorReviewTests.cs` | FR-064 extension (#838): occurrence in the chosen constructor's parameter types includes containing types; container arguments are retained separately. |
+| Expressions | Generic sized and initialized arrays | TS | Partial | `Analysis/ReifiedTypeParameterAnalysis.cs`, `Extraction/IrExpressionExtractor.ArrayCreation.cs`, `Bridge/IrToTsExpressionBridge.cs`, `targets/js/metano-runtime/src/system/array-defaults.ts` | `tests/Metano.Tests/GenericArrayCreationTests.cs`, `tests/Conformance/probes/GenericArrayProbes.cs` | 011 FR-024 / 012 FR-036 (#840): `new T[n]` triggers its own descriptor when necessary; nullable/reference null defaults and independent mutable slots. Initialized jagged arrays supported; sized jagged forms unsupported. |
+| Expressions | Rectangular array creation diagnostics | TS | Implemented | `Extraction/IrExpressionExtractor.ArrayCreation.cs` (`CanExtractArrayLiteral`), `Extraction/IrExtractionContext.cs` (`RejectsRectangularArrayCreation`) | `tests/Metano.Tests/Wave16ArrayReviewTests.cs` | 012 FR-036: rank > 1 is MS0001 at the complete creation, not supported rectangular lowering; independent of generic-default capability. |
+
+### Existing type support
+
 | Area | Feature | Backend | Status | Code area | Test | Constraints |
 | --- | --- | --- | --- | --- | --- | --- |
 | Types | Records | TS | Implemented | `Extraction/IrClassExtractor.cs`, `Extraction/IrConstructorExtractor.cs` | `tests/Metano.Tests/RecordTranspileTests.cs` | `with` copies through the runtime `copyRecordWith`, which applies every key the `with` assigns; an `undefined` value (an absent `[PlainObject]` optional field) assigns `null`, as C# does (#256). A `[PlainObject]` instance method lowers to a helper exported next to its type and imported from there, across packages too. A positional property that C# synthesizes to override an abstract base property becomes a parameter property, so the constructor assigns it (#336). |
