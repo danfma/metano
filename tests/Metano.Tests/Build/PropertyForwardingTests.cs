@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Metano.Tests.Build;
 
-public class PropertyForwardingTests
+public partial class PropertyForwardingTests
 {
     [Test]
     public async Task PropertyParser_PreservesValuesAndUsesLastCaseInsensitiveName()

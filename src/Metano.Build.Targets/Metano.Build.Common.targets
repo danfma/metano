@@ -76,7 +76,7 @@
 
                 foreach (var property in Properties)
                 {
-                    if (!seen.Add(property.ItemSpec))
+                    if (!ShouldForward(property) || !seen.Add(property.ItemSpec))
                         continue;
 
                     var value = property.ItemSpec + "=" + property.GetMetadata("Value");
@@ -109,6 +109,28 @@
                 return "\"" + escaped.Replace("%", "%%") + "\"";
             }
 
+            private static bool ShouldForward(ITaskItem property)
+            {
+                var name = property.ItemSpec;
+                var explicitlyForwarded = property.GetMetadata("Explicit") == "true";
+
+                // Reserved MSBuild properties cannot be globals even by explicit opt-in.
+                if (name.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (property.GetMetadata("Value").Length == 0 && !explicitlyForwarded)
+                    return false;
+
+                if (explicitlyForwarded || property.GetMetadata("BuildConfiguration") == "true")
+                    return true;
+
+                // Generator visibility does not make project identity/path values safe
+                // globals: MSBuildWorkspace also evaluates every ProjectReference with them.
+                return !Regex.IsMatch(name,
+                    "^(TargetFramework|TargetPlatform)|^(ProjectDir|RootNamespace|EntryPointFilePath|ProjectTypeGuids|UsingMicrosoftNETSdkWeb|PlatformNeutralAssembly|ApplicationManifest|ApplicationIcon)$|(Path|Paths|Dir|Dirs|Directory|Directories)$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            }
+
         }
       ]]>
       </Code>
@@ -119,9 +141,14 @@
     <ItemGroup>
       <_MetanoForwardedProperty Remove="@(_MetanoForwardedProperty)" />
       <_MetanoPropertyArg Remove="@(_MetanoPropertyArg)" />
-      <_MetanoForwardedProperty Include="Configuration;Platform" />
-      <_MetanoForwardedProperty Include="TargetFramework" Condition="'$(TargetFramework)' != ''" />
-      <_MetanoForwardedProperty Include="@(CompilerVisibleProperty);$(MetanoForwardedProperties)" />
+      <_MetanoForwardedProperty Include="Configuration;Platform" BuildConfiguration="true" />
+      <_MetanoForwardedProperty
+        Include="TargetFramework"
+        BuildConfiguration="true"
+        Condition="'$(TargetFramework)' != ''"
+      />
+      <_MetanoForwardedProperty Include="@(CompilerVisibleProperty)" />
+      <_MetanoForwardedProperty Include="$(MetanoForwardedProperties)" Explicit="true" />
       <_MetanoForwardedProperty>
         <Value>$(%(_MetanoForwardedProperty.Identity))</Value>
       </_MetanoForwardedProperty>

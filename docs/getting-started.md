@@ -513,9 +513,16 @@ repeatable global properties, for example `--property Configuration=Release
 are supported and a repeated name uses its last value, case-insensitively. These
 properties reach `MSBuildWorkspace` and its source-generator execution.
 
-The build integration forwards `Configuration`, `Platform`, non-empty
-`TargetFramework`, and the current value of every `CompilerVisibleProperty` item.
+The build integration forwards non-empty `Configuration`, `Platform`,
+`TargetFramework`, and safe non-empty `CompilerVisibleProperty` values. Automatic
+forwarding excludes per-project identity (`ProjectDir`, `RootNamespace`,
+`TargetFramework*`, `TargetPlatform*`, `EntryPointFilePath`, SDK project-kind flags)
+and path properties (names ending in `Path(s)`, `Dir(s)`, or `Directory/Directories`,
+plus `ApplicationManifest`/`ApplicationIcon`), so referenced projects keep their
+own evaluation. Reserved `MSBuild*` names are never forwarded.
 Add `<MetanoForwardedProperties>Style;AnotherProperty</MetanoForwardedProperties>`
-to forward additional names. Property changes invalidate the transpilation cache.
+to explicitly forward additional non-reserved names, including empty values or
+otherwise excluded project-specific names. Explicit global overrides also apply
+to ProjectReferences. Property changes invalidate the transpilation cache.
 Values are shell-quoted; Windows Exec rejects multiline values rather than silently
 changing them. This corrects baseline FR-035/FR-036 (#857).
