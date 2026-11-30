@@ -161,10 +161,16 @@ public sealed record IrExtractionContext(
     public bool LowersInterpolatedStringHandlers { get; init; }
 
     /// <summary>
-    /// Whether the target supports sized generic arrays using available reified
-    /// defaults, and rejects rectangular initializers instead of flattening them (#840).
+    /// Whether the target supports sized generic arrays using available reified defaults (#840).
     /// </summary>
     public bool LowersGenericArrayCreation { get; init; }
+
+    /// <summary>
+    /// Whether a target rejects rank greater than one at the array creation,
+    /// rather than allowing the legacy rank-erasing array-literal path (#840).
+    /// Independent of support for sized generic defaults.
+    /// </summary>
+    public bool RejectsRectangularArrayCreation { get; init; }
 
     /// <summary>
     /// <see cref="KeepsNativeCollections"/> for a code path that holds only the

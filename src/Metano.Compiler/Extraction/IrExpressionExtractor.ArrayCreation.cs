@@ -43,7 +43,7 @@ public sealed partial class IrExpressionExtractor
     }
 
     private bool CanExtractArrayLiteral(ExpressionSyntax creation) =>
-        !_context.LowersGenericArrayCreation
+        !_context.RejectsRectangularArrayCreation
         || (
             _semantic.GetTypeInfo(creation) is var info
             && (info.Type ?? info.ConvertedType) is IArrayTypeSymbol { Rank: 1 }
