@@ -63,6 +63,14 @@ public class ReviewNestedBox<T>
 
 public static class Wave16ReviewProbes
 {
+    private static string Nested<T>()
+    {
+        var value = new ReviewOuter<T>.Inner();
+        return typeof(ReviewOuter<T>.Inner).Name + "|" + value.Value;
+    }
+
+    public static string NestedGenericMethodReification() => Nested<int>() + "|" + Nested<string>();
+
     public static string ConstrainedClassDescriptor() =>
         typeof(ReviewSlots<int>).Name.StartsWith("ReviewSlots")
         + "|"
