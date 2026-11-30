@@ -18,6 +18,8 @@ public sealed partial class IrExpressionExtractor
             )
             .ToHashSet(SymbolEqualityComparer.Default);
 
+        // Only the constructed type's own parameters need this occurrence check;
+        // TypeScript's KeepsTypeArguments separately retains container arguments.
         return definition.ContainingType.TypeParameters.Any(parameter =>
             !referenced.Contains(parameter)
         );
