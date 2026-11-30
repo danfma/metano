@@ -29,10 +29,12 @@ public partial class PropertyForwardingTests
                     <RootNamespace>ConsumerIdentity</RootNamespace>
                     <GeneratedFilesOutputPath>{{root}}/generated</GeneratedFilesOutputPath>
                     <Style>custom</Style>
+                    <_PrivateSdkFlag>consumer</_PrivateSdkFlag>
+                    <StartupObject>ConsumerEntry</StartupObject>
                     <MetanoForwardedProperties>ExplicitEmpty;Empty;Style</MetanoForwardedProperties>
                   </PropertyGroup>
                   <ItemGroup>
-                    <CompilerVisibleProperty Include="MSBuildProjectDirectory;ProjectDir;RootNamespace;TargetFrameworkIdentifier;TargetFrameworkVersion;EntryPointFilePath;GeneratedFilesOutputPath;Empty;ImplicitEmpty;Style" />
+                    <CompilerVisibleProperty Include="MSBuildProjectDirectory;ProjectDir;RootNamespace;TargetFrameworkIdentifier;TargetFrameworkVersion;EntryPointFilePath;GeneratedFilesOutputPath;Empty;ImplicitEmpty;Style;_PrivateSdkFlag;StartupObject" />
                   </ItemGroup>
                   <Import Project="{{targets}}" />
                   <Target Name="Forward" DependsOnTargets="_MetanoProjectProperties">
@@ -67,10 +69,7 @@ public partial class PropertyForwardingTests
             await Assert
                 .That(
                     arguments
-                        .Where(argument =>
-                            argument.Contains('=')
-                            && !argument.StartsWith("_SupportedPlatformList=")
-                        )
+                        .Where(argument => argument.Contains('='))
                         .Select(argument => argument.Split('=')[0])
                 )
                 .IsEquivalentTo([

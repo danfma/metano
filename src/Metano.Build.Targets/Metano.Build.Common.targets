@@ -127,7 +127,7 @@
                 // Generator visibility does not make project identity/path values safe
                 // globals: MSBuildWorkspace also evaluates every ProjectReference with them.
                 return !Regex.IsMatch(name,
-                    "^(TargetFramework|TargetPlatform)|^(ProjectDir|RootNamespace|EntryPointFilePath|ProjectTypeGuids|UsingMicrosoftNETSdkWeb|PlatformNeutralAssembly|ApplicationManifest|ApplicationIcon)$|(Path|Paths|Dir|Dirs|Directory|Directories)$",
+                    "^_|^(TargetFramework|TargetPlatform)|^(StartupObject|ProjectDir|RootNamespace|EntryPointFilePath|ProjectTypeGuids|UsingMicrosoftNETSdkWeb|PlatformNeutralAssembly|ApplicationManifest|ApplicationIcon)$|(Path|Paths|Dir|Dirs|Directory|Directories)$",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             }
 

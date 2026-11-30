@@ -516,10 +516,13 @@ properties reach `MSBuildWorkspace` and its source-generator execution.
 The build integration forwards non-empty `Configuration`, `Platform`,
 `TargetFramework`, and safe non-empty `CompilerVisibleProperty` values. Automatic
 forwarding excludes per-project identity (`ProjectDir`, `RootNamespace`,
-`TargetFramework*`, `TargetPlatform*`, `EntryPointFilePath`, SDK project-kind flags)
-and path properties (names ending in `Path(s)`, `Dir(s)`, or `Directory/Directories`,
+`TargetFramework*`, `TargetPlatform*`, `EntryPointFilePath`, SDK project-kind flags),
+private SDK names starting with `_`, `StartupObject`, and path properties (names
+ending in `Path(s)`, `Dir(s)`, or `Directory/Directories`,
 plus `ApplicationManifest`/`ApplicationIcon`), so referenced projects keep their
 own evaluation. Reserved `MSBuild*` names are never forwarded.
+The broad Path/Dir suffix exclusion also covers custom compiler-visible paths;
+list a custom path explicitly to forward it.
 Add `<MetanoForwardedProperties>Style;AnotherProperty</MetanoForwardedProperties>`
 to explicitly forward additional non-reserved names, including empty values or
 otherwise excluded project-specific names. Explicit global overrides also apply
