@@ -47,6 +47,7 @@ public class LocalFunctionExecutionBoundaryTests
         await Assert
             .That(((TsVariableDeclaration)result.Statements[0]).Name)
             .StartsWith("$subject");
+
         await Assert.That(result.Statements[1]).IsTypeOf<TsBlockStatement>();
     }
 
@@ -58,6 +59,7 @@ public class LocalFunctionExecutionBoundaryTests
         {
             Span = new IrSourceSpan("probe.cs", 0, 5, 0, 0, 0, 5),
         };
+
         var statement = new IrSwitchStatement(
             new IrIdentifier("value"),
             [
@@ -81,6 +83,7 @@ public class LocalFunctionExecutionBoundaryTests
                 ),
             ]
         );
+
         var diagnostics = new List<MetanoDiagnostic>();
 
         using (ExtractionDiagnostics.Open(diagnostics.Add))
@@ -107,6 +110,7 @@ public class LocalFunctionExecutionBoundaryTests
                 ),
             ]
         );
+
         var expression = new IrCallExpression(
             new IrLambdaExpression(
                 [],
@@ -140,6 +144,7 @@ public class LocalFunctionExecutionBoundaryTests
             ],
             new IrPrimitiveTypeRef(IrPrimitive.Boolean)
         );
+
         var loop = new IrDoWhileStatement(
             [
                 Local([

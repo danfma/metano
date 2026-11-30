@@ -12,10 +12,12 @@ public partial class PropertyForwardingTests
             var appRoot = Directory.CreateDirectory(Path.Combine(root, "App")).FullName;
             var libraryRoot = Directory.CreateDirectory(Path.Combine(root, "Lib")).FullName;
             var app = Path.Combine(appRoot, "App.csproj");
+
             var targets = Path.Combine(
                 AppContext.BaseDirectory,
                 "MetanoBuild/Metano.Build.Common.targets"
             );
+
             var compiler = Path.Combine(AppContext.BaseDirectory, "Metano.Compiler.TypeScript.dll");
 
             File.WriteAllText(

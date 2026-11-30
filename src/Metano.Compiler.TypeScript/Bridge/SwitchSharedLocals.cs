@@ -103,6 +103,7 @@ internal static class SwitchSharedLocals
             .ToList();
 
         var functions = section.Body.OfType<IrLocalFunctionStatement>().ToList();
+
         var confined = functions
             .Where(function => IrReferencedNames.AnyIn(function.Function.Body ?? [], designators))
             .Select(function => function.Function.Name)

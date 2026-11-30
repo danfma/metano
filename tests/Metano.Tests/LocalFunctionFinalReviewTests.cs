@@ -78,6 +78,7 @@ public class LocalFunctionFinalReviewTests
         var output = files["probe.ts"];
 
         await Assert.That(output).Contains("function h");
+
         await Assert
             .That(output.IndexOf("function h", StringComparison.Ordinal))
             .IsGreaterThan(output.IndexOf("switch (", StringComparison.Ordinal));
@@ -139,6 +140,7 @@ public class LocalFunctionFinalReviewTests
 
         await Assert.That(output).Contains("super(");
         await Assert.That(output).Contains("const read =");
+
         await Assert
             .That(output.IndexOf("super(", StringComparison.Ordinal))
             .IsLessThan(output.IndexOf("const read =", StringComparison.Ordinal));

@@ -101,6 +101,7 @@ public static class SwitchLocalFunctionProbes
     {
         var count = 0;
         var sum = 0;
+
         do
         {
             switch (count)
@@ -112,8 +113,10 @@ public static class SwitchLocalFunctionProbes
                         {
                             if (i == 0)
                                 continue;
+
                             return 5;
                         }
+
                         return -1;
                     }
                     sum += Read();
@@ -122,6 +125,7 @@ public static class SwitchLocalFunctionProbes
                     sum += 2;
                     break;
             }
+
             count++;
         } while (Next(count, out var value) && value < 3);
         return $"{count}:{sum}";
