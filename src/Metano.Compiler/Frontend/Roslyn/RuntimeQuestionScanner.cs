@@ -709,6 +709,9 @@ internal sealed class RuntimeQuestionScanner
     {
         foreach (var group in MethodOverloadGroups.Of(type, _groupingPolicy))
         {
+            if (group.RequiresDistinctNames)
+                continue;
+
             var members = group
                 .Members.Concat(group.InheritedOverloads ?? [])
                 .Select(member => member.Declaration)

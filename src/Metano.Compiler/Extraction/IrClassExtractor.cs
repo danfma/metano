@@ -32,6 +32,7 @@ public static class IrClassExtractor
         var semantics = ExtractSemantics(type, context);
 
         ValueEqualityShapeReporter.Report(type, semantics.ValueEquality, context.GroupingPolicy);
+        UndispatchedOverrideShapeReporter.Report(type, context.GroupingPolicy);
 
         var baseType =
             type.BaseType is not null && IsMeaningfulBase(type.BaseType)

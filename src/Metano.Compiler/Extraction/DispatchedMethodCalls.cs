@@ -79,6 +79,22 @@ internal static class DispatchedMethodCalls
     }
 
     /// <summary>
+    /// A reserved plain name is an inherited method, never a fallback dispatcher.
+    /// If this compilation cannot bind the fast path, the call must diagnose.
+    /// </summary>
+    public static bool HasUnavailableDispatcher(
+        IMethodSymbol? method,
+        IrExtractionContext context
+    ) =>
+        method is not null
+        && !IsExcludedMember(method)
+        && EmittedTypes.IsEmittedContainingType(method.ContainingType, context.Target)
+        && !SymbolHelper.IsExtensionBlockMember(method)
+        && MethodOverloadGroups.GroupOf(method.OriginalDefinition, context.GroupingPolicy)
+            is { RequiresDistinctNames: true }
+        && RefOf(method, context) is null;
+
+    /// <summary>
     /// The dispatched overload of an exported module function (spec 013
     /// FR-032): the ref an emission records plus the fast-path name (<see
     /// cref="IrOverloadName"/>) and C# signature its group gave it, the

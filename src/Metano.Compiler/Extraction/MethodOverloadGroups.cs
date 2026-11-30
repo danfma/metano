@@ -165,19 +165,28 @@ internal static partial class MethodOverloadGroups
 
         var (main, segregated) = SplitSegregatedOverrides(members, policy.Target);
 
+        var reservesPlainName =
+            policy.SeparatesUndispatchedOverrideOverloads
+            && (segregated.Count > 0 || InheritsReservedName(type, name, main, policy));
+
         if (main.Count > 0)
         {
-            yield return new MethodOverloadGroup(
-                name,
-                main,
-                InheritedOverloadsOf(type, name, main, policy),
-                IsSegregatedOverrides: false
-            )
+            var sides = reservesPlainName
+                ? main.GroupBy(member => member.IsStatic).Select(side => side.ToList()).ToList()
+                : [main];
+
+            foreach (var side in sides)
             {
-                RequiresDistinctNames =
-                    policy.SeparatesUndispatchedOverrideOverloads
-                    && (segregated.Count > 0 || InheritsReservedName(type, name, policy)),
-            };
+                yield return new MethodOverloadGroup(
+                    name,
+                    side,
+                    InheritedOverloadsOf(type, name, side, policy),
+                    IsSegregatedOverrides: false
+                )
+                {
+                    RequiresDistinctNames = reservesPlainName && !side[0].IsStatic,
+                };
+            }
         }
 
         if (segregated.Count > 0)
@@ -222,13 +231,38 @@ internal static partial class MethodOverloadGroups
     private static bool InheritsReservedName(
         INamedTypeSymbol type,
         string name,
+        IReadOnlyList<GroupMember> main,
         OverloadGroupingPolicy policy
     )
     {
+        // Existing interface dispatch remains anchored on its interface root.
+        if (
+            main.Any(member =>
+                member.Anchor?.Root
+                    is DeclaredRoot { Method.ContainingType.TypeKind: TypeKind.Interface }
+                || member.Declaration
+                    is IMethodSymbol { ExplicitInterfaceImplementations.Length: > 0 }
+            )
+        )
+            return false;
+
         for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
         {
-            if (Of(parent, policy).Any(group => group.Name == name && group.RequiresDistinctNames))
-                return true;
+            if (!EmittedTypes.IsEmittedBase(parent, policy.Target))
+                break;
+
+            var groups = Of(parent, policy)
+                .Where(group => group.Name == name && group.Members.Any(member => !member.IsStatic))
+                .ToList();
+
+            if (groups.Count == 0)
+                continue;
+
+            // A nearer emitted dispatcher supersedes older plain names. Empty
+            // intermediates do not, and reserved fast-path groups retain the name.
+            return groups.Any(group =>
+                group.RequiresDistinctNames || group.IsSegregatedOverrides || !group.IsDispatched
+            );
         }
 
         return false;

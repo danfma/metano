@@ -2948,7 +2948,7 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not IMethodSymbol method)
             return reference;
 
-        var dispatched = WithDispatchedFastPath(method, reference);
+        var dispatched = WithDispatchedFastPath(method, reference, expression);
 
         if (
             _semantic.GetTypeInfo(expression).ConvertedType
@@ -3139,8 +3139,19 @@ public sealed partial class IrExpressionExtractor
     /// including every call that stays on the dispatcher (DECIDED-11,
     /// DECIDED-24).
     /// </summary>
-    private IrExpression WithDispatchedFastPath(IMethodSymbol method, IrExpression reference)
+    private IrExpression WithDispatchedFastPath(
+        IMethodSymbol method,
+        IrExpression reference,
+        SyntaxNode node
+    )
     {
+        if (DispatchedMethodCalls.HasUnavailableDispatcher(method, _context))
+            return ReportUnsupported(
+                node,
+                "UnavailableOverloadDispatcher",
+                $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name]."
+            );
+
         if (reference is not IrMemberAccess access)
             return reference;
 
@@ -3331,6 +3342,13 @@ public sealed partial class IrExpressionExtractor
 
         if (TryExtractDirectOverloadCall(inv, symbol) is { } directOverloadCall)
             return directOverloadCall;
+
+        if (symbol is not null && DispatchedMethodCalls.HasUnavailableDispatcher(symbol, _context))
+            return ReportUnsupported(
+                inv,
+                "UnavailableOverloadDispatcher",
+                $"'{symbol.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name]."
+            );
 
         // LINQ chain detection (#20 pipe lowering). When this invocation
         // is the OUTERMOST stage of a System.Linq.Enumerable / Queryable

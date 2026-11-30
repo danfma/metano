@@ -25,7 +25,7 @@ internal static partial class MethodOverloadGroups
     {
         // Operators lower to static helpers of their own type, never to an
         // inherited dispatcher.
-        if (declared.Any(member => member.IsOperator))
+        if (declared.All(member => member.IsStatic) || declared.Any(member => member.IsOperator))
             return null;
 
         if (DispatcherOverloadsAbove(type, name, policy) is not { } inherited)
@@ -63,7 +63,9 @@ internal static partial class MethodOverloadGroups
         {
             var group = Of(ancestor!, policy)
                 .FirstOrDefault(candidate =>
-                    candidate.Name == name && !candidate.IsSegregatedOverrides
+                    candidate.Name == name
+                    && !candidate.IsSegregatedOverrides
+                    && candidate.Members.Any(member => !member.IsStatic)
                 );
 
             if (group is null)
@@ -75,7 +77,7 @@ internal static partial class MethodOverloadGroups
                 .ToList();
 
             if (group.InheritedOverloads is null)
-                return group.Members.Count >= 2 ? added : null;
+                return group.IsDispatched ? added : null;
 
             var above = (DispatcherOverloadsAbove(ancestor!, name, policy) ?? []).Where(overload =>
                 !added.Any(own => own.HasSameParametersAs(overload))

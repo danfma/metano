@@ -191,9 +191,6 @@ public static class IrToTsOverloadDispatcherBridge
         if (owner is not null)
             members.AddRange(ConstructedRootDispatchers(group, owner, names, context));
 
-        if (UndispatchedOverrideOverloads.KeepsPlainName(group.Primary))
-            return members;
-
         var dispatcher = BuildDispatcher(
             group,
             containingTypeName,
