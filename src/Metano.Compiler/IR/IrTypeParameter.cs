@@ -13,7 +13,9 @@ namespace Metano.Compiler.IR;
 public sealed record IrTypeParameter(
     string Name,
     IReadOnlyList<IrTypeRef>? Constraints = null,
-    IrTypeKindConstraint KindConstraint = IrTypeKindConstraint.Any
+    IrTypeKindConstraint KindConstraint = IrTypeKindConstraint.Any,
+    bool ReferenceTypeConstraintIsNullable = false,
+    bool HasNotNullConstraint = false
 );
 
 /// <summary>The kind of type a type argument must be.</summary>

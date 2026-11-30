@@ -27,12 +27,12 @@ export class Holder<T> {
     return "int";
   }
 
-  refU<U>(u: U): string {
+  refU<U extends {}>(u: U): string {
     return "U";
   }
 
   ref(n: number): string;
-  ref<U>(u: U): string;
+  ref<U extends {}>(u: U): string;
   ref(...args: unknown[]): any {
     if (args.length === 1 && isInt32(args[0])) {
       return this.refN(args[0] as number);

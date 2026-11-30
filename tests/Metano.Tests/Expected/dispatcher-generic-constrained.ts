@@ -1,6 +1,6 @@
 import { isInt32 } from "metano-runtime";
 
-export class RefBox<T> {
+export class RefBox<T extends {}> {
   protected static readonly byRefBoxT = /* @__PURE__ */ Symbol("RefBox(T x)");
   protected static readonly byRefBoxInt32 = /* @__PURE__ */ Symbol("RefBox(int x)");
 
@@ -28,11 +28,11 @@ export class RefBox<T> {
     throw new Error("No matching constructor");
   }
 
-  static fromT<T>(x: T): RefBox<T> {
+  static fromT<T extends {}>(x: T): RefBox<T> {
     return new RefBox(RefBox.byRefBoxT, x);
   }
 
-  static fromInt32<T>(x: number): RefBox<T> {
+  static fromInt32<T extends {}>(x: number): RefBox<T> {
     return new RefBox(RefBox.byRefBoxInt32, x);
   }
 }

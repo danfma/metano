@@ -381,7 +381,7 @@ public class TupleLiteralTests
         await Assert
             .That(output)
             .Contains(
-                "static generic<T>(a: T | null, b: T): boolean | null {\n    return a?.equals(b) ?? null;\n  }"
+                "static generic<T extends {}>(a: T | null, b: T): boolean | null {\n    return a?.equals(b) ?? null;\n  }"
             );
     }
 

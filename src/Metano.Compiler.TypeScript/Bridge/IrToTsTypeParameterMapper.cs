@@ -43,13 +43,41 @@ internal static class IrToTsTypeParameterMapper
         IrToTsTypeOverrides? typeOverrides
     )
     {
-        var bounds = (typeParameter.Constraints ?? [])
+        var mappedBounds = (typeParameter.Constraints ?? [])
             .Select(constraint =>
                 (Ir: constraint, Ts: IrToTsTypeMapper.Map(constraint, typeOverrides))
             )
             .Where(bound => HasDeclaration(bound.Ir, bound.Ts))
-            .Select(bound => bound.Ts)
             .ToList();
+
+        var bounds = mappedBounds.Select(bound => bound.Ts).ToList();
+
+        if (
+            typeParameter.HasNotNullConstraint
+            || typeParameter.KindConstraint == IrTypeKindConstraint.ReferenceType
+        )
+        {
+            var allowsNull = typeParameter.ReferenceTypeConstraintIsNullable;
+
+            if (bounds.Count == 0)
+            {
+                bounds.Add(
+                    allowsNull
+                        ? new TsUnionType([new TsObjectType([]), new TsNamedType("null")])
+                        : new TsObjectType([])
+                );
+            }
+            else if (
+                !allowsNull
+                && !mappedBounds.Any(bound =>
+                    bound.Ir is not (IrNullableTypeRef or IrTypeParameterRef or IrUnknownTypeRef)
+                    && bound.Ts is not (TsAnyType or TsNamedType { Name: "unknown" or "any" })
+                )
+            )
+            {
+                bounds.Add(new TsObjectType([]));
+            }
+        }
 
         return bounds switch
         {

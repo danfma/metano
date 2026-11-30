@@ -741,19 +741,28 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ? new TsNamedType(tsName)
             : new TsNamedType(
                 tsName,
-                [
-                    .. typeParameters.Select(parameter => new TsNamedType(
-                        HasTypeParameterBound(parameter) ? "any" : typeArgument
-                    )),
-                ]
+                [.. typeParameters.Select(parameter => OpenTypeArgument(parameter, typeArgument))]
             );
     }
 
     /// <summary>
-    /// Whether a constraint of <paramref name="parameter"/> names a type parameter
-    /// (<c>where TSelf : Component&lt;TSelf&gt;</c>): no fixed argument satisfies that
-    /// bound, while <c>unknown</c> keeps the descriptor typed for any other.
+    /// The descriptor's erased argument, respecting non-null bounds (#842).
     /// </summary>
+    private static TsType OpenTypeArgument(ITypeParameterSymbol parameter, string fallback)
+    {
+        if (HasTypeParameterBound(parameter))
+            return new TsNamedType("any");
+
+        if (!parameter.HasReferenceTypeConstraint && !parameter.HasNotNullConstraint)
+            return new TsNamedType(fallback);
+
+        var declaration = IrTypeParameterExtractor.Extract(parameter, null);
+        var constraint = IrToTsTypeParameterMapper.Convert([declaration])![0].Constraint;
+
+        return constraint ?? new TsNamedType(fallback);
+    }
+
+    /// <summary>Whether a constraint names a type parameter, so no fixed argument satisfies it.</summary>
     private static bool HasTypeParameterBound(ITypeParameterSymbol parameter) =>
         parameter.ConstraintTypes.Any(MentionsTypeParameter);
 
