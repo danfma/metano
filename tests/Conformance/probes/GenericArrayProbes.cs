@@ -7,12 +7,10 @@ public struct ArrayCell
 
 public static class GenericArrayProbes
 {
-    private static T[] Sized<T>(int n)
-    {
-        var name = typeof(T).Name;
+    private static T[] Sized<T>(int n) => new T[n];
 
-        return new T[n];
-    }
+    public static string PlainGenericMethodDefaults() =>
+        Sized<int>(2)[0] + "|" + (Sized<string>(2)[1] == null);
 
     private static T[] References<T>(int n)
         where T : class => new T[n];

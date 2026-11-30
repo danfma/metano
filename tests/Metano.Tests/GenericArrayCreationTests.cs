@@ -7,6 +7,31 @@ namespace Metano.Tests;
 public class GenericArrayCreationTests
 {
     [Test]
+    public async Task PlainGenericMethod_SizedArrayTriggersReification()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [Transpile]
+            public static class Arrays
+            {
+                public static T[] Make<T>(int n) => new T[n];
+                public static int[] Integers() => Make<int>(2);
+                public static string[] Strings() => Make<string>(2);
+            }
+            """
+        );
+
+        var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+        await Assert
+            .That(files["arrays.ts"])
+            .Contains("arrayWithDefaults<T>(arrayLength(n), T$type)");
+        await Assert.That(files["arrays.ts"]).Contains("Arrays.make<number>(2, Int32Type)");
+        await Assert.That(files["arrays.ts"]).Contains("Arrays.make<string>(2, StringType)");
+    }
+
+    [Test]
     public async Task ReferenceArrays_AreExplicitlyTypedAndFilledWithNull()
     {
         var files = TranspileHelper.Transpile(
@@ -37,22 +62,13 @@ public class GenericArrayCreationTests
             [Transpile]
             public static class Arrays
             {
-                public static T[] Reified<T>(int n)
-                {
-                    var name = typeof(T).Name;
-                    return new T[n];
-                }
-                public static T[] Values<T>(int n) where T : struct
-                {
-                    var name = typeof(T).Name;
-                    return new T[n];
-                }
+                public static T[] Reified<T>(int n) => new T[n];
+                public static T[] Values<T>(int n) where T : struct => new T[n];
             }
             [Transpile]
             public class Slots<T>
             {
                 public Slots() { }
-                public string Kind() => typeof(T).Name;
                 public T[] Make(int n) => new T[n];
             }
             """
@@ -100,9 +116,9 @@ public class GenericArrayCreationTests
     [Arguments("where T : notnull")]
     [Arguments("where T : struct")]
     [Arguments("where T : unmanaged")]
-    public async Task WithoutAReifiedDefault_ReportsUnsupported(string constraint)
+    public async Task SizedGenericArrays_ReifyTheirOwnDefault(string constraint)
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
             [Transpile]
             public static class Arrays
@@ -112,9 +128,14 @@ public class GenericArrayCreationTests
             """
         );
 
+        await Assert.That(diagnostics).IsEmpty();
         await Assert
-            .That(diagnostics.Count(d => d.Code == DiagnosticCodes.UnsupportedFeature))
-            .IsEqualTo(1);
+            .That(files["arrays.ts"])
+            .Contains("arrayWithDefaults<T>(arrayLength(n), T$type)");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
     }
 
     [Test]
