@@ -5450,7 +5450,12 @@ public sealed partial class IrExpressionExtractor
                 type,
                 [new IrArgument(new IrObjectLiteral(properties))],
                 IsObjectArgsCtor: true
-            );
+            )
+            {
+                HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(
+                    ctor
+                ),
+            };
 
             return ApplyInitializer(objectArgsCreation, typeSymbol, initializer);
         }
@@ -5482,6 +5487,7 @@ public sealed partial class IrExpressionExtractor
                 )
                 : null,
             ExpandedParamsIndex = overload is null ? ExpandedParamsIndexOf(ctor, args) : null,
+            HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(ctor),
         };
 
         var constructed = chain?.Bind(BindExceptionArguments(creation))

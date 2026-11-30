@@ -656,6 +656,13 @@ public sealed record IrNewExpression(
     /// otherwise.
     /// </summary>
     public int? ExpandedParamsIndex { get; init; }
+
+    /// <summary>
+    /// Whether a class type parameter is absent from the chosen constructor's
+    /// original parameter types (#838). A target with constructor type inference
+    /// must then retain the constructed type arguments.
+    /// </summary>
+    public bool HasUnreferencedConstructorTypeParameter { get; init; }
 }
 
 /// <summary>

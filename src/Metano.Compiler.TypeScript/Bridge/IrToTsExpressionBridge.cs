@@ -2991,6 +2991,7 @@ public static partial class IrToTsExpressionBridge
     private static bool KeepsTypeArguments(IrNewExpression ne) =>
         ne.Type is IrSetTypeRef or IrMapTypeRef or IrCollectionTypeRef
         || ne is { Arguments.Count: 0, Type: IrNamedTypeRef { TypeArguments.Count: > 0 } }
+        || ne.HasUnreferencedConstructorTypeParameter
         || ne.Type is IrNamedTypeRef { ContainerTypeArguments.Count: > 0 };
 
     private static IReadOnlyList<TsType>? ConstructedTypeArgumentsOf(
