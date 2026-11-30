@@ -41,8 +41,25 @@ public class SingleVirtualLeaf : SingleVirtualGap
     public string Run(bool flag) => "flag";
 }
 
+public class HideBase
+{
+    public virtual string Reset() => "base";
+}
+
+public class HideMid : HideBase
+{
+    public new string Reset() => "mid";
+}
+
 public static class SingleOverrideOverloadProbes
 {
+    public static string NewHidesReservedVirtual()
+    {
+        var mid = new HideMid();
+        HideBase asBase = mid;
+        return asBase.Reset() + ":" + mid.Reset();
+    }
+
     public static string ThroughAbstractBase()
     {
         var signal = new UpdateSignal<int>(4);

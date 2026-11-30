@@ -55,7 +55,7 @@
     <None Include="Expected/**/*.tsx" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Expected/**/*.dart" CopyToOutputDirectory="PreserveNewest" />
     <None
-      Include="Expected/final-fix-noemit-extension-host.txt"
+      Include="Expected/final-fix-emitted-host-extension-host.txt"
       CopyToOutputDirectory="PreserveNewest"
     />
     <!-- The build tests (#433, #328) evaluate the shipped MSBuild targets, copied side by

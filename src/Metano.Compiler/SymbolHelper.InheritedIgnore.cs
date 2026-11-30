@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Metano.Annotations;
 using Microsoft.CodeAnalysis;
@@ -8,10 +7,47 @@ namespace Metano.Compiler;
 public static partial class SymbolHelper
 {
     /// <summary>The ignore answer per actual symbol and target, without retaining symbols.</summary>
-    private static readonly ConditionalWeakTable<
-        ISymbol,
-        ConcurrentDictionary<(bool HasTarget, TargetLanguage Target), bool>
-    > IgnoreResults = new();
+    private static readonly ConditionalWeakTable<ISymbol, IgnoreAnswers> IgnoreResults = new();
+
+    /// <summary>
+    /// Three tri-state slots (untargeted, TypeScript, Dart): 0 unknown, 1 false, 2 true.
+    /// A racing writer stores the same deterministic answer.
+    /// </summary>
+    private sealed class IgnoreAnswers
+    {
+        private int _untargeted;
+        private int _typeScript;
+        private int _dart;
+
+        public bool GetOrCompute(ISymbol symbol, TargetLanguage? target)
+        {
+            ref var slot = ref SlotFor(target);
+            var known = Volatile.Read(ref slot);
+
+            if (known != 0)
+                return known == 2;
+
+            var answer = ComputeIgnore(symbol, target);
+            Volatile.Write(ref slot, answer ? 2 : 1);
+
+            return answer;
+        }
+
+        private ref int SlotFor(TargetLanguage? target)
+        {
+            switch (target)
+            {
+                case null:
+                    return ref _untargeted;
+                case TargetLanguage.TypeScript:
+                    return ref _typeScript;
+                case TargetLanguage.Dart:
+                    return ref _dart;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(target), target, null);
+            }
+        }
+    }
 
     private static bool ComputeIgnore(ISymbol symbol, TargetLanguage? target) =>
         HasTargetableFlag(symbol, "Ignore", target)

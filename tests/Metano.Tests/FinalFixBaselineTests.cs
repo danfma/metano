@@ -20,6 +20,22 @@ public class FinalFixBaselineTests
     }
 
     [Test]
+    public async Task NewHidingAnEmittedVirtual_TakesTheFastPathNameAndKeepsBaseDispatch()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public class Base { public virtual string Reset() => "base"; }
+            [Transpile]
+            public class Mid : Base { public new string Reset() => "mid"; }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+        await TranspileHelper.AssertGolden("final-fix-virtual-hiding.ts", files["mid.ts"]);
+    }
+
+    [Test]
     public async Task Dart_SingleInterfaceAnchoredAncestor_IsByteIdentical()
     {
         var (files, _) = DartTranspileHelper.Transpile(
@@ -69,16 +85,25 @@ public class FinalFixBaselineTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
+    [Arguments("emitted host")]
+    [Arguments("import")]
+    [Arguments("external")]
     public async Task BoundExtensionHost_NestedTypesAndInitialization_KeepBaselineEmission(
-        bool imported
+        string variant
     )
     {
+        var imported = variant != "emitted host";
+        var attribute = variant switch
+        {
+            "import" => "Import(\"Host\", \"acme-host\")",
+            "external" => "External",
+            _ => "",
+        };
+
         var (files, _) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
-            public class NoEmitAttribute : System.Attribute { }
-            [Transpile, {{(imported ? "Import(\"Host\", \"acme-host\")" : "NoEmit")}}]
+            using Metano.Annotations.TypeScript;
+            [Transpile{{(attribute == "" ? "" : ", " + attribute)}}]
             public static class Host
             {
                 public static int Value = 3;
@@ -104,13 +129,13 @@ public class FinalFixBaselineTests
 
         foreach (var file in files)
         {
-            // Main's NoEmit host namespace retains module-load code (and its
+            // Main's emitted host namespace retains module-load code (and its
             // consumer references a missing static field). Preserve these
             // baseline bytes as a snapshot, not an executable tree-shaking golden.
             var filename = !imported && file.Key == "host.ts" ? "host.txt" : file.Key;
 
             await TranspileHelper.AssertGolden(
-                $"final-fix-{(imported ? "import" : "noemit")}-extension-{filename}",
+                $"final-fix-{variant.Replace(' ', '-')}-extension-{filename}",
                 file.Value
             );
         }
