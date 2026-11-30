@@ -44,8 +44,8 @@
     <_MetanoBuildCommonHash>$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('$(MSBuildThisFileFullPath)'))))</_MetanoBuildCommonHash>
   </PropertyGroup>
 
-  <!-- FR-035/FR-036 (#857): the SDK's compiler-visible-property projection uses the same
-       dynamic property expansion below. Quoting belongs to one shared task, not each target. -->
+  <!-- FR-035/FR-036 (#857): Configuration alone is automatic; other globals are explicit.
+       Quoting belongs to one shared task, not each target. -->
   <UsingTask
     TaskName="MetanoQuoteProperties"
     TaskFactory="RoslynCodeTaskFactory"
@@ -121,14 +121,7 @@
                 if (property.GetMetadata("Value").Length == 0 && !explicitlyForwarded)
                     return false;
 
-                if (explicitlyForwarded || property.GetMetadata("BuildConfiguration") == "true")
-                    return true;
-
-                // Generator visibility does not make project identity/path values safe
-                // globals: MSBuildWorkspace also evaluates every ProjectReference with them.
-                return !Regex.IsMatch(name,
-                    "^_|^(TargetFramework|TargetPlatform)|^(StartupObject|ProjectDir|RootNamespace|EntryPointFilePath|ProjectTypeGuids|UsingMicrosoftNETSdkWeb|PlatformNeutralAssembly|ApplicationManifest|ApplicationIcon)$|(Path|Paths|Dir|Dirs|Directory|Directories)$",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                return true;
             }
 
         }
@@ -141,13 +134,7 @@
     <ItemGroup>
       <_MetanoForwardedProperty Remove="@(_MetanoForwardedProperty)" />
       <_MetanoPropertyArg Remove="@(_MetanoPropertyArg)" />
-      <_MetanoForwardedProperty Include="Configuration;Platform" BuildConfiguration="true" />
-      <_MetanoForwardedProperty
-        Include="TargetFramework"
-        BuildConfiguration="true"
-        Condition="'$(TargetFramework)' != ''"
-      />
-      <_MetanoForwardedProperty Include="@(CompilerVisibleProperty)" />
+      <_MetanoForwardedProperty Include="Configuration" />
       <_MetanoForwardedProperty Include="$(MetanoForwardedProperties)" Explicit="true" />
       <_MetanoForwardedProperty>
         <Value>$(%(_MetanoForwardedProperty.Identity))</Value>

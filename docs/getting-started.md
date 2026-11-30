@@ -495,6 +495,26 @@ else keeps the `types` / `import` (dist) resolution. Regenerating an existing
 `package.json` adds the condition to the entries Metano manages and leaves
 conditions you added by hand where they are.
 
+## MSBuild properties and source generators
+
+The standalone TypeScript and Dart CLIs evaluate project defaults unless you pass
+repeatable global properties, for example `--property Configuration=Release
+--property Style=B`. Each flag is `Name=Value` (split at the first `=`); empty values
+are supported and a repeated name uses its last value, case-insensitively. These
+properties reach `MSBuildWorkspace` and its source-generator execution.
+
+The build integration automatically forwards only non-empty `Configuration`,
+matching `dotnet build -c`. `Platform`, `TargetFramework` and
+`CompilerVisibleProperty` values are not automatically forwarded.
+Add `<MetanoForwardedProperties>Style;AnotherProperty</MetanoForwardedProperties>`
+to explicitly forward additional names, including empty values. Reserved
+`MSBuild*` names are never forwarded. Every explicit property is an MSBuild global
+and applies to ProjectReferences, exactly like `dotnet build -p:Name=Value`;
+opt in only when that override is intended for all referenced projects.
+Property changes invalidate the transpilation cache.
+Values are shell-quoted; Windows Exec rejects multiline values rather than silently
+changing them. This corrects baseline FR-035/FR-036 (#857).
+
 ## Where to go next
 
 - **[Attribute Reference](attributes.md)** — Learn every attribute Metano supports
@@ -505,27 +525,3 @@ conditions you added by hand where they are.
   - [SampleTodo](../samples/SampleTodo/README.md) — basic records + enums
   - [SampleTodo.Service](../samples/SampleTodo.Service/README.md) — Hono CRUD
   - [SampleIssueTracker](../samples/SampleIssueTracker/README.md) — complex domain
-# MSBuild properties and source generators
-
-The standalone TypeScript and Dart CLIs evaluate project defaults unless you pass
-repeatable global properties, for example `--property Configuration=Release
---property Style=B`. Each flag is `Name=Value` (split at the first `=`); empty values
-are supported and a repeated name uses its last value, case-insensitively. These
-properties reach `MSBuildWorkspace` and its source-generator execution.
-
-The build integration forwards non-empty `Configuration`, `Platform`,
-`TargetFramework`, and safe non-empty `CompilerVisibleProperty` values. Automatic
-forwarding excludes per-project identity (`ProjectDir`, `RootNamespace`,
-`TargetFramework*`, `TargetPlatform*`, `EntryPointFilePath`, SDK project-kind flags),
-private SDK names starting with `_`, `StartupObject`, and path properties (names
-ending in `Path(s)`, `Dir(s)`, or `Directory/Directories`,
-plus `ApplicationManifest`/`ApplicationIcon`), so referenced projects keep their
-own evaluation. Reserved `MSBuild*` names are never forwarded.
-The broad Path/Dir suffix exclusion also covers custom compiler-visible paths;
-list a custom path explicitly to forward it.
-Add `<MetanoForwardedProperties>Style;AnotherProperty</MetanoForwardedProperties>`
-to explicitly forward additional non-reserved names, including empty values or
-otherwise excluded project-specific names. Explicit global overrides also apply
-to ProjectReferences. Property changes invalidate the transpilation cache.
-Values are shell-quoted; Windows Exec rejects multiline values rather than silently
-changing them. This corrects baseline FR-035/FR-036 (#857).

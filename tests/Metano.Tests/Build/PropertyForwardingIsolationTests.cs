@@ -7,7 +7,7 @@ namespace Metano.Tests.Build;
 public partial class PropertyForwardingTests
 {
     [Test]
-    public async Task AutomaticForwarding_ExcludesIdentityReservedPathsAndEmptyValues()
+    public async Task AutomaticForwarding_OnlyConfigurationAndExplicitOptIns()
     {
         var root = CreateIsolationRoot();
 
@@ -29,16 +29,17 @@ public partial class PropertyForwardingTests
                     <RootNamespace>ConsumerIdentity</RootNamespace>
                     <GeneratedFilesOutputPath>{{root}}/generated</GeneratedFilesOutputPath>
                     <Style>custom</Style>
+                    <AutomaticStyle>must-not-forward</AutomaticStyle>
                     <_PrivateSdkFlag>consumer</_PrivateSdkFlag>
                     <StartupObject>ConsumerEntry</StartupObject>
-                    <MetanoForwardedProperties>ExplicitEmpty;Empty;Style</MetanoForwardedProperties>
+                    <MetanoForwardedProperties>ExplicitEmpty;Empty;Style;MSBuildProjectDirectory</MetanoForwardedProperties>
                   </PropertyGroup>
                   <ItemGroup>
-                    <CompilerVisibleProperty Include="MSBuildProjectDirectory;ProjectDir;RootNamespace;TargetFrameworkIdentifier;TargetFrameworkVersion;EntryPointFilePath;GeneratedFilesOutputPath;Empty;ImplicitEmpty;Style;_PrivateSdkFlag;StartupObject" />
+                    <CompilerVisibleProperty Include="MSBuildProjectDirectory;ProjectDir;RootNamespace;TargetFrameworkIdentifier;TargetFrameworkVersion;EntryPointFilePath;GeneratedFilesOutputPath;Empty;ImplicitEmpty;Style;AutomaticStyle;_PrivateSdkFlag;StartupObject" />
                   </ItemGroup>
                   <Import Project="{{targets}}" />
                   <Target Name="Forward" DependsOnTargets="_MetanoProjectProperties">
-                    <Exec Command="python3 collect.py @(_MetanoPropertyArg->'%(Argument)', ' ')" />
+                    <Exec Command="perl -e 'alarm 120; exec @ARGV' bun collect.mjs @(_MetanoPropertyArg->'%(Argument)', ' ')" />
                   </Target>
                 </Project>
                 """
@@ -56,8 +57,8 @@ public partial class PropertyForwardingTests
             var arguments = ReadForwardedArguments(root);
 
             await Assert.That(arguments).Contains("Configuration=Debug");
-            await Assert.That(arguments).Contains("Platform=AnyCPU");
-            await Assert.That(arguments).Contains("TargetFramework=net10.0");
+            await Assert.That(arguments).DoesNotContain("Platform=AnyCPU");
+            await Assert.That(arguments).DoesNotContain("TargetFramework=net10.0");
             await Assert.That(arguments).Contains("Style=custom");
             await Assert.That(arguments).Contains("ExplicitEmpty=");
             await Assert.That(arguments).Contains("Empty=");
@@ -72,14 +73,7 @@ public partial class PropertyForwardingTests
                         .Where(argument => argument.Contains('='))
                         .Select(argument => argument.Split('=')[0])
                 )
-                .IsEquivalentTo([
-                    "Configuration",
-                    "Platform",
-                    "TargetFramework",
-                    "Style",
-                    "ExplicitEmpty",
-                    "Empty",
-                ]);
+                .IsEquivalentTo(["Configuration", "Style", "ExplicitEmpty", "Empty"]);
         }
         finally
         {
@@ -240,8 +234,8 @@ public partial class PropertyForwardingTests
 
     private static void WriteArgumentCollector(string root) =>
         File.WriteAllText(
-            Path.Combine(root, "collect.py"),
-            "import json, sys\nwith open('arguments.json', 'w') as output: json.dump(sys.argv[1:], output)\n"
+            Path.Combine(root, "collect.mjs"),
+            "import { writeFileSync } from 'node:fs';\nwriteFileSync('arguments.json', JSON.stringify(process.argv.slice(2)));\n"
         );
 
     private static string[] ReadForwardedArguments(string root) =>

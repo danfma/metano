@@ -30,14 +30,7 @@ public partial class PropertyForwardingTests
     [Test]
     public async Task GeneratorSeesDefaultsStandaloneAndOuterPropertiesThroughExec()
     {
-        var root = Directory
-            .CreateDirectory(
-                Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "tests/Metano.Tests/obj/property-forwarding-" + Guid.NewGuid().ToString("N")
-                )
-            )
-            .FullName;
+        var root = CreateIsolationRoot();
 
         try
         {
@@ -135,7 +128,7 @@ public partial class PropertyForwardingTests
                         "Exec",
                         new XAttribute(
                             "Command",
-                            "python3 collect.py @(_MetanoPropertyArg->'%(Argument)', ' ')"
+                            "perl -e 'alarm 120; exec @ARGV' bun collect.mjs @(_MetanoPropertyArg->'%(Argument)', ' ')"
                         )
                     ),
                     new XElement(
@@ -151,10 +144,7 @@ public partial class PropertyForwardingTests
 
         document.Save(project);
 
-        File.WriteAllText(
-            Path.Combine(root, "collect.py"),
-            "import json, sys\nwith open('arguments.json', 'w') as output: json.dump(sys.argv[1:], output)\n"
-        );
+        WriteArgumentCollector(root);
 
         var restore = await RunDotnet(
             root,
