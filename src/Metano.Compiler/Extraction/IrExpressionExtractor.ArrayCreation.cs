@@ -44,8 +44,10 @@ public sealed partial class IrExpressionExtractor
 
     private bool CanExtractArrayLiteral(ExpressionSyntax creation) =>
         !_context.LowersGenericArrayCreation
-        || (_semantic.GetTypeInfo(creation).Type ?? _semantic.GetTypeInfo(creation).ConvertedType)
-            is IArrayTypeSymbol { Rank: 1 };
+        || (
+            _semantic.GetTypeInfo(creation) is var info
+            && (info.Type ?? info.ConvertedType) is IArrayTypeSymbol { Rank: 1 }
+        );
 
     private IrExpression? SizedArrayElementDefault(ITypeSymbol elementType, SyntaxNode site)
     {
