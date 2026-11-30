@@ -2150,6 +2150,24 @@ Product requirements added after the migration (normative; each one is traced by
   Tests: `tests/Metano.Tests/CrtpStaticConstructionTests.cs`; conformance `CrtpStaticProbes`
   (Bun and Node).
 
+- **FR-114** (opt-in inherited ignore, #856, decision W16-1, all targets):
+  1. `IgnoreAttribute.Inherited` is a named `bool` property, default `false`.
+     `[Ignore(Inherited = true)]` applies to all targets;
+     `[Ignore(TargetLanguage.X, Inherited = true)]` applies only to target `X`.
+  2. A method, property or event is ignored when any declaration in its overridden
+     chain carries an applicable inherited ignore, or any interface member it
+     implements carries one. The rule follows the entire override chain and
+     constructed interface mappings, including metadata from referenced assemblies.
+     A hiding member is not an override; plain `[Ignore]` and `Inherited = false`
+     preserve their existing non-inheriting behavior. Ignoring a type does not opt
+     its members into this rule.
+  3. Ignored members contribute no emitted signature or body. References from their
+     dropped bodies and accessors do not raise `MS0013`; references to them from
+     emitted code still raise `MS0013`. One target-aware `SymbolHelper.HasIgnore`
+     rule governs both extraction and reference validation.
+  Tests: `tests/Metano.Tests/InheritedIgnoreTests.cs`; conformance
+  `InheritedIgnoreProbes` (Bun and Node).
+
 ### Key Entities
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.

@@ -88,4 +88,11 @@ public sealed class IgnoreAttribute : Attribute
     /// <summary>The target this ignore applies to, or <c>null</c> for the
     /// untargeted (global) form.</summary>
     public TargetLanguage? Target { get; }
+
+    /// <summary>
+    /// Opts methods, properties and events into ignoring their overrides and
+    /// interface implementations for this attribute's target (FR-114).
+    /// Defaults to <c>false</c>; plain ignores remain non-inheriting.
+    /// </summary>
+    public bool Inherited { get; set; }
 }

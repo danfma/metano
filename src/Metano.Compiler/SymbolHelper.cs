@@ -13,7 +13,7 @@ namespace Metano.Compiler;
 /// Methods that are TypeScript/JavaScript-specific (camelCase identifiers, JS reserved
 /// words, [Emit] string templates) live in the TypeScript target instead.
 /// </summary>
-public static class SymbolHelper
+public static partial class SymbolHelper
 {
     /// <summary>
     /// Arity of the widest C# tuple whose elements sit side by side: from the
@@ -285,8 +285,8 @@ public static class SymbolHelper
         HasAttribute(symbol, "Flags") || HasAttribute(symbol, "FlagsAttribute");
 
     /// <summary>
-    /// Backwards-compatible overload: returns true when <em>any</em> <c>[Ignore]</c>
-    /// is present, targeted or not. Callers that know which backend they are
+    /// Target-agnostic overload: matches untargeted <c>[Ignore]</c>, including
+    /// opt-in inheritance (FR-114). Callers that know which backend they are
     /// emitting for should prefer the target-aware overload below so a
     /// <c>[Ignore(TargetLanguage.Dart)]</c> doesn't silently suppress a member
     /// on the TS side.
@@ -299,9 +299,11 @@ public static class SymbolHelper
     /// the given <paramref name="target"/>. Per-target occurrences for a
     /// different target are treated as absent — they do not suppress the
     /// member on the current target.
+    /// An applicable <c>Inherited = true</c> occurrence on an overridden
+    /// declaration or implemented interface member also ignores this member.
     /// </summary>
     public static bool HasIgnore(this ISymbol symbol, TargetLanguage? target) =>
-        HasTargetableFlag(symbol, "Ignore", target);
+        HasTargetableFlag(symbol, "Ignore", target) || HasInheritedIgnore(symbol, target);
 
     /// <summary>
     /// The interfaces that reach <paramref name="type"/>'s emitted heritage clause
@@ -369,15 +371,25 @@ public static class SymbolHelper
     private static bool HasTargetableFlag(
         ISymbol symbol,
         string attributeShortName,
-        TargetLanguage? target
+        TargetLanguage? target,
+        bool requireInherited = false
     )
     {
         var attributeName = attributeShortName + "Attribute";
+
         foreach (var attr in symbol.GetAttributes())
         {
             if (
                 attr.AttributeClass?.Name != attributeShortName
                 && attr.AttributeClass?.Name != attributeName
+            )
+                continue;
+
+            if (
+                requireInherited
+                && !attr.NamedArguments.Any(argument =>
+                    argument.Key == "Inherited" && argument.Value.Value is true
+                )
             )
                 continue;
 
@@ -397,6 +409,7 @@ public static class SymbolHelper
             )
                 return true;
         }
+
         return false;
     }
 

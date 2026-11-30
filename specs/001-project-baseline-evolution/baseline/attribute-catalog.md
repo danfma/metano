@@ -19,6 +19,19 @@ project. Migrated from `old-spec/09-attribute-catalog.md` and **corrected agains
 | `[TranspileAssembly]` | Transpile all public types in the assembly (opt-out via `[Ignore]`). | `Annotations/TranspileAssemblyAttribute.cs` |
 | `[Ignore]` | Mark a type/member as .NET-only (all targets, or one via `[Ignore(TargetLanguage.X)]`). Ignored types do not emit and may not be referenced by transpilable code (→ MS0013), except that an interface ignored for the active target in a transpilable type's base list is erased from `implements`/`extends` in every target it is ignored for (replaced by its non-ignored base interfaces), references inside attribute applications (e.g. `[JsonConverter(typeof(X))]`) are allowed because attributes are never emitted — `[JsonSerializable(typeof(X))]`, which drives emission, still raises — `nameof` arguments are allowed (they fold to a string constant), and source-generator output is not scanned. Replaces former `[NoTranspile]`/`[NoEmit]`. | `Annotations/IgnoreAttribute.cs` |
 
+#### Opt-in inherited ignore (FR-114, #856)
+
+`IgnoreAttribute.Inherited` is a named `bool` property with default `false`.
+`[Ignore(Inherited = true)]` ignores overrides and implementations on all targets;
+`[Ignore(TargetLanguage.X, Inherited = true)]` does so only on target `X`.
+Methods, properties and events inherit this opt-in through their complete override
+chains and implemented interface members, including constructed generic interfaces
+and referenced-assembly metadata. Plain `[Ignore]`, `Inherited = false`, and hiding
+members retain their existing behavior. A type-level ignore does not implicitly
+mark its members for inherited ignore. Dropped signatures, bodies and accessors do
+not raise ignored-reference diagnostics; references to an ignored member from
+emitted code still raise `MS0013`.
+
 ### Naming & emission shape
 
 | Attribute | Purpose | Code |
