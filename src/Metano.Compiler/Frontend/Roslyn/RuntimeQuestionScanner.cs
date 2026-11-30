@@ -96,10 +96,6 @@ internal sealed class RuntimeQuestionScanner
 
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
-        && !(
-            member is IMethodSymbol { AssociatedSymbol: { } owner }
-            && SymbolHelper.HasIgnore(owner, _target)
-        )
         && !_generatedSources.DeclaresOnlyGeneratedCode(member);
 
     private void ScanType(INamedTypeSymbol type)

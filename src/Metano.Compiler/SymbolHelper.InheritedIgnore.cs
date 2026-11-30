@@ -5,6 +5,14 @@ namespace Metano.Compiler;
 
 public static partial class SymbolHelper
 {
+    private static ISymbol? AssociatedIgnoreOwner(ISymbol symbol) =>
+        symbol switch
+        {
+            IMethodSymbol method => method.AssociatedSymbol,
+            IFieldSymbol field => field.AssociatedSymbol,
+            _ => null,
+        };
+
     /// <summary>
     /// FR-114: only an applicable attribute's own Inherited flag propagates.
     /// Walk each declaration's interface mappings as well as its override chain,

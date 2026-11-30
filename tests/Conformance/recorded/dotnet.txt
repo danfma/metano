@@ -1133,6 +1133,7 @@ ReifiedTypeParameterProbes.transitiveForwarding = True|False
 ReifiedTypeParameterProbes.typeOfParameter = RtCircle|Int32
 RenamedSameNameProbes.renamedArity = 1,2,b
 RenamedSameNameProbes.renamedFactory = 42
+ReviewRound2IgnoreProbes.droppedAccessorConstruction = 7
 Round2Probes.assignExpr = a55-6z
 Round2Probes.bangMember = an1Q
 Round2Probes.boolExprs = vTrue|True|True|True|True|False|True|True|y|True

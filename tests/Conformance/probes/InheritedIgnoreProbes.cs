@@ -5,17 +5,17 @@ namespace Conformance;
 public abstract class DeclarativeView<T>
 {
     [Ignore(Inherited = true)]
-    protected abstract T Render();
+    protected abstract T Description { get; }
 
     [Ignore(Inherited = true)]
-    protected abstract T Description { get; }
+    protected abstract T Render();
 }
 
 public sealed class GeneratedView : DeclarativeView<int>
 {
-    protected override int Render() => DeclarativeStub.Make();
-
     protected override int Description => DeclarativeStub.Make();
+
+    protected override int Render() => DeclarativeStub.Make();
 
     public int Build() => 9;
 }

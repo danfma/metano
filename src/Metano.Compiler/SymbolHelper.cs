@@ -303,7 +303,9 @@ public static partial class SymbolHelper
     /// declaration or implemented interface member also ignores this member.
     /// </summary>
     public static bool HasIgnore(this ISymbol symbol, TargetLanguage? target) =>
-        HasTargetableFlag(symbol, "Ignore", target) || HasInheritedIgnore(symbol, target);
+        HasTargetableFlag(symbol, "Ignore", target)
+        || HasInheritedIgnore(symbol, target)
+        || (AssociatedIgnoreOwner(symbol) is { } owner && HasIgnore(owner, target));
 
     /// <summary>
     /// The interfaces that reach <paramref name="type"/>'s emitted heritage clause
