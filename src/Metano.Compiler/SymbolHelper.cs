@@ -307,8 +307,7 @@ public static partial class SymbolHelper
             .GetValue(symbol, static _ => new())
             .GetOrAdd(
                 (target.HasValue, target.GetValueOrDefault()),
-                static (key, queried) =>
-                    ComputeIgnore(queried, key.HasTarget ? key.Target : null),
+                static (key, queried) => ComputeIgnore(queried, key.HasTarget ? key.Target : null),
                 symbol
             );
 

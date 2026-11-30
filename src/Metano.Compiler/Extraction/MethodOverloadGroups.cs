@@ -284,7 +284,9 @@ internal static partial class MethodOverloadGroups
     private static bool IsVirtualInstanceMember(GroupMember member) =>
         !member.IsStatic
         && member.Declaration
-            is { IsVirtual: true } or { IsAbstract: true } or { IsOverride: true };
+            is { IsVirtual: true }
+                or { IsAbstract: true }
+                or { IsOverride: true };
 
     /// <summary>
     /// Whether the override chain of <paramref name="member"/> ends in a virtual
