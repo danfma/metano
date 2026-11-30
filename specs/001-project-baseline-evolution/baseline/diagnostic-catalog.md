@@ -14,6 +14,31 @@ Metano's stable diagnostic contract. Source of truth: the diagnostic-code consta
 Each diagnostic carries: severity, stable code, message, optional source location. Stable codes are
 part of the transpiler contract (ADR-0010) and are searchable across docs, tests, issues, and ADRs.
 
+## MS0001 errors for unavailable inherited-override dispatch (#841)
+
+These TypeScript causes use the existing `UnsupportedFeature` code with **Error**
+severity, not the warning convention of other unsupported expressions. Default
+diagnostic policy fails the run; `NoWarn=MS0001` does not suppress an Error.
+
+- **UnavailableOverloadDispatcher**: a bound invocation or method-group reference
+  belongs to a reserved-name group with no dispatcher, and the fast-path name is
+  unavailable (typically an unpinned metadata-only overload). Report at the call
+  or reference; retain the parseable throwing expression. Pin the overload with
+  an applicable `[Name]` or make its source IR available.
+- **UndispatchedOverrideShapeReporter**: report at a declared member (the type
+  location if a group has only synthesized members) when preserving the inherited
+  plain-name virtual would conflict with multiple undispatched override roots,
+  any kept transpiled interface implementation in a reserved group (including an
+  unanchored single-member interface), or an interface-anchored instance
+  dispatcher above an ancestor-reserved plain name. The run fails rather than
+  silently emitting an interface call to the wrong body or shadowing base dispatch.
+
+Contract: spec 013 DECIDED-36 (supersedes DECIDED-29), baseline FR-050.
+Code: `Extraction/IrExpressionExtractor.cs`,
+`Extraction/UndispatchedOverrideShapeReporter.cs`.
+Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
+`tests/Metano.Tests/ReviewRound3OverrideTests.cs`.
+
 ## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0073`)
 
 | Code | Symbolic name | Meaning |
