@@ -18,12 +18,22 @@ internal static class UndispatchedOverrideShapeReporter
 
             var interfaceConflict =
                 group.RequiresDistinctNames
-                && group.Members.Any(member =>
-                    member.Anchor?.Root
-                        is DeclaredRoot { Method.ContainingType.TypeKind: TypeKind.Interface }
+                && group.DeclaredMembers.Any(member =>
+                    MethodOverloadGroups.ImplementsTranspiledInterfaceMember(
+                        type,
+                        member.Symbol,
+                        policy.Target
+                    )
                 );
 
-            if (!multipleRoots && !interfaceConflict)
+            var inheritedInterfaceConflict =
+                group.Members.Any(member =>
+                    !member.IsStatic
+                    && member.Anchor?.Root
+                        is DeclaredRoot { Method.ContainingType.TypeKind: TypeKind.Interface }
+                ) && MethodOverloadGroups.AncestorReservesName(type, group.Name, policy);
+
+            if (!multipleRoots && !interfaceConflict && !inheritedInterfaceConflict)
                 continue;
 
             ExtractionDiagnostics.Report(
@@ -34,7 +44,7 @@ internal static class UndispatchedOverrideShapeReporter
                         + (
                             multipleRoots
                                 ? "alongside multiple undispatched override roots."
-                                : "alongside an overloaded interface dispatcher."
+                                : "alongside a transpiled interface implementation."
                         ),
                     group.DeclaredMembers.First().Symbol.Locations.FirstOrDefault()
                 )

@@ -246,6 +246,16 @@ internal static partial class MethodOverloadGroups
         )
             return false;
 
+        return AncestorReservesName(type, name, policy);
+    }
+
+    /// <summary>The nearest emitted instance group owns the plain name, regardless of interface anchors.</summary>
+    internal static bool AncestorReservesName(
+        INamedTypeSymbol type,
+        string name,
+        OverloadGroupingPolicy policy
+    )
+    {
         for (var parent = type.BaseType; parent is not null; parent = parent.BaseType)
         {
             if (!EmittedTypes.IsEmittedBase(parent, policy.Target))

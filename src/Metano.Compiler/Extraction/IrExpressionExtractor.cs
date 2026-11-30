@@ -414,21 +414,27 @@ public sealed partial class IrExpressionExtractor
     private static IrUnsupportedExpression ReportUnsupported(
         SyntaxNode node,
         string kind,
-        string? message = null
+        string? message = null,
+        MetanoDiagnosticSeverity severity = MetanoDiagnosticSeverity.Warning
     )
     {
         ReportUnsupportedFeature(
             node,
-            message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler."
+            message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler.",
+            severity
         );
 
         return new IrUnsupportedExpression(kind);
     }
 
-    private static void ReportUnsupportedFeature(SyntaxNode node, string message) =>
+    private static void ReportUnsupportedFeature(
+        SyntaxNode node,
+        string message,
+        MetanoDiagnosticSeverity severity = MetanoDiagnosticSeverity.Warning
+    ) =>
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Warning,
+                severity,
                 DiagnosticCodes.UnsupportedFeature,
                 message,
                 node.GetLocation()
@@ -3149,7 +3155,8 @@ public sealed partial class IrExpressionExtractor
             return ReportUnsupported(
                 node,
                 "UnavailableOverloadDispatcher",
-                $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name]."
+                $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
+                MetanoDiagnosticSeverity.Error
             );
 
         if (reference is not IrMemberAccess access)
@@ -3347,7 +3354,8 @@ public sealed partial class IrExpressionExtractor
             return ReportUnsupported(
                 inv,
                 "UnavailableOverloadDispatcher",
-                $"'{symbol.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name]."
+                $"'{symbol.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
+                MetanoDiagnosticSeverity.Error
             );
 
         // LINQ chain detection (#20 pipe lowering). When this invocation
