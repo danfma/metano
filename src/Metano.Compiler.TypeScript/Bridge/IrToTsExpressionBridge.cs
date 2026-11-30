@@ -800,16 +800,32 @@ public static partial class IrToTsExpressionBridge
 
     /// <summary>
     /// <c>new Array&lt;T&gt;(length).fill(default)</c> for <c>new T[length]</c>;
-    /// every slot shares the default, which the core keeps to literals and
-    /// immutable values. A <c>null</c> default drops the type argument: C#
-    /// types the slots as <c>T</c>, which a strict <c>Array&lt;T&gt;</c> filled
-    /// with <c>null</c> would reject.
+    /// shareable defaults use fill; a reified default uses a runtime helper
+    /// that creates mutable value defaults independently. A generic reference
+    /// element keeps its type argument and asserts the C# null default to T.
+    /// Concrete null defaults retain the existing erased array type argument.
     /// </summary>
     private static TsExpression MapArrayCreation(
         IrArrayCreation creation,
         IrToTsBridgeContext context
     )
     {
+        if (creation.ElementDefault is IrReifiedDefaultExpression reified)
+        {
+            return new TsCallExpression(
+                new TsRuntimeHelperReference("arrayWithDefaults"),
+                [
+                    CheckedArrayLength(
+                        AsArrayIndex(Map(creation.Length, context), creation.LengthKind),
+                        creation
+                    ),
+                    TypeParameterTsResolver.Resolve(reified.Type, context.TypeParameters)
+                        ?? new TsRuntimeHelperReference("UnknownType"),
+                ],
+                TypeArguments: [ArrayElementType(creation)]
+            );
+        }
+
         var array = new TsNewExpression(
             new TsIdentifier("Array"),
             [
@@ -840,6 +856,7 @@ public static partial class IrToTsExpressionBridge
 
     private static IReadOnlyList<TsType>? ArrayElementTypeArguments(IrArrayCreation creation) =>
         creation.ElementDefault is IrLiteral { Kind: IrLiteralKind.Null }
+        && creation.ElementType is not IrTypeParameterRef
             ? null
             : [ArrayElementType(creation)];
 
@@ -863,7 +880,20 @@ public static partial class IrToTsExpressionBridge
             creation.ElementType is IrNamedTypeRef
             && creation.ElementDefault is IrLiteral { Kind: IrLiteralKind.Int32 };
 
-        return isBareEnumZero ? new TsCastExpression(value, ArrayElementType(creation)) : value;
+        var isGenericNull =
+            creation is
+            {
+                ElementType: IrTypeParameterRef,
+                ElementDefault: IrLiteral { Kind: IrLiteralKind.Null },
+            };
+
+        return isGenericNull
+                ? new TsCastExpression(
+                    new TsCastExpression(value, new TsNamedType("unknown")),
+                    ArrayElementType(creation)
+                )
+            : isBareEnumZero ? new TsCastExpression(value, ArrayElementType(creation))
+            : value;
     }
 
     /// <summary>

@@ -384,7 +384,8 @@ public sealed partial class IrExpressionExtractor
                 receiver,
                 elementBinding.ArgumentList
             ),
-            ArrayCreationExpressionSyntax arr when arr.Initializer is not null => ArrayLiteralOf(
+            ArrayCreationExpressionSyntax arr
+                when arr.Initializer is not null && CanExtractArrayLiteral(arr) => ArrayLiteralOf(
                 arr,
                 arr.Initializer
             ),

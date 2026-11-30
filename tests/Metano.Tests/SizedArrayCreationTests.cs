@@ -51,7 +51,9 @@ public class SizedArrayCreationTests
     {
         var arrays = TranspileHelper.Transpile(Source)["arrays.ts"];
 
-        await Assert.That(arrays).Contains("return new Array(arrayLength(n)).fill(null);");
+        await Assert
+            .That(arrays)
+            .Contains("return new Array<T>(arrayLength(n)).fill(null as unknown as T);");
     }
 
     /// <summary>

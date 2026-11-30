@@ -14,10 +14,8 @@ public sealed partial class IrExpressionExtractor
     /// The <see cref="IrArrayCreation"/> of a sized one-dimensional array
     /// whose element default is a value every slot can share (a literal,
     /// an enum member, <c>Guid.Empty</c>); <c>null</c> for any other shape,
-    /// which stays unsupported — a type-parameter element included, unless
-    /// it is constrained to a reference type: <c>default(T)</c> is <c>0</c>
-    /// for <c>T = int</c>, which no shared literal spells.
-    /// Dart prints <c>List&lt;T&gt;.filled</c>, which has no <c>null</c> slots.
+    /// which stays unsupported. A target may also support a reified default;
+    /// it must then preserve distinct mutable value defaults in each slot.
     /// </summary>
     private IrArrayCreation? TryExtractSizedArray(ArrayCreationExpressionSyntax creation)
     {
@@ -30,12 +28,9 @@ public sealed partial class IrExpressionExtractor
         if (_semantic.GetTypeInfo(creation).Type is not IArrayTypeSymbol { Rank: 1 } array)
             return null;
 
-        if (array.ElementType is ITypeParameterSymbol { IsReferenceType: false })
-            return null;
+        var elementDefault = SizedArrayElementDefault(array.ElementType, creation);
 
-        var elementDefault = DefaultOrMarker(array.ElementType);
-
-        if (!IsShareableElementDefault(elementDefault))
+        if (elementDefault is null || !CanCreateArrayElements(elementDefault))
             return null;
 
         return new IrArrayCreation(
@@ -45,6 +40,25 @@ public sealed partial class IrExpressionExtractor
             SixtyFourBitKindOf(size),
             IsNonNegativeConstant(size)
         );
+    }
+
+    private bool CanExtractArrayLiteral(ArrayCreationExpressionSyntax creation) =>
+        !_context.LowersGenericArrayCreation
+        || _semantic.GetTypeInfo(creation).Type is IArrayTypeSymbol { Rank: 1 };
+
+    private IrExpression? SizedArrayElementDefault(ITypeSymbol elementType, SyntaxNode site)
+    {
+        if (elementType is not ITypeParameterSymbol { IsReferenceType: false } parameter)
+            return DefaultOrMarker(elementType);
+
+        if (!_context.LowersGenericArrayCreation)
+            return null;
+
+        var reified = MapTypeParameterWithScope(parameter, site);
+
+        return reified.Scope == IrTypeParameterScope.None
+            ? null
+            : new IrReifiedDefaultExpression(reified);
     }
 
     /// <summary>
@@ -61,15 +75,17 @@ public sealed partial class IrExpressionExtractor
         };
 
     /// <summary>
-    /// A default every slot can share: not the opaque struct marker nor a
-    /// struct construction, and not
+    /// A supported element default: a reified default the target can create,
+    /// or a value every slot can share (not the opaque struct marker nor a
+    /// struct construction), and not
     /// <c>null</c> for Dart, whose sound null safety rejects a
     /// <c>List&lt;T&gt;</c> filled with <c>null</c> where C# types the slots
     /// as <c>T</c>.
     /// </summary>
-    private bool IsShareableElementDefault(IrExpression elementDefault) =>
+    private bool CanCreateArrayElements(IrExpression elementDefault) =>
         elementDefault switch
         {
+            IrReifiedDefaultExpression => _context.LowersGenericArrayCreation,
             IrLiteral { Kind: IrLiteralKind.Default } => false,
             // One `new S()` filling every slot would alias them; C# gives
             // each slot its own zeroed struct.

@@ -161,6 +161,12 @@ public sealed record IrExtractionContext(
     public bool LowersInterpolatedStringHandlers { get; init; }
 
     /// <summary>
+    /// Whether the target supports sized generic arrays using available reified
+    /// defaults, and rejects rectangular initializers instead of flattening them (#840).
+    /// </summary>
+    public bool LowersGenericArrayCreation { get; init; }
+
+    /// <summary>
     /// <see cref="KeepsNativeCollections"/> for a code path that holds only the
     /// target language (the type mapper, the overload-group reporters).
     /// </summary>
