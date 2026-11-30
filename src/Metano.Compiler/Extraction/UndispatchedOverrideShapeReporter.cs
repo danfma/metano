@@ -15,6 +15,7 @@ internal static class UndispatchedOverrideShapeReporter
         foreach (var group in MethodOverloadGroups.Of(type, policy))
         {
             var multipleRoots = group.IsSegregatedOverrides && group.Members.Count >= 2;
+
             var interfaceConflict =
                 group.RequiresDistinctNames
                 && group.Members.Any(member =>
