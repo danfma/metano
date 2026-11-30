@@ -824,6 +824,7 @@ public static partial class IrToTsExpressionBridge
                         $"Sized array default for type parameter '{reified.Type.Name}' has no runtime descriptor."
                     )
                 );
+
                 return MapUnsupported(
                     new IrUnsupportedExpression("ArrayCreationDefaultDescriptor")
                 );

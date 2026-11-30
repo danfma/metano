@@ -24,9 +24,11 @@ public class GenericArrayCreationTests
         var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
 
         await Assert.That(exitCode).IsEqualTo(0).Because(output);
+
         await Assert
             .That(files["arrays.ts"])
             .Contains("arrayWithDefaults<T>(arrayLength(n), T$type)");
+
         await Assert.That(files["arrays.ts"]).Contains("Arrays.make<number>(2, Int32Type)");
         await Assert.That(files["arrays.ts"]).Contains("Arrays.make<string>(2, StringType)");
     }
@@ -129,6 +131,7 @@ public class GenericArrayCreationTests
         );
 
         await Assert.That(diagnostics).IsEmpty();
+
         await Assert
             .That(files["arrays.ts"])
             .Contains("arrayWithDefaults<T>(arrayLength(n), T$type)");

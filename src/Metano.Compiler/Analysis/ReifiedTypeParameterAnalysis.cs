@@ -351,6 +351,7 @@ public sealed class ReifiedTypeParameterAnalysis
                             arrayCreation.GetLocation(),
                             isNewConstraint: false
                         );
+
                         break;
                     }
 

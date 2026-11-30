@@ -15,6 +15,7 @@ public class Wave16ArrayReviewTests
     public async Task ConcreteRectangularInitializer_ReportsAtTheCreation()
     {
         const string creation = "new int[,] { { 1, 2 } }";
+
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             [Transpile]
@@ -24,6 +25,7 @@ public class Wave16ArrayReviewTests
             }
             """
         );
+
         var unsupported = diagnostics.Single(d => d.Code == DiagnosticCodes.UnsupportedFeature);
 
         await Assert
@@ -48,25 +50,31 @@ public class Wave16ArrayReviewTests
         var tree = CSharpSyntaxTree.ParseText(
             "class Probe { int[,] Grid() => new int[,] { { 1, 2 } }; }"
         );
+
         var compilation = CSharpCompilation.Create(
             "Probe",
             [tree],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]
         );
+
         var creation = tree.GetRoot()
             .DescendantNodes()
             .OfType<ArrayCreationExpressionSyntax>()
             .Single();
+
         var diagnostics = new List<MetanoDiagnostic>();
         var context = new IrExtractionContext(null, compilation)
         {
             LowersGenericArrayCreation = defaults,
             RejectsRectangularArrayCreation = reject,
         };
+
         using var recording = ExtractionDiagnostics.Open(diagnostics.Add);
+
         var ir = new IrExpressionExtractor(compilation.GetSemanticModel(tree), context).Extract(
             creation
         );
+
         var emitted = Metano.Compiler.TypeScript.DeferredHelperNames.Resolve(
             new Metano.Compiler.TypeScript.Printer().PrintExpressionFragment(
                 IrToTsExpressionBridge.Map(ir, IrToTsBridgeContext.For(null))
@@ -77,9 +85,11 @@ public class Wave16ArrayReviewTests
         // With rejection off, this is origin/main's legacy extraction path:
         // the nested initializer throws, and the outer array loses its rank.
         await Assert.That(diagnostics.Count).IsEqualTo(1);
+
         await Assert
             .That(diagnostics[0].Location!.SourceSpan)
             .IsEqualTo(reject ? creation.Span : creation.Initializer!.Expressions[0].Span);
+
         await Assert
             .That(emitted)
             .IsEqualTo(
