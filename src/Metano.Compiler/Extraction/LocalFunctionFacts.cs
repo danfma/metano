@@ -62,6 +62,15 @@ internal static partial class LocalFunctionFacts
             ?? false;
     }
 
+    public static IReadOnlyList<int> ReferencedDeclarationIds(
+        SemanticModel model,
+        LocalFunctionStatementSyntax function
+    ) =>
+        ReferencedFunctions(model, function)
+            .Select(declaration => declaration.SpanStart)
+            .Distinct()
+            .ToList();
+
     private static IEnumerable<IOperation> Operations(
         SemanticModel model,
         LocalFunctionStatementSyntax function

@@ -362,6 +362,11 @@ public sealed partial class IrStatementExtractor(
                 )
                 {
                     Span = IrSourceSpanLocations.From(function.GetLocation()),
+                    DeclarationId = function.SpanStart,
+                    ReferencedDeclarationIds = LocalFunctionFacts.ReferencedDeclarationIds(
+                        _semantic,
+                        function
+                    ),
                 },
             ];
         }

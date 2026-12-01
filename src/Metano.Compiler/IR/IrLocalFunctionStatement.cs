@@ -5,4 +5,11 @@ public sealed record IrLocalFunctionStatement(
     IrMethodDeclaration Function,
     bool UsesContainingInstance,
     bool IsReferencedBeforeDeclaration
-) : IrStatement;
+) : IrStatement
+{
+    /// <summary>Source identity, independent of names reused in disjoint scopes.</summary>
+    public int DeclarationId { get; init; } = -1;
+
+    /// <summary>Symbol-resolved local-function references, including deferred bodies.</summary>
+    public IReadOnlyList<int> ReferencedDeclarationIds { get; init; } = [];
+}

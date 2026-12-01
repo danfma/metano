@@ -240,6 +240,7 @@ public static class IrToTsJsxComponentBridge
         var referenced = new HashSet<string>(StringComparer.Ordinal);
         var rewritten = RewriteList(body, propNames, referenced);
         var functions = ContainingInstanceUsage.LocalFunctions(rewritten).ToList();
+        var declarations = functions.ToDictionary(local => local.DeclarationId);
 
         var capturing = functions
             .Where(function =>
@@ -247,16 +248,12 @@ public static class IrToTsJsxComponentBridge
                     function,
                     local => ContainingInstanceUsage.Contains(local.Function.Body ?? []),
                     local =>
-                        functions.Where(callee =>
-                            IrReferencedNames.AnyIn(
-                                local.Function.Body ?? [],
-                                [callee.Function.Name]
-                            )
-                        )
+                        local
+                            .ReferencedDeclarationIds.Where(declarations.ContainsKey)
+                            .Select(id => declarations[id])
                 )
             )
-            .Select(local => local.Function.Name)
-            .ToHashSet(StringComparer.Ordinal);
+            .ToHashSet<IrLocalFunctionStatement>(ReferenceEqualityComparer.Instance);
 
         return (RewriteList(rewritten, propNames, referenced, capturing), referenced);
     }
@@ -265,14 +262,14 @@ public static class IrToTsJsxComponentBridge
         IReadOnlyList<IrStatement> body,
         HashSet<string> propNames,
         HashSet<string> referenced,
-        HashSet<string>? capturing = null
+        HashSet<IrLocalFunctionStatement>? capturing = null
     ) => body.Select(s => RewriteStatement(s, propNames, referenced, capturing)).ToList();
 
     private static IrStatement RewriteStatement(
         IrStatement stmt,
         HashSet<string> propNames,
         HashSet<string> referenced,
-        HashSet<string>? capturing = null
+        HashSet<IrLocalFunctionStatement>? capturing = null
     ) =>
         stmt switch
         {
@@ -403,7 +400,7 @@ public static class IrToTsJsxComponentBridge
         IrLocalFunctionStatement local,
         HashSet<string> propNames,
         HashSet<string> referenced,
-        HashSet<string>? capturing = null
+        HashSet<IrLocalFunctionStatement>? capturing = null
     )
     {
         var body = local.Function.Body is null
@@ -413,8 +410,8 @@ public static class IrToTsJsxComponentBridge
         return local with
         {
             Function = local.Function with { Body = body },
-            UsesContainingInstance = capturing?.Contains(local.Function.Name)
-                ?? local.UsesContainingInstance,
+            UsesContainingInstance =
+                local.UsesContainingInstance && (capturing?.Contains(local) ?? true),
         };
     }
 
@@ -422,7 +419,7 @@ public static class IrToTsJsxComponentBridge
         IrExpression expr,
         HashSet<string> propNames,
         HashSet<string> referenced,
-        HashSet<string>? capturing = null
+        HashSet<IrLocalFunctionStatement>? capturing = null
     )
     {
         // A target may emit the retained call instead of the substituted expression.

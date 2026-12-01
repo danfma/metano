@@ -14,7 +14,13 @@ public static class ContainingInstanceUsage
         Func<T, bool> readsInstance,
         Func<T, IEnumerable<T>> references
     )
-        where T : class => Uses(function, readsInstance, references, new HashSet<T>());
+        where T : class =>
+        Uses(
+            function,
+            readsInstance,
+            references,
+            new HashSet<T>(ReferenceEqualityComparer.Instance)
+        );
 
     /// <summary>Instance reads in a body, including deferred nested bodies.</summary>
     public static bool Contains(IEnumerable<IrStatement> body) => body.Any(Contains);
