@@ -580,7 +580,7 @@ public class ReifiedTypeParameterTests
 
         await Assert
             .That(files["app/probes.ts"])
-            .Contains("new ParamsBox(\"L\", [Int32Type], 10, 20)");
+            .Contains("new ParamsBox<number>(\"L\", [Int32Type], 10, 20)");
     }
 
     [Test]

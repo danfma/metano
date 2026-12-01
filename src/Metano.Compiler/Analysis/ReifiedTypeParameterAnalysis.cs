@@ -13,7 +13,8 @@ namespace Metano.Compiler.Analysis;
 /// Post-extraction fixpoint analysis for reified type parameters (spec 011
 /// FR-024, stage 011d). Scans transpilable bodies for runtime questions over
 /// type parameters (<c>is T</c>, <c>as T</c>, <c>typeof(T)</c>, <c>(T)x</c>,
-/// <c>new T()</c>), propagates reification across override/interface groups,
+/// <c>new T()</c>, and sized <c>new T[n]</c> needing a reified default),
+/// propagates reification across override/interface groups,
 /// derived class chains, and transitive calls, and reports <c>MS0050</c>,
 /// <c>MS0054</c>, and <c>MS0001</c> (for <c>new T()</c> without <c>create</c>).
 /// </summary>
@@ -327,6 +328,30 @@ public sealed class ReifiedTypeParameterAnalysis
                         {
                             _newEdges.Add(new NewEdge(currentOwner, named, creation.GetLocation()));
                         }
+
+                        break;
+                    }
+
+                    case ArrayCreationExpressionSyntax { Initializer: null } arrayCreation
+                        when model.GetTypeInfo(arrayCreation).Type
+                            is IArrayTypeSymbol
+                            {
+                                Rank: 1,
+                                ElementType: ITypeParameterSymbol
+                                {
+                                    IsReferenceType: false
+                                } parameter,
+                            }
+                            && !SizedArrayCreationFacts.HasConstantZeroLength(arrayCreation, model):
+                    {
+                        // A reference element has the shared null default; other T
+                        // elements need their descriptor even without another runtime question.
+                        RecordTypeTrigger(
+                            parameter,
+                            currentOwner,
+                            arrayCreation.GetLocation(),
+                            isNewConstraint: false
+                        );
 
                         break;
                     }

@@ -1,4 +1,5 @@
 using Metano.Compiler.Diagnostics;
+using Metano.Tests.TreeShaking;
 
 namespace Metano.Tests;
 
@@ -118,10 +119,14 @@ public class ReifiedStaticCallReachabilityTests
 
         await Assert
             .That(files["lib/holder.ts"])
-            .Contains("static get $runtimeType(): ClassType<Holder<unknown>> {");
+            .Contains("static get $runtimeType(): ClassType<Holder<IShape>> {");
 
         await Assert
             .That(files["lib/node.ts"])
             .Contains("static get $runtimeType(): ClassType<Node<any>> {");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
     }
 }

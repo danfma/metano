@@ -180,7 +180,7 @@ export class Probes {
     return getRuntimeType(shape).name;
   }
 
-  static ofAnything<T>(value: T): string {
+  static ofAnything<T extends {}>(value: T): string {
     return getRuntimeType(value).name;
   }
 

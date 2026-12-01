@@ -153,7 +153,7 @@ export class Lookups {
     return linq(xs, lastOrDefault((p: Person) => p.name === "ana"));
   }
 
-  any<T>(xs: List<T>): T | null {
+  any<T extends {}>(xs: List<T>): T | null {
     return linq(xs, firstOrDefault());
   }
 }

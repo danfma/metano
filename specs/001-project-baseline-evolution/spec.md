@@ -565,6 +565,13 @@ Product requirements added after the migration (normative; each one is traced by
   TypeScript, which would otherwise infer the type from the first operand only. A call whose
   callee is a BCL or untranspiled member keeps the callee's own signature.
 
+  Constructor extension (#838, TypeScript): a generic construction MUST retain explicit
+  type arguments when any of the constructed type's own parameters is absent from the
+  chosen constructor definition's parameter types. Occurrences inside nested types include
+  their containing generic types. Runtime collection constructions, parameterless generic
+  constructions and constructions with containing-type arguments MUST keep those arguments
+  under the existing container rule. An inferable constructor MAY omit them.
+
 - **FR-065** (explicit reference downcasts, #669): An explicit reference conversion
   (`(Derived)value`, `(IShape)obj`, `(string)obj`) MUST give the TypeScript result the target
   type, so a member read through it type-checks. A target with a runtime class (a transpiled
@@ -2167,6 +2174,21 @@ Product requirements added after the migration (normative; each one is traced by
      rule governs both extraction and reference validation.
   Tests: `tests/Metano.Tests/InheritedIgnoreTests.cs`; conformance
   `InheritedIgnoreProbes` (Bun and Node).
+
+- **FR-115** (generic constraint nullability, #842, W16-3, TypeScript): the IR MUST retain
+  the declared `class`, `class?` and `notnull` constraint facts. The TypeScript backend MUST
+  emit `T extends {}` for `class` or `notnull`, and `T extends {} | null` for `class?`,
+  unless existing named bounds already exclude null and undefined. An unconstrained parameter
+  MUST remain unconstrained. Dependent bounds MUST intersect the required nullability bound
+  with correct precedence (`U & {}` or `U & ({} | null)`); named bounds MUST use the target's
+  names, origins and BCL mappings. Declarations (classes, interfaces, delegates and methods),
+  open descriptor self types and forwarding casts MUST share the same constraint mapper;
+  closed-family descriptor erasure MUST retain its existing `any` rule.
+  This is a static assignability constraint, not a runtime reference-type test: TypeScript's
+  `{}` also admits non-null primitives. Emitting this bound is a breaking change for TS callers
+  that previously supplied null or undefined to a `class`/`notnull` constrained API.
+  Tests: `GenericNullabilityConstraintTests`, `Wave16ConstraintReviewTests`,
+  `Wave16SharedExtractionReviewTests`; conformance `Wave16ReviewProbes` (Bun and Node).
 
 ### Key Entities
 

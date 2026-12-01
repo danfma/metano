@@ -384,19 +384,24 @@ public sealed partial class IrExpressionExtractor
                 receiver,
                 elementBinding.ArgumentList
             ),
-            ArrayCreationExpressionSyntax arr when arr.Initializer is not null => ArrayLiteralOf(
+            ArrayCreationExpressionSyntax arr
+                when arr.Initializer is not null && CanExtractArrayLiteral(arr) => ArrayLiteralOf(
                 arr,
                 arr.Initializer
             ),
             ArrayCreationExpressionSyntax sized when TryExtractSizedArray(sized) is { } creation =>
                 creation,
-            ImplicitArrayCreationExpressionSyntax iarr => ArrayLiteralOf(iarr, iarr.Initializer),
+            ImplicitArrayCreationExpressionSyntax iarr when CanExtractArrayLiteral(iarr) =>
+                ArrayLiteralOf(iarr, iarr.Initializer),
             // `int[] a = { 1, 2 };`: the declaration's shorthand for `new int[] { 1, 2 }`.
             InitializerExpressionSyntax
             {
                 RawKind: (int)SyntaxKind.ArrayInitializerExpression,
                 Parent: EqualsValueClauseSyntax,
-            } shorthand => ArrayLiteralOf(shorthand, shorthand),
+            } shorthand when CanExtractArrayLiteral(shorthand) => ArrayLiteralOf(
+                shorthand,
+                shorthand
+            ),
             // C# language keywords used as expressions — `string.Concat(…)`,
             // `int.Parse(…)`, etc. Resolve to the underlying BCL type so the
             // member-access lookup that wraps the expression can route to the
@@ -5477,7 +5482,12 @@ public sealed partial class IrExpressionExtractor
                 type,
                 [new IrArgument(new IrObjectLiteral(properties))],
                 IsObjectArgsCtor: true
-            );
+            )
+            {
+                HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(
+                    ctor
+                ),
+            };
 
             return ApplyInitializer(objectArgsCreation, typeSymbol, initializer);
         }
@@ -5509,6 +5519,7 @@ public sealed partial class IrExpressionExtractor
                 )
                 : null,
             ExpandedParamsIndex = overload is null ? ExpandedParamsIndexOf(ctor, args) : null,
+            HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(ctor),
         };
 
         var constructed = chain?.Bind(BindExceptionArguments(creation))

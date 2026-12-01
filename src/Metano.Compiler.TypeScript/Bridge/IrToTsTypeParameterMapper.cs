@@ -37,19 +37,44 @@ internal static class IrToTsTypeParameterMapper
     /// declaration is dropped, as the heritage clauses drop it
     /// (<see cref="IrToTsClassBridge.ConvertHeritageList"/>): naming it would
     /// leave an unresolved type (<c>where T : IComparable&lt;T&gt;</c>, #547).
+    /// Open runtime descriptors use this same mapping for their erased arguments.
     /// </summary>
-    private static TsType? ConstraintOf(
+    public static TsType? ConstraintOf(
         IrTypeParameter typeParameter,
         IrToTsTypeOverrides? typeOverrides
     )
     {
-        var bounds = (typeParameter.Constraints ?? [])
+        var mappedBounds = (typeParameter.Constraints ?? [])
             .Select(constraint =>
                 (Ir: constraint, Ts: IrToTsTypeMapper.Map(constraint, typeOverrides))
             )
             .Where(bound => HasDeclaration(bound.Ir, bound.Ts))
-            .Select(bound => bound.Ts)
             .ToList();
+
+        var bounds = mappedBounds.Select(bound => bound.Ts).ToList();
+
+        if (
+            typeParameter.HasNotNullConstraint
+            || typeParameter.KindConstraint == IrTypeKindConstraint.ReferenceType
+        )
+        {
+            var allowsNull = typeParameter.ReferenceTypeConstraintIsNullable;
+
+            if (
+                !mappedBounds.Any(bound =>
+                    allowsNull
+                        ? ExcludesUndefined(bound.Ir, bound.Ts)
+                        : ExcludesNull(bound.Ir, bound.Ts)
+                )
+            )
+            {
+                bounds.Add(
+                    allowsNull
+                        ? new TsUnionType([new TsObjectType([]), new TsNamedType("null")])
+                        : new TsObjectType([])
+                );
+            }
+        }
 
         return bounds switch
         {
@@ -58,6 +83,23 @@ internal static class IrToTsTypeParameterMapper
             _ => new TsIntersectionType(bounds),
         };
     }
+
+    private static bool ExcludesNull(IrTypeRef constraint, TsType mapped) =>
+        constraint is not (IrNullableTypeRef or IrTypeParameterRef or IrUnknownTypeRef)
+        && !IsUnbounded(mapped);
+
+    private static bool ExcludesUndefined(IrTypeRef constraint, TsType mapped) =>
+        constraint is IrNullableTypeRef nullable
+            ? ExcludesUndefined(nullable.Inner, mapped)
+            : ExcludesNull(constraint, mapped);
+
+    private static bool IsUnbounded(TsType type) =>
+        type switch
+        {
+            TsAnyType or TsNamedType { Name: "unknown" or "any" } => true,
+            TsUnionType union => union.Types.Any(IsUnbounded),
+            _ => false,
+        };
 
     /// <summary>
     /// Whether the output can name the constraint's type: every constraint but

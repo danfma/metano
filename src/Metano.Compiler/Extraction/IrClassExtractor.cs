@@ -36,19 +36,22 @@ public static class IrClassExtractor
 
         var baseType =
             type.BaseType is not null && IsMeaningfulBase(type.BaseType)
-                ? IrTypeRefMapper.Map(type.BaseType, originResolver)
+                ? IrTypeRefMapper.Map(type.BaseType, originResolver, target)
                 : null;
 
         var emittedInterfaces = SymbolHelper.EmittedInterfaces(type, target);
 
         var interfaces =
             emittedInterfaces.Count > 0
-                ? emittedInterfaces.Select(i => IrTypeRefMapper.Map(i, originResolver)).ToList()
+                ? emittedInterfaces
+                    .Select(i => IrTypeRefMapper.Map(i, originResolver, target))
+                    .ToList()
                 : null;
 
         var typeParameters = IrTypeParameterExtractor.ExtractAll(
             type.TypeParameters,
-            originResolver
+            originResolver,
+            target
         );
 
         // Detect primary-constructor parameters captured implicitly by

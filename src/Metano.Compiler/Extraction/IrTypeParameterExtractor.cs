@@ -35,7 +35,9 @@ public static class IrTypeParameterExtractor
                     .ConstraintTypes.Select(t => IrTypeRefMapper.Map(t, originResolver, target))
                     .ToList()
                 : null,
-            KindConstraintOf(typeParameter)
+            KindConstraintOf(typeParameter),
+            typeParameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated,
+            typeParameter.HasNotNullConstraint
         );
 
     private static IrTypeKindConstraint KindConstraintOf(ITypeParameterSymbol typeParameter)

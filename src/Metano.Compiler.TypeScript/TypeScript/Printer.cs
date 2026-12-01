@@ -1171,7 +1171,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsIntersectionType intersection:
-                _sb.WriteList(intersection.Types, PrintTypeInUnion, " & ");
+                _sb.WriteList(intersection.Types, type => PrintTypeOperand(type, true), " & ");
                 break;
 
             case TsTupleType tuple:
@@ -1267,14 +1267,17 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     }
 
     /// <summary>
-    /// Wraps low-precedence types (function types) in parentheses when they
-    /// appear as operands of a union or intersection. Without this,
+    /// Prints a union operand with the parentheses required by precedence.
+    /// Function and conditional types bind looser than either composition;
+    /// a union also binds looser than an intersection. Without parentheses,
     /// <c>(args) =&gt; R | null</c> parses as a function returning <c>R | null</c>
     /// instead of a nullable function <c>((args) =&gt; R) | null</c>.
     /// </summary>
-    private void PrintTypeInUnion(TsType type)
+    private void PrintTypeInUnion(TsType type) => PrintTypeOperand(type, false);
+
+    private void PrintTypeOperand(TsType type, bool inIntersection)
     {
-        if (type is TsFunctionType or TsConditionalType)
+        if (type is TsFunctionType or TsConditionalType || (inIntersection && type is TsUnionType))
         {
             _sb.Write("(");
             PrintType(type);
