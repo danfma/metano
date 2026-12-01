@@ -1,3 +1,4 @@
+using Metano.Compiler.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
@@ -19,10 +20,18 @@ internal static class LocalFunctionFacts
         SemanticModel model,
         LocalFunctionStatementSyntax function
     ) =>
-        UsesContainingInstance(
-            model,
+        ContainingInstanceUsage.Uses(
             function,
-            new HashSet<ISymbol>(SymbolEqualityComparer.Default)
+            declaration =>
+                Operations(model, declaration)
+                    .Any(operation =>
+                        operation
+                            is IInstanceReferenceOperation
+                            {
+                                ReferenceKind: InstanceReferenceKind.ContainingTypeInstance
+                            }
+                    ),
+            declaration => ReferencedFunctions(model, declaration)
         );
 
     public static bool IsReferencedBeforeDeclaration(
@@ -51,30 +60,21 @@ internal static class LocalFunctionFacts
             ?? false;
     }
 
-    private static bool UsesContainingInstance(
+    private static IEnumerable<IOperation> Operations(
         SemanticModel model,
-        LocalFunctionStatementSyntax function,
-        HashSet<ISymbol> visited
+        LocalFunctionStatementSyntax function
+    ) =>
+        (model.GetOperation(function)?.DescendantsAndSelf() ?? []).Where(operation =>
+            !LocalFunctionReferences.IsInsideNameOf(operation.Syntax)
+        );
+
+    private static IEnumerable<LocalFunctionStatementSyntax> ReferencedFunctions(
+        SemanticModel model,
+        LocalFunctionStatementSyntax function
     )
     {
-        var symbol = model.GetDeclaredSymbol(function);
-
-        if (symbol is null || !visited.Add(symbol))
-            return false;
-
-        foreach (var operation in model.GetOperation(function)?.DescendantsAndSelf() ?? [])
+        foreach (var operation in Operations(model, function))
         {
-            if (LocalFunctionReferences.IsInsideNameOf(operation.Syntax))
-                continue;
-
-            if (
-                operation is IInstanceReferenceOperation
-                {
-                    ReferenceKind: InstanceReferenceKind.ContainingTypeInstance
-                }
-            )
-                return true;
-
             var referenced = operation switch
             {
                 IInvocationOperation invocation => invocation.TargetMethod,
@@ -86,13 +86,10 @@ internal static class LocalFunctionFacts
             {
                 if (
                     local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-                        is LocalFunctionStatementSyntax declaration
-                    && UsesContainingInstance(model, declaration, visited)
+                    is LocalFunctionStatementSyntax declaration
                 )
-                    return true;
+                    yield return declaration;
             }
         }
-
-        return false;
     }
 }
