@@ -1624,9 +1624,15 @@ public sealed class ReifiedTypeAnalysisResult
 
         if (tp.DeclaringType is { } declaringType)
         {
-            if (enclosingMember is IMethodSymbol { IsStatic: true } staticMethod)
+            var rootMember = enclosingMember is null
+                ? null
+                : ReifiedSymbols.MemberOf(enclosingMember);
+
+            if (rootMember is { IsStatic: true })
             {
-                var reified = ReifiedParametersOf(staticMethod);
+                var reified = rootMember is IMethodSymbol staticMethod
+                    ? ReifiedParametersOf(staticMethod)
+                    : [];
 
                 if (reified.Any(r => r.Name == tp.Name))
                     return (IrTypeParameterScope.Method, -1, null);
@@ -1635,7 +1641,7 @@ public sealed class ReifiedTypeAnalysisResult
             }
 
             if (
-                enclosingMember is IMethodSymbol { MethodKind: MethodKind.Constructor }
+                rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor }
                 && _reifiedClassParams.TryGetValue(
                     declaringType.OriginalDefinition,
                     out var ctorClassParams
