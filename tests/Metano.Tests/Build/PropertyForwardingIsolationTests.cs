@@ -39,7 +39,7 @@ public partial class PropertyForwardingTests
                   </ItemGroup>
                   <Import Project="{{targets}}" />
                   <Target Name="Forward" DependsOnTargets="_MetanoProjectProperties">
-                    <Exec Command="perl -e 'alarm 120; exec @ARGV' bun collect.mjs @(_MetanoPropertyArg->'%(Argument)', ' ')" />
+                    <Exec Command="bun collect.mjs @(_MetanoPropertyArg->'%(Argument)', ' ')" Timeout="120000" />
                   </Target>
                 </Project>
                 """

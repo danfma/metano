@@ -128,8 +128,9 @@ public partial class PropertyForwardingTests
                         "Exec",
                         new XAttribute(
                             "Command",
-                            "perl -e 'alarm 120; exec @ARGV' bun collect.mjs @(_MetanoPropertyArg->'%(Argument)', ' ')"
-                        )
+                            "bun collect.mjs @(_MetanoPropertyArg->'%(Argument)', ' ')"
+                        ),
+                        new XAttribute("Timeout", "120000")
                     ),
                     new XElement(
                         "Exec",
