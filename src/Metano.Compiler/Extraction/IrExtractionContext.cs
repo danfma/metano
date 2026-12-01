@@ -26,6 +26,13 @@ public sealed record IrExtractionContext(
     /// <summary>Whether the target lowers block-scoped callable declarations.</summary>
     public bool LowersLocalFunctions { get; init; }
 
+    /// <summary>The neutral capture graph of each extracted member body.</summary>
+    internal LocalFunctionCaptureAnalysis LocalFunctionCaptures =>
+        LocalFunctionCaptureAnalysis.For(this);
+
+    /// <summary>Extract raw IR before closing the local-function capture graph.</summary>
+    internal bool DefersLocalFunctionCapture { get; init; }
+
     /// <summary>
     /// What the overload groups depend on besides the symbols (spec 013
     /// FR-039): the language target and the names it emits synthesized

@@ -1,11 +1,9 @@
-using Metano.Compiler.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
-internal static partial class LocalFunctionFacts
+internal static class LocalFunctionFacts
 {
     public static bool HasYield(SyntaxNode syntax) =>
         syntax
@@ -15,26 +13,6 @@ internal static partial class LocalFunctionFacts
             )
             .OfType<YieldStatementSyntax>()
             .Any();
-
-    public static bool UsesContainingInstance(
-        SemanticModel model,
-        LocalFunctionStatementSyntax function,
-        IrExtractionContext context
-    ) =>
-        ContainingInstanceUsage.Uses(
-            function,
-            declaration =>
-                Operations(model, declaration)
-                    .Any(operation =>
-                        operation
-                            is IInstanceReferenceOperation
-                            {
-                                ReferenceKind: InstanceReferenceKind.ContainingTypeInstance
-                            }
-                        || ReadsReifiedClassSlot(operation, model, context)
-                    ),
-            declaration => ReferencedFunctions(model, declaration)
-        );
 
     public static bool IsReferencedBeforeDeclaration(
         SemanticModel model,
@@ -62,36 +40,36 @@ internal static partial class LocalFunctionFacts
             ?? false;
     }
 
-    public static IReadOnlyList<int> ReferencedDeclarationIds(
+    public static string DeclarationId(
+        SemanticModel model,
+        LocalFunctionStatementSyntax function
+    ) =>
+        model.Compilation.SyntaxTrees.TakeWhile(tree => tree != function.SyntaxTree).Count()
+        + ":"
+        + function.SpanStart;
+
+    public static IReadOnlyList<string> ReferencedDeclarationIds(
         SemanticModel model,
         LocalFunctionStatementSyntax function
     ) =>
         ReferencedFunctions(model, function)
-            .Select(declaration => declaration.SpanStart)
+            .Select(declaration => DeclarationId(model, declaration))
             .Distinct()
             .ToList();
-
-    private static IEnumerable<IOperation> Operations(
-        SemanticModel model,
-        LocalFunctionStatementSyntax function
-    ) =>
-        (model.GetOperation(function)?.DescendantsAndSelf() ?? []).Where(operation =>
-            !LocalFunctionReferences.IsInsideNameOf(operation.Syntax)
-        );
 
     private static IEnumerable<LocalFunctionStatementSyntax> ReferencedFunctions(
         SemanticModel model,
         LocalFunctionStatementSyntax function
     )
     {
-        foreach (var operation in Operations(model, function))
+        foreach (
+            var name in function
+                .DescendantNodes()
+                .OfType<SimpleNameSyntax>()
+                .Where(name => !LocalFunctionReferences.IsInsideNameOf(name))
+        )
         {
-            var referenced = operation switch
-            {
-                IInvocationOperation invocation => invocation.TargetMethod,
-                IMethodReferenceOperation reference => reference.Method,
-                _ => null,
-            };
+            var referenced = model.GetSymbolInfo(name).Symbol;
 
             if (referenced is IMethodSymbol { MethodKind: MethodKind.LocalFunction } local)
             {

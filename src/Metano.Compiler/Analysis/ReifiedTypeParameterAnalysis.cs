@@ -264,6 +264,55 @@ public sealed class ReifiedTypeParameterAnalysis
                         break;
                     }
 
+                    case RecursivePatternSyntax { Type: { } patternType }
+                        when node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any():
+                    {
+                        RecordTypeTrigger(
+                            model.GetTypeInfo(patternType).Type,
+                            currentOwner,
+                            patternType.GetLocation(),
+                            isNewConstraint: false
+                        );
+                        break;
+                    }
+
+                    case DefaultExpressionSyntax:
+                    case LiteralExpressionSyntax literal
+                        when literal.IsKind(SyntaxKind.DefaultLiteralExpression):
+                    {
+                        // Local-function lowering must describe the runtime default, not
+                        // merely its erased return type. Leave lambda-only legacy shapes alone.
+                        if (!node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any())
+                            break;
+
+                        var defaultType = model.GetTypeInfo(node).ConvertedType
+                            ?? model.GetTypeInfo(node).Type;
+
+                        if (defaultType is ITypeParameterSymbol)
+                        {
+                            RecordTypeTrigger(
+                                defaultType,
+                                currentOwner,
+                                node.GetLocation(),
+                                isNewConstraint: false
+                            );
+                        }
+                        else if (
+                            defaultType is INamedTypeSymbol
+                            {
+                                IsValueType: true,
+                                IsGenericType: true
+                            } namedDefault
+                        )
+                        {
+                            _newEdges.Add(
+                                new NewEdge(currentOwner, namedDefault, node.GetLocation())
+                            );
+                        }
+
+                        break;
+                    }
+
                     case DeclarationPatternSyntax declPattern:
                     {
                         var targetType = model.GetTypeInfo(declPattern.Type).Type;

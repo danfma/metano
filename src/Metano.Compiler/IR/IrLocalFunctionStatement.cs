@@ -8,8 +8,8 @@ public sealed record IrLocalFunctionStatement(
 ) : IrStatement
 {
     /// <summary>Source identity, independent of names reused in disjoint scopes.</summary>
-    public int DeclarationId { get; init; } = -1;
+    public string DeclarationId { get; init; } = "";
 
     /// <summary>Symbol-resolved local-function references, including deferred bodies.</summary>
-    public IReadOnlyList<int> ReferencedDeclarationIds { get; init; } = [];
+    public IReadOnlyList<string> ReferencedDeclarationIds { get; init; } = [];
 }

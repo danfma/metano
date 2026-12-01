@@ -357,12 +357,17 @@ public sealed partial class IrStatementExtractor(
                         Body = body,
                         Attributes = [],
                     },
-                    LocalFunctionFacts.UsesContainingInstance(_semantic, function, _context),
+                    !_context.DefersLocalFunctionCapture
+                        && _context.LocalFunctionCaptures.UsesContainingInstance(
+                            function,
+                            _semantic,
+                            _context
+                        ),
                     LocalFunctionFacts.IsReferencedBeforeDeclaration(_semantic, function)
                 )
                 {
                     Span = IrSourceSpanLocations.From(function.GetLocation()),
-                    DeclarationId = function.SpanStart,
+                    DeclarationId = LocalFunctionFacts.DeclarationId(_semantic, function),
                     ReferencedDeclarationIds = LocalFunctionFacts.ReferencedDeclarationIds(
                         _semantic,
                         function

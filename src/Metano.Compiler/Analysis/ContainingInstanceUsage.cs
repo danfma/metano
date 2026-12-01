@@ -34,6 +34,29 @@ public static class ContainingInstanceUsage
         IEnumerable<IrStatement> body
     ) => body.SelectMany(LocalFunctions);
 
+    /// <summary>Source identities requiring the instance, closed over symbol-resolved references.</summary>
+    public static HashSet<string> CapturingDeclarations(IEnumerable<IrStatement> body)
+    {
+        var functions = LocalFunctions(body).ToList();
+        var declarations = functions
+            .GroupBy(local => local.DeclarationId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+
+        return functions
+            .Where(function =>
+                Uses(
+                    function,
+                    local => Contains(local.Function.Body ?? []),
+                    local =>
+                        local
+                            .ReferencedDeclarationIds.Where(declarations.ContainsKey)
+                            .SelectMany(id => declarations[id])
+                )
+            )
+            .Select(local => local.DeclarationId)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
     private static bool Uses<T>(
         T function,
         Func<T, bool> readsInstance,
