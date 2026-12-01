@@ -761,8 +761,9 @@ Product requirements added after the migration (normative; each one is traced by
   overload of the same name declared beside it form one dispatched group (`equals` dispatcher
   over `equalsOther` / `equalsObj`), where two same-named methods were emitted before; a
   derived override anchors on the first emitted override of its chain. The override of an
-  emitted virtual keeps its plain name and `override` (DECIDED-36, superseding DECIDED-29). A reference to a local function, which is
-  not lowered, reports `MS0001` and prints the throwing placeholder instead of a member call.
+  emitted virtual keeps its plain name and `override` (DECIDED-36, superseding DECIDED-29).
+  A reference to a local function, which is not lowered, reports `MS0001` and prints the
+  throwing placeholder instead of a member call.
   The `System.Numerics.BigInteger` constructors from `int`, `uint`, `long`, `ulong`, `float`,
   `double`, `decimal` and the default one lower to `bigint` values (`BigInt(x)`,
   `bigIntegerFromDouble(x)`, `bigIntegerFromDecimal(x)`, `0n`); the byte-array and span ones are
