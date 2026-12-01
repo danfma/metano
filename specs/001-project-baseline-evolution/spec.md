@@ -735,7 +735,7 @@ Product requirements added after the migration (normative; each one is traced by
   overload of the same name declared beside it form one dispatched group (`equals` dispatcher
   over `equalsOther` / `equalsObj`), where two same-named methods were emitted before; a
   derived override anchors on the first emitted override of its chain. The override of an
-  emitted virtual keeps its own group (DECIDED-29). A reference to a local function, which is
+  emitted virtual keeps its plain name and `override` (DECIDED-36, superseding DECIDED-29). A reference to a local function, which is
   not lowered, reports `MS0001` and prints the throwing placeholder instead of a member call.
   The `System.Numerics.BigInteger` constructors from `int`, `uint`, `long`, `ulong`, `float`,
   `double`, `decimal` and the default one lower to `bigint` values (`BigInt(x)`,
@@ -2149,6 +2149,24 @@ Product requirements added after the migration (normative; each one is traced by
   6. Dart: unchanged (`MS0019`).
   Tests: `tests/Metano.Tests/CrtpStaticConstructionTests.cs`; conformance `CrtpStaticProbes`
   (Bun and Node).
+
+- **FR-114** (opt-in inherited ignore, #856, decision W16-1, all targets):
+  1. `IgnoreAttribute.Inherited` is a named `bool` property, default `false`.
+     `[Ignore(Inherited = true)]` applies to all targets;
+     `[Ignore(TargetLanguage.X, Inherited = true)]` applies only to target `X`.
+  2. A method, property or event is ignored when any declaration in its overridden
+     chain carries an applicable inherited ignore, or any interface member it
+     implements carries one. The rule follows the entire override chain and
+     constructed interface mappings, including metadata from referenced assemblies.
+     A hiding member is not an override; plain `[Ignore]` and `Inherited = false`
+     preserve their existing non-inheriting behavior. Ignoring a type does not opt
+     its members into this rule.
+  3. Ignored members contribute no emitted signature or body. References from their
+     dropped bodies and accessors do not raise `MS0013`; references to them from
+     emitted code still raise `MS0013`. One target-aware `SymbolHelper.HasIgnore`
+     rule governs both extraction and reference validation.
+  Tests: `tests/Metano.Tests/InheritedIgnoreTests.cs`; conformance
+  `InheritedIgnoreProbes` (Bun and Node).
 
 ### Key Entities
 

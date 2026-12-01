@@ -200,6 +200,21 @@ internal static partial class MethodOverloadGroups
         return roots;
     }
 
+    /// <summary>Whether a declared method implements any kept transpiled interface member, anchored or not.</summary>
+    internal static bool ImplementsTranspiledInterfaceMember(
+        INamedTypeSymbol type,
+        IMethodSymbol method,
+        TargetLanguage? target
+    ) =>
+        type
+            .AllInterfaces.Where(implemented =>
+                EmittedTypes.IsTranspiledInterface(implemented, target)
+            )
+            .SelectMany(implemented => implemented.GetMembers().OfType<IMethodSymbol>())
+            .Any(member =>
+                InterfaceOverloadGroup.IsMember(member, target) && Implements(type, method, member)
+            );
+
     /// <summary>
     /// Whether <paramref name="method"/> implements <paramref name="member"/>
     /// in <paramref name="type"/>: it is the interface mapping's method, or an

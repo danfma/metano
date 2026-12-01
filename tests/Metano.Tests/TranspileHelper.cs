@@ -181,7 +181,11 @@ public static class TranspileHelper
         CSharpCompilation compilation
     )
     {
-        var ir = new CSharpSourceFrontend().ExtractFromCompilation(compilation);
+        var ir = new CSharpSourceFrontend().ExtractFromCompilation(
+            compilation,
+            groupingPolicy: new TypeScriptTarget().GroupingPolicy
+        );
+
         return (ir, new TypeTransformer(ir, compilation));
     }
 
@@ -199,7 +203,8 @@ public static class TranspileHelper
     {
         var ir = new CSharpSourceFrontend().ExtractFromCompilation(
             compilation,
-            generatedTrees: generatedTrees
+            generatedTrees: generatedTrees,
+            groupingPolicy: new TypeScriptTarget().GroupingPolicy
         );
 
         var transformer = new TypeTransformer(ir, compilation)

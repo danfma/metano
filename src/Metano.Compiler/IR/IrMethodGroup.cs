@@ -48,12 +48,15 @@ public sealed class IrMethodGroup
 
     /// <summary>How the group declares its dispatcher.</summary>
     public IrDispatcherKind DispatcherKind =>
-        (InheritsDispatcher: Primary.InheritedOverloads is not null, AddsOverloads) switch
-        {
-            (InheritsDispatcher: true, AddsOverloads: true) => IrDispatcherKind.OverridesInherited,
-            (InheritsDispatcher: false, _) when Members.Count >= 2 => IrDispatcherKind.Declared,
-            _ => IrDispatcherKind.None,
-        };
+        Primary.HasReservedPlainName
+            ? IrDispatcherKind.None
+            : (InheritsDispatcher: Primary.InheritedOverloads is not null, AddsOverloads) switch
+            {
+                (InheritsDispatcher: true, AddsOverloads: true) =>
+                    IrDispatcherKind.OverridesInherited,
+                (InheritsDispatcher: false, _) when Members.Count >= 2 => IrDispatcherKind.Declared,
+                _ => IrDispatcherKind.None,
+            };
 
     /// <summary>Whether a member is more than an override of an inherited overload.</summary>
     private bool AddsOverloads => Members.Any(member => !IsOverride(member));

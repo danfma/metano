@@ -1,23 +1,27 @@
 import { isInt32, isString } from "metano-runtime";
 
-export function plainInt32(x: number): number {
-  return x;
-}
+export class IgnHost {
+  private constructor() { }
 
-export function plainString(x: string): number {
-  return 0;
-}
-
-export function plain(x: number): number;
-export function plain(x: string): number;
-export function plain(...args: unknown[]): number {
-  if (args.length === 1 && isInt32(args[0])) {
-    return plainInt32(args[0] as number);
+  static plainInt32(x: number): number {
+    return x;
   }
 
-  if (args.length === 1 && isString(args[0])) {
-    return plainString(args[0] as string);
+  static plainString(x: string): number {
+    return 0;
   }
 
-  throw new Error("No matching overload for plain");
+  static plain(x: number): number;
+  static plain(x: string): number;
+  static plain(...args: unknown[]): number {
+    if (args.length === 1 && isInt32(args[0])) {
+      return IgnHost.plainInt32(args[0] as number);
+    }
+
+    if (args.length === 1 && isString(args[0])) {
+      return IgnHost.plainString(args[0] as string);
+    }
+
+    throw new Error("No matching overload for plain");
+  }
 }

@@ -414,21 +414,27 @@ public sealed partial class IrExpressionExtractor
     private static IrUnsupportedExpression ReportUnsupported(
         SyntaxNode node,
         string kind,
-        string? message = null
+        string? message = null,
+        MetanoDiagnosticSeverity severity = MetanoDiagnosticSeverity.Warning
     )
     {
         ReportUnsupportedFeature(
             node,
-            message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler."
+            message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler.",
+            severity
         );
 
         return new IrUnsupportedExpression(kind);
     }
 
-    private static void ReportUnsupportedFeature(SyntaxNode node, string message) =>
+    private static void ReportUnsupportedFeature(
+        SyntaxNode node,
+        string message,
+        MetanoDiagnosticSeverity severity = MetanoDiagnosticSeverity.Warning
+    ) =>
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Warning,
+                severity,
                 DiagnosticCodes.UnsupportedFeature,
                 message,
                 node.GetLocation()
@@ -2948,7 +2954,7 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not IMethodSymbol method)
             return reference;
 
-        var dispatched = WithDispatchedFastPath(method, reference);
+        var dispatched = WithDispatchedFastPath(method, reference, expression);
 
         if (
             _semantic.GetTypeInfo(expression).ConvertedType
@@ -3139,8 +3145,15 @@ public sealed partial class IrExpressionExtractor
     /// including every call that stays on the dispatcher (DECIDED-11,
     /// DECIDED-24).
     /// </summary>
-    private IrExpression WithDispatchedFastPath(IMethodSymbol method, IrExpression reference)
+    private IrExpression WithDispatchedFastPath(
+        IMethodSymbol method,
+        IrExpression reference,
+        SyntaxNode node
+    )
     {
+        if (DispatchedMethodCalls.HasUnavailableDispatcher(method, _context))
+            return ReportUnavailableOverloadDispatcher(node, method);
+
         if (reference is not IrMemberAccess access)
             return reference;
 
@@ -3153,6 +3166,17 @@ public sealed partial class IrExpressionExtractor
                 Overload = new IrSelectedOverload(overloadRef),
             };
     }
+
+    private static IrUnsupportedExpression ReportUnavailableOverloadDispatcher(
+        SyntaxNode node,
+        IMethodSymbol method
+    ) =>
+        ReportUnsupported(
+            node,
+            "UnavailableOverloadDispatcher",
+            $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
+            MetanoDiagnosticSeverity.Error
+        );
 
     /// <summary>
     /// True when an instance method-group reference must
@@ -3331,6 +3355,9 @@ public sealed partial class IrExpressionExtractor
 
         if (TryExtractDirectOverloadCall(inv, symbol) is { } directOverloadCall)
             return directOverloadCall;
+
+        if (symbol is not null && DispatchedMethodCalls.HasUnavailableDispatcher(symbol, _context))
+            return ReportUnavailableOverloadDispatcher(inv, symbol);
 
         // LINQ chain detection (#20 pipe lowering). When this invocation
         // is the OUTERMOST stage of a System.Linq.Enumerable / Queryable

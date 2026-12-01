@@ -28,11 +28,28 @@ internal static partial class MethodOverloadGroups
         if (declared.Any(member => member.IsOperator))
             return null;
 
-        if (DispatcherOverloadsAbove(type, name, policy) is not { } inherited)
+        var inheritedSides = InheritedSidesOf(declared, policy)
+            .Select(isStatic => DispatcherOverloadsAbove(type, name, isStatic, policy))
+            .OfType<IReadOnlyList<GroupMember>>()
+            .ToList();
+
+        if (inheritedSides.Count == 0)
             return null;
 
-        return inherited.Where(overload => !IsHiddenBy(declared, overload)).ToList();
+        return inheritedSides
+            .SelectMany(side => side)
+            .Where(overload => !IsHiddenBy(declared, overload))
+            .ToList();
     }
+
+    /// <summary>A null side preserves the target's unfiltered inheritance traversal.</summary>
+    private static IEnumerable<bool?> InheritedSidesOf(
+        IReadOnlyList<GroupMember> declared,
+        OverloadGroupingPolicy policy
+    ) =>
+        policy.SeparatesUndispatchedOverrideOverloads
+            ? declared.Select(member => (bool?)member.IsStatic).Distinct()
+            : [null];
 
     /// <summary>
     /// Whether a <c>new</c> method of <paramref name="declared"/> hides the
@@ -52,6 +69,7 @@ internal static partial class MethodOverloadGroups
     private static IReadOnlyList<GroupMember>? DispatcherOverloadsAbove(
         INamedTypeSymbol type,
         string name,
+        bool? isStatic,
         OverloadGroupingPolicy policy
     )
     {
@@ -63,22 +81,36 @@ internal static partial class MethodOverloadGroups
         {
             var group = Of(ancestor!, policy)
                 .FirstOrDefault(candidate =>
-                    candidate.Name == name && !candidate.IsSegregatedOverrides
+                    candidate.Name == name
+                    && !candidate.IsSegregatedOverrides
+                    && (
+                        isStatic is null
+                        || candidate.Members.Any(member => member.IsStatic == isStatic)
+                    )
                 );
 
             if (group is null)
                 continue;
 
             var added = group
-                .Members.Where(member => member.Anchor?.Kind is not IrOverloadAnchorKind.Override)
+                .Members.Where(member =>
+                    (isStatic is null || member.IsStatic == isStatic)
+                    && member.Anchor?.Kind is not IrOverloadAnchorKind.Override
+                )
                 .Select(member => member.ConstructedIn(ancestor!))
                 .ToList();
 
             if (group.InheritedOverloads is null)
-                return group.Members.Count >= 2 ? added : null;
+            {
+                var isDispatched = policy.SeparatesUndispatchedOverrideOverloads
+                    ? group.IsDispatched
+                    : group.Members.Count >= 2;
 
-            var above = (DispatcherOverloadsAbove(ancestor!, name, policy) ?? []).Where(overload =>
-                !added.Any(own => own.HasSameParametersAs(overload))
+                return isDispatched ? added : null;
+            }
+
+            var above = (DispatcherOverloadsAbove(ancestor!, name, isStatic, policy) ?? []).Where(
+                overload => !added.Any(own => own.HasSameParametersAs(overload))
             );
 
             return [.. above, .. added];

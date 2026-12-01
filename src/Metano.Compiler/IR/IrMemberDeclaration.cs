@@ -63,6 +63,12 @@ public sealed record IrMethodDeclaration(
     public IReadOnlyList<IrMethodDeclaration>? InheritedOverloads { get; init; }
 
     /// <summary>
+    /// A segregated single-virtual override owns this group's plain name, on this
+    /// class or an ancestor. The target must not replace it with a dispatcher.
+    /// </summary>
+    public bool HasReservedPlainName { get; init; }
+
+    /// <summary>
     /// The value-equality member C# synthesizes that this declaration stands
     /// for in its dispatched group (spec 013 FR-038): its body is the user
     /// declaration folded into it, a route to a record's <c>Equals(R)</c>, or

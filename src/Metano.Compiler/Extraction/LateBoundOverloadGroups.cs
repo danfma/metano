@@ -94,7 +94,11 @@ internal static class LateBoundOverloadGroups
     {
         if (
             MethodOverloadGroups.GroupOf(candidate, context.GroupingPolicy)
-            is not { IsDispatched: true, IsSegregatedOverrides: false } group
+            is not {
+                IsDispatched: true,
+                IsSegregatedOverrides: false,
+                RequiresDistinctNames: false
+            } group
         )
             return false;
 

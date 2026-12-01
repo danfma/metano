@@ -151,16 +151,7 @@ internal sealed class TranspiledReferenceWalker
     /// </summary>
     private bool IsPolicedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
-        && !IsAccessorOfIgnoredMember(member)
         && !_generatedSources.DeclaresOnlyGeneratedCode(member);
-
-    /// <summary>
-    /// Accessors are members of their own, so an <c>[Ignore]</c> on the property
-    /// has to be read from the associated symbol.
-    /// </summary>
-    private bool IsAccessorOfIgnoredMember(ISymbol member) =>
-        member is IMethodSymbol { AssociatedSymbol: { } owner }
-        && SymbolHelper.HasIgnore(owner, _target);
 
     private void ScanType(INamedTypeSymbol type)
     {

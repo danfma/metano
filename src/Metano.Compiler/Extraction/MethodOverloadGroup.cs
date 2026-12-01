@@ -38,6 +38,9 @@ internal sealed record MethodOverloadGroup(
     /// </summary>
     public IReadOnlyList<IMethodSymbol> SpelledAlike { get; init; } = [];
 
+    /// <summary>A separate override owns the plain name; this group needs fast paths.</summary>
+    public bool RequiresDistinctNames { get; init; }
+
     /// <summary>
     /// The typed replacing <c>Equals</c> this group's synthesized member routes to
     /// although a <c>[Name]</c> keeps it in another group (FR-039): the class
@@ -51,7 +54,8 @@ internal sealed record MethodOverloadGroup(
     /// dispatched root.
     /// </summary>
     public bool IsDispatched =>
-        InheritedOverloads is not null
+        RequiresDistinctNames
+        || InheritedOverloads is not null
         || Members.Count >= 2
         || Members.Any(member => member.Anchor is not null);
 

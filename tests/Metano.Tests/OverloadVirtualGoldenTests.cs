@@ -129,11 +129,11 @@ public class OverloadVirtualGoldenTests
 
     /// <summary>
     /// DECIDED-29: an inherited non-overloaded virtual that a derived type
-    /// overloads keeps today's emission — its override and the new overload
-    /// stay apart, with no dispatcher.
+    /// overloads keeps its original name; new overloads have distinct fast paths
+    /// and stay apart, with no dispatcher (#841).
     /// </summary>
     [Test]
-    public async Task InheritedSingleVirtual_KeepsTodaysEmission()
+    public async Task InheritedSingleVirtual_KeepsItsNameBesideFastPaths()
     {
         var result = TranspileHelper.Transpile(
             """

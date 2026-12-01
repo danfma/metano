@@ -53,7 +53,7 @@ public class ModuleFunctionEmissionTests
     }
 
     [Test]
-    public async Task QualifiedCallIntoAnExtensionContainer_FlattensAndImportsTheFunction()
+    public async Task QualifiedCalls_OnlyFlattenContainersWithKeptExtensions()
     {
         var files = TranspileHelper.Transpile(
             """
@@ -84,15 +84,15 @@ public class ModuleFunctionEmissionTests
 
         var use = files["use.ts"];
 
-        await Assert
-            .That(use)
-            .Contains("import { inner, plainInt32, plainString } from \"./ign-host.js\";");
+        await Assert.That(use).Contains("import { IgnHost } from \"./ign-host.js\";");
 
         await Assert.That(use).Contains("import { solo } from \"./only-block.js\";");
 
         await Assert
             .That(use)
-            .Contains("return (plainInt32(1) + plainString(\"y\") + inner(2) + solo(3)) | 0;");
+            .Contains(
+                "return (IgnHost.plainInt32(1) + IgnHost.plainString(\"y\") + IgnHost.inner(2) + solo(3)) | 0;"
+            );
     }
 
     [Test]
@@ -158,7 +158,7 @@ public class ModuleFunctionEmissionTests
     }
 
     [Test]
-    public async Task CrossPackageCallIntoAnExtensionContainer_ImportsTheFunctionFromThePackage()
+    public async Task CrossPackageCallIntoAnIgnoredExtensionContainer_ImportsTheClass()
     {
         var files = TranspileHelper.TranspileWithLibrary(
             """
@@ -188,9 +188,8 @@ public class ModuleFunctionEmissionTests
 
         var use = files["app/use.ts"];
 
-        await Assert.That(use).Contains("import { plain } from \"lib/lib\";");
-        await Assert.That(use).Contains("return plain(1);");
-        await Assert.That(use).DoesNotContain("IgnHostL");
+        await Assert.That(use).Contains("import { IgnHostL } from \"lib/lib\";");
+        await Assert.That(use).Contains("return IgnHostL.plain(1);");
     }
 
     [Test]

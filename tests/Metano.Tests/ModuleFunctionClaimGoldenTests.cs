@@ -16,13 +16,12 @@ namespace Metano.Tests;
 public class ModuleFunctionClaimGoldenTests
 {
     /// <summary>
-    /// A static class whose only extension is <c>[Ignore]</c>d, <c>[Emit]</c>
-    /// or non-public still emits as a module, so its dispatched group gets a
-    /// barrel claim: two fast paths and a dispatcher, never MS0001 and two
-    /// <c>export function plain</c>.
+    /// A class whose only extension is ignored keeps its class claims (#858).
+    /// An emitted or non-public extension still shapes its host as a module,
+    /// so those dispatched groups get barrel claims.
     /// </summary>
     [Test]
-    public async Task HostsWithoutAnEmittedExtension_ClaimTheirGroups()
+    public async Task IgnoredAndKeptExtensionHosts_ClaimTheirOwnShapes()
     {
         var (result, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -83,11 +82,12 @@ public class ModuleFunctionClaimGoldenTests
             result["priv-host.ts"]
         );
 
-        // The call sites name the claimed fast paths, flattened like any
-        // module function's (#554).
+        // Only hosts with kept extensions flatten their claimed fast paths.
         await Assert
             .That(result["use.ts"])
-            .Contains("return ((3 * 3) + plainInt32(1) + loneInt32(1) + hiddenInt32(1)) | 0;");
+            .Contains(
+                "return ((3 * 3) + IgnHost.plainInt32(1) + loneInt32(1) + hiddenInt32(1)) | 0;"
+            );
     }
 
     /// <summary>

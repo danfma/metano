@@ -32,6 +32,7 @@ public static class IrClassExtractor
         var semantics = ExtractSemantics(type, context);
 
         ValueEqualityShapeReporter.Report(type, semantics.ValueEquality, context.GroupingPolicy);
+        UndispatchedOverrideShapeReporter.Report(type, context.GroupingPolicy);
 
         var baseType =
             type.BaseType is not null && IsMeaningfulBase(type.BaseType)
@@ -543,6 +544,7 @@ public static class IrClassExtractor
         return widestFirst[0] with
         {
             Overloads = widestFirst.Count > 1 ? widestFirst.Skip(1).ToList() : null,
+            HasReservedPlainName = group.RequiresDistinctNames,
             InheritedOverloads = group
                 .InheritedOverloads?.Select(overload =>
                     InheritedSignatureOf(type, group.Name, overload, context)
