@@ -51,6 +51,72 @@ public class LocalFunctionFinalReviewTests
     }
 
     [Test]
+    [Arguments("return Build(); JsxElement Build() => new Html.Div { Children = [Text(Count)] };")]
+    [Arguments(
+        "return Build(); JsxElement Build() { int Read() => Count; return new Html.Div { Children = [Text(Read())] }; }"
+    )]
+    [Arguments(
+        "return Build(); JsxElement Build() { System.Func<int> read = () => Count; return new Html.Div { Children = [Text(read())] }; }"
+    )]
+    public async Task DeferredJsxLocalFunction_WithRewrittenProps_IsHoisted(string body)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileJsxWithDiagnostics(
+            $$"""
+            using Metano.TypeScript.SolidJs;
+            using Metano.TypeScript.SolidJs.Web;
+            using Metano.TypeScript.DOM;
+            [Transpile] public sealed record Panel : JsxComponent
+            {
+                public int Count { get; init; } = 7;
+                public override JsxElement Render()
+                {
+                    {{body}}
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+
+        var output = files["panel.tsx"];
+
+        await Assert.That(output).Contains("const props$count = props.count ?? 7;");
+        await Assert.That(output).Contains("function build()");
+        await Assert.That(output).DoesNotContain("this");
+        await Assert.That(output).DoesNotContain("const build =");
+    }
+
+    [Test]
+    [Arguments("this.ToString()")]
+    [Arguments("base.Equals(null)")]
+    public async Task DeferredJsxLocalFunction_WithRemainingInstanceCapture_KeepsDiagnostic(
+        string instanceRead
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileJsxWithDiagnostics(
+            $$"""
+            using Metano.TypeScript.SolidJs;
+            using Metano.TypeScript.SolidJs.Web;
+            using Metano.TypeScript.DOM;
+            [Transpile] public sealed record Panel : JsxComponent
+            {
+                public override JsxElement Render()
+                {
+                    return Build();
+                    JsxElement Build() => new Html.Div { Children = [Text({{instanceRead}})] };
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Any(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsTrue();
+    }
+
+    [Test]
     [Arguments("int H() => n; return H();")]
     [Arguments("int H() => n; int G() => H(); return G();")]
     public async Task OwningSectionDesignatorCapture_StaysInPlaceWithoutDiagnostic(string body)

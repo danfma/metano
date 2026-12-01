@@ -1,3 +1,4 @@
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Metano.Compiler.Mappings;
@@ -254,15 +255,7 @@ public static class IrToTsJsxComponentBridge
     ) =>
         stmt switch
         {
-            IrLocalFunctionStatement local => local with
-            {
-                Function = local.Function with
-                {
-                    Body = local.Function.Body is null
-                        ? null
-                        : RewriteList(local.Function.Body, propNames, referenced),
-                },
-            },
+            IrLocalFunctionStatement local => RewriteLocalFunction(local, propNames, referenced),
             IrExpressionStatement es => new IrExpressionStatement(
                 Rewrite(es.Expression, propNames, referenced)
             ),
@@ -378,6 +371,38 @@ public static class IrToTsJsxComponentBridge
                     + "inside it is hoisted rather than leaking as a `this` reference."
             ),
         };
+
+    private static IrLocalFunctionStatement RewriteLocalFunction(
+        IrLocalFunctionStatement local,
+        HashSet<string> propNames,
+        HashSet<string> referenced
+    )
+    {
+        var body = local.Function.Body is null
+            ? null
+            : RewriteList(local.Function.Body, propNames, referenced);
+
+        return local with
+        {
+            Function = local.Function with { Body = body },
+            UsesContainingInstance =
+                local.UsesContainingInstance
+                && body is not null
+                && body.Any(ContainsContainingInstance),
+        };
+    }
+
+    private static bool ContainsContainingInstance(IrStatement statement) =>
+        IrNodeChildren.ExpressionsOf(statement).Any(ContainsContainingInstance)
+        || IrNodeChildren.StatementsOf(statement).Any(ContainsContainingInstance);
+
+    private static bool ContainsContainingInstance(IrExpression expression) =>
+        expression
+            is IrThisExpression
+                or IrBaseExpression
+                or IrBaseObjectMemberCall { Member: IrObjectMember.Equals }
+        || IrNodeChildren.ExpressionsOf(expression).Any(ContainsContainingInstance)
+        || IrNodeChildren.StatementsOf(expression).Any(ContainsContainingInstance);
 
     internal static IrExpression Rewrite(
         IrExpression expr,
