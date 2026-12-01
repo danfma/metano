@@ -69,6 +69,7 @@ public class JsxTransitiveCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["panel.tsx"]).Contains("function build()");
         await Assert.That(files["panel.tsx"]).Contains("function outer()");
         await Assert.That(files["panel.tsx"]).Contains("function read()");

@@ -19,6 +19,10 @@ public static class ContainingInstanceUsage
     /// <summary>Instance reads in a body, including deferred nested bodies.</summary>
     public static bool Contains(IEnumerable<IrStatement> body) => body.Any(Contains);
 
+    /// <summary>Only a class-slot descriptor is stored on the containing instance.</summary>
+    public static bool RequiresInstance(IrTypeParameterScope scope) =>
+        scope == IrTypeParameterScope.ClassSlot;
+
     /// <summary>All local functions in a body, including those nested in lambdas.</summary>
     public static IEnumerable<IrLocalFunctionStatement> LocalFunctions(
         IEnumerable<IrStatement> body
@@ -38,7 +42,15 @@ public static class ContainingInstanceUsage
         );
 
     private static bool Contains(IrStatement statement) =>
-        IrNodeChildren.ExpressionsOf(statement).Any(Contains)
+        (
+            statement is IrSwitchStatement selection
+            && selection
+                .Cases.SelectMany(c => c.Labels)
+                .OfType<IrPatternCaseLabel>()
+                .SelectMany(label => RuntimeTypesOf(label.Pattern))
+                .Any(ReadsClassSlot)
+        )
+        || IrNodeChildren.ExpressionsOf(statement).Any(Contains)
         || IrNodeChildren.StatementsOf(statement).Any(Contains);
 
     private static bool Contains(IrExpression expression) =>
@@ -46,10 +58,60 @@ public static class ContainingInstanceUsage
             is IrThisExpression
                 or IrBaseExpression
                 or IrBaseObjectMemberCall { Member: IrObjectMember.Equals }
+        || RuntimeTypesOf(expression).Any(ReadsClassSlot)
         || expression.BoundStaticCall?.MaterializedCall is { } materialized
             && Contains(materialized)
         || IrNodeChildren.ExpressionsOf(expression).Any(Contains)
         || IrNodeChildren.StatementsOf(expression).Any(Contains);
+
+    private static IEnumerable<IrTypeRef> RuntimeTypesOf(IrExpression expression) =>
+        expression switch
+        {
+            IrReifiedDefaultExpression defaultValue => [defaultValue.Type],
+            IrTypeOfExpression typeOf => [typeOf.Type],
+            IrTypeCheck typeCheck => [typeCheck.Type],
+            IrCastExpression cast => [cast.TargetType],
+            IrNewExpression creation =>
+            [
+                .. creation.Type is IrTypeParameterRef ? new[] { creation.Type } : [],
+                .. creation.ReifiedTypeArguments ?? [],
+            ],
+            IrCallExpression call => call.ReifiedTypeArguments ?? [],
+            IrIsPatternExpression pattern => RuntimeTypesOf(pattern.Pattern),
+            IrSwitchExpression selection => selection.Arms.SelectMany(arm =>
+                RuntimeTypesOf(arm.Pattern)
+            ),
+            _ => [],
+        };
+
+    private static IEnumerable<IrTypeRef> RuntimeTypesOf(IrPattern pattern) =>
+        pattern switch
+        {
+            IrTypePattern type => [type.Type],
+            IrPropertyPattern property => (property.Type is { } type ? new[] { type } : []).Concat(
+                property.Subpatterns.SelectMany(subpattern => RuntimeTypesOf(subpattern.Pattern))
+            ),
+            IrPositionalPattern positional => (
+                positional.Type is { } type ? new[] { type } : []
+            ).Concat(positional.Elements.SelectMany(RuntimeTypesOf)),
+            IrLogicalPattern logical => RuntimeTypesOf(logical.Left)
+                .Concat(logical.Right is { } right ? RuntimeTypesOf(right) : []),
+            IrListPattern list => list
+                .Elements.SelectMany(RuntimeTypesOf)
+                .Concat(list.SlicePattern is { } slice ? RuntimeTypesOf(slice) : []),
+            _ => [],
+        };
+
+    private static bool ReadsClassSlot(IrTypeRef type) =>
+        type switch
+        {
+            IrTypeParameterRef parameter => RequiresInstance(parameter.Scope),
+            IrNamedTypeRef named => named.TypeArguments?.Any(ReadsClassSlot) ?? false,
+            IrCollectionTypeRef collection => collection.TypeArguments.Any(ReadsClassSlot),
+            IrArrayTypeRef array => ReadsClassSlot(array.ElementType),
+            IrNullableTypeRef nullable => ReadsClassSlot(nullable.Inner),
+            _ => false,
+        };
 
     private static IEnumerable<IrLocalFunctionStatement> LocalFunctions(IrStatement statement) =>
         (statement is IrLocalFunctionStatement local ? new[] { local } : [])

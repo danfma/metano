@@ -31,6 +31,7 @@ public class JsxMaterializedCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["panel.tsx"]).Contains("props$count");
         await Assert.That(files["panel.tsx"]).DoesNotContain("this.count");
     }

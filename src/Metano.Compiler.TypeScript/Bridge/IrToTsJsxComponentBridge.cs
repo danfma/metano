@@ -240,6 +240,7 @@ public static class IrToTsJsxComponentBridge
         var referenced = new HashSet<string>(StringComparer.Ordinal);
         var rewritten = RewriteList(body, propNames, referenced);
         var functions = ContainingInstanceUsage.LocalFunctions(rewritten).ToList();
+
         var capturing = functions
             .Where(function =>
                 ContainingInstanceUsage.Uses(
@@ -293,8 +294,7 @@ public static class IrToTsJsxComponentBridge
                     ? null
                     : Rewrite(vd.Initializer, propNames, referenced, capturing),
             },
-            // A deconstructing declaration (`var (count, setCount) =
-            // Solid.CreateSignal(Count)`) holds a prop read in its initializer;
+            // A deconstructing declaration can hold a prop read in its initializer.
             // descend so `this.Count` is rewritten to the hoisted local. The
             // bound element names are fresh locals, never prop reads.
             IrTupleDeconstruction td => td with
@@ -630,6 +630,7 @@ public static class IrToTsJsxComponentBridge
             IrArrayCreation creation => creation with
             {
                 Length = Rewrite(creation.Length, propNames, referenced, capturing),
+                ElementDefault = Rewrite(creation.ElementDefault, propNames, referenced, capturing),
             },
             IrTupleLiteral tuple => tuple with
             {
@@ -798,6 +799,8 @@ public static class IrToTsJsxComponentBridge
             // True leaves — no nested expression to descend into. An
             // unsupported placeholder was already reported by the extractor.
             IrLiteral
+            or IrReifiedDefaultExpression
+            or IrTypeOfExpression
             or IrIdentifier
             or IrTypeReference
             or IrThisExpression

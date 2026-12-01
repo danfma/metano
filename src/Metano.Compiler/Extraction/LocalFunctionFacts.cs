@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
-internal static class LocalFunctionFacts
+internal static partial class LocalFunctionFacts
 {
     public static bool HasYield(SyntaxNode syntax) =>
         syntax
@@ -18,7 +18,8 @@ internal static class LocalFunctionFacts
 
     public static bool UsesContainingInstance(
         SemanticModel model,
-        LocalFunctionStatementSyntax function
+        LocalFunctionStatementSyntax function,
+        IrExtractionContext context
     ) =>
         ContainingInstanceUsage.Uses(
             function,
@@ -30,6 +31,7 @@ internal static class LocalFunctionFacts
                             {
                                 ReferenceKind: InstanceReferenceKind.ContainingTypeInstance
                             }
+                        || ReadsReifiedClassSlot(operation, model, context)
                     ),
             declaration => ReferencedFunctions(model, declaration)
         );
