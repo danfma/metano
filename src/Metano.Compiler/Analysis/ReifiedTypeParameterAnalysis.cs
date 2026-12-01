@@ -273,6 +273,7 @@ public sealed class ReifiedTypeParameterAnalysis
                             patternType.GetLocation(),
                             isNewConstraint: false
                         );
+
                         break;
                     }
 

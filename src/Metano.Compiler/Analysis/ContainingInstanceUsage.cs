@@ -38,6 +38,7 @@ public static class ContainingInstanceUsage
     public static HashSet<string> CapturingDeclarations(IEnumerable<IrStatement> body)
     {
         var functions = LocalFunctions(body).ToList();
+
         var declarations = functions
             .GroupBy(local => local.DeclarationId)
             .ToDictionary(group => group.Key, group => group.ToArray());

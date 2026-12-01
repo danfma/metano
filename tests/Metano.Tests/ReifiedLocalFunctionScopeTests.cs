@@ -57,6 +57,7 @@ public class ReifiedLocalFunctionScopeTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["box.ts"]).Contains("function make()");
     }
 
@@ -84,6 +85,7 @@ public class ReifiedLocalFunctionScopeTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["box.ts"]).Contains("function* items()");
     }
 
@@ -103,6 +105,7 @@ public class ReifiedLocalFunctionScopeTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["box.ts"]).Contains("function make()");
     }
 }

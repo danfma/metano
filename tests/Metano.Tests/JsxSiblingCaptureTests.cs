@@ -35,6 +35,7 @@ public class JsxSiblingCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["panel.tsx"]).Contains("function");
     }
 }

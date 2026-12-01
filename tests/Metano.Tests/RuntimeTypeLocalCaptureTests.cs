@@ -56,6 +56,7 @@ public class RuntimeTypeLocalCaptureTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["box.ts"]).DoesNotContain("const make =");
     }
 
