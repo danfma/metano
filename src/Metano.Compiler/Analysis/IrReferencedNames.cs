@@ -113,6 +113,8 @@ public static class IrReferencedNames
 
     private static bool Reads(IrExpression expression, Func<IrExpression, bool> matches) =>
         matches(expression)
+        || expression.BoundStaticCall?.MaterializedCall is { } materialized
+            && Reads(materialized, matches)
         || IrNodeChildren.ExpressionsOf(expression).Any(child => Reads(child, matches))
         || IrNodeChildren.StatementsOf(expression).Any(statement => Reads(statement, matches));
 

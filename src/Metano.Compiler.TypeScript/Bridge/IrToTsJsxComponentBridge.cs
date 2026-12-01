@@ -425,6 +425,32 @@ public static class IrToTsJsxComponentBridge
         HashSet<string>? capturing = null
     )
     {
+        // A target may emit the retained call instead of the substituted expression.
+        // Rewrite both forms without making every node arm duplicate this metadata rule.
+        if (expr.BoundStaticCall is { MaterializedCall: { } materialized } boundCall)
+        {
+            return Rewrite(
+                expr with
+                {
+                    BoundStaticCall = null,
+                },
+                propNames,
+                referenced,
+                capturing
+            ) with
+            {
+                BoundStaticCall = boundCall with
+                {
+                    MaterializedCall = (IrCallExpression)Rewrite(
+                        materialized,
+                        propNames,
+                        referenced,
+                        capturing
+                    ),
+                },
+            };
+        }
+
         // The rewrite target: a prop read through the implicit-this shorthand.
         if (
             expr is IrMemberAccess { Target: IrThisExpression, MemberName: var name }

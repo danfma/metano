@@ -46,6 +46,8 @@ public static class ContainingInstanceUsage
             is IrThisExpression
                 or IrBaseExpression
                 or IrBaseObjectMemberCall { Member: IrObjectMember.Equals }
+        || expression.BoundStaticCall?.MaterializedCall is { } materialized
+            && Contains(materialized)
         || IrNodeChildren.ExpressionsOf(expression).Any(Contains)
         || IrNodeChildren.StatementsOf(expression).Any(Contains);
 
@@ -56,5 +58,10 @@ public static class ContainingInstanceUsage
 
     private static IEnumerable<IrLocalFunctionStatement> LocalFunctions(IrExpression expression) =>
         LocalFunctions(IrNodeChildren.StatementsOf(expression))
-            .Concat(IrNodeChildren.ExpressionsOf(expression).SelectMany(LocalFunctions));
+            .Concat(IrNodeChildren.ExpressionsOf(expression).SelectMany(LocalFunctions))
+            .Concat(
+                expression.BoundStaticCall?.MaterializedCall is { } materialized
+                    ? LocalFunctions(materialized)
+                    : []
+            );
 }
