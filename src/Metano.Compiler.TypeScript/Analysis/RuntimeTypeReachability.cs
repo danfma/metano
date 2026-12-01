@@ -162,6 +162,9 @@ internal sealed partial class RuntimeTypeReachability
 
     private void Answer(IrRuntimeQuestion question)
     {
+        if (question.IsStaticallySatisfied)
+            return;
+
         ReportUnboxedTypeQuestion(question);
 
         switch (question.Kind)

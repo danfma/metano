@@ -1766,6 +1766,7 @@ public sealed partial class ImportCollector(
         statement switch
         {
             TsVariableDeclaration declaration => [declaration.Name],
+            TsLocalFunctionStatement local => [local.Function.Name],
             TsDestructuringDeclaration destructuring => destructuring.BoundNames,
             _ => [],
         };
@@ -1807,6 +1808,11 @@ public sealed partial class ImportCollector(
 
         switch (stmt)
         {
+            case TsLocalFunctionStatement local:
+                sink.ShadowingNames.Add(local.Function.Name);
+                CollectFromTopLevel(local.Function, sink);
+                break;
+
             case TsReturnStatement ret:
                 if (ret.Expression is not null)
                     CollectFromExpression(ret.Expression, sink);

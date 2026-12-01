@@ -134,8 +134,11 @@ public static class IrToTsStatementBridge
             : null;
 
     private static bool ReturnsWithin(IrStatement statement) =>
-        statement is IrReturnStatement or IrYieldBreakStatement
-        || IrNodeChildren.StatementsOf(statement).Any(ReturnsWithin);
+        statement is not IrLocalFunctionStatement
+        && (
+            statement is IrReturnStatement or IrYieldBreakStatement
+            || IrNodeChildren.StatementsOf(statement).Any(ReturnsWithin)
+        );
 
     /// <summary>
     /// One statement of a statement list: a statement whose value is a binding is
@@ -745,6 +748,7 @@ public static class IrToTsStatementBridge
                 )
             ),
             IrBlockStatement block => new TsBlockStatement(MapBody(block.Statements, context)),
+            IrLocalFunctionStatement local => IrToTsLocalFunctionBridge.Map(local, context),
             IrBreakStatement jump => Jump("break", jump.Label),
             IrContinueStatement jump => Jump("continue", jump.Label),
             IrSwitchStatement sw => IrToTsSwitchStatementBridge.Map(sw, context),

@@ -688,6 +688,8 @@ public sealed class TypeScriptTransformContext(
             LowersInterpolatedStringHandlers = true,
             LowersGenericArrayCreation = true,
             RejectsRectangularArrayCreation = true,
+            LowersStaticallySatisfiedPatterns = true,
+            LowersLocalFunctions = true,
             LowersByDeclarativeMapping = DeclarativeMappings.HasJsMappingFor,
             ReifiedTypeAnalysis = ReifiedTypeAnalysis,
         };

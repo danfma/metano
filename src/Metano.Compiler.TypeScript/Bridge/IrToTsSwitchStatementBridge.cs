@@ -42,6 +42,45 @@ internal static class IrToTsSwitchStatementBridge
     {
         var subject = IrToTsExpressionBridge.Map(sw.Expression, context);
         var (sharedLocals, hoistedSwitch) = SwitchSharedLocals.Hoist(sw);
+
+        // A module member and a hoisted function or variable can render as the same
+        // free name. Evaluate the discriminant outside the new declaration scope.
+        var subjectReads = new TsIdentifierReads([new TsExpressionStatement(subject)]);
+
+        if (
+            sharedLocals.Any(declaration =>
+                declaration switch
+                {
+                    IrLocalFunctionStatement function => subjectReads.Mentions(
+                        IrToTsNamingPolicy.ToLocalName(function.Function.Name)
+                    ),
+                    IrVariableDeclaration variable => subjectReads.Mentions(
+                        IrToTsNamingPolicy.ToLocalName(variable.Name)
+                    ),
+                    _ => false,
+                }
+            )
+        )
+        {
+            var name = TsTemporaries.Reserve(context, [SubjectLocalName], out var bodyContext)[0];
+            var savedSubject = new TsIdentifier(name);
+
+            return new TsBlockStatement([
+                new TsVariableDeclaration(name, HoistedSubjectValue(subject)),
+                new TsBlockStatement([
+                    .. sharedLocals.Select(local => IrToTsStatementBridge.Map(local, bodyContext)),
+                    .. SwitchStatements(
+                        hoistedSwitch with
+                        {
+                            Expression = new IrIdentifier(name),
+                        },
+                        savedSubject,
+                        bodyContext
+                    ),
+                ]),
+            ]);
+        }
+
         var switchStatements = SwitchStatements(hoistedSwitch, subject, context);
         var needsEnclosingBlock = sharedLocals.Count > 0 || switchStatements.Count > 1;
 

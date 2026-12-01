@@ -1001,7 +1001,11 @@ public sealed partial class IrExpressionExtractor
                     InputType = PatternInputType(pattern),
                 },
             }
-            : new IrTypePattern(type, designator) { InputType = PatternInputType(pattern) };
+            : new IrTypePattern(type, designator)
+            {
+                InputType = PatternInputType(pattern),
+                IsStaticallySatisfied = PatternTypeSatisfaction.IsSatisfied(_semantic, pattern),
+            };
 
     /// <summary>
     /// The placeholder a type test in <paramref name="pattern"/> lowers to when
@@ -1011,6 +1015,12 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrPattern? UntestablePattern(SyntaxNode pattern, IrTypeRef type, bool binds)
     {
+        if (
+            _context.LowersStaticallySatisfiedPatterns
+            && PatternTypeSatisfaction.IsSatisfied(_semantic, pattern)
+        )
+            return null;
+
         if (
             MatchedType(pattern) is { } matched
             && _exceptionClassReporter.LacksRuntimeClass(matched)
@@ -1205,7 +1215,11 @@ public sealed partial class IrExpressionExtractor
                 designator,
                 ResolvePositionalElementMembers(recursive, operation),
                 InputMayBeNull(operation?.InputType)
-            );
+            )
+            {
+                IsStaticallySatisfied =
+                    type is not null && PatternTypeSatisfaction.IsSatisfied(_semantic, recursive),
+            };
         }
 
         var subpatterns = recursive.PropertyPatternClause?.Subpatterns ?? [];
@@ -1222,6 +1236,7 @@ public sealed partial class IrExpressionExtractor
         )
         {
             InputType = PatternInputType(recursive),
+            IsStaticallySatisfied = PatternTypeSatisfaction.IsSatisfied(_semantic, recursive),
         };
     }
 
@@ -1692,7 +1707,13 @@ public sealed partial class IrExpressionExtractor
             return TypeReferenceFromIdentifier(symbol, generic.Identifier.ValueText);
 
         if (IsLocalFunction(symbol))
-            return ReportUnboundLocalFunction(generic, generic.Identifier.ValueText);
+            return _context.LowersLocalFunctions
+                ? WrapMethodGroupForDelegate(
+                    generic,
+                    symbol,
+                    new IrIdentifier(LocalNames.NameOf(symbol, generic.Identifier.ValueText))
+                )
+                : ReportUnboundLocalFunction(generic, generic.Identifier.ValueText);
 
         if (
             symbol
@@ -1752,7 +1773,13 @@ public sealed partial class IrExpressionExtractor
             return TypeReferenceFromIdentifier(symbol, id.Identifier.ValueText);
 
         if (IsLocalFunction(symbol))
-            return ReportUnboundLocalFunction(id, id.Identifier.ValueText);
+            return _context.LowersLocalFunctions
+                ? WrapMethodGroupForDelegate(
+                    id,
+                    symbol,
+                    new IrIdentifier(IdentifierNameOf(id, symbol))
+                )
+                : ReportUnboundLocalFunction(id, id.Identifier.ValueText);
 
         // Inline method expansion: when the enclosing extractor is
         // lowering an `[Inline]` method body, each use of a method

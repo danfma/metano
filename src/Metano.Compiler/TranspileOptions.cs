@@ -13,5 +13,6 @@ public sealed record TranspileOptions(
     bool DryRun = false,
     bool NoCache = false,
     IReadOnlyList<AssetSpec>? Assets = null,
-    Diagnostics.DiagnosticPolicy? DiagnosticPolicy = null
+    Diagnostics.DiagnosticPolicy? DiagnosticPolicy = null,
+    IReadOnlyDictionary<string, string>? Properties = null
 );

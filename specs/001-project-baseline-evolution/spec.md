@@ -10,6 +10,25 @@
 
 ## Context
 
+### Wave 16 amendment — local functions (#782, FR-056 / FR-099)
+
+TypeScript MUST emit supported C# local functions as block-scoped, hoisted
+`function` declarations. Captured locals use closures; static functions have the
+same shape, generics retain type parameters, recursion binds to the local name,
+iterators use `function*`, and async functions use `async function`. Local-function
+attributes do not control emission. Names share the member's local disambiguation
+map, and signature/body imports are collected normally. Shared `out`-tuple and
+parameter-default lowering also apply. A nested iterator MUST NOT turn its
+enclosing method into a generator.
+
+A function capturing the enclosing instance MUST preserve lexical `this` with a
+`const` arrow when its declaration precedes its references. An earlier reference
+MUST report MS0001 rather than emit silently wrong code. Instance-capturing
+iterators retain MS0001 because arrows cannot yield; async iterators retain the
+existing unsupported-protocol diagnostic. No IIFEs are introduced. This supersedes
+the older FR-056/FR-099 local-function rejection for supported TypeScript shapes;
+Dart retains its previous output and diagnostics.
+
 Metano is an established source-to-source transpiler. In compiler terms it has a
 **frontend** (source-language ingestion — today C#/Roslyn), a canonical
 **intermediate representation** (IR), and one or more **backends** (target-language

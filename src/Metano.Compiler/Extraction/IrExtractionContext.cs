@@ -23,6 +23,9 @@ public sealed record IrExtractionContext(
 {
     private readonly bool _keepsCallEvaluationOrder;
 
+    /// <summary>Whether the target lowers block-scoped callable declarations.</summary>
+    public bool LowersLocalFunctions { get; init; }
+
     /// <summary>
     /// What the overload groups depend on besides the symbols (spec 013
     /// FR-039): the language target and the names it emits synthesized
@@ -159,6 +162,9 @@ public sealed record IrExtractionContext(
     /// <c>dart analyze</c> of a lowered handler and a run against .NET).
     /// </summary>
     public bool LowersInterpolatedStringHandlers { get; init; }
+
+    /// <summary>The target lowers statically satisfied pattern filters without runtime type tests.</summary>
+    public bool LowersStaticallySatisfiedPatterns { get; init; }
 
     /// <summary>
     /// Whether the target supports sized generic arrays using available reified defaults (#840).

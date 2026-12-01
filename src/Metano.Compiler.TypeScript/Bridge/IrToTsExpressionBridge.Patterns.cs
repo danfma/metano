@@ -88,7 +88,7 @@ public static partial class IrToTsExpressionBridge
                         context
                     );
             case IrTypePattern typePat:
-                return BuildTypeTest(lowered, typePat.Type, typePat.InputType, context);
+                return TypePatternTest(lowered, typePat, context);
             case IrDiscardPattern:
                 return new TsLiteral("true");
             case IrPropertyPattern prop:
@@ -214,7 +214,7 @@ public static partial class IrToTsExpressionBridge
                     constant.IsNaN,
                     context
                 ),
-            IrTypePattern typePat => BuildTypeTest(value, typePat.Type, typePat.InputType, context),
+            IrTypePattern typePat => TypePatternTest(value, typePat, context),
             IrDiscardPattern => new TsLiteral("true"),
             IrVarPattern => new TsLiteral("true"),
             IrPropertyPattern prop => BuildPropertyPatternTest(value, prop, context),
@@ -382,6 +382,15 @@ public static partial class IrToTsExpressionBridge
             ? MapUnsupported(new IrUnsupportedExpression("DelegateTypeTest"))
             : throw NoRuntimeTypeTest(targetType);
     }
+
+    private static TsExpression TypePatternTest(
+        TsExpression value,
+        IrTypePattern pattern,
+        IrToTsBridgeContext context
+    ) =>
+        pattern.IsStaticallySatisfied
+            ? NonNullTest(value)
+            : BuildTypeTest(value, pattern.Type, pattern.InputType, context);
 
     /// <summary>
     /// A test against a collection type (spec 011 D31): <c>isType(value, listType(Int32Type))</c>,
@@ -720,10 +729,10 @@ public static partial class IrToTsExpressionBridge
         IrToTsBridgeContext context
     )
     {
-        if (pattern.Type is not null)
+        if (pattern.Type is not null && !pattern.IsStaticallySatisfied)
             return BuildTypeTest(value, pattern.Type, staticType: null, context);
 
-        return pattern.InputMayBeNull ? NonNullTest(value) : null;
+        return pattern.InputMayBeNull || pattern.IsStaticallySatisfied ? NonNullTest(value) : null;
     }
 
     /// <summary>
@@ -793,7 +802,7 @@ public static partial class IrToTsExpressionBridge
         IrPropertyPattern pattern,
         IrToTsBridgeContext context
     ) =>
-        pattern.Type is null
+        pattern.Type is null || pattern.IsStaticallySatisfied
             ? NonNullTest(value)
             : BuildTypeTest(value, pattern.Type, pattern.InputType, context);
 

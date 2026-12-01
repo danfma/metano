@@ -34,6 +34,7 @@ public class Commands
     /// <param name="warningsAsErrors">Metano codes treated as errors even without --warn-as-error, separated by commas, semicolons or white space (e.g. `MS0001,MS0003`); other codes are ignored. Wired from MSBuild's `WarningsAsErrors`.</param>
     /// <param name="warningsNotAsErrors">Metano codes that stay warnings under --warn-as-error; wins over --warnings-as-errors. Wired from MSBuild's `WarningsNotAsErrors`.</param>
     /// <param name="noWarn">Metano codes whose warnings are suppressed; wins over every escalation. Wired from MSBuild's `NoWarn`.</param>
+    /// <param name="property">MSBuild global property as Name=Value. Repeat for multiple properties; otherwise project defaults apply.</param>
     [Command("")]
     public async Task Transpile(
         string project,
@@ -57,7 +58,8 @@ public class Commands
         string? warningsAsErrors = null,
         string? warningsNotAsErrors = null,
         string? noWarn = null,
-        string[]? asset = null
+        string[]? asset = null,
+        string[]? property = null
     )
     {
         if (!SourceCondition.TryFrom(sourceCondition, out var sourceConditionName, out var invalid))
@@ -92,7 +94,8 @@ public class Commands
             DryRun: dryRun,
             NoCache: noCache,
             Assets: AssetFlagParser.Parse(asset),
-            DiagnosticPolicy: policy
+            DiagnosticPolicy: policy,
+            Properties: MsBuildPropertyParser.Parse(property)
         );
 
         async Task RunOnce()

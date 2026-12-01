@@ -140,10 +140,12 @@ public static class IrMethodExtractor
         var (body, expressionBody) = syntax switch
         {
             MethodDeclarationSyntax m => ((BlockSyntax?)m.Body, m.ExpressionBody),
+            LocalFunctionStatementSyntax local => ((BlockSyntax?)local.Body, local.ExpressionBody),
             OperatorDeclarationSyntax o => ((BlockSyntax?)o.Body, o.ExpressionBody),
             ConversionOperatorDeclarationSyntax c => ((BlockSyntax?)c.Body, c.ExpressionBody),
             _ => (null, null),
         };
+
         if (body is null && expressionBody is null)
             return null;
 
@@ -155,10 +157,8 @@ public static class IrMethodExtractor
 
     private static bool DetectYield(IMethodSymbol method)
     {
-        var syntax =
-            method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-            as MethodDeclarationSyntax;
-        return syntax?.DescendantNodes().OfType<YieldStatementSyntax>().Any() ?? false;
+        var syntax = method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+        return syntax is not null && LocalFunctionFacts.HasYield(syntax);
     }
 
     /// <summary>

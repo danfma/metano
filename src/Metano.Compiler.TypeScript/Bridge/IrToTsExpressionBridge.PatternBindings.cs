@@ -30,7 +30,7 @@ public static partial class IrToTsExpressionBridge
         pattern switch
         {
             IrTypePattern { Designator: { } designator } typePattern => new TsBinaryExpression(
-                BuildTypeTest(value, typePattern.Type, typePattern.InputType, context),
+                TypePatternTest(value, typePattern, context),
                 "&&",
                 AssignDesignator(
                     designator,

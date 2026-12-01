@@ -49,8 +49,7 @@ public class DiagnosticsTests
             {
                 public static int Twice(int a)
                 {
-                    int Inner(int x) => x * 2;
-                    return Inner(a);
+                    return __refvalue(__makeref(a), int);
                 }
             }
             """

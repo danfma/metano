@@ -199,7 +199,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// if they're added in the future, extend this predicate.
     /// </summary>
     private static bool IsControlFlow(TsStatement stmt) =>
-        stmt is TsIfStatement or TsSwitchStatement or TsBlockStatement;
+        stmt is TsIfStatement or TsSwitchStatement or TsBlockStatement or TsLocalFunctionStatement;
 
     /// <summary>
     /// Whether <paramref name="initializer"/> is a call or <c>new</c>, the initializers
@@ -608,6 +608,36 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
             _sb.Write(")");
         }
         PrintBody(func.Body);
+    }
+
+    private void PrintLocalFunction(TsLocalFunctionStatement local)
+    {
+        if (!local.LexicalThis)
+        {
+            PrintFunction(local.Function);
+            return;
+        }
+
+        var function = local.Function;
+        _sb.Write("const " + function.Name + " = ");
+
+        if (function.Async)
+            _sb.Write("async ");
+
+        PrintTypeParameters(function.TypeParameters, arrow: true);
+        _sb.Write("(");
+        PrintParameters(function.Parameters);
+        _sb.Write(")");
+
+        if (function.ReturnType is { } returnType)
+        {
+            _sb.Write(": ");
+            PrintType(returnType);
+        }
+
+        _sb.Write(" =>");
+        PrintBody(function.Body);
+        _sb.Write(";");
     }
 
     /// <summary>
@@ -1382,6 +1412,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     {
         switch (stmt)
         {
+            case TsLocalFunctionStatement local:
+                PrintLocalFunction(local);
+                break;
+
             case TsReturnStatement ret:
                 _sb.Write("return");
                 if (ret.Expression is not null)
@@ -2181,7 +2215,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         });
     }
 
-    private void PrintTypeParameters(IReadOnlyList<TsTypeParameter>? typeParams)
+    private void PrintTypeParameters(IReadOnlyList<TsTypeParameter>? typeParams, bool arrow = false)
     {
         if (typeParams is not { Count: > 0 })
             return;
@@ -2195,6 +2229,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 PrintType(tp.Constraint);
             }
         });
+
+        if (arrow && typeParams is [{ Constraint: null }])
+            _sb.Write(",");
+
         _sb.Write(">");
     }
 

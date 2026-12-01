@@ -247,7 +247,7 @@
 
   <Target
     Name="_MetanoComposeTsArguments"
-    DependsOnTargets="_MetanoResolveTargets;_MetanoProjectAssets"
+    DependsOnTargets="_MetanoResolveTargets;_MetanoProjectAssets;_MetanoProjectProperties"
     Condition="'$(_MetanoTsActive)' == 'true'"
   >
     <PropertyGroup>
@@ -351,7 +351,7 @@
     </ItemGroup>
 
     <PropertyGroup>
-      <_MetanoTsArgs>@(_MetanoTsArg, ' ')</_MetanoTsArgs>
+      <_MetanoTsArgs>@(_MetanoTsArg, ' ') @(_MetanoPropertyArg->'%(Argument)', ' ')</_MetanoTsArgs>
       <_MetanoTsToolInstallHint>Metano.Build.TypeScript does not bundle the compiler; install it as a local .NET tool from the repository root with `dotnet new tool-manifest` (once) and `dotnet tool install Metano.Compiler.TypeScript`, or globally with `dotnet tool install --global Metano.Compiler.TypeScript`. If the tool is already listed in .config/dotnet-tools.json, run `dotnet tool restore`. Set MetanoSkipToolCheck=true (or MetanoTsSkipToolCheck=true) to bypass this check.</_MetanoTsToolInstallHint>
     </PropertyGroup>
 
