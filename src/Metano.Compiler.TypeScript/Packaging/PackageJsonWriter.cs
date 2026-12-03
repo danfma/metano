@@ -252,7 +252,9 @@ public static class PackageJsonWriter
                         declaredElsewhere
                         || (
                             deps.ContainsKey(pkg)
-                            && !TemporalPackageDependency.IsOwnSpecifier(StringOf(deps[pkg]))
+                            && !TemporalPackageDependency.ShouldUpgradeSpecifier(
+                                StringOf(deps[pkg])
+                            )
                         )
                     )
                         continue;

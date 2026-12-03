@@ -2257,8 +2257,9 @@ Product requirements added after the migration (normative; each one is traced by
   Packages without that import MUST NOT gain the dependency. Discovery MUST use the
   emitted imports and the existing cross-package dependency ledger.
   A consumer declaration in any dependency section MUST win; only a `^x.y.z` entry
-  in `dependencies` has the writer's shape and may be refreshed. Pins/custom ranges
-  and declarations in other sections MUST NOT be replaced or duplicated.
+  in `dependencies` has the writer's shape and may be refreshed when its version is
+  lower than the runtime's version (W17-11). Equal or higher ranges MUST NOT be downgraded.
+  Pins/custom ranges and declarations in other sections MUST NOT be replaced or duplicated.
 
 ### Key Entities
 

@@ -11,6 +11,10 @@ public class TemporalPackageDependencyTests
     [Arguments("dependencies", "0.5.0")]
     [Arguments("dependencies", "~0.5.0")]
     [Arguments("dependencies", "*")]
+    [Arguments("dependencies", "^0.5.2")]
+    [Arguments("dependencies", "^0.6.0")]
+    [Arguments("dependencies", "^1.0.0")]
+    [Arguments("dependencies", "^0.5.1")]
     [Arguments("devDependencies", "0.5.0")]
     [Arguments("peerDependencies", "^0.5.0")]
     [Arguments("optionalDependencies", "0.5.0")]
@@ -55,14 +59,22 @@ public class TemporalPackageDependencyTests
     }
 
     [Test]
-    public async Task WriterCaretRange_IsRefreshed()
+    [Arguments("^0.4.0")]
+    [Arguments("^0.5.0")]
+    public async Task WriterCaretRange_IsRefreshed(string version)
     {
         var root = Path.Combine(Path.GetTempPath(), $"metano-temporal-range-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
 
         File.WriteAllText(
             Path.Combine(root, "package.json"),
-            """{"dependencies":{"@js-temporal/polyfill":"^0.4.0"}}"""
+            new JsonObject
+            {
+                ["dependencies"] = new JsonObject
+                {
+                    [TemporalPackageDependency.PackageName] = version,
+                },
+            }.ToJsonString()
         );
 
         try
