@@ -957,7 +957,7 @@ public static class IrModuleFunctionExtractor
         var syntax =
             method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
             as MethodDeclarationSyntax;
-        return syntax?.DescendantNodes().OfType<YieldStatementSyntax>().Any() ?? false;
+        return syntax is not null && LocalFunctionFacts.HasYield(syntax);
     }
 
     private static IReadOnlyList<IrStatement>? TryExtractBody(

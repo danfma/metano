@@ -1,3 +1,4 @@
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Metano.Compiler.Mappings;
@@ -237,121 +238,148 @@ public static class IrToTsJsxComponentBridge
             StringComparer.Ordinal
         );
         var referenced = new HashSet<string>(StringComparer.Ordinal);
-        var rewritten = body.Select(s => RewriteStatement(s, propNames, referenced)).ToList();
+        var locals = new LocalFunctionCaptureRemap();
+
+        // RewriteList allocates every tracked body list, including branches, lambda
+        // bodies and local-function bodies; none aliases a list in the input IR.
+        // The rebuilt records and lists are exclusively owned here and unpublished
+        // until this method returns. CapturingDeclarations only reads them, so Apply
+        // may replace local declarations in these lists before publishing the result.
+        // Keep this invariant if the walker ever starts reusing unchanged body lists.
+        var rewritten = RewriteList(body, propNames, referenced, locals);
+        var capturing = ContainingInstanceUsage.CapturingDeclarations(rewritten);
+        locals.Apply(capturing);
+
         return (rewritten, referenced);
     }
 
     private static IReadOnlyList<IrStatement> RewriteList(
         IReadOnlyList<IrStatement> body,
         HashSet<string> propNames,
-        HashSet<string> referenced
-    ) => body.Select(s => RewriteStatement(s, propNames, referenced)).ToList();
+        HashSet<string> referenced,
+        LocalFunctionCaptureRemap? capturing = null
+    )
+    {
+        var rewritten = body.Select(s => RewriteStatement(s, propNames, referenced, capturing))
+            .ToList();
+
+        capturing?.Track(rewritten);
+        return rewritten;
+    }
 
     private static IrStatement RewriteStatement(
         IrStatement stmt,
         HashSet<string> propNames,
-        HashSet<string> referenced
+        HashSet<string> referenced,
+        LocalFunctionCaptureRemap? capturing = null
     ) =>
         stmt switch
         {
+            IrLocalFunctionStatement local => RewriteLocalFunction(
+                local,
+                propNames,
+                referenced,
+                capturing
+            ),
             IrExpressionStatement es => new IrExpressionStatement(
-                Rewrite(es.Expression, propNames, referenced)
+                Rewrite(es.Expression, propNames, referenced, capturing)
             ),
             IrReturnStatement ret => new IrReturnStatement(
-                ret.Value is null ? null : Rewrite(ret.Value, propNames, referenced)
+                ret.Value is null ? null : Rewrite(ret.Value, propNames, referenced, capturing)
             ),
             IrVariableDeclaration vd => vd with
             {
                 Initializer = vd.Initializer is null
                     ? null
-                    : Rewrite(vd.Initializer, propNames, referenced),
+                    : Rewrite(vd.Initializer, propNames, referenced, capturing),
             },
-            // A deconstructing declaration (`var (count, setCount) =
-            // Solid.CreateSignal(Count)`) holds a prop read in its initializer;
+            // A deconstructing declaration can hold a prop read in its initializer.
             // descend so `this.Count` is rewritten to the hoisted local. The
             // bound element names are fresh locals, never prop reads.
             IrTupleDeconstruction td => td with
             {
-                Initializer = Rewrite(td.Initializer, propNames, referenced),
+                Initializer = Rewrite(td.Initializer, propNames, referenced, capturing),
             },
             IrIfStatement ifs => new IrIfStatement(
-                Rewrite(ifs.Condition, propNames, referenced),
-                RewriteList(ifs.Then, propNames, referenced),
-                ifs.Else is null ? null : RewriteList(ifs.Else, propNames, referenced)
+                Rewrite(ifs.Condition, propNames, referenced, capturing),
+                RewriteList(ifs.Then, propNames, referenced, capturing),
+                ifs.Else is null ? null : RewriteList(ifs.Else, propNames, referenced, capturing)
             ),
             IrThrowStatement th => new IrThrowStatement(
-                Rewrite(th.Expression, propNames, referenced)
+                Rewrite(th.Expression, propNames, referenced, capturing)
             ),
             IrForEachStatement fe => fe with
             {
-                Collection = Rewrite(fe.Collection, propNames, referenced),
-                Body = RewriteList(fe.Body, propNames, referenced),
+                Collection = Rewrite(fe.Collection, propNames, referenced, capturing),
+                Body = RewriteList(fe.Body, propNames, referenced, capturing),
             },
             IrForStatement fs => fs with
             {
                 Initializers = fs
-                    .Initializers.Select(i => RewriteStatement(i, propNames, referenced))
+                    .Initializers.Select(i => RewriteStatement(i, propNames, referenced, capturing))
                     .ToList(),
                 Condition = fs.Condition is null
                     ? null
-                    : Rewrite(fs.Condition, propNames, referenced),
+                    : Rewrite(fs.Condition, propNames, referenced, capturing),
                 Incrementors = fs
-                    .Incrementors.Select(i => Rewrite(i, propNames, referenced))
+                    .Incrementors.Select(i => Rewrite(i, propNames, referenced, capturing))
                     .ToList(),
-                Body = RewriteList(fs.Body, propNames, referenced),
+                Body = RewriteList(fs.Body, propNames, referenced, capturing),
             },
             IrWhileStatement ws => ws with
             {
-                Condition = Rewrite(ws.Condition, propNames, referenced),
-                Body = RewriteList(ws.Body, propNames, referenced),
+                Condition = Rewrite(ws.Condition, propNames, referenced, capturing),
+                Body = RewriteList(ws.Body, propNames, referenced, capturing),
             },
             IrDoWhileStatement dw => dw with
             {
-                Body = RewriteList(dw.Body, propNames, referenced),
-                Condition = Rewrite(dw.Condition, propNames, referenced),
+                Body = RewriteList(dw.Body, propNames, referenced, capturing),
+                Condition = Rewrite(dw.Condition, propNames, referenced, capturing),
             },
             IrBlockStatement block => new IrBlockStatement(
-                RewriteList(block.Statements, propNames, referenced)
+                RewriteList(block.Statements, propNames, referenced, capturing)
             ),
             IrSwitchStatement sw => sw with
             {
-                Expression = Rewrite(sw.Expression, propNames, referenced),
+                Expression = Rewrite(sw.Expression, propNames, referenced, capturing),
                 Cases = sw
                     .Cases.Select(c =>
                         c with
                         {
                             Labels = c
                                 .Labels.Select(l =>
-                                    l.MapExpressions(e => Rewrite(e, propNames, referenced))
+                                    l.MapExpressions(e =>
+                                        Rewrite(e, propNames, referenced, capturing)
+                                    )
                                 )
                                 .ToList(),
-                            Body = RewriteList(c.Body, propNames, referenced),
+                            Body = RewriteList(c.Body, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
             },
             IrTryStatement ts => ts with
             {
-                Body = RewriteList(ts.Body, propNames, referenced),
+                Body = RewriteList(ts.Body, propNames, referenced, capturing),
                 Catches = ts
                     .Catches?.Select(c =>
                         c with
                         {
                             Filter = c.Filter is null
                                 ? null
-                                : Rewrite(c.Filter, propNames, referenced),
-                            Body = RewriteList(c.Body, propNames, referenced),
+                                : Rewrite(c.Filter, propNames, referenced, capturing),
+                            Body = RewriteList(c.Body, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
                 Finally = ts.Finally is null
                     ? null
-                    : RewriteList(ts.Finally, propNames, referenced),
+                    : RewriteList(ts.Finally, propNames, referenced, capturing),
             },
             IrInlineCodeStatement inlineCode => inlineCode with
             {
                 Parts = IrInlineCodeParts.MapHoles(inlineCode.Parts, hole =>
-                    Rewrite(hole, propNames, referenced)
+                    Rewrite(hole, propNames, referenced, capturing)
                 ),
             },
             // True leaves — no nested expression/statement to descend into.
@@ -370,12 +398,56 @@ public static class IrToTsJsxComponentBridge
             ),
         };
 
+    private static IrLocalFunctionStatement RewriteLocalFunction(
+        IrLocalFunctionStatement local,
+        HashSet<string> propNames,
+        HashSet<string> referenced,
+        LocalFunctionCaptureRemap? capturing = null
+    )
+    {
+        var body = local.Function.Body is null
+            ? null
+            : RewriteList(local.Function.Body, propNames, referenced, capturing);
+
+        return local with
+        {
+            Function = local.Function with { Body = body },
+        };
+    }
+
     internal static IrExpression Rewrite(
         IrExpression expr,
         HashSet<string> propNames,
-        HashSet<string> referenced
+        HashSet<string> referenced,
+        LocalFunctionCaptureRemap? capturing = null
     )
     {
+        // A target may emit the retained call instead of the substituted expression.
+        // Rewrite both forms without making every node arm duplicate this metadata rule.
+        if (expr.BoundStaticCall is { MaterializedCall: { } materialized } boundCall)
+        {
+            return Rewrite(
+                expr with
+                {
+                    BoundStaticCall = null,
+                },
+                propNames,
+                referenced,
+                capturing
+            ) with
+            {
+                BoundStaticCall = boundCall with
+                {
+                    MaterializedCall = (IrCallExpression)Rewrite(
+                        materialized,
+                        propNames,
+                        referenced,
+                        capturing
+                    ),
+                },
+            };
+        }
+
         // The rewrite target: a prop read through the implicit-this shorthand.
         if (
             expr is IrMemberAccess { Target: IrThisExpression, MemberName: var name }
@@ -388,66 +460,75 @@ public static class IrToTsJsxComponentBridge
 
         return expr switch
         {
-            IrMemberAccess ma => ma with { Target = Rewrite(ma.Target, propNames, referenced) },
+            IrMemberAccess ma => ma with
+            {
+                Target = Rewrite(ma.Target, propNames, referenced, capturing),
+            },
             IrElementAccess ea => ea with
             {
-                Target = Rewrite(ea.Target, propNames, referenced),
-                Index = Rewrite(ea.Index, propNames, referenced),
+                Target = Rewrite(ea.Target, propNames, referenced, capturing),
+                Index = Rewrite(ea.Index, propNames, referenced, capturing),
             },
             IrIndexerUpdateExpression update => update with
             {
                 Element = update.Element with
                 {
-                    Receiver = Rewrite(update.Element.Receiver, propNames, referenced),
-                    Index = Rewrite(update.Element.Index, propNames, referenced),
+                    Receiver = Rewrite(update.Element.Receiver, propNames, referenced, capturing),
+                    Index = Rewrite(update.Element.Index, propNames, referenced, capturing),
                 },
-                NewValue = Rewrite(update.NewValue, propNames, referenced),
+                NewValue = Rewrite(update.NewValue, propNames, referenced, capturing),
             },
             IrFromEndElementAccess fromEnd => fromEnd with
             {
-                Receiver = Rewrite(fromEnd.Receiver, propNames, referenced),
-                Offset = Rewrite(fromEnd.Offset, propNames, referenced),
+                Receiver = Rewrite(fromEnd.Receiver, propNames, referenced, capturing),
+                Offset = Rewrite(fromEnd.Offset, propNames, referenced, capturing),
             },
             IrCollectionInitialization initialization => initialization with
             {
-                Creation = Rewrite(initialization.Creation, propNames, referenced),
+                Creation = Rewrite(initialization.Creation, propNames, referenced, capturing),
                 Comparer = initialization.Comparer is null
                     ? null
-                    : Rewrite(initialization.Comparer, propNames, referenced),
+                    : Rewrite(initialization.Comparer, propNames, referenced, capturing),
                 Elements = initialization
                     .Elements.Select(element =>
                         (IReadOnlyList<IrExpression>)
-                            element.Select(value => Rewrite(value, propNames, referenced)).ToList()
+                            element
+                                .Select(value => Rewrite(value, propNames, referenced, capturing))
+                                .ToList()
                     )
                     .ToList(),
             },
             IrArrayToCollectionConversion conversion => conversion with
             {
-                Value = Rewrite(conversion.Value, propNames, referenced),
+                Value = Rewrite(conversion.Value, propNames, referenced, capturing),
             },
             IrListInterfaceCast cast => cast with
             {
-                Value = Rewrite(cast.Value, propNames, referenced),
+                Value = Rewrite(cast.Value, propNames, referenced, capturing),
             },
             IrSliceExpression slice => slice with
             {
-                Target = Rewrite(slice.Target, propNames, referenced),
-                Start = slice.Start is null ? null : Rewrite(slice.Start, propNames, referenced),
-                End = slice.End is null ? null : Rewrite(slice.End, propNames, referenced),
+                Target = Rewrite(slice.Target, propNames, referenced, capturing),
+                Start = slice.Start is null
+                    ? null
+                    : Rewrite(slice.Start, propNames, referenced, capturing),
+                End = slice.End is null
+                    ? null
+                    : Rewrite(slice.End, propNames, referenced, capturing),
             },
             IrNullConditionalAccess nca => nca with
             {
-                Receiver = Rewrite(nca.Receiver, propNames, referenced),
-                WhenNotNull = Rewrite(nca.WhenNotNull, propNames, referenced),
+                Receiver = Rewrite(nca.Receiver, propNames, referenced, capturing),
+                WhenNotNull = Rewrite(nca.WhenNotNull, propNames, referenced, capturing),
             },
             IrCallExpression call => call with
             {
-                Target = Rewrite(call.Target, propNames, referenced),
+                Target = Rewrite(call.Target, propNames, referenced, capturing),
                 Arguments = call
                     .Arguments.Select(a =>
                         a with
                         {
-                            Value = Rewrite(a.Value, propNames, referenced),
+                            Value = Rewrite(a.Value, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
@@ -460,7 +541,7 @@ public static class IrToTsJsxComponentBridge
                     .Arguments.Select(a =>
                         a with
                         {
-                            Value = Rewrite(a.Value, propNames, referenced),
+                            Value = Rewrite(a.Value, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
@@ -471,7 +552,7 @@ public static class IrToTsJsxComponentBridge
                     .Arguments.Select(a =>
                         a with
                         {
-                            Value = Rewrite(a.Value, propNames, referenced),
+                            Value = Rewrite(a.Value, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
@@ -481,95 +562,100 @@ public static class IrToTsJsxComponentBridge
                         .Initializers.Select(i =>
                             i with
                             {
-                                Value = Rewrite(i.Value, propNames, referenced),
+                                Value = Rewrite(i.Value, propNames, referenced, capturing),
                             }
                         )
                         .ToList(),
             },
             IrBinaryExpression bin => bin with
             {
-                Left = Rewrite(bin.Left, propNames, referenced),
-                Right = Rewrite(bin.Right, propNames, referenced),
+                Left = Rewrite(bin.Left, propNames, referenced, capturing),
+                Right = Rewrite(bin.Right, propNames, referenced, capturing),
             },
             IrUnaryExpression un => un with
             {
-                Operand = Rewrite(un.Operand, propNames, referenced),
+                Operand = Rewrite(un.Operand, propNames, referenced, capturing),
             },
             IrConditionalExpression cond => cond with
             {
-                Condition = Rewrite(cond.Condition, propNames, referenced),
-                WhenTrue = Rewrite(cond.WhenTrue, propNames, referenced),
-                WhenFalse = Rewrite(cond.WhenFalse, propNames, referenced),
+                Condition = Rewrite(cond.Condition, propNames, referenced, capturing),
+                WhenTrue = Rewrite(cond.WhenTrue, propNames, referenced, capturing),
+                WhenFalse = Rewrite(cond.WhenFalse, propNames, referenced, capturing),
             },
             IrCastExpression cast => cast with
             {
-                Expression = Rewrite(cast.Expression, propNames, referenced),
+                Expression = Rewrite(cast.Expression, propNames, referenced, capturing),
             },
             IrNumericConversion conversion => conversion with
             {
-                Operand = Rewrite(conversion.Operand, propNames, referenced),
+                Operand = Rewrite(conversion.Operand, propNames, referenced, capturing),
             },
             IrUserOperatorApplication application => application with
             {
                 Operands = application
-                    .Operands.Select(operand => Rewrite(operand, propNames, referenced))
+                    .Operands.Select(operand => Rewrite(operand, propNames, referenced, capturing))
                     .ToList(),
             },
             IrUserOperatorStore store => store with
             {
-                SourceForm = Rewrite(store.SourceForm, propNames, referenced),
-                ReadModifyWrite = Rewrite(store.ReadModifyWrite, propNames, referenced),
+                SourceForm = Rewrite(store.SourceForm, propNames, referenced, capturing),
+                ReadModifyWrite = Rewrite(store.ReadModifyWrite, propNames, referenced, capturing),
             },
             IrUserConversion userConversion => userConversion with
             {
-                Operand = Rewrite(userConversion.Operand, propNames, referenced),
-                SourceForm = Rewrite(userConversion.SourceForm, propNames, referenced),
+                Operand = Rewrite(userConversion.Operand, propNames, referenced, capturing),
+                SourceForm = Rewrite(userConversion.SourceForm, propNames, referenced, capturing),
             },
             IrIntegerOverflow overflow => overflow with
             {
-                Value = Rewrite(overflow.Value, propNames, referenced),
+                Value = Rewrite(overflow.Value, propNames, referenced, capturing),
             },
             IrAwaitExpression aw => aw with
             {
-                Expression = Rewrite(aw.Expression, propNames, referenced),
+                Expression = Rewrite(aw.Expression, propNames, referenced, capturing),
             },
             IrThrowExpression th => th with
             {
-                Expression = Rewrite(th.Expression, propNames, referenced),
+                Expression = Rewrite(th.Expression, propNames, referenced, capturing),
             },
             IrArrayLiteral arr => arr with
             {
-                Elements = arr.Elements.Select(e => Rewrite(e, propNames, referenced)).ToList(),
+                Elements = arr
+                    .Elements.Select(e => Rewrite(e, propNames, referenced, capturing))
+                    .ToList(),
             },
             IrArrayCreation creation => creation with
             {
-                Length = Rewrite(creation.Length, propNames, referenced),
+                Length = Rewrite(creation.Length, propNames, referenced, capturing),
+                ElementDefault = Rewrite(creation.ElementDefault, propNames, referenced, capturing),
             },
             IrTupleLiteral tuple => tuple with
             {
-                Elements = tuple.Elements.Select(e => Rewrite(e, propNames, referenced)).ToList(),
+                Elements = tuple
+                    .Elements.Select(e => Rewrite(e, propNames, referenced, capturing))
+                    .ToList(),
             },
             IrTupleEqualityExpression tupleEquality => tupleEquality with
             {
-                Left = Rewrite(tupleEquality.Left, propNames, referenced),
-                Right = Rewrite(tupleEquality.Right, propNames, referenced),
+                Left = Rewrite(tupleEquality.Left, propNames, referenced, capturing),
+                Right = Rewrite(tupleEquality.Right, propNames, referenced, capturing),
             },
             IrSpreadExpression spread => spread with
             {
-                Expression = Rewrite(spread.Expression, propNames, referenced),
+                Expression = Rewrite(spread.Expression, propNames, referenced, capturing),
             },
             IrLambdaExpression lambda => lambda with
             {
-                Body = RewriteList(lambda.Body, propNames, referenced),
+                Body = RewriteList(lambda.Body, propNames, referenced, capturing),
             },
             IrWithExpression w => w with
             {
-                Source = Rewrite(w.Source, propNames, referenced),
+                Source = Rewrite(w.Source, propNames, referenced, capturing),
                 Assignments = w
                     .Assignments.Select(a =>
                         a with
                         {
-                            Value = Rewrite(a.Value, propNames, referenced),
+                            Value = Rewrite(a.Value, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
@@ -581,7 +667,12 @@ public static class IrToTsJsxComponentBridge
                         p is IrInterpolationExpression ie
                             ? ie with
                             {
-                                Expression = Rewrite(ie.Expression, propNames, referenced),
+                                Expression = Rewrite(
+                                    ie.Expression,
+                                    propNames,
+                                    referenced,
+                                    capturing
+                                ),
                             }
                             : p
                     )
@@ -595,58 +686,68 @@ public static class IrToTsJsxComponentBridge
             {
                 Receiver = tpl.Receiver is null
                     ? null
-                    : Rewrite(tpl.Receiver, propNames, referenced),
-                Arguments = tpl.Arguments.Select(a => Rewrite(a, propNames, referenced)).ToList(),
+                    : Rewrite(tpl.Receiver, propNames, referenced, capturing),
+                Arguments = tpl
+                    .Arguments.Select(a => Rewrite(a, propNames, referenced, capturing))
+                    .ToList(),
             },
             IrTypeCheck tc => tc with
             {
-                Expression = Rewrite(tc.Expression, propNames, referenced),
+                Expression = Rewrite(tc.Expression, propNames, referenced, capturing),
             },
             IrYieldExpression ye => ye with
             {
-                Value = ye.Value is null ? null : Rewrite(ye.Value, propNames, referenced),
+                Value = ye.Value is null
+                    ? null
+                    : Rewrite(ye.Value, propNames, referenced, capturing),
             },
             IrObjectLiteral ol => ol with
             {
                 Properties = ol
-                    .Properties.Select(p => (p.Name, Rewrite(p.Value, propNames, referenced)))
+                    .Properties.Select(p =>
+                        (p.Name, Rewrite(p.Value, propNames, referenced, capturing))
+                    )
                     .ToList(),
             },
             IrIsPatternExpression ip => ip with
             {
-                Expression = Rewrite(ip.Expression, propNames, referenced),
+                Expression = Rewrite(ip.Expression, propNames, referenced, capturing),
             },
             IrSwitchExpression sw => sw with
             {
-                Scrutinee = Rewrite(sw.Scrutinee, propNames, referenced),
+                Scrutinee = Rewrite(sw.Scrutinee, propNames, referenced, capturing),
                 Arms = sw
                     .Arms.Select(arm =>
                         arm with
                         {
                             WhenClause = arm.WhenClause is null
                                 ? null
-                                : Rewrite(arm.WhenClause, propNames, referenced),
-                            Result = Rewrite(arm.Result, propNames, referenced),
+                                : Rewrite(arm.WhenClause, propNames, referenced, capturing),
+                            Result = Rewrite(arm.Result, propNames, referenced, capturing),
                         }
                     )
                     .ToList(),
             },
             IrLetExpression le => le with
             {
-                Value = Rewrite(le.Value, propNames, referenced),
-                Body = Rewrite(le.Body, propNames, referenced),
+                Value = Rewrite(le.Value, propNames, referenced, capturing),
+                Body = Rewrite(le.Body, propNames, referenced, capturing),
             },
             IrSequenceExpression sequence => sequence with
             {
-                Effects = sequence.Effects.Select(e => Rewrite(e, propNames, referenced)).ToList(),
-                Result = Rewrite(sequence.Result, propNames, referenced),
+                Effects = sequence
+                    .Effects.Select(e => Rewrite(e, propNames, referenced, capturing))
+                    .ToList(),
+                Result = Rewrite(sequence.Result, propNames, referenced, capturing),
             },
             IrOutArgumentCall outCall => outCall.MapExpressions(e =>
-                Rewrite(e, propNames, referenced)
+                Rewrite(e, propNames, referenced, capturing)
             ),
             IrRuntimeHelperCall rh => rh with
             {
-                Arguments = rh.Arguments.Select(a => Rewrite(a, propNames, referenced)).ToList(),
+                Arguments = rh
+                    .Arguments.Select(a => Rewrite(a, propNames, referenced, capturing))
+                    .ToList(),
             },
             // A LINQ chain (`Items.Select(x => …)`) holds prop reads in its source
             // and in each stage's argument lambdas — descend both so e.g.
@@ -654,13 +755,13 @@ public static class IrToTsJsxComponentBridge
             // the JSX path and carries closure captures, not this-prop reads.)
             IrLinqChain linq => linq with
             {
-                Source = Rewrite(linq.Source, propNames, referenced),
+                Source = Rewrite(linq.Source, propNames, referenced, capturing),
                 Stages = linq
                     .Stages.Select(stage =>
                         stage with
                         {
                             Arguments = stage
-                                .Arguments.Select(a => Rewrite(a, propNames, referenced))
+                                .Arguments.Select(a => Rewrite(a, propNames, referenced, capturing))
                                 .ToList(),
                         }
                     )
@@ -669,26 +770,34 @@ public static class IrToTsJsxComponentBridge
             IrInlineCodeExpression inlineCode => inlineCode with
             {
                 Parts = IrInlineCodeParts.MapHoles(inlineCode.Parts, hole =>
-                    Rewrite(hole, propNames, referenced)
+                    Rewrite(hole, propNames, referenced, capturing)
                 ),
             },
             IrUnsafeCastExpression unsafeCast => unsafeCast with
             {
-                Value = Rewrite(unsafeCast.Value, propNames, referenced),
+                Value = Rewrite(unsafeCast.Value, propNames, referenced, capturing),
             },
             IrAsDynamicExpression asDynamic => asDynamic with
             {
-                Value = Rewrite(asDynamic.Value, propNames, referenced),
+                Value = Rewrite(asDynamic.Value, propNames, referenced, capturing),
             },
-            IrBoxExpression box => box with { Value = Rewrite(box.Value, propNames, referenced) },
+            IrBoxExpression box => box with
+            {
+                Value = Rewrite(box.Value, propNames, referenced, capturing),
+            },
             IrUnboxExpression unbox => unbox with
             {
-                Value = Rewrite(unbox.Value, propNames, referenced),
+                Value = Rewrite(unbox.Value, propNames, referenced, capturing),
             },
-            IrTextValue text => text with { Value = Rewrite(text.Value, propNames, referenced) },
+            IrTextValue text => text with
+            {
+                Value = Rewrite(text.Value, propNames, referenced, capturing),
+            },
             // True leaves — no nested expression to descend into. An
             // unsupported placeholder was already reported by the extractor.
             IrLiteral
+            or IrReifiedDefaultExpression
+            or IrTypeOfExpression
             or IrIdentifier
             or IrTypeReference
             or IrThisExpression

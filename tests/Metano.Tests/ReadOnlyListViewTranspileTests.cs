@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Metano.Compiler;
 using Metano.Compiler.Diagnostics;
 using Metano.Interop;
-using Metano.Tests.TreeShaking;
+using Metano.Tests.Support;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;

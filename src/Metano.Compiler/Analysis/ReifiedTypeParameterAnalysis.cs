@@ -13,7 +13,8 @@ namespace Metano.Compiler.Analysis;
 /// Post-extraction fixpoint analysis for reified type parameters (spec 011
 /// FR-024, stage 011d). Scans transpilable bodies for runtime questions over
 /// type parameters (<c>is T</c>, <c>as T</c>, <c>typeof(T)</c>, <c>(T)x</c>,
-/// <c>new T()</c>), propagates reification across override/interface groups,
+/// <c>new T()</c>, and sized <c>new T[n]</c> needing a reified default),
+/// propagates reification across override/interface groups,
 /// derived class chains, and transitive calls, and reports <c>MS0050</c>,
 /// <c>MS0054</c>, and <c>MS0001</c> (for <c>new T()</c> without <c>create</c>).
 /// </summary>
@@ -263,6 +264,60 @@ public sealed class ReifiedTypeParameterAnalysis
                         break;
                     }
 
+                    case RecursivePatternSyntax { Type: { } patternType }
+                        when node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any():
+                    {
+                        RecordTypeTrigger(
+                            model.GetTypeInfo(patternType).Type,
+                            currentOwner,
+                            patternType.GetLocation(),
+                            isNewConstraint: false
+                        );
+
+                        break;
+                    }
+
+                    case DefaultExpressionSyntax:
+                    case LiteralExpressionSyntax literal
+                        when literal.IsKind(SyntaxKind.DefaultLiteralExpression):
+                    {
+                        // Local-function lowering must describe the runtime default, not
+                        // merely its erased return type. Leave lambda-only legacy shapes alone.
+                        if (!node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any())
+                            break;
+
+                        var typeInfo = model.GetTypeInfo(node);
+
+                        var defaultType =
+                            node is DefaultExpressionSyntax
+                                ? typeInfo.Type
+                                : typeInfo.ConvertedType;
+
+                        if (defaultType is ITypeParameterSymbol { IsReferenceType: false })
+                        {
+                            RecordTypeTrigger(
+                                defaultType,
+                                currentOwner,
+                                node.GetLocation(),
+                                isNewConstraint: false
+                            );
+                        }
+                        else if (
+                            defaultType is INamedTypeSymbol
+                            {
+                                IsValueType: true,
+                                IsGenericType: true
+                            } namedDefault
+                        )
+                        {
+                            _newEdges.Add(
+                                new NewEdge(currentOwner, namedDefault, node.GetLocation())
+                            );
+                        }
+
+                        break;
+                    }
+
                     case DeclarationPatternSyntax declPattern:
                     {
                         var targetType = model.GetTypeInfo(declPattern.Type).Type;
@@ -327,6 +382,30 @@ public sealed class ReifiedTypeParameterAnalysis
                         {
                             _newEdges.Add(new NewEdge(currentOwner, named, creation.GetLocation()));
                         }
+
+                        break;
+                    }
+
+                    case ArrayCreationExpressionSyntax { Initializer: null } arrayCreation
+                        when model.GetTypeInfo(arrayCreation).Type
+                            is IArrayTypeSymbol
+                            {
+                                Rank: 1,
+                                ElementType: ITypeParameterSymbol
+                                {
+                                    IsReferenceType: false
+                                } parameter,
+                            }
+                            && !SizedArrayCreationFacts.HasConstantZeroLength(arrayCreation, model):
+                    {
+                        // A reference element has the shared null default; other T
+                        // elements need their descriptor even without another runtime question.
+                        RecordTypeTrigger(
+                            parameter,
+                            currentOwner,
+                            arrayCreation.GetLocation(),
+                            isNewConstraint: false
+                        );
 
                         break;
                     }
@@ -1599,9 +1678,15 @@ public sealed class ReifiedTypeAnalysisResult
 
         if (tp.DeclaringType is { } declaringType)
         {
-            if (enclosingMember is IMethodSymbol { IsStatic: true } staticMethod)
+            var rootMember = enclosingMember is null
+                ? null
+                : ReifiedSymbols.MemberOf(enclosingMember);
+
+            if (rootMember is { IsStatic: true })
             {
-                var reified = ReifiedParametersOf(staticMethod);
+                var reified = rootMember is IMethodSymbol staticMethod
+                    ? ReifiedParametersOf(staticMethod)
+                    : [];
 
                 if (reified.Any(r => r.Name == tp.Name))
                     return (IrTypeParameterScope.Method, -1, null);
@@ -1610,7 +1695,7 @@ public sealed class ReifiedTypeAnalysisResult
             }
 
             if (
-                enclosingMember is IMethodSymbol { MethodKind: MethodKind.Constructor }
+                rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor }
                 && _reifiedClassParams.TryGetValue(
                     declaringType.OriginalDefinition,
                     out var ctorClassParams

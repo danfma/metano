@@ -19,6 +19,19 @@ project. Migrated from `old-spec/09-attribute-catalog.md` and **corrected agains
 | `[TranspileAssembly]` | Transpile all public types in the assembly (opt-out via `[Ignore]`). | `Annotations/TranspileAssemblyAttribute.cs` |
 | `[Ignore]` | Mark a type/member as .NET-only (all targets, or one via `[Ignore(TargetLanguage.X)]`). Ignored types do not emit and may not be referenced by transpilable code (→ MS0013), except that an interface ignored for the active target in a transpilable type's base list is erased from `implements`/`extends` in every target it is ignored for (replaced by its non-ignored base interfaces), references inside attribute applications (e.g. `[JsonConverter(typeof(X))]`) are allowed because attributes are never emitted — `[JsonSerializable(typeof(X))]`, which drives emission, still raises — `nameof` arguments are allowed (they fold to a string constant), and source-generator output is not scanned. Replaces former `[NoTranspile]`/`[NoEmit]`. | `Annotations/IgnoreAttribute.cs` |
 
+#### Opt-in inherited ignore (FR-114, #856)
+
+`IgnoreAttribute.Inherited` is a named `bool` property with default `false`.
+`[Ignore(Inherited = true)]` ignores overrides and implementations on all targets;
+`[Ignore(TargetLanguage.X, Inherited = true)]` does so only on target `X`.
+Methods, properties and events inherit this opt-in through their complete override
+chains and implemented interface members, including constructed generic interfaces
+and referenced-assembly metadata. Plain `[Ignore]`, `Inherited = false`, and hiding
+members retain their existing behavior. A type-level ignore does not implicitly
+mark its members for inherited ignore. Dropped signatures, bodies and accessors do
+not raise ignored-reference diagnostics; references to an ignored member from
+emitted code still raise `MS0013`.
+
 ### Naming & emission shape
 
 | Attribute | Purpose | Code |
@@ -118,15 +131,35 @@ Tests: `tests/Metano.Tests/JsonSerializerContextTests.cs`, `JsonPolymorphicConte
 
 ## Backend-specific attributes (TypeScript)
 
-These are defined inside the TypeScript backend, not in `Metano.Annotations`:
+These are TypeScript-specific. Most are defined inside the backend; `[ClosedFamily]`
+ships in `Metano.Annotations.TypeScript` so a family root can configure its name:
 
 | Attribute | Purpose |
 | --- | --- |
 | `[Discriminator("Field")]` | Names a `[StringEnum]` discriminator; generated `isT` short-circuits on a literal compare before walking the shape (→ MS0011). |
 | `[External]` | Ambient runtime-provided shape — no file emitted (→ MS0012). Combine with `[NoContainer]` for runtime globals. Across packages the type stays ambient (no import, no `package.json` dependency), and a type nested in an `[External]` container follows the same rule. |
 | `[StrictUnionGuard]` | On an abstract base, dispatch per-variant shape validation to the variants' guards from the base's own `<base>.guard.ts` module (spec 011 FR-029; the base module imports no variant). |
+| `[ClosedFamily("tag")]` | On a C# `closed` family root, configure its prototype discriminant name (FR-116, #862); STJ metadata takes precedence, real name collisions retain MS0073, invalid/ineffective configuration warns MS0075. |
 | `[JsTuple]` | On a positional record — lower to a JS array-tuple (array-shape sibling of `[PlainObject]`): tuple type alias `= [T0, T1]` standalone, erased with `[Import]`; `new`→array literal; positional member access → `[i]` (→ MS0027). |
 | `[JsCallable]` | On an interface — erased JS callable; `Invoke(...)` lowers to direct receiver invocation (`recv.Invoke(a)`→`recv(a)`), overloaded `Invoke` supported; no declaration emitted (→ MS0028). |
+
+### Closed-family configuration (#862, FR-116)
+
+`[Metano.Annotations.TypeScript.ClosedFamily("tag")]` accepts the verbatim name,
+exposed as `DiscriminantPropertyName`; non-identifiers are quoted. `[JsonPolymorphic]`
+or `[JsonDerivedType]` alone takes precedence. The attribute is not inherited; it does
+not infer closedness, change tag literals, configure JSON, or affect Dart. Empty/null
+names, `constructor`, or `__proto__`, ineffective placements
+(non-closed class, intermediate or case), and STJ conflicts
+warn `MS0075` at the attribute. Code: `Annotations/TypeScript/ClosedFamilyAttribute.cs`,
+`SymbolHelper.GetClosedFamilyDiscriminantName`; configuration/diagnostic tests:
+`tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (MS0075, including unusable names);
+STJ tag/suppression tests: `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs`;
+conformance: `ClosedFamilyConfigurationProbes`.
+
+Position diagnostics take precedence over name validity. `prototype` is legal on
+instances and remains usable; an unusable STJ name suppresses the union with MS0073
+rather than replacing the wire name with a configured name or `kind`.
 
 > `[ObjectArgs]`, `[Queryable]`, and `[ImportAlias]` are confirmed present in `Metano.Annotations` and
 > were absent or incomplete in the legacy quick-references — recorded in the reconciliation ledger.

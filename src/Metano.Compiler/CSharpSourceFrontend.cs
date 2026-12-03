@@ -28,6 +28,16 @@ namespace Metano.Compiler;
 /// </summary>
 public sealed class CSharpSourceFrontend : ISourceFrontend
 {
+    private readonly IDictionary<string, string> _properties;
+
+    public CSharpSourceFrontend(IReadOnlyDictionary<string, string>? properties = null)
+    {
+        _properties = new Dictionary<string, string>(
+            properties ?? new Dictionary<string, string>(),
+            StringComparer.OrdinalIgnoreCase
+        );
+    }
+
     /// <inheritdoc />
     public string Name => "csharp";
 
@@ -2813,7 +2823,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     /// the host (and any future programmatic caller) can react via
     /// <see cref="IrCompilation.Diagnostics"/>.
     /// </summary>
-    private static async Task<(
+    private async Task<(
         Compilation? Compilation,
         IReadOnlyList<string> GeneratedFilePaths,
         int ErrorCount
@@ -2839,7 +2849,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
 
         Console.WriteLine($"Metano: Loading project {Path.GetFileName(projectPath)}...");
 
-        using var workspace = MSBuildWorkspace.Create();
+        using var workspace = MSBuildWorkspace.Create(_properties);
         workspace.RegisterWorkspaceFailedHandler(e =>
         {
             if (e.Diagnostic.Kind == WorkspaceDiagnosticKind.Failure)

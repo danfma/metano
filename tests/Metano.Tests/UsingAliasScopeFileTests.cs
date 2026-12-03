@@ -374,7 +374,7 @@ public class UsingAliasScopeFileTests
 
     private static async Task AssertTypeChecks(Dictionary<string, string> files)
     {
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string> { ["ext-lib.d.ts"] = ExternalModule }
         );

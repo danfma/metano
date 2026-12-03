@@ -1,11 +1,11 @@
-using Metano.Compiler.Diagnostics;
+using Metano.Tests.Support;
 
 namespace Metano.Tests;
 
 /// <summary>
 /// <c>new T[n]</c> fills every slot with the element type's default, so the
 /// TypeScript array is typed as its element and filled with a value of that
-/// type; an element whose default no shared literal spells stays unsupported.
+/// type; a generic element can instead use its reified default (#840).
 /// </summary>
 public class SizedArrayCreationTests
 {
@@ -51,7 +51,9 @@ public class SizedArrayCreationTests
     {
         var arrays = TranspileHelper.Transpile(Source)["arrays.ts"];
 
-        await Assert.That(arrays).Contains("return new Array(arrayLength(n)).fill(null);");
+        await Assert
+            .That(arrays)
+            .Contains("return new Array<T>(arrayLength(n)).fill(null as unknown as T);");
     }
 
     /// <summary>
@@ -83,14 +85,14 @@ public class SizedArrayCreationTests
     /// <summary>
     /// <c>default(T)</c> is <c>0</c> for <c>T = int</c> and <c>null</c> for a
     /// class, so an unconstrained (or <c>struct</c>) type-parameter element
-    /// has no slot value to share and stays <c>MS0001</c>.
+    /// reifies its own default rather than sharing one assumed value (#840).
     /// </summary>
     [Test]
     [Arguments("")]
     [Arguments("where T : struct")]
-    public async Task ValueOrUnconstrainedTypeParameterElements_StayUnsupported(string constraint)
+    public async Task ValueOrUnconstrainedTypeParameterElements_ReifyDefaults(string constraint)
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
             [Transpile]
             public class Arrays
@@ -100,17 +102,14 @@ public class SizedArrayCreationTests
             """
         );
 
-        var unsupported = diagnostics
-            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
-            .Select(d => d.Message)
-            .ToList();
-
-        await Assert.That(unsupported).HasSingleItem();
+        await Assert.That(diagnostics).IsEmpty();
 
         await Assert
-            .That(unsupported[0])
-            .IsEqualTo(
-                "Expression 'new T[n]' (ArrayCreationExpression) is not supported by the transpiler."
-            );
+            .That(files["arrays.ts"])
+            .Contains("arrayWithDefaults<T>(arrayLength(n), T$type)");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
     }
 }

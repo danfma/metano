@@ -340,7 +340,7 @@ public class InterpolatedStringHandlerTests
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -465,7 +465,7 @@ public class InterpolatedStringHandlerTests
 
         await Assert.That(files["loud.ts"]).Contains("new RecvH(1, 1, this)");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -524,7 +524,7 @@ public class InterpolatedStringHandlerTests
             .That(files["use.ts"])
             .Contains("logX(pad, (handler$temp$0 = new PadH(1, 1, pad), ");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -586,7 +586,7 @@ public class InterpolatedStringHandlerTests
             .That(consumerFiles["app/report.ts"])
             .Contains("handler$temp$0.appendFormattedString(s)");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(libraryFiles, consumerFiles);
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, consumerFiles);
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);

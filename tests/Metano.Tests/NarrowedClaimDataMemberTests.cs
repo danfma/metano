@@ -696,7 +696,7 @@ public class NarrowedClaimDataMemberTests
 
     private static async Task AssertStrict(Dictionary<string, string> files)
     {
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

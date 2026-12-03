@@ -196,7 +196,7 @@ public class CrtpStaticConstructionTests
             }
             """;
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(Library),
             TranspileHelper.TranspileWithLibrary(Library, consumer)
         );
@@ -243,7 +243,7 @@ public class CrtpStaticConstructionTests
 
         await Assert.That(files["program.ts"]).Contains("return CardH.useTitle(\"t\");");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(library, files);
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(library, files);
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
@@ -585,7 +585,7 @@ public class CrtpStaticConstructionTests
                 ),
             ]);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(Library),
             files
         );
@@ -647,7 +647,7 @@ public class CrtpStaticConstructionTests
                 ),
             ]);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(library),
             files
         );
@@ -728,7 +728,7 @@ public class CrtpStaticConstructionTests
             .That(files["lib/screen.ts"])
             .Contains("return Renamed2.use((c: Renamed2) => {");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -824,7 +824,7 @@ public class CrtpStaticConstructionTests
             .That(files["program.ts"])
             .Contains("return Box.make<Box<number>, string>(new Box<number>());");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(libraryFiles, files);
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, files);
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
@@ -921,7 +921,7 @@ public class CrtpStaticConstructionTests
             Consumer("BothX.Make().Make(1)")
         );
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(libraryFiles, consumer);
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, consumer);
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
@@ -979,7 +979,7 @@ public class CrtpStaticConstructionTests
         await Assert.That(consumer["program.ts"]).Contains("Leaf.make()");
         await Assert.That(consumer["program.ts"]).Contains("Leaf.use((c: Leaf) => {");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(libraryFiles, consumer);
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, consumer);
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
@@ -1029,7 +1029,7 @@ public class CrtpStaticConstructionTests
         await Assert.That(files["program.ts"]).Contains("Card.twice<Card<boolean>>()");
         await Assert.That(files["program.ts"]).Contains("Card.count()");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(Library),
             files
         );

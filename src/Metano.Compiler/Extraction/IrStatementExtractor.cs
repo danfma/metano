@@ -318,14 +318,62 @@ public sealed partial class IrStatementExtractor(
         };
 
     /// <summary>
-    /// A local function declaration emits nothing: no target lowers local
-    /// functions yet. An unused one drops nothing that runs, so it reports
-    /// nothing; one referenced from outside its own body (a call, a method
-    /// group, an event handler, but not <c>nameof</c>) reports the dropped
-    /// declaration (W9-13) — each reference also reports where it is used.
+    /// A target with block-scoped callables receives the signature, body and neutral
+    /// capture/order facts. Other targets retain the used-declaration diagnostic.
     /// </summary>
     private List<IrStatement> ExtractLocalFunction(LocalFunctionStatementSyntax function)
     {
+        if (_context.LowersLocalFunctions && _semantic.GetDeclaredSymbol(function) is { } symbol)
+        {
+            var signature = IrMethodExtractor.ExtractForeignSignature(symbol, _context);
+            var extractor = new IrStatementExtractor(_semantic, _context, _localNames);
+
+            var body = extractor
+                .ExtractBody(function.Body, function.ExpressionBody, symbol.ReturnsVoid)
+                .Statements;
+
+            return
+            [
+                new IrLocalFunctionStatement(
+                    signature with
+                    {
+                        Name = LocalIrName(symbol, symbol.Name),
+                        Parameters = signature
+                            .Parameters.Select(
+                                (parameter, index) =>
+                                    parameter with
+                                    {
+                                        Name = LocalIrName(
+                                            symbol.Parameters[index],
+                                            parameter.Name
+                                        ),
+                                        DefaultValue = ParameterDefaultValues.Extract(
+                                            symbol.Parameters[index],
+                                            _context
+                                        ),
+                                    }
+                            )
+                            .ToList(),
+                        Body = body,
+                        Attributes = [],
+                    },
+                    !_context.DefersLocalFunctionCapture
+                        && LocalFunctionCaptureAnalysis
+                            .For(_semantic.Compilation)
+                            .UsesContainingInstance(function, _semantic, _context),
+                    LocalFunctionFacts.IsReferencedBeforeDeclaration(_semantic, function)
+                )
+                {
+                    Span = IrSourceSpanLocations.From(function.GetLocation()),
+                    DeclarationId = LocalFunctionFacts.DeclarationId(_semantic, function),
+                    ReferencedDeclarationIds = LocalFunctionFacts.ReferencedDeclarationIds(
+                        _semantic,
+                        function
+                    ),
+                },
+            ];
+        }
+
         if (LocalFunctionReferences.IsReferenced(_semantic, function))
         {
             DroppedCodeDiagnostics.Report(

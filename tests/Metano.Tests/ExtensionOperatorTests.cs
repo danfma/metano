@@ -127,7 +127,7 @@ public class ExtensionOperatorTests
     [Test]
     public async Task ExtensionOperators_PassTsgo()
     {
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(Source),
             new Dictionary<string, string>()
         );
@@ -172,7 +172,7 @@ public class ExtensionOperatorTests
 
         await Assert.That(files["use.ts"]).Contains("return __bitwiseOr$Box(a, b).value;");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -442,7 +442,7 @@ public class ExtensionOperatorTests
             .That(files["demo/use.ts"])
             .Contains("__multiply$Sig(s, s).value + __multiply$Other(o, o).value");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

@@ -656,6 +656,13 @@ public sealed record IrNewExpression(
     /// otherwise.
     /// </summary>
     public int? ExpandedParamsIndex { get; init; }
+
+    /// <summary>
+    /// Whether a class type parameter is absent from the chosen constructor's
+    /// original parameter types (#838). A target with constructor type inference
+    /// must then retain the constructed type arguments.
+    /// </summary>
+    public bool HasUnreferencedConstructorTypeParameter { get; init; }
 }
 
 /// <summary>
@@ -1249,7 +1256,8 @@ public sealed record IrArrayLiteral(
 /// <summary>
 /// <c>new T[length]</c> without an initializer: <see cref="Length"/>
 /// elements, each <see cref="ElementDefault"/>, C#'s <c>default(T)</c> (a
-/// literal or an immutable value, so every slot may share it).
+/// literal or an immutable value, so every slot may share it; a reified default
+/// may instead construct a fresh value for each element).
 /// <see cref="LengthKind"/> is the length's kind when it is a 64-bit
 /// integer, which a target that indexes with another type converts (spec
 /// 012 FR-004, FR-036). <see cref="LengthIsNonNegativeConstant"/> says the

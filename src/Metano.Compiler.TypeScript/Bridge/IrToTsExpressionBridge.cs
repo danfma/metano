@@ -800,16 +800,49 @@ public static partial class IrToTsExpressionBridge
 
     /// <summary>
     /// <c>new Array&lt;T&gt;(length).fill(default)</c> for <c>new T[length]</c>;
-    /// every slot shares the default, which the core keeps to literals and
-    /// immutable values. A <c>null</c> default drops the type argument: C#
-    /// types the slots as <c>T</c>, which a strict <c>Array&lt;T&gt;</c> filled
-    /// with <c>null</c> would reject.
+    /// shareable defaults use fill; a reified default uses a runtime helper
+    /// that creates mutable value defaults independently. A generic reference
+    /// element keeps its type argument and asserts the C# null default to T.
+    /// Concrete null defaults retain the existing erased array type argument.
     /// </summary>
     private static TsExpression MapArrayCreation(
         IrArrayCreation creation,
         IrToTsBridgeContext context
     )
     {
+        if (creation.ElementDefault is IrReifiedDefaultExpression reified)
+        {
+            if (
+                TypeParameterTsResolver.Resolve(reified.Type, context.TypeParameters)
+                is not { } descriptor
+            )
+            {
+                ExtractionDiagnostics.Report(
+                    new MetanoDiagnostic(
+                        MetanoDiagnosticSeverity.Error,
+                        DiagnosticCodes.UnsupportedFeature,
+                        $"Sized array default for type parameter '{reified.Type.Name}' has no runtime descriptor."
+                    )
+                );
+
+                return MapUnsupported(
+                    new IrUnsupportedExpression("ArrayCreationDefaultDescriptor")
+                );
+            }
+
+            return new TsCallExpression(
+                new TsRuntimeHelperReference("arrayWithDefaults"),
+                [
+                    CheckedArrayLength(
+                        AsArrayIndex(Map(creation.Length, context), creation.LengthKind),
+                        creation
+                    ),
+                    descriptor,
+                ],
+                TypeArguments: [ArrayElementType(creation)]
+            );
+        }
+
         var array = new TsNewExpression(
             new TsIdentifier("Array"),
             [
@@ -840,6 +873,8 @@ public static partial class IrToTsExpressionBridge
 
     private static IReadOnlyList<TsType>? ArrayElementTypeArguments(IrArrayCreation creation) =>
         creation.ElementDefault is IrLiteral { Kind: IrLiteralKind.Null }
+        && creation.ElementType
+            is not (IrTypeParameterRef or IrNullableTypeRef { Inner: IrTypeParameterRef })
             ? null
             : [ArrayElementType(creation)];
 
@@ -863,7 +898,20 @@ public static partial class IrToTsExpressionBridge
             creation.ElementType is IrNamedTypeRef
             && creation.ElementDefault is IrLiteral { Kind: IrLiteralKind.Int32 };
 
-        return isBareEnumZero ? new TsCastExpression(value, ArrayElementType(creation)) : value;
+        var isGenericNull =
+            creation is
+            {
+                ElementType: IrTypeParameterRef,
+                ElementDefault: IrLiteral { Kind: IrLiteralKind.Null },
+            };
+
+        return isGenericNull
+                ? new TsCastExpression(
+                    new TsCastExpression(value, new TsNamedType("unknown")),
+                    ArrayElementType(creation)
+                )
+            : isBareEnumZero ? new TsCastExpression(value, ArrayElementType(creation))
+            : value;
     }
 
     /// <summary>
@@ -938,16 +986,23 @@ public static partial class IrToTsExpressionBridge
                 ? groupFastPath
                 : AccessedMemberName(ma);
 
+        var receiverContext = context.TemporalCallTarget is null
+            ? context
+            : context with
+            {
+                TemporalCallTarget = null,
+            };
+
         // `[Branded]` value read: the companion lowers the wrapper to
         // `T = primitive & { __brand }`, so the receiver already IS the
         // wrapped value — `id.Value` → `id`, `id.Value.Length` → `id.length`
         // (ADR-0005). The receiver is the value read, so it is not
         // null-tolerant.
         if (ma.Origin is { IsBrandedValueMember: true })
-            return Map(ma.Target, context);
+            return Map(ma.Target, receiverContext);
 
         var loweredTarget = ClosedSelfLowering.ProtectedReceiver(
-            MapNullTolerant(ma.Target, context),
+            MapNullTolerant(ma.Target, receiverContext),
             ma,
             context.ClosedSelf
         );
@@ -971,10 +1026,13 @@ public static partial class IrToTsExpressionBridge
             if (mapped is not null)
                 return WithCollectionResultSlots(mapped, ma.Origin, context);
 
-            if (IsForeignStaticData(ma.Origin))
+            if (IsForeignStaticData(ma.Origin) && !IsTemporalType(ma.Origin.DeclaringTypeFullName))
                 ReportUnmappedForeignStaticRead(ma.Origin);
 
             ReportUnmappedCollectionMember(ma.Origin, "read");
+
+            if (!ReferenceEquals(ma, context.TemporalCallTarget))
+                ReportUnmappedTemporalRead(ma.Origin);
         }
 
         // `[External]` and `[NoContainer]` declaring types: the class
@@ -1437,14 +1495,21 @@ public static partial class IrToTsExpressionBridge
                 );
             }
 
-            if (IsForeignStatic(call.Origin))
+            if (IsForeignStatic(call.Origin) && !IsTemporalType(call.Origin.DeclaringTypeFullName))
                 ReportUnmappedForeignStaticCall(call.Origin);
 
             ReportUnmappedCollectionMember(call.Origin, "call");
+            ReportUnmappedTemporalCall(call.Origin);
         }
 
         return new TsCallExpression(
-            MapNullTolerant(call.Target, context),
+            MapNullTolerant(
+                call.Target,
+                context with
+                {
+                    TemporalCallTarget = call.Target as IrMemberAccess,
+                }
+            ),
             WithReifiedCallArguments(
                 WithoutNullRestArray(call.Arguments, loweredArgs),
                 call,
@@ -2991,6 +3056,7 @@ public static partial class IrToTsExpressionBridge
     private static bool KeepsTypeArguments(IrNewExpression ne) =>
         ne.Type is IrSetTypeRef or IrMapTypeRef or IrCollectionTypeRef
         || ne is { Arguments.Count: 0, Type: IrNamedTypeRef { TypeArguments.Count: > 0 } }
+        || ne.HasUnreferencedConstructorTypeParameter
         || ne.Type is IrNamedTypeRef { ContainerTypeArguments.Count: > 0 };
 
     private static IReadOnlyList<TsType>? ConstructedTypeArgumentsOf(

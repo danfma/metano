@@ -287,13 +287,5 @@ public static class IrInterfaceExtractor
         ITypeParameterSymbol tp,
         IrTypeOriginResolver? originResolver,
         Metano.Annotations.TargetLanguage? target
-    ) =>
-        new(
-            tp.Name,
-            tp.ConstraintTypes.Length > 0
-                ? tp
-                    .ConstraintTypes.Select(t => IrTypeRefMapper.Map(t, originResolver, target))
-                    .ToList()
-                : null
-        );
+    ) => IrTypeParameterExtractor.Extract(tp, originResolver, target);
 }

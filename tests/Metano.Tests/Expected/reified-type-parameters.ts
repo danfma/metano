@@ -8,7 +8,7 @@ export function isA<T>(o: Object, T$type: RuntimeType<T>): boolean {
   return isType(o, T$type);
 }
 
-export function asA<T>(o: Object, T$type: RuntimeType<T>): T | null {
+export function asA<T extends {}>(o: Object, T$type: RuntimeType<T>): T | null {
   return asType(o, T$type);
 }
 

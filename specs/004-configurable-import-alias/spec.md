@@ -238,9 +238,30 @@ The isolated alias of this spec moved the problem but did not remove it.
   configured. They MUST use only Node-valid keys (`#<alias>/*`, and `#<alias>` when a root
   barrel exists; never a bare `#` or `#/*`), and MUST list a `bun` condition that targets
   the `.ts` sources before `import`. Order: the source condition, `types`, `bun`,
-  `import`, `default`. Existing entries stay write-if-missing; entries an earlier run
-  wrote are never deleted, except a bare `#` or `#/*` entry that still holds exactly the writer's
-  own mapping and no condition of the consumer's, which is removed (spec 001 FR-098).
+  `import`, `default`. Existing entries stay write-if-missing. Regeneration MUST prune
+  obsolete writer-created keys after alias removal/rename, root-barrel removal or layout
+  changes (#866, spec 001 FR-098). Ownership MUST be recorded in
+  `package.json#metanoGeneratedImports` with a snapshot of each mapping actually created;
+  only obsolete entries still equal to their snapshot may be pruned. An intact owned
+  alias that keeps its name across a layout change MUST be updated to the new mapping
+  and its snapshot refreshed. On a simultaneous source-condition rename, an intact
+  writer-owned entry MUST drop the obsolete default `source` name; previous custom
+  names MUST survive (#424) but point to the new source target. The resulting entry,
+  including retained writer-created custom names, MUST remain recorded (W17-13).
+  Only obsolete condition keys whose snapshot value equals the old source target
+  (`default`/`bun`) may be re-pointed; other obsolete writer-created conditions MUST
+  be removed (W17-14).
+  Unmarked, retargeted, extended and partial host mappings
+  MUST survive, even aliases to the same tree; choosing a preexisting alias MUST NOT
+  claim it. A consumer-modified mapping MUST leave the ledger even if it equals the
+  newly generated mapping, and MUST NOT be re-adopted on subsequent runs (#866, W17-14).
+  Legacy manifests without a ledger MUST NOT have their existing named aliases
+  adopted, even when the mapping matches generated output (W17-11). Consumers migrating
+  to 5.0 must review/remove obsolete aliases themselves; removing an entry and regenerating
+  lets the writer create and track its replacement. Legacy `#`/`#/*` entries retain
+  shape-based cleanup. An empty `imports` object MUST be removed; an absent `imports`
+  object MUST clear the orphan ownership ledger.
+  Tests: `ImportAliasLifecycleTests`, `EmitPackageTests`, `PackageWorkspaceTests`.
 - **FR-015**: A cross-package consumer MUST resolve both the types (`nodenext`) and the
   runtime (Node) of a producer's built output. Cross-package (`[EmitPackage]`) and BCL
   imports keep their package-name specifiers and resolve through the producer's

@@ -27,7 +27,7 @@ public sealed partial class IrExpressionExtractor
         if (type is null)
             return new IrLiteral(null, IrLiteralKind.Default);
 
-        if (type is ITypeParameterSymbol tp)
+        if (type is ITypeParameterSymbol { IsReferenceType: false } tp)
             return new IrReifiedDefaultExpression(MapTypeParameterWithScope(tp, syntax));
 
         if (type.IsReferenceType || IsNullableType(type))

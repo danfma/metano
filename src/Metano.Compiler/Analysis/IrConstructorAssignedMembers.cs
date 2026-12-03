@@ -54,6 +54,9 @@ public static class IrConstructorAssignedMembers
 
     private static void Collect(IrStatement statement, HashSet<string> assigned)
     {
+        if (statement is IrLocalFunctionStatement)
+            return;
+
         foreach (var expression in IrNodeChildren.ExpressionsOf(statement))
             Collect(expression, assigned);
 

@@ -14,7 +14,32 @@ Metano's stable diagnostic contract. Source of truth: the diagnostic-code consta
 Each diagnostic carries: severity, stable code, message, optional source location. Stable codes are
 part of the transpiler contract (ADR-0010) and are searchable across docs, tests, issues, and ADRs.
 
-## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0073`)
+## MS0001 errors for unavailable inherited-override dispatch (#841)
+
+These TypeScript causes use the existing `UnsupportedFeature` code with **Error**
+severity, not the warning convention of other unsupported expressions. Default
+diagnostic policy fails the run; `NoWarn=MS0001` does not suppress an Error.
+
+- **UnavailableOverloadDispatcher**: a bound invocation or method-group reference
+  belongs to a reserved-name group with no dispatcher, and the fast-path name is
+  unavailable (typically an unpinned metadata-only overload). Report at the call
+  or reference; retain the parseable throwing expression. Pin the overload with
+  an applicable `[Name]` or make its source IR available.
+- **UndispatchedOverrideShapeReporter**: report at a declared member (the type
+  location if a group has only synthesized members) when preserving the inherited
+  plain-name virtual would conflict with multiple undispatched override roots,
+  any kept transpiled interface implementation in a reserved group (including an
+  unanchored single-member interface), or an interface-anchored instance
+  dispatcher above an ancestor-reserved plain name. The run fails rather than
+  silently emitting an interface call to the wrong body or shadowing base dispatch.
+
+Contract: spec 013 DECIDED-36 (supersedes DECIDED-29), baseline FR-050.
+Code: `Extraction/IrExpressionExtractor.cs`,
+`Extraction/UndispatchedOverrideShapeReporter.cs`.
+Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
+`tests/Metano.Tests/ReviewRound3OverrideTests.cs`.
+
+## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0076`)
 
 | Code | Symbolic name | Meaning |
 | --- | --- | --- |
@@ -77,6 +102,58 @@ part of the transpiler contract (ADR-0010) and are searchable across docs, tests
 | `MS0071` | `RuntimeHelperNameHijacked` | A user declaration or import takes the name of a runtime type the module imports and the collision cannot be aliased (`Temporal`: its only value-side emission is a mapping template that does not declare the binding, so an alias would break that call while the type references alias). An error at the module; the user renames the member with `[Name]` (#484). Message: `'Temporal' is a runtime type the generated module imports, and a user declaration or import in the same module takes that name. The collision cannot be aliased; rename the user member with [Name("...")] (or the import via [Import(name: "...")]).` (`Transformation/ImportCollector.cs`). Tests: `tests/Metano.Tests/RuntimeHelperAliasTests.cs`. |
 | `MS0072` | `JsonPropertyNameCollision` | Error. Two serialized members of one contract resolve to the same JSON property name (ordinal, or case-insensitive under the Web policy; inherited members count; a redeclaration counts once; a base member hidden by a more-derived `[JsonIgnore]` member is skipped), which System.Text.Json rejects at run time (#442; spec 009 `contracts/diagnostics.md`). (`Transformation/Json/JsonPropertyNameCollisions.cs`). Tests: `tests/Metano.Tests/Json/JsonPropertyNameCollisionTests.cs`. |
 | `MS0073` | `ClosedFamilyTagSuppressed` | Warning at the root of a C# 15 `closed` family that keeps the abstract-class TypeScript shape instead of the union type with a read-only `kind` discriminant (spec 010 FR-C5, #738): a family type, an emitted ancestor or a same-assembly descendant of an open case already declares a `kind` member (explicit interface implementations included), two cases share a tag, a family type is `[PlainObject]`, a case's generic shape cannot be written as a union member, Roslyn reports the case set incomplete, a nested type takes the runtime class name `X$Base`, or the family derives from an open case of another closed family. A `[Discriminator]` family is suppressed silently. Error severity at a type of another assembly that inherits a lowered family's tag accessor and declares its own `kind` member. (`Bridge/ClosedFamilyLowering.cs`). Tests: `tests/Metano.Tests/ClosedFamilyUnionTests.cs`. |
+| `MS0076` | `UnmappedTemporalMember` | Warning for an unmapped instance/static call or non-matching property read on `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` or `TimeSpan`, including `TimeOnly` arithmetic with `out wrappedDays` (#864, FR-117). Matching native properties, mapped typed DateOnly/TimeOnly/DateTime `Equals` and TimeSpan `ToString()` do not warn. DateTimeOffset `Equals`, unmapped `CompareTo` and culture-sensitive date/time `ToString()` remain diagnosed. Code: `Bridge/IrToTsExpressionBridge.Temporal.cs`, `IrToTsExpressionBridge.OutArguments.cs`; tests: `TemporalArithmeticTests`. |
+
+### MS0037 equivalent string-enum exclusions (#863, spec 009 FR-046)
+
+MS0037 excludes the built-in generic/non-generic `JsonStringEnumConverter` over
+`[StringEnum]` values whose emitted names match System.Text.Json's wire names
+(unrenamed member names or matching `[Name]` / `[JsonStringEnumMemberName]` pairs).
+It also excludes context `UseStringEnumConverter = true` and `Converters` entries
+when all reached (or targeted) enums have that shape; zero reached enums count as
+mirrored. Numeric enums, one-sided renames and custom converters remain reported.
+Tests: `JsonUnmirroredOptionTests.ContextStringEnumOption_UsesReachedEnumWireNames`,
+`BuiltinStringEnumConverterWithMatchingMemberRenames_IsNotReported`,
+`ContextConvertersOptionWithBuiltinStringEnumConverter_UsesReachedEnumWireNames`,
+`StringEnumOption_WithNoReachedEnums_IsMirrored`.
+
+Alias lifecycle (#866, FR-098) and Temporal dependency discovery (#865, FR-117)
+introduce no diagnostic. Alias cleanup uses recorded writer provenance; dependency
+discovery uses actual imports and the existing package dependency ledger.
+
+### Wave 17 closed-family diagnostics (#861, #862, FR-116)
+
+| Code | Symbol | Meaning |
+| --- | --- | --- |
+| `MS0074` | `ClosedFamilyJsonTagFallback` | Warning at an emitted tag owner's type in a lowered STJ-polymorphic closed family (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) without a tagged root registration. The TypeScript-name fallback is retained, but is not an STJ wire discriminator. `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyJsonDiscriminantTests`. |
+| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null name, `constructor`, or `__proto__`, an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Position is checked before name validity. Invalid configured names fall back to `kind` without STJ; ineffective positions are ignored. STJ always wins; an unusable STJ name suppresses the union (MS0073) and the configured name is not used. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (`InvalidConfiguration_WarnsAtItsApplication`, `ConstructorName_WarnsAndFallsBackToKind`, `PrototypeChainName_WarnsAndFallsBackToKind`, STJ conflict and non-emitted-type tests). |
+
+Configuration diagnostics run only for types selected for TypeScript emission.
+`[ClosedFamily]` on a non-transpiled type is silent: a type excluded from selection
+(the legacy `[NoTranspile]` scenario), or one with active `[Ignore]` or `[Import]`.
+This does not introduce a new `[NoTranspile]` attribute; `[Ignore]` is the current opt-out.
+STJ tag/fallback and collision tests live in `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs`;
+literal Shape/value quoting tests live in `tests/Metano.Tests/PrinterPropertyNameTests.cs`.
+
+An unusable STJ discriminator name (empty, `constructor`, or `__proto__`) suppresses closed-family
+union lowering with **MS0073** at the root. The family keeps its abstract-class shape
+without the generated discriminant; its JSON wire name is not replaced. This reuses
+`ClosedFamilyTagSuppressed` because the diagnostic describes why a union cannot be emitted.
+Tests: `ClosedFamilyJsonDiscriminantTests` (unusable STJ names with/without configuration).
+`prototype` is allowed: it is a legal instance getter and does not collide with the
+constructor's static `prototype` used by the generated `Symbol.hasInstance` signature.
+`__proto__` is rejected for both configured and STJ names because JavaScript prototype
+accessors and object-literal semantics can turn a tag into a prototype read rather than
+an ordinary data-property read. It is not interchangeable with the legal `prototype` getter.
+
+`MS0073` collision checks use the resolved STJ property name rather than hard-coded `kind`;
+duplicate tags distinguish JSON strings from integers. A type-name fallback colliding
+with a registered string tag still suppresses the union. Other suppression rules are unchanged.
+
+For #862, `MS0073` also checks the root's `[ClosedFamily("name")]` option when STJ
+does not supply the name. Its message identifies that resolved member; a domain `Kind`
+no longer suppresses a family configured with another name. An external derived type
+that declares a lowered ancestor's resolved tag name reports an error at that type.
 
 | Code | Symbolic name | Severity | Meaning | Spec |
 | --- | --- | --- | --- | --- |

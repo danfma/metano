@@ -206,7 +206,7 @@ public class PinnedShadowedOverloadTests
                     + "}\n"
             );
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -249,7 +249,7 @@ public class PinnedShadowedOverloadTests
             """
         );
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -270,7 +270,7 @@ public class PinnedShadowedOverloadTests
             """;
 
         await Assert
-            .That(await ShadowedDispatchOverloadTests.RunWithBun(files["probes.ts"], driver))
+            .That(await Support.BunTestRunner.Run(files["probes.ts"], driver))
             .IsEqualTo("base:6,over:6,base:10,wide:s");
     }
 
@@ -307,7 +307,7 @@ public class PinnedShadowedOverloadTests
 
         await Assert.That(consumer["app/use.ts"]).IsEqualTo(ExpectedConsumerUse);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(Library),
             consumer
         );

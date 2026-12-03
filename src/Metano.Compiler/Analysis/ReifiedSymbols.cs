@@ -19,6 +19,12 @@ internal static class ReifiedSymbols
 
                 break;
             case INamedTypeSymbol named:
+                if (named.ContainingType is { } container)
+                {
+                    foreach (var tp in CollectTypeParameters(container))
+                        yield return tp;
+                }
+
                 foreach (var arg in named.TypeArguments)
                 {
                     foreach (var tp in CollectTypeParameters(arg))

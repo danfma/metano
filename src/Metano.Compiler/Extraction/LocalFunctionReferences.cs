@@ -36,7 +36,7 @@ internal static class LocalFunctionReferences
             );
     }
 
-    private static bool IsInsideNameOf(SyntaxNode name) =>
+    internal static bool IsInsideNameOf(SyntaxNode name) =>
         name.Ancestors()
             .OfType<InvocationExpressionSyntax>()
             .Any(call =>

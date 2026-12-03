@@ -128,26 +128,24 @@ public class ClosedFamilyInstanceofTests
         {
             var emit = Path.Combine(root, "emit");
 
-            TreeShaking.StrictTypeCheck.WriteFiles(Path.Combine(emit, "lib"), library);
+            Support.StrictTypeCheck.WriteFiles(Path.Combine(emit, "lib"), library);
             File.WriteAllText(Path.Combine(emit, "tsconfig.json"), EmitConfig);
 
-            var (emitExit, emitOutput) = await TreeShaking.StrictTypeCheck.RunTsgo(emit);
+            var (emitExit, emitOutput) = await Support.StrictTypeCheck.RunTsgo(emit);
 
             await Assert.That(emitOutput).IsEmpty();
             await Assert.That(emitExit).IsEqualTo(0);
 
             var consumer = Path.Combine(root, "consumer");
 
-            TreeShaking.StrictTypeCheck.WriteFiles(
+            Support.StrictTypeCheck.WriteFiles(
                 Path.Combine(consumer, "app"),
                 new Dictionary<string, string> { ["read.ts"] = Consumer }
             );
 
             File.WriteAllText(Path.Combine(consumer, "tsconfig.json"), ConsumerConfig);
 
-            var (consumerExit, consumerOutput) = await TreeShaking.StrictTypeCheck.RunTsgo(
-                consumer
-            );
+            var (consumerExit, consumerOutput) = await Support.StrictTypeCheck.RunTsgo(consumer);
 
             await Assert.That(consumerOutput).IsEmpty();
             await Assert.That(consumerExit).IsEqualTo(0);

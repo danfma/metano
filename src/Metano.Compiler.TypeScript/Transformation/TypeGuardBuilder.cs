@@ -90,7 +90,7 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
         !TypeTransformer.IsExceptionType(type)
         && !SymbolHelper.HasExportedAsModule(type)
         && !SymbolHelper.HasNoContainer(type)
-        && !type.HasExtensionMembers()
+        && !type.IsEmittedExtensionContainer(Metano.Annotations.TargetLanguage.TypeScript)
         && !SymbolHelper.HasImport(type);
 
     /// <summary>

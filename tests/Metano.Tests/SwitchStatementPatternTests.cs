@@ -400,7 +400,7 @@ public class SwitchStatementPatternTests
                     for (let cursor = head; ; ) {
                       let n: Node;
 
-                      if (!(cursor instanceof Node && (n = cursor, true))) {
+                      if (!(cursor != null && (n = cursor, true))) {
                         break;
                       }
 
@@ -436,7 +436,7 @@ public class SwitchStatementPatternTests
             .That(output)
             .Contains(
                 """
-                    for (let cursor = head, n: Node; cursor instanceof Node && (n = cursor, true); cursor = n.next) {
+                    for (let cursor = head, n: Node; cursor != null && (n = cursor, true); cursor = n.next) {
                 """
             );
     }
@@ -609,7 +609,7 @@ public class SwitchStatementPatternTests
             "public static bool Stored(Node n) => n is { Next: Node { Value: > 0 } };"
         );
 
-        await Assert.That(output).Contains("n.next instanceof Node && n.next.value > 0");
+        await Assert.That(output).Contains("n.next != null && n.next.value > 0");
     }
 
     [Test]
@@ -718,7 +718,7 @@ public class SwitchStatementPatternTests
     {
         var output = TranspileDescriber(
             """
-            public static int Walk(Node? cursor)
+            public static int Walk(object? cursor)
             {
                 var count = 0;
                 while (cursor is Node n)

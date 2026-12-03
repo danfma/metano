@@ -603,6 +603,7 @@ internal sealed partial class ExpressionVariableLowering
         body.Any(statement =>
             statement switch
             {
+                IrLocalFunctionStatement => false,
                 IrContinueStatement { Label: null } => !nested,
                 IrContinueStatement jump => jump.Label == label,
                 IrWhileStatement or IrDoWhileStatement or IrForStatement or IrForEachStatement =>

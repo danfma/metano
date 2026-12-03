@@ -48,7 +48,7 @@ internal static class TsClosureReads
     private static bool CreatesFunction(object node) =>
         node switch
         {
-            TsArrowFunction or TsNamedFunctionExpression => true,
+            TsArrowFunction or TsNamedFunctionExpression or TsLocalFunctionStatement => true,
             TsTemplate template => SpellsFunction(template.Template),
             TsInlineCode code => code
                 .Parts.OfType<TsInlineCodeText>()

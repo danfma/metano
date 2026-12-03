@@ -1,4 +1,4 @@
-using Metano.Tests.TreeShaking;
+using Metano.Tests.Support;
 
 namespace Metano.Tests;
 

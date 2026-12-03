@@ -64,7 +64,7 @@ internal static class OutParameterLowering
     private static IrMemberDeclaration Lower(IrMemberDeclaration member) =>
         member is IrMethodDeclaration method ? Lower(method) : member;
 
-    private static IrMethodDeclaration Lower(IrMethodDeclaration method)
+    internal static IrMethodDeclaration Lower(IrMethodDeclaration method)
     {
         var overloads = method.Overloads?.Select(Lower).ToList();
 

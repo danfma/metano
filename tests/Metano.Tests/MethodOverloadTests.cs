@@ -226,7 +226,8 @@ public class MethodOverloadTests
 
         var output = result["app/stateful-widget.ts"];
         await Assert.That(output).Contains("build(): string");
-        await Assert.That(output).Contains("build(context: number): Widget");
+        await Assert.That(output).Contains("buildContext(context: number): Widget");
+        await Assert.That(output).DoesNotContain("override buildContext");
         await Assert.That(output).DoesNotContain("...args: unknown[]");
     }
 

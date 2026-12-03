@@ -9,7 +9,7 @@ export abstract class StatefulWidget extends Widget {
     super();
   }
 
-  protected abstract override build(context: number): Widget;
+  protected abstract buildContext(context: number): Widget;
 
   override build(): string {
     return "ok";

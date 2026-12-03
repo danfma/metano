@@ -283,6 +283,7 @@
   "modules": [
     "index",
     "system/argument-guards",
+    "system/array-defaults",
     "system/array-length",
     "system/big-integer",
     "system/bind-receiver",
@@ -469,6 +470,7 @@
     "system/string-members",
     "system/strings",
     "system/task-completion-source",
+    "system/temporal-arithmetic",
     "system/temporal-helpers",
     "system/time-span-format",
     "system/time-span",

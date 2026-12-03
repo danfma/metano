@@ -511,14 +511,14 @@ public class ClosedFamilyUnionTests
             .That(libraryFiles["acme/tree.ts"])
             .Contains("static get $runtimeType(): ClassType<Tree$Base<any>> {");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(libraryFiles, consumerFiles);
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, consumerFiles);
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
 
         var family = TranspileHelper.Transpile(FamilySource + ClosedPolyfill);
 
-        var (familyExit, familyOutput) = await TreeShaking.StrictTypeCheck.Run(
+        var (familyExit, familyOutput) = await Support.StrictTypeCheck.Run(
             family,
             new Dictionary<string, string>()
         );

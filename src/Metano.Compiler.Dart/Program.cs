@@ -7,4 +7,4 @@ MSBuildLocator.RegisterDefaults();
 
 var app = ConsoleApp.Create();
 app.Add<Commands>();
-await app.RunAsync(args);
+await app.RunAsync(Metano.Compiler.MsBuildPropertyParser.NormalizeArguments(args));

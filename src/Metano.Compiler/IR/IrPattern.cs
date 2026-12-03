@@ -13,6 +13,9 @@ namespace Metano.Compiler.IR;
 /// </summary>
 public abstract record IrPattern
 {
+    /// <summary>The operand's static type already satisfies this pattern's type filter.</summary>
+    public bool IsStaticallySatisfied { get; init; }
+
     /// <summary>
     /// The pattern matches every value with no test: a discard <c>_</c> or a
     /// <c>var</c> designation. One rule for every target's catch-all detection.

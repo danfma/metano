@@ -199,7 +199,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// if they're added in the future, extend this predicate.
     /// </summary>
     private static bool IsControlFlow(TsStatement stmt) =>
-        stmt is TsIfStatement or TsSwitchStatement or TsBlockStatement;
+        stmt is TsIfStatement or TsSwitchStatement or TsBlockStatement or TsLocalFunctionStatement;
 
     /// <summary>
     /// Whether <paramref name="initializer"/> is a call or <c>new</c>, the initializers
@@ -610,6 +610,36 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         PrintBody(func.Body);
     }
 
+    private void PrintLocalFunction(TsLocalFunctionStatement local)
+    {
+        if (!local.LexicalThis)
+        {
+            PrintFunction(local.Function);
+            return;
+        }
+
+        var function = local.Function;
+        _sb.Write("const " + function.Name + " = ");
+
+        if (function.Async)
+            _sb.Write("async ");
+
+        PrintTypeParameters(function.TypeParameters, arrow: true);
+        _sb.Write("(");
+        PrintParameters(function.Parameters);
+        _sb.Write(")");
+
+        if (function.ReturnType is { } returnType)
+        {
+            _sb.Write(": ");
+            PrintType(returnType);
+        }
+
+        _sb.Write(" =>");
+        PrintBody(function.Body);
+        _sb.Write(";");
+    }
+
     /// <summary>
     /// Prints <c>export function f(a: string): T;</c> per overload. Overload
     /// signatures never carry <c>async</c> / <c>*</c> — those modifiers belong
@@ -733,7 +763,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         if (field.Readonly)
             _sb.Write("readonly ");
 
-        _sb.Write(field.Name);
+        _sb.Write(field.Computed ? field.Name : TsPropertyName.Literal(field.Name));
         _sb.Write(field.Optional ? "?: " : ": ");
         PrintType(field.Type);
     }
@@ -743,7 +773,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// object's prototype instead of defining a property, so it is printed computed.
     /// </summary>
     private void PrintPropertyKey(string key) =>
-        _sb.Write(key == ProtoKey ? $"[\"{ProtoKey}\"]" : key);
+        _sb.Write(key == ProtoKey ? $"[\"{ProtoKey}\"]" : TsPropertyName.Literal(key));
 
     // ─── Class ──────────────────────────────────────────────
 
@@ -1171,7 +1201,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsIntersectionType intersection:
-                _sb.WriteList(intersection.Types, PrintTypeInUnion, " & ");
+                _sb.WriteList(intersection.Types, type => PrintTypeOperand(type, true), " & ");
                 break;
 
             case TsTupleType tuple:
@@ -1267,14 +1297,17 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     }
 
     /// <summary>
-    /// Wraps low-precedence types (function types) in parentheses when they
-    /// appear as operands of a union or intersection. Without this,
+    /// Prints a union operand with the parentheses required by precedence.
+    /// Function and conditional types bind looser than either composition;
+    /// a union also binds looser than an intersection. Without parentheses,
     /// <c>(args) =&gt; R | null</c> parses as a function returning <c>R | null</c>
     /// instead of a nullable function <c>((args) =&gt; R) | null</c>.
     /// </summary>
-    private void PrintTypeInUnion(TsType type)
+    private void PrintTypeInUnion(TsType type) => PrintTypeOperand(type, false);
+
+    private void PrintTypeOperand(TsType type, bool inIntersection)
     {
-        if (type is TsFunctionType or TsConditionalType)
+        if (type is TsFunctionType or TsConditionalType || (inIntersection && type is TsUnionType))
         {
             _sb.Write("(");
             PrintType(type);
@@ -1379,6 +1412,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     {
         switch (stmt)
         {
+            case TsLocalFunctionStatement local:
+                PrintLocalFunction(local);
+                break;
+
             case TsReturnStatement ret:
                 _sb.Write("return");
                 if (ret.Expression is not null)
@@ -2178,7 +2215,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         });
     }
 
-    private void PrintTypeParameters(IReadOnlyList<TsTypeParameter>? typeParams)
+    private void PrintTypeParameters(IReadOnlyList<TsTypeParameter>? typeParams, bool arrow = false)
     {
         if (typeParams is not { Count: > 0 })
             return;
@@ -2192,6 +2229,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 PrintType(tp.Constraint);
             }
         });
+
+        if (arrow && typeParams is [{ Constraint: null }])
+            _sb.Write(",");
+
         _sb.Write(">");
     }
 

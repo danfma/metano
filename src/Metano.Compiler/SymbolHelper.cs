@@ -13,7 +13,7 @@ namespace Metano.Compiler;
 /// Methods that are TypeScript/JavaScript-specific (camelCase identifiers, JS reserved
 /// words, [Emit] string templates) live in the TypeScript target instead.
 /// </summary>
-public static class SymbolHelper
+public static partial class SymbolHelper
 {
     /// <summary>
     /// Arity of the widest C# tuple whose elements sit side by side: from the
@@ -25,10 +25,10 @@ public static class SymbolHelper
     /// <summary>The prefix of a C# tuple's default element names (<c>Item1</c>, …).</summary>
     private const string TupleItemPrefix = "Item";
 
-    /// <summary>The <see cref="HasExtensionMembers"/> answer per type, computed once.</summary>
+    /// <summary>The extension declarations per type; ignores are target-aware.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
         INamedTypeSymbol,
-        System.Runtime.CompilerServices.StrongBox<bool>
+        List<ISymbol>
     > ExtensionMemberHolders = new();
 
     /// <summary>
@@ -285,8 +285,8 @@ public static class SymbolHelper
         HasAttribute(symbol, "Flags") || HasAttribute(symbol, "FlagsAttribute");
 
     /// <summary>
-    /// Backwards-compatible overload: returns true when <em>any</em> <c>[Ignore]</c>
-    /// is present, targeted or not. Callers that know which backend they are
+    /// Target-agnostic overload: matches untargeted <c>[Ignore]</c>, including
+    /// opt-in inheritance (FR-114). Callers that know which backend they are
     /// emitting for should prefer the target-aware overload below so a
     /// <c>[Ignore(TargetLanguage.Dart)]</c> doesn't silently suppress a member
     /// on the TS side.
@@ -299,9 +299,11 @@ public static class SymbolHelper
     /// the given <paramref name="target"/>. Per-target occurrences for a
     /// different target are treated as absent — they do not suppress the
     /// member on the current target.
+    /// An applicable <c>Inherited = true</c> occurrence on an overridden
+    /// declaration or implemented interface member also ignores this member.
     /// </summary>
     public static bool HasIgnore(this ISymbol symbol, TargetLanguage? target) =>
-        HasTargetableFlag(symbol, "Ignore", target);
+        IgnoreResults.GetValue(symbol, static _ => new()).GetOrCompute(symbol, target);
 
     /// <summary>
     /// The interfaces that reach <paramref name="type"/>'s emitted heritage clause
@@ -369,15 +371,25 @@ public static class SymbolHelper
     private static bool HasTargetableFlag(
         ISymbol symbol,
         string attributeShortName,
-        TargetLanguage? target
+        TargetLanguage? target,
+        bool requireInherited = false
     )
     {
         var attributeName = attributeShortName + "Attribute";
+
         foreach (var attr in symbol.GetAttributes())
         {
             if (
                 attr.AttributeClass?.Name != attributeShortName
                 && attr.AttributeClass?.Name != attributeName
+            )
+                continue;
+
+            if (
+                requireInherited
+                && !attr.NamedArguments.Any(argument =>
+                    argument.Key == "Inherited" && argument.Value.Value is true
+                )
             )
                 continue;
 
@@ -397,6 +409,7 @@ public static class SymbolHelper
             )
                 return true;
         }
+
         return false;
     }
 
@@ -872,20 +885,14 @@ public static class SymbolHelper
 
     /// <summary>
     /// Whether a type declares extension members: a classic <c>this T</c>
-    /// extension method or a C# 14 <c>extension(...)</c> block, whatever their
-    /// accessibility or attributes. A target may emit such a static class as a
-    /// module of functions even without <c>[NoContainer]</c>. Computed once per
-    /// type, since the block test scans the declaring syntax.
+    /// extension method or a C# 14 <c>extension(...)</c> block member, excluding
+    /// declarations ignored for the target (#858). The cached declarations are
+    /// target-neutral; an ignore is evaluated for each target, including metadata.
     /// </summary>
-    public static bool HasExtensionMembers(this INamedTypeSymbol type) =>
+    public static bool HasExtensionMembers(this INamedTypeSymbol type, TargetLanguage? target) =>
         ExtensionMemberHolders
-            .GetValue(
-                type.OriginalDefinition,
-                definition => new System.Runtime.CompilerServices.StrongBox<bool>(
-                    DeclaresExtensionMembers(definition)
-                )
-            )
-            .Value;
+            .GetValue(type.OriginalDefinition, DeclaredExtensionMembers)
+            .Any(member => !HasIgnore(member, target));
 
     /// <summary>
     /// Whether a static class holding extension members is one the toolchain emits
@@ -905,24 +912,40 @@ public static class SymbolHelper
         && !HasImport(type)
         && !type.IsAmbient()
         && Extraction.IrTypeRefMapper.IsTranspilableType(type, target)
-        && type.HasExtensionMembers();
+        && type.HasExtensionMembers(target);
+
+    /// <summary>The shared target-aware static module shape for declarations and calls (#858).</summary>
+    public static bool DeclaresModuleFunctions(
+        this INamedTypeSymbol type,
+        TargetLanguage? target
+    ) => type.IsStatic && (type.IsContainerless() || type.IsEmittedExtensionContainer(target));
 
     /// <summary>
-    /// A classic extension method, or a C# 14 extension block: the block's
-    /// type for a type read from metadata (#761), its syntax for a source
-    /// type.
+    /// Classic methods and the actual declarations of C# 14 extension blocks.
+    /// Roslyn exposes the block's type in both source and metadata (#761);
+    /// a block alone is not a surviving extension member.
     /// </summary>
-    private static bool DeclaresExtensionMembers(INamedTypeSymbol type) =>
+    private static List<ISymbol> DeclaredExtensionMembers(INamedTypeSymbol type) =>
         type.GetMembers()
             .OfType<IMethodSymbol>()
-            .Any(method => method is { IsExtensionMethod: true, MethodKind: MethodKind.Ordinary })
-        || type.GetTypeMembers().Any(member => member.TypeKind == TypeKind.Extension)
-        || type.DeclaringSyntaxReferences.Any(reference =>
-            reference
-                .GetSyntax()
-                .DescendantNodes()
-                .Any(node => node.Kind().ToString() == "ExtensionBlockDeclaration")
-        );
+            .Where(method => method is { IsExtensionMethod: true, MethodKind: MethodKind.Ordinary })
+            .Cast<ISymbol>()
+            .Concat(
+                type.GetTypeMembers()
+                    .Where(block => block.TypeKind == TypeKind.Extension)
+                    .SelectMany(block => block.GetMembers())
+                    .Where(member =>
+                        member
+                            is IMethodSymbol
+                                {
+                                    MethodKind: MethodKind.Ordinary
+                                        or MethodKind.UserDefinedOperator
+                                        or MethodKind.Conversion
+                                }
+                                or IPropertySymbol
+                    )
+            )
+            .ToList();
 
     /// <summary>
     /// Whether the method is one module function a target emits (spec 013
@@ -1185,6 +1208,16 @@ public static class SymbolHelper
                 a.ConstructorArguments.Length > 0 ? a.ConstructorArguments[0].Value as string : null
             )
             .FirstOrDefault(s => s is not null);
+
+    /// <summary>Reads the TypeScript closed-family discriminant name from the symbol's
+    /// own configuration. Other targets ignore this annotation.</summary>
+    public static string? GetClosedFamilyDiscriminantName(this ISymbol symbol) =>
+        symbol.FindClosedFamilyAttribute()?.ConstructorArguments.FirstOrDefault().Value as string;
+
+    /// <summary>The namespace-qualified closed-family configuration, including an
+    /// invalid null name, so diagnostics can point to its application.</summary>
+    public static AttributeData? FindClosedFamilyAttribute(this ISymbol symbol) =>
+        symbol.GetAttributes().FirstOrDefault(a => IsMetanoTsAttribute(a, "ClosedFamily"));
 
     /// <summary>
     /// Reads the file name from <c>[EmitInFile("name")]</c> on a type symbol, or null

@@ -187,5 +187,5 @@ internal static class IrParameterNaming
     /// </summary>
     private static bool IsFlattened(IMethodSymbol callee, OverloadGroupingPolicy policy) =>
         callee is { IsStatic: true, ContainingType: { } owner }
-        && (owner.IsContainerless() || owner.IsEmittedExtensionContainer(policy.Target));
+        && owner.DeclaresModuleFunctions(policy.Target);
 }

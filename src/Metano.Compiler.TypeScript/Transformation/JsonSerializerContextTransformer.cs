@@ -342,9 +342,11 @@ public sealed class JsonSerializerContextTransformer(TypeScriptTransformContext 
         Action<MetanoDiagnostic> report
     )
     {
+        var attributes = new JsonUnmirroredAttributes(properties);
+
         var warnings = JsonUnmirroredContextOptions
-            .WarningsOf(contextType)
-            .Concat(new JsonUnmirroredAttributes(properties).WarningsOf(contract.Entries))
+            .WarningsOf(contextType, attributes.MirrorsStringEnums(contract.Entries))
+            .Concat(attributes.WarningsOf(contract.Entries))
             .Concat(new JsonNativeIntegerWarnings(properties).WarningsOf(contract.Entries));
 
         foreach (var warning in warnings)

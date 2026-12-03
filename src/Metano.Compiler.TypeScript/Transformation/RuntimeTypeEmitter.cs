@@ -437,7 +437,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return hasZeroMember ? zero : new TsCastExpression(zero, enumType);
     }
 
-    private static IEnumerable<TsObjectProperty> Default(
+    private IEnumerable<TsObjectProperty> Default(
         INamedTypeSymbol type,
         TsExpression self,
         string? slot
@@ -548,10 +548,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return null;
     }
 
-    private static TsArrowFunction StructSlotFactoryLambda(
-        INamedTypeSymbol type,
-        TsExpression self
-    ) =>
+    private TsArrowFunction StructSlotFactoryLambda(INamedTypeSymbol type, TsExpression self) =>
         new(
             [new TsParameter("typeArguments", null)],
             [
@@ -564,16 +561,15 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ]
         );
 
-    private static TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type)
+    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type)
     {
-        var unknownType = new TsNamedType("unknown");
         var runtimeTypeTuple = new TsTupleType(
             [
-                .. type.TypeParameters.Select(_ =>
+                .. type.TypeParameters.Select(parameter =>
                     (TsType)
                         new TsNamedType(
                             "RuntimeType",
-                            [unknownType],
+                            [OpenTypeArgument(parameter, ArgumentOf(type))],
                             RuntimeHelperBinding: "RuntimeType"
                         )
                 ),
@@ -697,15 +693,16 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             )
         );
 
-    private static TsType ClassTypeOf(
+    private TsType ClassTypeOf(
         INamedTypeSymbol type,
         string tsName,
         string typeArgument = "unknown"
     ) => RuntimeTypeNamed("ClassType", SelfType(type, tsName, typeArgument));
 
     /// <summary>
-    /// The type argument a class descriptor's open type is written with:
-    /// <c>unknown</c>, or <c>any</c> for the runtime class of a closed family lowered
+    /// The fallback for a class descriptor's open type arguments: unconstrained
+    /// parameters use <c>unknown</c>; mapped constraints otherwise take precedence.
+    /// The runtime class of a closed family always uses <c>any</c> when lowered
     /// to a union (spec 010 FR-C5). Its <c>with</c> names the union, and
     /// <c>Tree&lt;unknown&gt;</c> drops a fixed-instantiation case
     /// (<c>[unknown] extends [number] ? IntLeaf : never</c>), so the case's static
@@ -718,15 +715,17 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         new(name, [describedType], RuntimeHelperBinding: name);
 
     /// <summary>
-    /// The described type, with <c>unknown</c> for each type parameter — its
-    /// generic containers' included, which a nested type declares too (#436): a
+    /// The described type, with each parameter's mapped TypeScript constraint,
+    /// or <c>unknown</c> when unconstrained — generic containers' parameters
+    /// included, which a nested type declares too (#436): a
     /// static getter cannot name the class's own type parameters (TS2302), and the
-    /// descriptor describes the open definition. A parameter bounded over type
-    /// parameters is written <c>any</c> instead: <c>unknown</c> does not satisfy that
+    /// descriptor describes the open definition. Closed-family parameters and
+    /// parameters bounded over type parameters use <c>any</c> instead:
+    /// <c>unknown</c> does not satisfy that
     /// bound (TS2344 on <c>Component&lt;unknown&gt;</c> for
     /// <c>Component&lt;TSelf extends Component&lt;TSelf&gt;&gt;</c>).
     /// </summary>
-    private static TsNamedType SelfType(
+    private TsNamedType SelfType(
         INamedTypeSymbol type,
         string tsName,
         string typeArgument = "unknown"
@@ -741,19 +740,31 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ? new TsNamedType(tsName)
             : new TsNamedType(
                 tsName,
-                [
-                    .. typeParameters.Select(parameter => new TsNamedType(
-                        HasTypeParameterBound(parameter) ? "any" : typeArgument
-                    )),
-                ]
+                [.. typeParameters.Select(parameter => OpenTypeArgument(parameter, typeArgument))]
             );
     }
 
     /// <summary>
-    /// Whether a constraint of <paramref name="parameter"/> names a type parameter
-    /// (<c>where TSelf : Component&lt;TSelf&gt;</c>): no fixed argument satisfies that
-    /// bound, while <c>unknown</c> keeps the descriptor typed for any other.
+    /// The descriptor's erased argument, using the declaration's context-aware
+    /// constraint mapper for both its self type and forwarded descriptor tuple (#842).
     /// </summary>
+    private TsType OpenTypeArgument(ITypeParameterSymbol parameter, string fallback)
+    {
+        if (fallback == "any" || HasTypeParameterBound(parameter))
+            return new TsNamedType("any");
+
+        var declaration = IrTypeParameterExtractor.Extract(
+            parameter,
+            _context.OriginResolver,
+            TargetLanguage.TypeScript
+        );
+
+        var constraint = IrToTsTypeParameterMapper.ConstraintOf(declaration, _context.BclOverrides);
+
+        return constraint ?? new TsNamedType(fallback);
+    }
+
+    /// <summary>Whether a constraint names a type parameter, so no fixed argument satisfies it.</summary>
     private static bool HasTypeParameterBound(ITypeParameterSymbol parameter) =>
         parameter.ConstraintTypes.Any(MentionsTypeParameter);
 

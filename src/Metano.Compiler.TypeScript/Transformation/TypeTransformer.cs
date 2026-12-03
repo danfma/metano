@@ -1127,6 +1127,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// </summary>
     private void ReportClosedFamilyDiagnostics(INamedTypeSymbol type)
     {
+        if (ClosedFamilyLowering.ConfigurationDiagnostic(type) is { } configuration)
+            Context.ReportDiagnostic(configuration);
+
         if (
             Context.ClosedFamilies.PlanOf(type) is { } plan
             && SymbolEqualityComparer.Default.Equals(plan.Root, type.OriginalDefinition)
@@ -1138,6 +1141,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         if (Context.ClosedFamilies.InheritedTagConflict(type) is { } conflict)
             Context.ReportDiagnostic(conflict);
+
+        if (Context.ClosedFamilies.MissingJsonTagDiagnostic(type) is { } fallback)
+            Context.ReportDiagnostic(fallback);
     }
 
     /// <summary>
@@ -1441,12 +1447,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// barrel claim pass walks exactly these types (spec 013 FR-032).
     /// </summary>
     internal static bool IsModuleShapedStaticClass(INamedTypeSymbol type) =>
-        type.IsStatic
-        && (
-            SymbolHelper.HasExportedAsModule(type)
-            || SymbolHelper.HasNoContainer(type)
-            || type.HasExtensionMembers()
-        );
+        type.DeclaresModuleFunctions(Metano.Annotations.TargetLanguage.TypeScript);
 
     /// <summary>
     /// Class / struct / record fallback: prefer the <c>[PlainObject]</c>
@@ -1739,6 +1740,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         statement switch
         {
             TsReturnStatement { Expression: { } expr } => ContainsJsxInExpression(expr),
+            TsLocalFunctionStatement local => ContainsJsxInStatements(local.Function.Body),
             TsExpressionStatement exprStmt => ContainsJsxInExpression(exprStmt.Expression),
             TsThrowStatement throwStmt => ContainsJsxInExpression(throwStmt.Expression),
             TsYieldStatement yieldStmt => ContainsJsxInExpression(yieldStmt.Expression),

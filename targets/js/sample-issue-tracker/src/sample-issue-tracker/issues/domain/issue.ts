@@ -42,8 +42,8 @@ export class Issue {
     this.status = IssueStatus.Backlog;
     this.assigneeId = null;
     this.sprintKey = null;
-    this.createdAt = Temporal.Now.zonedDateTimeISO();
-    this.updatedAt = Temporal.Now.zonedDateTimeISO();
+    this.createdAt = Temporal.Now.zonedDateTimeISO("UTC");
+    this.updatedAt = Temporal.Now.zonedDateTimeISO("UTC");
     this._comments = List.of<Comment>([]);
   }
 
@@ -80,37 +80,37 @@ export class Issue {
 
   rename(newTitle: string): void {
     this.title = newTitle;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   describe(newDescription: string): void {
     this.description = newDescription;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   changePriority(newPriority: IssuePriority): void {
     this.priority = newPriority;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   assignTo(assigneeId: UserId): void {
     this.assigneeId = assigneeId;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   unassign(): void {
     this.assigneeId = null;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   planForSprint(sprintKey: string): void {
     this.sprintKey = sprintKey;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   removeFromSprint(): void {
     this.sprintKey = null;
-    this.touch(Temporal.Now.zonedDateTimeISO());
+    this.touch(Temporal.Now.zonedDateTimeISO("UTC"));
   }
 
   addCommentAuthorIdMessageCreatedAt(
@@ -123,7 +123,11 @@ export class Issue {
   }
 
   addCommentAuthorIdMessage(authorId: UserId, message: string): void {
-    this.addCommentAuthorIdMessageCreatedAt(authorId, message, Temporal.Now.zonedDateTimeISO());
+    this.addCommentAuthorIdMessageCreatedAt(
+      authorId,
+      message,
+      Temporal.Now.zonedDateTimeISO("UTC"),
+    );
   }
 
   addComment(authorId: UserId, message: string, createdAt: Temporal.ZonedDateTime): void;
@@ -180,7 +184,7 @@ export class Issue {
     this.transitionToNextStatusActorIdChangedAt(
       nextStatus,
       actorId,
-      Temporal.Now.zonedDateTimeISO(),
+      Temporal.Now.zonedDateTimeISO("UTC"),
     );
   }
 

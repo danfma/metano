@@ -23,7 +23,7 @@ public static class TranspilerHost
     public static Task<TranspileResult> RunAsync(
         TranspileOptions options,
         ITranspilerTarget target
-    ) => RunAsync(options, target, new CSharpSourceFrontend());
+    ) => RunAsync(options, target, new CSharpSourceFrontend(options.Properties));
 
     public static async Task<TranspileResult> RunAsync(
         TranspileOptions options,
@@ -368,7 +368,7 @@ public static class TranspilerHost
         ITranspilerTarget target,
         TranspileOptions options
     ) =>
-        $"{CompilerRelease.CurrentFingerprintSegment}target={target.ConfigurationFingerprint};filePrefix={options.FilePrefix ?? string.Empty}";
+        $"{CompilerRelease.CurrentFingerprintSegment}target={target.ConfigurationFingerprint};filePrefix={options.FilePrefix ?? string.Empty};properties={System.Text.Json.JsonSerializer.Serialize(options.Properties?.OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase).Select(property => new[] { property.Key.ToUpperInvariant(), property.Value }) ?? [])}";
 
     private static void WriteCacheIfEnabled(
         TranspileOptions options,

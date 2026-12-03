@@ -10,6 +10,47 @@
 
 ## Context
 
+### Wave 16 amendment — local functions (#782, FR-056 / FR-099)
+
+TypeScript MUST emit supported C# local functions as block-scoped, hoisted
+`function` declarations. Captured locals use closures; static functions have the
+same shape, generics retain type parameters, recursion binds to the local name,
+iterators use `function*`, and async functions use `async function`. Local-function
+attributes do not control emission. Names share the member's local disambiguation
+map, and signature/body imports are collected normally. Shared `out`-tuple and
+parameter-default lowering also apply. A nested iterator MUST NOT turn its
+enclosing method into a generator.
+
+A function capturing the enclosing instance MUST preserve lexical `this` with a
+`const` arrow when its declaration precedes its references. An earlier reference
+MUST report MS0001 rather than emit silently wrong code. Instance-capturing
+iterators retain MS0001 because arrows cannot yield; async iterators retain the
+existing unsupported-protocol diagnostic. No IIFEs are introduced. This supersedes
+the older FR-056/FR-099 local-function rejection for supported TypeScript shapes;
+Dart retains its previous output and diagnostics.
+
+**Reification boundary (FR-056 / FR-099, #782):**
+The additional `default(T)`, default-literal, generic-struct-default and typed
+recursive-pattern reification triggers apply inside local functions only,
+including lambdas nested in those functions. `default(T)` uses its original type;
+a default literal uses its converted type. Reference-constrained type-parameter
+defaults do not add a trigger because their runtime default is always `null`.
+Reference-constrained `default(T)` and default literals MUST lower to `null` in
+every position, without a descriptor read or containing-instance capture.
+Reified class-slot reads require the same lexical-instance capture and MS0001
+safety checks as ordinary instance reads.
+
+This is intentionally asymmetric with standalone lambdas and method bodies:
+the same default or recursive pattern there does not, by itself, add a reification
+trigger. Without another trigger, `default(T)` can still emit `null` for `T=int`,
+whereas its local-function counterpart uses the descriptor and returns `0`.
+Adding a local function containing such a trigger can therefore add the class's
+hidden `$typeArgs` constructor parameter and instance slot. Unifying these shapes
+is tracked by #722 for the remaining reified-parameter gaps and by #851 for
+generic-struct defaults.
+The committed [follow-up inventory](baseline/local-function-reification-followups.md)
+preserves the independent minimal C# shapes and their .NET comparison controls.
+
 Metano is an established source-to-source transpiler. In compiler terms it has a
 **frontend** (source-language ingestion — today C#/Roslyn), a canonical
 **intermediate representation** (IR), and one or more **backends** (target-language
@@ -195,6 +236,18 @@ Reconciliation (single source of truth):
 - **CR-008**: Reconciliation decisions affecting architecture MUST stay consistent with the
   existing ADRs (notably the target-agnostic core and shared-IR ADRs); any divergence MUST
   be surfaced rather than applied silently.
+
+**Spec 009 FR-046 clarification (#863):** MS0037 MUST NOT report the built-in
+generic or non-generic `JsonStringEnumConverter` over a `[StringEnum]` whose emitted
+values match System.Text.Json's wire names (either unrenamed C# member names or matching
+`[Name]` and `[JsonStringEnumMemberName]` overrides). `UseStringEnumConverter = true` and
+context `Converters` entries for the built-in string enum converter MUST likewise not
+warn when every enum reached through the context's roots and member descriptors (or the
+generic converter's target enum) has that equivalent wire shape. Numeric enums, one-sided
+renames and custom converters keep the warning. This does not broaden the descriptor's
+accepted input grammar.
+For `UseStringEnumConverter`, zero reached enums MUST count as mirrored: the option
+has no wire effect on those roots.
 
 Product requirements added after the migration (normative; each one is traced by a row of
 [baseline/feature-support-matrix.md](./baseline/feature-support-matrix.md) and continues the
@@ -565,6 +618,13 @@ Product requirements added after the migration (normative; each one is traced by
   TypeScript, which would otherwise infer the type from the first operand only. A call whose
   callee is a BCL or untranspiled member keeps the callee's own signature.
 
+  Constructor extension (#838, TypeScript): a generic construction MUST retain explicit
+  type arguments when any of the constructed type's own parameters is absent from the
+  chosen constructor definition's parameter types. Occurrences inside nested types include
+  their containing generic types. Runtime collection constructions, parameterless generic
+  constructions and constructions with containing-type arguments MUST keep those arguments
+  under the existing container rule. An inferable constructor MAY omit them.
+
 - **FR-065** (explicit reference downcasts, #669): An explicit reference conversion
   (`(Derived)value`, `(IShape)obj`, `(string)obj`) MUST give the TypeScript result the target
   type, so a member read through it type-checks. A target with a runtime class (a transpiled
@@ -735,8 +795,9 @@ Product requirements added after the migration (normative; each one is traced by
   overload of the same name declared beside it form one dispatched group (`equals` dispatcher
   over `equalsOther` / `equalsObj`), where two same-named methods were emitted before; a
   derived override anchors on the first emitted override of its chain. The override of an
-  emitted virtual keeps its own group (DECIDED-29). A reference to a local function, which is
-  not lowered, reports `MS0001` and prints the throwing placeholder instead of a member call.
+  emitted virtual keeps its plain name and `override` (DECIDED-36, superseding DECIDED-29).
+  A reference to a local function, which is not lowered, reports `MS0001` and prints the
+  throwing placeholder instead of a member call.
   The `System.Numerics.BigInteger` constructors from `int`, `uint`, `long`, `ulong`, `float`,
   `double`, `decimal` and the default one lower to `bigint` values (`BigInt(x)`,
   `bigIntegerFromDouble(x)`, `bigIntegerFromDecimal(x)`, `0n`); the byte-array and span ones are
@@ -1602,6 +1663,14 @@ Product requirements added after the migration (normative; each one is traced by
   writer's own mapping and no condition of the consumer's; a retargeted, extended or
   host-authored entry stays (this amends spec 004 FR-014). Traced by
   `PackageWorkspaceTests` and `EmitPackageTests`.
+  *Alias lifecycle (#866, extends spec 004 FR-014).* Removing or renaming an import alias,
+  or removing its root barrel, MUST prune obsolete `imports` keys only when recorded in
+  `metanoGeneratedImports` and still equal to their writer snapshot. Legacy `#`/`#/*`
+  keys retain shape-based cleanup. Retargeted, extended and unmarked hand-authored mappings
+  MUST survive, even aliases to the same tree. An empty `imports` object MUST be removed.
+  Tests: `ImportAliasLifecycleTests`. ObjectArgs positional-record support remains FR-096;
+  the consumer guide MUST describe the existing factory surface rather than claim it
+  unsupported. No new runtime behavior or diagnostic is introduced.
 - **FR-102** (internal types reached from emitted code, #770, decision W9-9, amends the
   `[assembly: TranspileAssembly]` selection rule): under `[assembly: TranspileAssembly]`, a
   non-public type of the assembly that emitted code reaches MUST be transpiled, so the output
@@ -2149,6 +2218,113 @@ Product requirements added after the migration (normative; each one is traced by
   6. Dart: unchanged (`MS0019`).
   Tests: `tests/Metano.Tests/CrtpStaticConstructionTests.cs`; conformance `CrtpStaticProbes`
   (Bun and Node).
+
+- **FR-114** (opt-in inherited ignore, #856, all targets):
+  1. `IgnoreAttribute.Inherited` is a named `bool` property, default `false`.
+     `[Ignore(Inherited = true)]` applies to all targets;
+     `[Ignore(TargetLanguage.X, Inherited = true)]` applies only to target `X`.
+  2. A method, property or event is ignored when any declaration in its overridden
+     chain carries an applicable inherited ignore, or any interface member it
+     implements carries one. The rule follows the entire override chain and
+     constructed interface mappings, including metadata from referenced assemblies.
+     A hiding member is not an override; plain `[Ignore]` and `Inherited = false`
+     preserve their existing non-inheriting behavior. Ignoring a type does not opt
+     its members into this rule.
+  3. Ignored members contribute no emitted signature or body. References from their
+     dropped bodies and accessors do not raise `MS0013`; references to them from
+     emitted code still raise `MS0013`. One target-aware `SymbolHelper.HasIgnore`
+     rule governs both extraction and reference validation.
+  Tests: `tests/Metano.Tests/InheritedIgnoreTests.cs`; conformance
+  `InheritedIgnoreProbes` (Bun and Node).
+
+- **FR-115** (generic constraint nullability, #842, TypeScript): the IR MUST retain
+  the declared `class`, `class?` and `notnull` constraint facts. The TypeScript backend MUST
+  emit `T extends {}` for `class` or `notnull`, and `T extends {} | null` for `class?`,
+  unless existing named bounds already exclude null and undefined. An unconstrained parameter
+  MUST remain unconstrained. Dependent bounds MUST intersect the required nullability bound
+  with correct precedence (`U & {}` or `U & ({} | null)`); named bounds MUST use the target's
+  names, origins and BCL mappings. Declarations (classes, interfaces, delegates and methods),
+  open descriptor self types and forwarding casts MUST share the same constraint mapper;
+  closed-family descriptor erasure MUST retain its existing `any` rule.
+  This is a static assignability constraint, not a runtime reference-type test: TypeScript's
+  `{}` also admits non-null primitives. Emitting this bound is a breaking change for TS callers
+  that previously supplied null or undefined to a `class`/`notnull` constrained API.
+  Tests: `GenericNullabilityConstraintTests`, `Wave16ConstraintReviewTests`,
+  `Wave16SharedExtractionReviewTests`; conformance `Wave16ReviewProbes` (Bun and Node).
+
+- **FR-116** (closed-family discriminants, #861, W17-1, TypeScript; extends 010 FR-C5):
+  A lowered C# `closed` family whose root is STJ-polymorphic according to the shared
+  `JsonPolymorphismReader.TryRead` (`[JsonPolymorphic]` or `[JsonDerivedType]` alone)
+  MUST use the root's `TypeDiscriminatorPropertyName` verbatim (default `$type`) and each tag owner's
+  `[JsonDerivedType]` string or int value, retaining the difference between `1` and `"1"`.
+  Nested cases and closed intermediate levels share the root's resolved name and tag set.
+  Non-identifier property names MUST be quoted. A case without a tagged registration MUST
+  retain its TypeScript-name fallback and report warning `MS0074` at that tag owner's type;
+  this does not invent a
+  JSON registration or change System.Text.Json's unknown-derived-type policy.
+  Without either STJ attribute, the existing `kind` and TypeScript-name literals remain.
+  Collision checks MUST use the resolved name and preserve `MS0073` fallback. Generated
+  closed-family guards remain instance-only, including `[StrictUnionGuard]`; JSON context
+  round trips MUST restore instances whose discriminants agree with the registered wire tags.
+  No per-instance field, closure or runtime mapping is introduced. Dart retains its existing
+  abstract-class shape. This STJ-tagged TypeScript shape change belongs to the 5.0 major release.
+  An unusable STJ discriminator (empty, `constructor`, or `__proto__`) MUST suppress the union with
+  `MS0073`, preserving the abstract-class shape without a generated tag getter. The JSON
+  wire name MUST NOT be replaced. A usable discriminant name is non-null and non-empty,
+  and is neither `constructor` (not a legal class getter) nor `__proto__` (reserved for
+  JavaScript prototype access and object-literal semantics). This rule applies equally
+  to STJ names, configuration diagnostics, and configuration fallback.
+  Tests: `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes`.
+
+  Amendment #862 (W17-2): `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` on
+  the family root configures its discriminant name when the root is not STJ-polymorphic.
+  STJ metadata takes precedence over this option. Type-name literals are unchanged;
+  intermediate and nested cases inherit the root configuration. A collision at the
+  configured name still suppresses the union with `MS0073`. The annotation is not
+  inherited, does not infer a closed family, and has no effect on JSON or Dart.
+  `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty or null
+  name, the unusable discriminant names `constructor` or `__proto__`,
+  an ineffective position (a non-closed class, intermediate family or case), or conflicting
+  STJ metadata MUST report warning `MS0075` at the attribute. Invalid names fall back to
+  `kind`; ineffective placements are ignored; STJ continues to win on a configured root.
+  Ineffective position MUST be checked before name validity. The rule does not reject
+  `prototype`: an instance getter of that name is legal TypeScript and does not conflict
+  with the constructor's static `prototype` in the generated `Symbol.hasInstance` type.
+  Tests: `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (MS0075 and root configuration),
+  `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs` (STJ tags/MS0074/MS0073),
+  `tests/Metano.Tests/PrinterPropertyNameTests.cs` (quoted const-object Shape/value keys);
+  conformance `ClosedFamilyConfigurationProbes`.
+
+- **FR-117** (Temporal arithmetic members, #864): TypeScript MUST map `DateOnly.AddDays`,
+  `AddMonths`, `AddYears`; `DateTime` / `DateTimeOffset` calendar additions, fractional
+  `AddDays` through `AddMicroseconds`, `AddTicks`, `Add(TimeSpan)` and both `Subtract`
+  overloads; single-argument `TimeOnly.Add`, `AddHours`, `AddMinutes`; and `TimeSpan.Add`,
+  `Subtract`, `Negate`, `Duration`, `Multiply`, and both `Divide` overloads. Calendar
+  additions MUST clamp month ends and enforce .NET's year range; fractional additions
+  MUST truncate to ticks, `TimeOnly` MUST wrap, and `TimeSpan` arithmetic MUST check
+  signed-64-bit overflow and round scaling to nearest-even ticks. Unmapped Temporal
+  instance/static calls and non-matching property reads MUST report MS0076 rather than silently
+  assume a same-named JS member. Matching native property reads are excluded.
+  Typed `Equals` on DateOnly/TimeOnly/DateTime MUST map to native `equals`; the
+  DateTimeOffset overload remains diagnosed because ZonedDateTime equality includes
+  its zone. Unmapped CompareTo and culture-sensitive parameterless date/time ToString
+  remain diagnosed; the mapped TimeSpan ToString does not warn.
+  `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
+  named methods, not arithmetic operators or the existing DateTimeKind limitation.
+  Offset tick/unit arithmetic MUST use elapsed time across DST; `UtcNow` MUST use
+  the UTC zone. Instant subtraction/range checks MUST recognize Temporal values by
+  shape, not by constructor identity from one polyfill copy. AddDays/AddHours limits
+  follow the measured .NET 10 limits (3652058 days / 87649415 hours), including rejection
+  of fractions exceeding those limits; do not infer limits solely from result range.
+
+  Generated packages importing `@js-temporal/polyfill` MUST declare the runtime's version
+  in `dependencies`, including type-only imports and cache-reused output (#865).
+  Packages without that import MUST NOT gain the dependency. Discovery MUST use the
+  emitted imports and the existing cross-package dependency ledger.
+  A consumer declaration in any dependency section MUST win; only a `^x.y.z` entry
+  in `dependencies` has the writer's shape and may be refreshed when its version is
+  lower than the runtime's version (W17-11). Equal or higher ranges MUST NOT be downgraded.
+  Pins/custom ranges and declarations in other sections MUST NOT be replaced or duplicated.
 
 ### Key Entities
 

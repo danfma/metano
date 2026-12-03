@@ -152,7 +152,7 @@ public class NullForgivingLiteralTests
     [Test]
     public async Task NullForgivingStores_ToVarLocals_TypeCheckStrictly()
     {
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(VarLocalStores),
             new Dictionary<string, string>()
         );

@@ -384,19 +384,24 @@ public sealed partial class IrExpressionExtractor
                 receiver,
                 elementBinding.ArgumentList
             ),
-            ArrayCreationExpressionSyntax arr when arr.Initializer is not null => ArrayLiteralOf(
+            ArrayCreationExpressionSyntax arr
+                when arr.Initializer is not null && CanExtractArrayLiteral(arr) => ArrayLiteralOf(
                 arr,
                 arr.Initializer
             ),
             ArrayCreationExpressionSyntax sized when TryExtractSizedArray(sized) is { } creation =>
                 creation,
-            ImplicitArrayCreationExpressionSyntax iarr => ArrayLiteralOf(iarr, iarr.Initializer),
+            ImplicitArrayCreationExpressionSyntax iarr when CanExtractArrayLiteral(iarr) =>
+                ArrayLiteralOf(iarr, iarr.Initializer),
             // `int[] a = { 1, 2 };`: the declaration's shorthand for `new int[] { 1, 2 }`.
             InitializerExpressionSyntax
             {
                 RawKind: (int)SyntaxKind.ArrayInitializerExpression,
                 Parent: EqualsValueClauseSyntax,
-            } shorthand => ArrayLiteralOf(shorthand, shorthand),
+            } shorthand when CanExtractArrayLiteral(shorthand) => ArrayLiteralOf(
+                shorthand,
+                shorthand
+            ),
             // C# language keywords used as expressions — `string.Concat(…)`,
             // `int.Parse(…)`, etc. Resolve to the underlying BCL type so the
             // member-access lookup that wraps the expression can route to the
@@ -414,21 +419,27 @@ public sealed partial class IrExpressionExtractor
     private static IrUnsupportedExpression ReportUnsupported(
         SyntaxNode node,
         string kind,
-        string? message = null
+        string? message = null,
+        MetanoDiagnosticSeverity severity = MetanoDiagnosticSeverity.Warning
     )
     {
         ReportUnsupportedFeature(
             node,
-            message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler."
+            message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler.",
+            severity
         );
 
         return new IrUnsupportedExpression(kind);
     }
 
-    private static void ReportUnsupportedFeature(SyntaxNode node, string message) =>
+    private static void ReportUnsupportedFeature(
+        SyntaxNode node,
+        string message,
+        MetanoDiagnosticSeverity severity = MetanoDiagnosticSeverity.Warning
+    ) =>
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Warning,
+                severity,
                 DiagnosticCodes.UnsupportedFeature,
                 message,
                 node.GetLocation()
@@ -990,7 +1001,11 @@ public sealed partial class IrExpressionExtractor
                     InputType = PatternInputType(pattern),
                 },
             }
-            : new IrTypePattern(type, designator) { InputType = PatternInputType(pattern) };
+            : new IrTypePattern(type, designator)
+            {
+                InputType = PatternInputType(pattern),
+                IsStaticallySatisfied = PatternTypeSatisfaction.IsSatisfied(_semantic, pattern),
+            };
 
     /// <summary>
     /// The placeholder a type test in <paramref name="pattern"/> lowers to when
@@ -1000,6 +1015,12 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrPattern? UntestablePattern(SyntaxNode pattern, IrTypeRef type, bool binds)
     {
+        if (
+            _context.LowersStaticallySatisfiedPatterns
+            && PatternTypeSatisfaction.IsSatisfied(_semantic, pattern)
+        )
+            return null;
+
         if (
             MatchedType(pattern) is { } matched
             && _exceptionClassReporter.LacksRuntimeClass(matched)
@@ -1194,7 +1215,11 @@ public sealed partial class IrExpressionExtractor
                 designator,
                 ResolvePositionalElementMembers(recursive, operation),
                 InputMayBeNull(operation?.InputType)
-            );
+            )
+            {
+                IsStaticallySatisfied =
+                    type is not null && PatternTypeSatisfaction.IsSatisfied(_semantic, recursive),
+            };
         }
 
         var subpatterns = recursive.PropertyPatternClause?.Subpatterns ?? [];
@@ -1211,6 +1236,7 @@ public sealed partial class IrExpressionExtractor
         )
         {
             InputType = PatternInputType(recursive),
+            IsStaticallySatisfied = PatternTypeSatisfaction.IsSatisfied(_semantic, recursive),
         };
     }
 
@@ -1681,7 +1707,13 @@ public sealed partial class IrExpressionExtractor
             return TypeReferenceFromIdentifier(symbol, generic.Identifier.ValueText);
 
         if (IsLocalFunction(symbol))
-            return ReportUnboundLocalFunction(generic, generic.Identifier.ValueText);
+            return _context.LowersLocalFunctions
+                ? WrapMethodGroupForDelegate(
+                    generic,
+                    symbol,
+                    new IrIdentifier(LocalNames.NameOf(symbol, generic.Identifier.ValueText))
+                )
+                : ReportUnboundLocalFunction(generic, generic.Identifier.ValueText);
 
         if (
             symbol
@@ -1741,7 +1773,13 @@ public sealed partial class IrExpressionExtractor
             return TypeReferenceFromIdentifier(symbol, id.Identifier.ValueText);
 
         if (IsLocalFunction(symbol))
-            return ReportUnboundLocalFunction(id, id.Identifier.ValueText);
+            return _context.LowersLocalFunctions
+                ? WrapMethodGroupForDelegate(
+                    id,
+                    symbol,
+                    new IrIdentifier(IdentifierNameOf(id, symbol))
+                )
+                : ReportUnboundLocalFunction(id, id.Identifier.ValueText);
 
         // Inline method expansion: when the enclosing extractor is
         // lowering an `[Inline]` method body, each use of a method
@@ -2948,7 +2986,7 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not IMethodSymbol method)
             return reference;
 
-        var dispatched = WithDispatchedFastPath(method, reference);
+        var dispatched = WithDispatchedFastPath(method, reference, expression);
 
         if (
             _semantic.GetTypeInfo(expression).ConvertedType
@@ -3139,8 +3177,15 @@ public sealed partial class IrExpressionExtractor
     /// including every call that stays on the dispatcher (DECIDED-11,
     /// DECIDED-24).
     /// </summary>
-    private IrExpression WithDispatchedFastPath(IMethodSymbol method, IrExpression reference)
+    private IrExpression WithDispatchedFastPath(
+        IMethodSymbol method,
+        IrExpression reference,
+        SyntaxNode node
+    )
     {
+        if (DispatchedMethodCalls.HasUnavailableDispatcher(method, _context))
+            return ReportUnavailableOverloadDispatcher(node, method);
+
         if (reference is not IrMemberAccess access)
             return reference;
 
@@ -3153,6 +3198,17 @@ public sealed partial class IrExpressionExtractor
                 Overload = new IrSelectedOverload(overloadRef),
             };
     }
+
+    private static IrUnsupportedExpression ReportUnavailableOverloadDispatcher(
+        SyntaxNode node,
+        IMethodSymbol method
+    ) =>
+        ReportUnsupported(
+            node,
+            "UnavailableOverloadDispatcher",
+            $"'{method.ToDisplayString()}' has no dispatcher and its fast-path name is unavailable; pin the overload name with [Name].",
+            MetanoDiagnosticSeverity.Error
+        );
 
     /// <summary>
     /// True when an instance method-group reference must
@@ -3331,6 +3387,9 @@ public sealed partial class IrExpressionExtractor
 
         if (TryExtractDirectOverloadCall(inv, symbol) is { } directOverloadCall)
             return directOverloadCall;
+
+        if (symbol is not null && DispatchedMethodCalls.HasUnavailableDispatcher(symbol, _context))
+            return ReportUnavailableOverloadDispatcher(inv, symbol);
 
         // LINQ chain detection (#20 pipe lowering). When this invocation
         // is the OUTERMOST stage of a System.Linq.Enumerable / Queryable
@@ -5450,7 +5509,12 @@ public sealed partial class IrExpressionExtractor
                 type,
                 [new IrArgument(new IrObjectLiteral(properties))],
                 IsObjectArgsCtor: true
-            );
+            )
+            {
+                HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(
+                    ctor
+                ),
+            };
 
             return ApplyInitializer(objectArgsCreation, typeSymbol, initializer);
         }
@@ -5482,6 +5546,7 @@ public sealed partial class IrExpressionExtractor
                 )
                 : null,
             ExpandedParamsIndex = overload is null ? ExpandedParamsIndexOf(ctor, args) : null,
+            HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(ctor),
         };
 
         var constructed = chain?.Bind(BindExceptionArguments(creation))

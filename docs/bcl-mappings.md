@@ -126,6 +126,13 @@ if you're sure about the shape), and cast back to plain `string` with `uuid as s
 
 ## Date / time (Temporal API)
 
+Generated imports of `@js-temporal/polyfill`, including type-only uses, declare
+`^0.5.1` in the package's dependencies (#865), matching the runtime. Dependency
+tracking survives incremental and full cache reuse; unrelated packages gain nothing.
+Consumer declarations in any dependency section win: pins and custom ranges are
+preserved, with no duplicate added. Only a generated-shaped `^x.y.z` entry in
+`dependencies` may be refreshed to the runtime version.
+
 Metano uses the [Temporal API](https://tc39.es/proposal-temporal/docs/) via the
 `@js-temporal/polyfill` package.
 
@@ -143,7 +150,7 @@ FR-107, #786).
 | `DateOnly` | `Temporal.PlainDate` |
 | `TimeOnly` | `Temporal.PlainTime` |
 | `TimeSpan` | `Temporal.Duration` |
-| `DateTime.Now` / `DateTimeOffset.UtcNow` | `Temporal.Now.plainDateTimeISO()` / `Temporal.Now.zonedDateTimeISO()` |
+| `DateTime.Now` / `DateTimeOffset.UtcNow` | `Temporal.Now.plainDateTimeISO()` / `Temporal.Now.zonedDateTimeISO("UTC")` |
 | `DateOnly.DayNumber` | `dayNumber(date)` (runtime helper) |
 | `new TimeSpan(h, m, s)` / `(d, h, m, s)` / `(d, h, m, s, ms)` / `(d, h, m, s, ms, µs)` | `timeSpanFromParts(0, h, m, s)` / `timeSpanFromParts(d, h, m, s)` / … (runtime; `new Temporal.Duration(0, 5, 0)` would be five *months*) |
 | `TimeSpan.Zero` | `timeSpanZero` |
@@ -158,10 +165,32 @@ for NaN and `OverflowException` past the range; a `long` argument past the range
 `ArgumentOutOfRangeException`, as in .NET, but an `int` argument (`FromDays(int.MaxValue)`)
 throws `OverflowException` where .NET throws `ArgumentOutOfRangeException`, because a `number`
 carries no static type to tell the `int` overload from the `double` one. The .NET 9 `FromHours(2, 30)` forms that combine units stay
-unmapped (MS0001). `DateTimeOffset` takes an offset in whole minutes within fourteen hours
+unmapped (MS0076). `DateTimeOffset` takes an offset in whole minutes within fourteen hours
 (`ArgumentException` / `ArgumentOutOfRangeException` otherwise) and a UTC time inside years 1 to
 9999; a `DateTime` argument carries no kind in TypeScript, so the UTC-kind offset check is
 skipped.
+
+### Arithmetic and equality members (#864)
+
+`DateOnly.AddDays` / `AddMonths` / `AddYears` use calendar addition with month-end
+clamping and .NET's year bounds. `DateTime` and `DateTimeOffset` also support fractional
+`AddDays` through `AddMicroseconds`, exact `AddTicks`, `Add(TimeSpan)` and both `Subtract`
+overloads. Offset subtraction compares instants; tick/unit additions use exact elapsed
+time even in a named zone across DST. Normal constructed offsets remain fixed.
+The measured .NET 10 AddDays/AddHours limits are 3652058 days / 87649415 hours;
+fractions beyond those limits are rejected even when the result would be in range.
+`TimeOnly.Add(TimeSpan)` / `AddHours` / `AddMinutes` wrap across midnight;
+their `out wrappedDays` overloads remain unsupported. `TimeSpan.Add` / `Subtract` /
+`Negate` / `Duration` check overflow; `Multiply` and `Divide(double)` round to nearest-even
+ticks, while `Divide(TimeSpan)` returns a numeric ratio. These use declarative mappings
+backed by runtime helpers, not calls such as `date.addMonths(...)` on Temporal objects.
+
+Typed `DateOnly`, `TimeOnly` and `DateTime.Equals` map to native `equals`.
+`DateTimeOffset.Equals` remains diagnosed: ZonedDateTime equality also compares its zone.
+Unmapped instance/static calls and non-matching property reads report MS0076.
+Matching native properties and mapped TimeSpan `ToString()` do not warn; unmapped
+`CompareTo` and culture-sensitive date/time `ToString()` do. Arithmetic operators are
+outside this named-method coverage; DateTimeKind remains unrepresented.
 
 ### `DateTime` with a `DateTimeKind` (#753)
 

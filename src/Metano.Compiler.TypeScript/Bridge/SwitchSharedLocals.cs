@@ -1,4 +1,6 @@
 using Metano.Compiler.Analysis;
+using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 
 namespace Metano.Compiler.TypeScript.Bridge;
@@ -22,17 +24,31 @@ internal static class SwitchSharedLocals
     /// The declarations to place before <paramref name="sw"/>, and the switch
     /// with those locals' declarations turned into assignments.
     /// </summary>
-    public static (
-        IReadOnlyList<IrVariableDeclaration> Declarations,
-        IrSwitchStatement Switch
-    ) Hoist(IrSwitchStatement sw)
+    public static (IReadOnlyList<IrStatement> Declarations, IrSwitchStatement Switch) Hoist(
+        IrSwitchStatement sw
+    )
     {
+        // Sections are alternatives, not sequential scopes. Declare every direct
+        // independent local function before the switch, including inert lexical-this
+        // arrows. A designator-bound callable and its callers stay in their section.
+        var functions = sw.Cases.SelectMany(section => HoistableFunctions(section, sw)).ToList();
+
         var shared = sw
             .Cases.SelectMany(section => SharedDeclarations(section, sw))
             .Select(declaration => declaration.Name)
             .ToHashSet();
 
-        if (shared.Count == 0)
+        foreach (var declaration in SectionDeclarations(sw))
+        {
+            if (
+                functions.Any(function =>
+                    IrReferencedNames.AnyIn(function.Function.Body ?? [], [declaration.Name])
+                )
+            )
+                shared.Add(declaration.Name);
+        }
+
+        if (shared.Count == 0 && functions.Count == 0)
             return ([], sw);
 
         var hoistedNames = WithOutDeclarationSiblings(WithConstantDependencies(shared, sw), sw);
@@ -41,9 +57,92 @@ internal static class SwitchSharedLocals
             .Where(declaration => hoistedNames.Contains(declaration.Name))
             .ToList();
 
-        var cases = sw.Cases.Select(section => AssignHoisted(section, hoistedNames)).ToList();
+        var cases = sw
+            .Cases.Select(section =>
+                AssignHoisted(
+                    section with
+                    {
+                        Body = section
+                            .Body.Where(statement =>
+                                statement is not IrLocalFunctionStatement local
+                                || !functions.Contains(local)
+                            )
+                            .ToList(),
+                    },
+                    hoistedNames
+                )
+            )
+            .ToList();
 
-        return ([.. declarations.Select(BeforeSwitch)], sw with { Cases = cases });
+        return (
+            [
+                .. declarations.Select(BeforeSwitch),
+                .. functions.Select(function =>
+                    function with
+                    {
+                        IsReferencedBeforeDeclaration = false,
+                    }
+                ),
+            ],
+            sw with
+            {
+                Cases = cases,
+            }
+        );
+    }
+
+    private static IEnumerable<IrLocalFunctionStatement> HoistableFunctions(
+        IrSwitchCase section,
+        IrSwitchStatement sw
+    )
+    {
+        var designators = section
+            .Labels.OfType<IrPatternCaseLabel>()
+            .SelectMany(label => IrPatternDesignators.DeclaredBy(label.Pattern))
+            .Select(designator => designator.Name)
+            .ToList();
+
+        var functions = section.Body.OfType<IrLocalFunctionStatement>().ToList();
+
+        var confined = functions
+            .Where(function => IrReferencedNames.AnyIn(function.Function.Body ?? [], designators))
+            .Select(function => function.Function.Name)
+            .ToHashSet();
+
+        // A callable that reaches a designator-bound callable must share its block.
+        // Otherwise an apparently independent function would lose its callee when hoisted.
+        while (true)
+        {
+            var added = false;
+
+            foreach (var function in functions)
+            {
+                if (
+                    !confined.Contains(function.Function.Name)
+                    && IrReferencedNames.AnyIn(function.Function.Body ?? [], confined)
+                )
+                    added |= confined.Add(function.Function.Name);
+            }
+
+            if (!added)
+                break;
+        }
+
+        foreach (var function in functions)
+        {
+            if (confined.Contains(function.Function.Name))
+            {
+                if (IsUsedInAnotherSection(function.Function.Name, section, sw))
+                    DroppedCodeDiagnostics.Report(
+                        $"Local function '{function.Function.Name}' captures a switch pattern designator; hoisting this capture is not supported.",
+                        function.Span is { } span ? IrSourceSpanLocations.ToLocation(span) : null
+                    );
+
+                continue;
+            }
+
+            yield return function;
+        }
     }
 
     /// <summary>

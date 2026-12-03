@@ -12,7 +12,7 @@ public class NarrowedClaimForwarderTests
     {
         var files = TranspileHelper.Transpile(source);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -188,7 +188,7 @@ public class NarrowedClaimForwarderTests
             .DoesNotContain("super.dispose")
             .And.DoesNotContain("dispose(...args");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

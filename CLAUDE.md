@@ -126,6 +126,7 @@ All attributes live in the `Metano.Annotations` namespace inside the `src/Metano
 | `[Ignore]` | Type/Member | .NET-only: never transpiled (all targets, or one via `[Ignore(TargetLanguage.X)]`); a reference from transpilable code reports MS0013 (ADR-0015) |
 | `[ExportedAsModule]` | Static class | Emits top-level functions instead of class |
 | `[GenerateGuard]` | Type | Generates `isTypeName()` type guard function. Pair with TS-only `[StrictUnionGuard]` on the abstract base to dispatch per-variant shape validation via the runtime `UnionGuardRegistry` (avoids the ESM cycle that would arise from value-importing variants on the base). |
+| `[ClosedFamily("name")]` | Closed class (family root) | TS-only. Sets the discriminant property name (default `kind`) of a closed family without STJ tags. A root tagged with STJ (`[JsonPolymorphic]` or `[JsonDerivedType]`) uses `TypeDiscriminatorPropertyName` and the `[JsonDerivedType]` tags instead. |
 | `[ExportFromBcl]` | Assembly | Maps BCL type to JS package (with optional `Version`) |
 | `[Import]` | Type/Method | Declares external JS module dependency (with optional `Version`, `AsDefault`) |
 | `[Emit("$0.foo($1)")]` | Method | Inlines JS at call site with argument placeholders |
