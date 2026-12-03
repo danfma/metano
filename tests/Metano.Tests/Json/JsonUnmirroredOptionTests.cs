@@ -40,6 +40,32 @@ namespace Metano.Tests.Json;
 /// </summary>
 public class JsonUnmirroredOptionTests
 {
+    [Test]
+    [Arguments("Item", "UseStringEnumConverter = true")]
+    [Arguments("int", "UseStringEnumConverter = true")]
+    [Arguments("Item", "Converters = new[] { typeof(JsonStringEnumConverter) }")]
+    [Arguments(
+        "Item",
+        "Converters = new[] { typeof(Metano.Interop.ReadOnlyJsArrayJsonConverter<int>), typeof(JsonStringEnumConverter) }"
+    )]
+    public async Task StringEnumOption_WithNoReachedEnums_IsMirrored(string root, string option)
+    {
+        var diagnostics = UnmirroredOf(
+            $$"""
+            [Transpile]
+            public enum Unrelated { A, B }
+
+            {{Item}}
+
+            [Transpile]
+            [JsonSourceGenerationOptions({{option}})]
+            [JsonSerializable(typeof({{root}}))]
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
     private const string ContextPath = "test-app/json-context.ts";
 
     private const string ContextBoilerplate = """
@@ -64,12 +90,6 @@ public class JsonUnmirroredOptionTests
     [Arguments("IgnoreReadOnlyProperties = true", "IgnoreReadOnlyProperties")]
     [Arguments("IgnoreReadOnlyFields = true", "IgnoreReadOnlyFields")]
     [Arguments("IncludeFields = true", "IncludeFields")]
-    [Arguments("UseStringEnumConverter = true", "UseStringEnumConverter")]
-    [Arguments("Converters = new[] { typeof(JsonStringEnumConverter) }", "Converters")]
-    [Arguments(
-        "Converters = new[] { typeof(Metano.Interop.ReadOnlyJsArrayJsonConverter<int>), typeof(JsonStringEnumConverter) }",
-        "Converters"
-    )]
     [Arguments("ReferenceHandler = JsonKnownReferenceHandler.Preserve", "ReferenceHandler")]
     [Arguments("DictionaryKeyPolicy = JsonKnownNamingPolicy.CamelCase", "DictionaryKeyPolicy")]
     [Arguments("ReadCommentHandling = JsonCommentHandling.Skip", "ReadCommentHandling")]

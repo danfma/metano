@@ -40,7 +40,7 @@ internal sealed class JsonUnmirroredAttributes(JsonPropertyCollector properties)
             .Where(type => type.TypeKind == TypeKind.Enum)
             .ToList();
 
-        return enums.Count > 0 && enums.All(BuiltinStringEnumConverter.WritesStringEnumNames);
+        return enums.All(BuiltinStringEnumConverter.WritesStringEnumNames);
     }
 
     /// <summary>

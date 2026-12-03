@@ -228,6 +228,8 @@ warn when every enum reached through the context's roots and member descriptors 
 generic converter's target enum) has that equivalent wire shape. Numeric enums, one-sided
 renames and custom converters keep the warning. This does not broaden the descriptor's
 accepted input grammar.
+For `UseStringEnumConverter`, zero reached enums MUST count as mirrored: the option
+has no wire effect on those roots.
 
 - **FR-049** (constructor access modifiers, #432): The TypeScript backend MUST emit a C#
   constructor's accessibility on the class constructor, and the IR MUST carry the declared

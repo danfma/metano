@@ -10,6 +10,7 @@ wire names (including matching `[Name("...")]` and
 string enum converter likewise do not warn when every reached (or targeted)
 enum has that equivalent wire shape, including nullable and collection
 elements. Numeric enums, one-sided renames and custom converters still warn.
+With no reached enums, `UseStringEnumConverter = true` has no wire effect and does not warn.
 The generated descriptor's accepted input grammar is unchanged (exact emitted names).
 
 Metano transpiles `System.Text.Json.Serialization.JsonSerializerContext`
