@@ -32,6 +32,12 @@ namespace Conformance
 
     public sealed record CfEnvelope(CfCommand Command, int Id);
 
+    [JsonPolymorphic]
+    [JsonDerivedType(typeof(CfNumber), 7)]
+    public closed record CfNumeric;
+
+    public sealed record CfNumber(int Value) : CfNumeric;
+
     /// <summary>An explicit <c>Kind</c> implementation: the family keeps its class shape (MS0073).</summary>
     public interface ICfKinded
     {
@@ -48,10 +54,36 @@ namespace Conformance
     public sealed record CfKey : CfEvent;
 
     [JsonSerializable(typeof(CfEnvelope))]
+    [JsonSerializable(typeof(CfNumeric))]
     public partial class CfWireContext : JsonSerializerContext;
 
     public static class ClosedFamilyUnionProbes
     {
+        [Emit("$0.type")]
+        private static string Discriminant(CfCommand command) =>
+            command switch
+            {
+                CfPlay => "play",
+                CfSeek => "seek",
+                CfStop => "stop",
+            };
+
+        public static string ClosedFamilyWireDiscriminant() =>
+            Discriminant(new CfPlay("intro")) + "|" + Discriminant(new CfSeek(12));
+
+        [Emit("$0.$type")]
+        private static int NumericDiscriminant(CfNumeric value) => 7;
+
+        public static string ClosedFamilyNumericWireDiscriminant()
+        {
+            var context = WireContext<CfWireContext>();
+            var original = new CfNumber(42);
+            var json = JsonSerializer.Serialize<CfNumeric>(original, context.CfNumeric);
+            var restored = JsonSerializer.Deserialize(json, context.CfNumeric)!;
+
+            return NumericDiscriminant(original) + "|" + NumericDiscriminant(restored) + "|" + json;
+        }
+
         private static T WireContext<T>()
             where T : JsonSerializerContext => (T)(object)CfWireContext.Default;
 
@@ -93,12 +125,27 @@ namespace Conformance
             var context = WireContext<CfWireContext>();
             var envelope = new CfEnvelope(new CfSeek(12), 7);
             var json = JsonSerializer.Serialize(envelope, context.CfEnvelope);
+
             var back = JsonSerializer.Deserialize(
                 """{"Command":{"type":"play","Clip":"intro"},"Id":2}""",
                 context.CfEnvelope
             )!;
 
             return json + "|" + back + "|" + back.Command.Equals(new CfPlay("intro"));
+        }
+
+        public static string ClosedFamilyJsonTagAgreement()
+        {
+            var context = WireContext<CfWireContext>();
+            var envelope = new CfEnvelope(new CfSeek(12), 7);
+            var json = JsonSerializer.Serialize(envelope, context.CfEnvelope);
+            var restored = JsonSerializer.Deserialize(json, context.CfEnvelope)!;
+
+            return Discriminant(envelope.Command)
+                + "|"
+                + Discriminant(restored.Command)
+                + "|"
+                + json;
         }
     }
 }

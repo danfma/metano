@@ -1138,6 +1138,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         if (Context.ClosedFamilies.InheritedTagConflict(type) is { } conflict)
             Context.ReportDiagnostic(conflict);
+
+        if (Context.ClosedFamilies.MissingJsonTagDiagnostic(type) is { } fallback)
+            Context.ReportDiagnostic(fallback);
     }
 
     /// <summary>

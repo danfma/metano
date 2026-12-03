@@ -931,6 +931,23 @@ export class CardPayment extends PaymentMethod {
 
 ### Narrowing closed families and generated guards
 
+#### STJ-tagged families (breaking in 5.0, #861)
+
+For a root with `[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]` and
+`[JsonDerivedType(typeof(MonthlyPeriod), "monthly")]`, switch on `period.type`, whose
+literal is `"monthly"`, not `"MonthlyPeriod"`. Integer registrations stay numeric literals.
+An omitted property-name option uses `$type`; names such as `"wire-tag"` are quoted
+and accessed with `period["wire-tag"]`. Closed intermediate and nested cases use the
+family root's metadata. The generated JSON context uses the same registrations and
+restores class instances with those prototype getters after deserialization.
+
+Without `[JsonPolymorphic]`, the examples below retain `kind` and the TypeScript class
+name. `MS0080` warns when a tag owner has no tagged root registration: its type-name
+fallback is **not** a wire tag, and serialization still follows STJ's unknown-type policy.
+Closed-family guards (including `[StrictUnionGuard]`) remain nominal and instance-only;
+deserialize raw JSON through the generated context rather than treating a tagged plain
+object as an instance. Dart output is unchanged.
+
 - **Closed families:** switch on `kind`. The compiler checks exhaustiveness, so a
   new case breaks the build until it is handled:
 

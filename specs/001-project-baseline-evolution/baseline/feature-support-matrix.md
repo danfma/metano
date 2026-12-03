@@ -210,6 +210,12 @@ Implemented. Generated internal imports are relative and `.js`-suffixed, so the 
 
 ## C# 15 unions and closed hierarchies
 
+### STJ closed-family discriminants (5.0, #861)
+
+| Area | Capability | Target | Status | Code | Tests | Contract |
+| --- | --- | --- | --- | --- | --- | --- |
+| Types / serialization | Closed-family discriminants follow the root's STJ name and string/int wire tags | TS | Implemented | `Bridge/ClosedFamilyLowering.cs`, `Bridge/IrToTsClosedFamilyBridge.cs`, existing `Transformation/Json/JsonPolymorphismReader.cs` | `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes` | FR-116 / 010 FR-C5, W17-1. Default `$type`, quoted non-identifiers, root-resolved nested tags, warning MS0080 for unregistered tag owners; instance-only guards and serializer round trips. Without STJ, `kind` + TS name stays. Dart abstract-class output unchanged. |
+
 `closed` hierarchies ship in 3.1.0 (slice 1 of #304); unions are planned and, until they land, every union type is rejected with `MS0038` at its transpiled declaration and wherever transpiled code uses it (spec 010 FR-012a). A C# 15 `union` declaration is erased to a TS type union, case tests are typed, exhaustive switches end with a `never` check, and JSON matches .NET 11 STJ. Spec: [specs/010-csharp-unions/](../../010-csharp-unions/spec.md) (issue #304). Diagnostics `MS0038`, `MS0041`–`MS0043` are reserved; the union reasons of `MS0039` / `MS0040` fold into `MS0047` / `MS0045` (decision W7-2).
 
 | Area | Feature | Backend | Status | Code area | Test | Constraints |

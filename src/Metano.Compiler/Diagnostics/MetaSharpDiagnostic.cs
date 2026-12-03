@@ -641,4 +641,8 @@ public static class DiagnosticCodes
     /// union. An error, with the same code, at a type of another assembly that inherits a
     /// lowered family's tag accessor and declares its own <c>kind</c> member.</summary>
     public const string ClosedFamilyTagSuppressed = "MS0073";
+
+    /// <summary>MS0080 — a lowered STJ family case has no registered JSON tag and
+    /// uses its TypeScript type-name fallback.</summary>
+    public const string ClosedFamilyJsonTagFallback = "MS0080";
 }

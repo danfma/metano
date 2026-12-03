@@ -2210,7 +2210,24 @@ Product requirements added after the migration (normative; each one is traced by
   Tests: `GenericNullabilityConstraintTests`, `Wave16ConstraintReviewTests`,
   `Wave16SharedExtractionReviewTests`; conformance `Wave16ReviewProbes` (Bun and Node).
 
+- **FR-116** (closed-family discriminants, #861, W17-1, TypeScript; extends 010 FR-C5):
+  A lowered C# `closed` family whose root declares `[JsonPolymorphic]` MUST use that
+  root's `TypeDiscriminatorPropertyName` verbatim (default `$type`) and each tag owner's
+  `[JsonDerivedType]` string or int value, retaining the difference between `1` and `"1"`.
+  Nested cases and closed intermediate levels share the root's resolved name and tag set.
+  Non-identifier property names MUST be quoted. A case without a tagged registration MUST
+  retain its TypeScript-name fallback and report warning `MS0080`; this does not invent a
+  JSON registration or change System.Text.Json's unknown-derived-type policy.
+  Without `[JsonPolymorphic]`, the existing `kind` and TypeScript-name literals remain.
+  Collision checks MUST use the resolved name and preserve `MS0073` fallback. Generated
+  closed-family guards remain instance-only, including `[StrictUnionGuard]`; JSON context
+  round trips MUST restore instances whose discriminants agree with the registered wire tags.
+  No per-instance field, closure or runtime mapping is introduced. Dart retains its existing
+  abstract-class shape. This STJ-tagged TypeScript shape change belongs to the 5.0 major release.
+  Tests: `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes`.
+
 ### Key Entities
+
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.
 - **Intermediate Representation (IR)**: The canonical, language-neutral semantic model that

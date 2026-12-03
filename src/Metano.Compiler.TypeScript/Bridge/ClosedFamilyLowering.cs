@@ -1,5 +1,6 @@
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.TypeScript.Transformation.Json;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Bridge;
@@ -30,8 +31,10 @@ internal enum ClosedFamilySuppression
 internal sealed record ClosedFamilyPlan(
     INamedTypeSymbol Root,
     ClosedFamilySuppression Suppression,
-    IReadOnlyDictionary<INamedTypeSymbol, IReadOnlyList<string>> TagsByClosedType,
-    IReadOnlyDictionary<INamedTypeSymbol, string> TagByOwner
+    string DiscriminantName,
+    IReadOnlyDictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,
+    IReadOnlyDictionary<INamedTypeSymbol, JsonTypeTag> TagByOwner,
+    IReadOnlyList<INamedTypeSymbol> UntaggedOwners
 )
 {
     public bool IsLowered => Suppression is ClosedFamilySuppression.None;
@@ -80,7 +83,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     /// The tag <paramref name="type"/> owns as a case of a lowered family; <c>null</c>
     /// when it owns none.
     /// </summary>
-    public string? TagOf(INamedTypeSymbol type)
+    public JsonTypeTag? TagOf(INamedTypeSymbol type)
     {
         var definition = type.OriginalDefinition;
 
@@ -97,6 +100,24 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
             : null;
     }
 
+    public ClosedFamilyPlan? CasePlanOf(INamedTypeSymbol type) =>
+        type.OriginalDefinition.BaseType is { IsClosed: true } closedBase
+            ? PlanOf(closedBase)
+            : null;
+
+    public MetanoDiagnostic? MissingJsonTagDiagnostic(INamedTypeSymbol type) =>
+        CasePlanOf(type) is { IsLowered: true } plan
+        && plan.UntaggedOwners.Contains(type.OriginalDefinition, SymbolEqualityComparer.Default)
+            ? new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.ClosedFamilyJsonTagFallback,
+                $"Closed family case '{type.Name}' has no tagged [JsonDerivedType] registration on "
+                    + $"'{plan.Root.Name}'; its '{plan.DiscriminantName}' discriminant uses the type-name "
+                    + "fallback. This fallback is not a System.Text.Json wire discriminator.",
+                type.Locations.FirstOrDefault()
+            )
+            : null;
+
     /// <summary>
     /// The MS0073 warning for a suppressed family, reported at its root; <c>null</c>
     /// for a lowered family or a silent suppression.
@@ -106,8 +127,9 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         var reason = plan.Suppression switch
         {
             ClosedFamilySuppression.KindMember =>
-                $"a type of the family already emits a '{KindMemberName}' member",
-            ClosedFamilySuppression.DuplicateTag => "two cases share the same TypeScript name",
+                $"a type of the family already emits a '{plan.DiscriminantName}' member",
+            ClosedFamilySuppression.DuplicateTag =>
+                "two cases share the same TypeScript name or JSON discriminant",
             ClosedFamilySuppression.NoEmitOrPlainObject =>
                 "a type of the family is [NoEmit] or [PlainObject]",
             ClosedFamilySuppression.InexpressibleGenericCase =>
@@ -126,7 +148,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
                 MetanoDiagnosticSeverity.Warning,
                 DiagnosticCodes.ClosedFamilyTagSuppressed,
                 $"Closed family '{plan.Root.Name}' keeps the abstract-class TypeScript shape, "
-                    + $"without the union type and its '{KindMemberName}' discriminant: {reason}.",
+                    + $"without the union type and its '{plan.DiscriminantName}' discriminant: {reason}.",
                 plan.Root.Locations.FirstOrDefault()
             );
     }
@@ -143,23 +165,42 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
 
     private ClosedFamilyPlan Plan(INamedTypeSymbol root)
     {
-        var tagsByClosedType = new Dictionary<INamedTypeSymbol, IReadOnlyList<string>>(
+        var tagsByClosedType = new Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>>(
             SymbolEqualityComparer.Default
         );
 
-        var tagByOwner = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
-        var walk = new FamilyWalk(tagsByClosedType, tagByOwner);
+        var tagByOwner = new Dictionary<INamedTypeSymbol, JsonTypeTag>(
+            SymbolEqualityComparer.Default
+        );
+
+        var polymorphism = root.GetAttributes()
+            .Any(attribute =>
+                JsonSerializationAttributes.Is(attribute, JsonSerializationAttributes.Polymorphic)
+            )
+            ? JsonPolymorphismReader.TryRead(root)
+            : null;
+
+        var name = polymorphism?.Discriminator ?? KindMemberName;
+        var walk = new FamilyWalk(tagsByClosedType, tagByOwner, polymorphism);
 
         CollectTags(root, walk);
 
-        var suppression = SuppressionOf(root, walk);
+        var suppression = SuppressionOf(root, walk, name);
 
-        return new ClosedFamilyPlan(root, suppression, tagsByClosedType, tagByOwner);
+        return new ClosedFamilyPlan(
+            root,
+            suppression,
+            name,
+            tagsByClosedType,
+            tagByOwner,
+            walk.UntaggedOwners
+        );
     }
 
     private sealed record FamilyWalk(
-        Dictionary<INamedTypeSymbol, IReadOnlyList<string>> TagsByClosedType,
-        Dictionary<INamedTypeSymbol, string> TagByOwner
+        Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,
+        Dictionary<INamedTypeSymbol, JsonTypeTag> TagByOwner,
+        JsonPolymorphism? Polymorphism
     )
     {
         public bool IsIncomplete { get; set; }
@@ -167,12 +208,14 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         public bool HasInexpressibleCase { get; set; }
 
         public List<INamedTypeSymbol> Members { get; } = [];
+
+        public List<INamedTypeSymbol> UntaggedOwners { get; } = [];
     }
 
-    private IReadOnlyList<string> CollectTags(INamedTypeSymbol closedType, FamilyWalk walk)
+    private IReadOnlyList<JsonTypeTag> CollectTags(INamedTypeSymbol closedType, FamilyWalk walk)
     {
         var set = ClosedHierarchy.CasesOf(closedType);
-        var tags = new List<string>();
+        var tags = new List<JsonTypeTag>();
 
         walk.Members.Add(closedType);
         walk.IsIncomplete |= !set.IsComplete;
@@ -188,7 +231,14 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
                 continue;
             }
 
-            var tag = _tagNameOf(closedCase.Case);
+            var registration = walk.Polymorphism?.Registrations.FirstOrDefault(registration =>
+                SymbolEqualityComparer.Default.Equals(registration.Type, closedCase.Case)
+            );
+
+            var tag = registration?.Tag ?? new JsonTypeTag.Text(_tagNameOf(closedCase.Case));
+
+            if (walk.Polymorphism is not null && registration?.Tag is null)
+                walk.UntaggedOwners.Add(closedCase.Case);
 
             walk.Members.Add(closedCase.Case);
             walk.TagByOwner[closedCase.Case] = tag;
@@ -200,7 +250,11 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         return tags;
     }
 
-    private static ClosedFamilySuppression SuppressionOf(INamedTypeSymbol root, FamilyWalk walk)
+    private static ClosedFamilySuppression SuppressionOf(
+        INamedTypeSymbol root,
+        FamilyWalk walk,
+        string name
+    )
     {
         if (walk.Members.Any(type => type.GetDiscriminatorFieldName() is not null))
             return ClosedFamilySuppression.Discriminator;
@@ -224,7 +278,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
             .Members.Concat(EmittedAncestors(root))
             .Concat(DescendantsOfOpenCases(walk));
 
-        if (kindCandidates.Any(DeclaresKindMember))
+        if (kindCandidates.Any(type => DeclaresDiscriminantMember(type, name)))
             return ClosedFamilySuppression.KindMember;
 
         if (walk.TagsByClosedType.Keys.Any(TakesRuntimeClassName))
@@ -268,12 +322,12 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     /// included: it lowers to a public member named after the interface's. A member
     /// <c>[Ignore]</c>d for TypeScript emits nothing, so it never collides.
     /// </summary>
-    private static bool DeclaresKindMember(INamedTypeSymbol type) =>
+    private static bool DeclaresDiscriminantMember(INamedTypeSymbol type, string name) =>
         type.GetMembers()
             .Where(member => !member.IsStatic && !member.IsImplicitlyDeclared)
             .Where(member => !SymbolHelper.HasIgnore(member, TargetLanguage.TypeScript))
             .SelectMany(EmittedNamesOf)
-            .Contains(KindMemberName);
+            .Contains(name);
 
     private static IEnumerable<string> EmittedNamesOf(ISymbol member) =>
         member switch
@@ -356,18 +410,22 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     {
         var definition = type.OriginalDefinition;
 
-        if (definition.IsClosed || !DeclaresKindMember(definition))
+        if (definition.IsClosed)
             return null;
 
         for (var ancestor = definition.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
         {
-            if (TagOf(ancestor) is { } tag)
+            if (
+                TagOf(ancestor) is { } tag
+                && CasePlanOf(ancestor) is { } plan
+                && DeclaresDiscriminantMember(definition, plan.DiscriminantName)
+            )
             {
                 return new MetanoDiagnostic(
                     MetanoDiagnosticSeverity.Error,
                     DiagnosticCodes.ClosedFamilyTagSuppressed,
-                    $"'{definition.Name}' declares a '{KindMemberName}' member, but it inherits the "
-                        + $"'{KindMemberName}' discriminant \"{tag}\" of closed family case "
+                    $"'{definition.Name}' declares a '{plan.DiscriminantName}' member, but it inherits the "
+                        + $"'{plan.DiscriminantName}' discriminant \"{tag}\" of closed family case "
                         + $"'{ancestor.Name}', whose family lowered to a TypeScript union in its own "
                         + $"assembly. Rename the member (or give it [Name]).",
                     definition.Locations.FirstOrDefault()
