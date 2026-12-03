@@ -1,5 +1,11 @@
 # Feature Support Matrix (Baseline)
 
+## Temporal package dependency (#865)
+
+| Capability | Target | Status | Code | Tests | Requirement |
+|---|---|---|---|---|---|
+| Declare the runtime polyfill version for emitted imports, including cache reuse | TS | Implemented | `TemporalPackageDependency.cs`, `Transformation/ImportCollector.cs` | `TemporalPackageDependencyTests` | FR-117; no new diagnostic. |
+
 ## Temporal arithmetic members (#864)
 
 | Capability | Target | Status | Code | Tests | Requirement |

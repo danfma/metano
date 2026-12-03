@@ -1,5 +1,8 @@
 # Diagnostic Catalog (Baseline)
 
+Temporal package dependency discovery (#865) introduces no diagnostic; it records
+actual polyfill imports in the existing package dependency ledger (FR-117).
+
 ## Unmapped Temporal members (#864, FR-117)
 
 An unmapped instance call or non-matching property read on `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` or

@@ -2233,6 +2233,11 @@ accepted input grammar.
   `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
   named methods, not arithmetic operators or the existing DateTimeKind limitation.
 
+  Generated packages importing `@js-temporal/polyfill` MUST declare the runtime's version
+  in `dependencies`, including type-only imports and cache-reused output (#865).
+  Packages without that import MUST NOT gain the dependency. Discovery MUST use the
+  emitted imports and the existing cross-package dependency ledger.
+
 ### Key Entities
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.
