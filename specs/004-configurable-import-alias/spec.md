@@ -15,17 +15,6 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-### Alias lifecycle amendment (#866, FR-014)
-
-Regeneration prunes alias keys the current configuration no longer emits, including
-removed/renamed aliases and a bare alias whose root barrel disappeared. Ownership is
-recorded in `package.json#metanoGeneratedImports`: only keys actually created by the
-writer are tracked, with a snapshot of their full mapping. Prune only obsolete keys
-still equal to that snapshot, including after layout changes. Unmarked, retargeted,
-extended and partial host mappings survive; choosing a preexisting alias never claims it.
-Legacy `#`/`#/*` entries retain their earlier shape-based cleanup.
-An empty imports object is removed. Tests: `ImportAliasLifecycleTests`.
-
 The "users" of this feature are developers who run Metano to generate TypeScript
 and consume the output inside a TypeScript/npm project.
 
@@ -249,9 +238,15 @@ The isolated alias of this spec moved the problem but did not remove it.
   configured. They MUST use only Node-valid keys (`#<alias>/*`, and `#<alias>` when a root
   barrel exists; never a bare `#` or `#/*`), and MUST list a `bun` condition that targets
   the `.ts` sources before `import`. Order: the source condition, `types`, `bun`,
-  `import`, `default`. Existing entries stay write-if-missing; entries an earlier run
-  wrote are never deleted, except a bare `#` or `#/*` entry that still holds exactly the writer's
-  own mapping and no condition of the consumer's, which is removed (spec 001 FR-098).
+   `import`, `default`. Existing entries stay write-if-missing. Regeneration MUST prune
+   obsolete writer-created keys after alias removal/rename, root-barrel removal or layout
+   changes (#866, spec 001 FR-098). Ownership MUST be recorded in
+   `package.json#metanoGeneratedImports` with a snapshot of each mapping actually created;
+   only obsolete entries still equal to their snapshot may be pruned. Unmarked,
+   retargeted, extended and partial host mappings MUST survive, even aliases to the same
+   tree; choosing a preexisting alias MUST NOT claim it. Legacy `#`/`#/*` entries retain
+   shape-based cleanup. An empty `imports` object MUST be removed.
+   Tests: `ImportAliasLifecycleTests`, `EmitPackageTests`, `PackageWorkspaceTests`.
 - **FR-015**: A cross-package consumer MUST resolve both the types (`nodenext`) and the
   runtime (Node) of a producer's built output. Cross-package (`[EmitPackage]`) and BCL
   imports keep their package-name specifiers and resolve through the producer's

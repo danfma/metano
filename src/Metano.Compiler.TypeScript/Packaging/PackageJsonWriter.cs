@@ -384,6 +384,7 @@ public static class PackageJsonWriter
     )
     {
         var existing = root["imports"] as JsonObject;
+
         var created = generated
             .Where(entry => existing?.ContainsKey(entry.Key) != true)
             .Select(entry => entry.Key)

@@ -59,6 +59,7 @@ public class TemporalPackageDependencyTests
     {
         var root = Path.Combine(Path.GetTempPath(), $"metano-temporal-range-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
+
         File.WriteAllText(
             Path.Combine(root, "package.json"),
             """{"dependencies":{"@js-temporal/polyfill":"^0.4.0"}}"""

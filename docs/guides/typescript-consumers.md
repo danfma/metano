@@ -61,7 +61,7 @@ Here is the `package.json` Metano generates for an assembly marked with
   `.js` specifiers (such as `import { PaymentMethod } from "./payment-method.js"`).
   You do **not** need `tsconfig.json` `paths`, a Node resolve hook, or
   `package.json#imports` (`#...` entries are only written if the build opts
-   into `--import-alias` / `MetanoImportAlias`).
+  into `--import-alias` / `MetanoImportAlias`).
   Removing or changing the alias prunes obsolete entries recorded by the writer in
   `metanoGeneratedImports`, as does removing the root barrel. Unmarked aliases,
   retargeted entries and consumer-added conditions are preserved, even when another

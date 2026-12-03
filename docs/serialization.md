@@ -1,18 +1,5 @@
 # JSON Serialization
 
-## Equivalent string-enum converters
-
-`[JsonConverter(typeof(JsonStringEnumConverter))]` and its generic form do not
-warn MS0037 on a `[StringEnum]` whose emitted names match System.Text.Json's
-wire names (including matching `[Name("...")]` and
-`[JsonStringEnumMemberName("...")]` member overrides). Context
-`UseStringEnumConverter = true` and `Converters` entries for the built-in
-string enum converter likewise do not warn when every reached (or targeted)
-enum has that equivalent wire shape, including nullable and collection
-elements. Numeric enums, one-sided renames and custom converters still warn.
-With no reached enums, `UseStringEnumConverter = true` has no wire effect and does not warn.
-The generated descriptor's accepted input grammar is unchanged (exact emitted names).
-
 Metano transpiles `System.Text.Json.Serialization.JsonSerializerContext`
 subclasses into a TypeScript `SerializerContext` with **pre-computed `TypeSpec`
 definitions**. JSON property names, naming policies, and per-property overrides
@@ -503,7 +490,7 @@ your own `JsonConverter`.
 | `JsonKnownNamingPolicy.KebabCaseLower` | ✅ | `FirstName` → `first-name` |
 | `JsonKnownNamingPolicy.KebabCaseUpper` | ✅ | `FirstName` → `FIRST-NAME` |
 | Default (`null`, `JsonKnownNamingPolicy.Unspecified`) | ✅ | Preserves PascalCase (`FirstName` → `FirstName`) |
-| `[JsonConverter]` | ⚠️ | Not mirrored, `MS0037` — use custom converters at runtime instead. Not reported on a `[Branded]` / `[InlineWrapper]` type, whose descriptor already writes the wrapped value |
+| `[JsonConverter]` | ⚠️ | Not mirrored, `MS0037` — use custom converters at runtime instead. Not reported on a `[Branded]` / `[InlineWrapper]` type, whose descriptor already writes the wrapped value, or for an [equivalent built-in string-enum converter](#equivalent-string-enum-converters) |
 | `[JsonRequired]`, C# `required` | ✅ / ⚠️ | A non-nullable member is already required on read; on a nullable member a missing key reads `null` where STJ throws, `MS0037` |
 | `[JsonExtensionData]` | ⚠️ | Left out of the spec, `MS0037`; bound to a constructor parameter (STJ throws `InvalidOperationException`), the factory passes `null` |
 | `[JsonNumberHandling]`, `[JsonObjectCreationHandling(Populate)]`, `[JsonUnmappedMemberHandling(Disallow)]` | ⚠️ | Not mirrored, `MS0037` |
@@ -511,6 +498,19 @@ your own `JsonConverter`.
 | Any other `[JsonSourceGenerationOptions]` option | ⚠️ | `MS0037` when set to a value other than System.Text.Json's default; `DefaultBufferSize` / `GenerationMode` are never reported, and the text options (`WriteIndented`, `IndentCharacter`, `IndentSize`, `NewLine`) are mirrored by `serializeText` and reported only for a value System.Text.Json rejects ([details](#member-selection)) |
 | `[JsonDerivedType]` / `[JsonPolymorphic]` on a class or record | ✅ | Emits the base's `polymorphism` descriptor and a spec for every registered type ([details](#polymorphism)) |
 | `[JsonDerivedType]` on an interface or a `[PlainObject]` type | ✅ | Interface bases dispatch class variants by constructor; `[PlainObject]` variants are selected by synthesized guards ([details](#interface-and-plainobject-hierarchies)) |
+
+### Equivalent string-enum converters
+
+`[JsonConverter(typeof(JsonStringEnumConverter))]` and its generic form do not
+warn MS0037 on a `[StringEnum]` whose emitted names match System.Text.Json's
+wire names (including matching `[Name("...")]` and
+`[JsonStringEnumMemberName("...")]` member overrides). Context
+`UseStringEnumConverter = true` and `Converters` entries for the built-in
+string enum converter likewise do not warn when every reached (or targeted)
+enum has that equivalent wire shape, including nullable and collection
+elements. Numeric enums, one-sided renames and custom converters still warn.
+With no reached enums, the context-wide built-in converter has no wire effect and does not warn.
+The generated descriptor's accepted input grammar is unchanged (exact emitted names).
 
 ## Member selection
 

@@ -6,6 +6,8 @@ namespace Metano.Tests;
 
 public class ImportAliasLifecycleTests
 {
+    private readonly List<string> _roots = [];
+
     [Test]
     [Arguments("browser", "./browser/*.js")]
     [Arguments("import", "./custom/*.js")]
@@ -30,6 +32,7 @@ public class ImportAliasLifecycleTests
         await Assert
             .That(updated["imports"]?["#app/*"]?[condition]?.GetValue<string>())
             .IsEqualTo(target);
+
         await Assert.That(updated.ContainsKey("metanoGeneratedImports")).IsFalse();
     }
 
@@ -89,6 +92,7 @@ public class ImportAliasLifecycleTests
         var root = CreateRoot();
 
         PackageJsonWriter.UpdateOrCreate(root, Path.Combine(root, "src"), [], importAlias: "old");
+
         PackageJsonWriter.UpdateOrCreate(
             root,
             Path.Combine(root, "generated"),
@@ -101,8 +105,6 @@ public class ImportAliasLifecycleTests
         await Assert.That(imports.ContainsKey("#old/*")).IsFalse();
         await Assert.That(imports.ContainsKey("#next/*")).IsTrue();
     }
-
-    private readonly List<string> _roots = [];
 
     [After(Test)]
     public void Cleanup()

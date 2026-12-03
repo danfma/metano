@@ -22,6 +22,7 @@ public class TemporalArithmeticTests
         );
 
         await Assert.That(files["arithmetic.ts"]).Contains("left.equals(right)");
+
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnmappedTemporalMember))
             .IsEmpty();

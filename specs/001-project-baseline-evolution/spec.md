@@ -215,11 +215,7 @@ Reconciliation (single source of truth):
   existing ADRs (notably the target-agnostic core and shared-IR ADRs); any divergence MUST
   be surfaced rather than applied silently.
 
-Product requirements added after the migration (normative; each one is traced by a row of
-[baseline/feature-support-matrix.md](./baseline/feature-support-matrix.md) and continues the
-`FR-###` space after `FR-048`):
-
-**FR-046 clarification (#863, spec 009 FR-046):** MS0037 MUST NOT report the built-in
+**Spec 009 FR-046 clarification (#863):** MS0037 MUST NOT report the built-in
 generic or non-generic `JsonStringEnumConverter` over a `[StringEnum]` whose emitted
 values match System.Text.Json's wire names (either unrenamed C# member names or matching
 `[Name]` and `[JsonStringEnumMemberName]` overrides). `UseStringEnumConverter = true` and
@@ -230,6 +226,10 @@ renames and custom converters keep the warning. This does not broaden the descri
 accepted input grammar.
 For `UseStringEnumConverter`, zero reached enums MUST count as mirrored: the option
 has no wire effect on those roots.
+
+Product requirements added after the migration (normative; each one is traced by a row of
+[baseline/feature-support-matrix.md](./baseline/feature-support-matrix.md) and continues the
+`FR-###` space after `FR-048`):
 
 - **FR-049** (constructor access modifiers, #432): The TypeScript backend MUST emit a C#
   constructor's accessibility on the class constructor, and the IR MUST carry the declared
@@ -1641,6 +1641,14 @@ has no wire effect on those roots.
   writer's own mapping and no condition of the consumer's; a retargeted, extended or
   host-authored entry stays (this amends spec 004 FR-014). Traced by
   `PackageWorkspaceTests` and `EmitPackageTests`.
+  *Alias lifecycle (#866, extends spec 004 FR-014).* Removing or renaming an import alias,
+  or removing its root barrel, MUST prune obsolete `imports` keys only when recorded in
+  `metanoGeneratedImports` and still equal to their writer snapshot. Legacy `#`/`#/*`
+  keys retain shape-based cleanup. Retargeted, extended and unmarked hand-authored mappings
+  MUST survive, even aliases to the same tree. An empty `imports` object MUST be removed.
+  Tests: `ImportAliasLifecycleTests`. ObjectArgs positional-record support remains FR-096;
+  the consumer guide MUST describe the existing factory surface rather than claim it
+  unsupported. No new runtime behavior or diagnostic is introduced.
 - **FR-102** (internal types reached from emitted code, #770, decision W9-9, amends the
   `[assembly: TranspileAssembly]` selection rule): under `[assembly: TranspileAssembly]`, a
   non-public type of the assembly that emitted code reaches MUST be transpiled, so the output
@@ -2251,15 +2259,6 @@ has no wire effect on those roots.
   A consumer declaration in any dependency section MUST win; only a `^x.y.z` entry
   in `dependencies` has the writer's shape and may be refreshed. Pins/custom ranges
   and declarations in other sections MUST NOT be replaced or duplicated.
-
-Package alias lifecycle (#866, spec 004 FR-014): removing or renaming an import alias,
-or removing its root barrel, MUST prune obsolete `imports` keys only when recorded in
-`metanoGeneratedImports` and still equal to their writer snapshot. Legacy `#`/`#/*`
-keys retain shape-based cleanup. Retargeted, extended and unmarked hand-authored mappings
-MUST survive, even aliases to the same tree. An empty
-`imports` object MUST be removed. ObjectArgs positional-record support remains FR-096;
-the consumer guide MUST describe the existing factory surface rather than claim it
-unsupported. No new runtime behavior or diagnostic is introduced.
 
 ### Key Entities
 
