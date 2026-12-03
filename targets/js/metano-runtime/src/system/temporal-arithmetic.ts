@@ -7,6 +7,7 @@ type DateTimeValue = Temporal.PlainDateTime | Temporal.ZonedDateTime;
 type CalendarUnit = "days" | "months" | "years";
 
 const TICKS_PER_DAY = 864_000_000_000n;
+const TICKS_PER_HOUR = 36_000_000_000n;
 const MAX_DATE_TIME_TICKS = 3_155_378_975_999_999_999n;
 const UNIX_EPOCH_TICKS = 621_355_968_000_000_000n;
 const MAX_INT64 = 9_223_372_036_854_775_807n;
@@ -69,8 +70,10 @@ export function addDateTimeUnits<T extends DateTimeValue>(
 export function addDateTimeTicks<T extends DateTimeValue>(value: T, ticks: bigint): T {
   try {
     const result = value.add({
-      days: Number(ticks / TICKS_PER_DAY),
-      nanoseconds: Number(ticks % TICKS_PER_DAY) * 100,
+      // Hours are elapsed time even on a named zone across DST. Splitting before
+      // conversion keeps every tick exact beyond Number's integer precision.
+      hours: Number(ticks / TICKS_PER_HOUR),
+      nanoseconds: Number(ticks % TICKS_PER_HOUR) * 100,
     }) as T;
     assertDateRange(result);
 
@@ -124,7 +127,7 @@ function assertDateRange(value: CalendarValue): void {
     throw new ArgumentOutOfRangeException("value", undefined, DATE_ARITHMETIC_MESSAGE);
   }
 
-  if (value instanceof Temporal.ZonedDateTime) {
+  if ("epochNanoseconds" in value) {
     const utcTicks = value.epochNanoseconds / 100n + UNIX_EPOCH_TICKS;
 
     if (utcTicks < 0n || utcTicks > MAX_DATE_TIME_TICKS) {
@@ -135,7 +138,7 @@ function assertDateRange(value: CalendarValue): void {
 
 /** Subtract(DateTime/DateTimeOffset): the latter compares instants, not wall clocks. */
 export function dateTimeDifference(left: DateTimeValue, right: DateTimeValue): bigint {
-  return left instanceof Temporal.ZonedDateTime && right instanceof Temporal.ZonedDateTime
+  return "epochNanoseconds" in left && "epochNanoseconds" in right
     ? (left.epochNanoseconds - right.epochNanoseconds) / 100n
     : plainDateTimeTicks(left as Temporal.PlainDateTime) -
         plainDateTimeTicks(right as Temporal.PlainDateTime);

@@ -2232,6 +2232,11 @@ accepted input grammar.
   assume a same-named JS member. Matching native property reads are excluded.
   `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
   named methods, not arithmetic operators or the existing DateTimeKind limitation.
+  Offset tick/unit arithmetic MUST use elapsed time across DST; `UtcNow` MUST use
+  the UTC zone. Instant subtraction/range checks MUST recognize Temporal values by
+  shape, not by constructor identity from one polyfill copy. AddDays/AddHours limits
+  follow the measured .NET 10 limits (3652058 days / 87649415 hours), including rejection
+  of fractions exceeding those limits; do not infer limits solely from result range.
 
   Generated packages importing `@js-temporal/polyfill` MUST declare the runtime's version
   in `dependencies`, including type-only imports and cache-reused output (#865).

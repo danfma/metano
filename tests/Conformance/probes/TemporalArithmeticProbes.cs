@@ -1,7 +1,46 @@
+using Metano.Annotations;
+
 namespace Conformance;
 
 public static class TemporalArithmeticProbes
 {
+    public static string DateTimeUpperFractionalEdge()
+    {
+        try
+        {
+            return new DateTime(1, 1, 1).AddDays(3652058.5).Ticks.ToString();
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return "ArgumentOutOfRangeException";
+        }
+    }
+
+    public static string DateTimeUpperHourEdge()
+    {
+        try
+        {
+            return new DateTime(1, 1, 1).AddHours(87649415.5).Ticks.ToString();
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return "ArgumentOutOfRangeException";
+        }
+    }
+
+    public static string DateTimeLastAdmittedDay() =>
+        new DateTime(1, 1, 1).AddDays(3652058).Ticks.ToString();
+
+    public static string OffsetDstExactDay()
+    {
+        var value = InDstZone(new DateTimeOffset(2024, 3, 9, 12, 0, 0, TimeSpan.FromHours(-5)));
+
+        return value.AddDays(1).Subtract(value).Ticks.ToString();
+    }
+
+    [Emit("$0.withTimeZone('America/New_York')")]
+    private static DateTimeOffset InDstZone(DateTimeOffset value) => value;
+
     public static string CalendarClamp() =>
         $"{new DateOnly(2024, 1, 31).AddMonths(1):O}"
         + "|"

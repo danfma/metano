@@ -13,6 +13,37 @@ import { durationFromTicks, durationTicks } from "#/system/temporal-helpers.ts";
 import { addTimeSpan, negateTimeSpan, scaleTimeSpan, timeSpanRatio } from "#/system/time-span.ts";
 
 describe("Temporal BCL arithmetic", () => {
+  test("fractional additions enforce the measured .NET 10 day and hour limits", () => {
+    const origin = Temporal.PlainDateTime.from("0001-01-01T00:00");
+    expect(addDateTimeUnits(origin, 3652058, 864_000_000_000).toString()).toBe("9999-12-31T00:00:00");
+    expect(() => addDateTimeUnits(origin, 3652058.5, 864_000_000_000)).toThrow(ArgumentOutOfRangeException);
+    expect(() => addDateTimeUnits(origin, 87649415.5, 36_000_000_000)).toThrow(ArgumentOutOfRangeException);
+    expect(() => addDateTimeUnits(origin, 3652059, 864_000_000_000)).toThrow(ArgumentOutOfRangeException);
+  });
+
+  test("offset tick arithmetic is elapsed time across both DST transitions", () => {
+    for (const iso of ["2024-03-09T12:00-05:00[America/New_York]", "2024-11-02T12:00-04:00[America/New_York]"]) {
+      const origin = Temporal.ZonedDateTime.from(iso);
+      const result = addDateTimeTicks(origin, 864_000_000_001n);
+      expect(result.epochNanoseconds - origin.epochNanoseconds).toBe(86_400_000_000_100n);
+    }
+  });
+
+  test("instant subtraction accepts Temporal objects from another polyfill copy", () => {
+    const left = { epochNanoseconds: 200n } as Temporal.ZonedDateTime;
+    const right = { epochNanoseconds: 100n } as Temporal.ZonedDateTime;
+    expect(dateTimeDifference(left, right)).toBe(1n);
+  });
+
+  test("UTC range validation uses shape rather than a polyfill constructor", () => {
+    const foreign = {
+      year: 2024,
+      epochNanoseconds: -62_135_596_800_000_000_100n,
+      add() { return this; },
+    } as unknown as Temporal.ZonedDateTime;
+    expect(() => addDateTimeTicks(foreign, 0n)).toThrow(ArgumentOutOfRangeException);
+  });
+
   test("calendar additions clamp leap days and month ends", () => {
     expect(addCalendarUnits(Temporal.PlainDate.from("2024-01-31"), 1, "months").toString()).toBe("2024-02-29");
     expect(addCalendarUnits(Temporal.PlainDate.from("2024-02-29"), -1, "years").toString()).toBe("2023-02-28");

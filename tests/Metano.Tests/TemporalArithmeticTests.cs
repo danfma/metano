@@ -5,6 +5,25 @@ namespace Metano.Tests;
 public class TemporalArithmeticTests
 {
     [Test]
+    public async Task UtcNow_UsesUtcZone()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static DateTimeOffset Now() => DateTimeOffset.UtcNow;
+            }
+            """
+        );
+
+        await Assert
+            .That(files["arithmetic.ts"])
+            .Contains("Temporal.Now.zonedDateTimeISO(\"UTC\")");
+    }
+
+    [Test]
     [Arguments("DateOnly", "AddDays(1)", "addCalendarUnits(value, 1, \"days\")")]
     [Arguments("DateOnly", "AddMonths(1)", "addCalendarUnits(value, 1, \"months\")")]
     [Arguments("DateOnly", "AddYears(-1)", "addCalendarUnits(value, -1, \"years\")")]
