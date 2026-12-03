@@ -1,5 +1,11 @@
 # Feature Support Matrix (Baseline)
 
+## Equivalent string-enum configuration (#863)
+
+| Capability | Target | Status | Code | Tests | Requirement |
+|---|---|---|---|---|---|
+| Suppress equivalent enum-converter warnings, including context `UseStringEnumConverter` across nested descriptors | TS | Implemented | `Transformation/Json/BuiltinStringEnumConverter.cs`, `JsonUnmirroredAttributes.cs`, `JsonUnmirroredContextOptions.cs` | `Json/JsonUnmirroredOptionTests.cs` | FR-046; numeric enums, renamed values and custom converters still warn MS0037. |
+
 What Metano supports **today**, with code + test traceability. Per
 [../contracts/baseline-matrix.contract.md](../contracts/baseline-matrix.contract.md). Migrated from
 `old-spec/08-feature-support-matrix.md` and extended with `Code area` + `Test` columns (every

@@ -30,15 +30,15 @@ internal static class BuiltinStringEnumConverter
         if (UnwrapNullable(target) is not { TypeKind: TypeKind.Enum } enumType)
             return false;
 
-        if (!SymbolHelper.HasStringEnum(enumType))
-            return false;
-
-        if (!WritesMemberNamesOnBothSides(enumType))
+        if (!WritesStringEnumNames(enumType))
             return false;
 
         return attribute.ConstructorArguments is [{ Value: INamedTypeSymbol converter }]
             && IsBuiltinConverterOver(converter, enumType);
     }
+
+    public static bool WritesStringEnumNames(ITypeSymbol enumType) =>
+        SymbolHelper.HasStringEnum(enumType) && WritesMemberNamesOnBothSides(enumType);
 
     private static bool WritesMemberNamesOnBothSides(ITypeSymbol enumType) =>
         enumType

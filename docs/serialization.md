@@ -1,5 +1,14 @@
 # JSON Serialization
 
+## Equivalent string-enum converters
+
+`[JsonConverter(typeof(JsonStringEnumConverter))]` and its generic form do not
+warn MS0037 on a `[StringEnum]` whose values equal the C# member names. Context
+`UseStringEnumConverter = true` likewise does not warn when every reached enum
+has that equivalent wire shape, including nullable and collection elements.
+Numeric enums, renamed values and custom converters still warn. The generated
+descriptor's accepted input grammar is unchanged (exact emitted names).
+
 Metano transpiles `System.Text.Json.Serialization.JsonSerializerContext`
 subclasses into a TypeScript `SerializerContext` with **pre-computed `TypeSpec`
 definitions**. JSON property names, naming policies, and per-property overrides

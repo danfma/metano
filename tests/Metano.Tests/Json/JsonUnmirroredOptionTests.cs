@@ -256,6 +256,33 @@ public class JsonUnmirroredOptionTests
         await Assert.That(diagnostics).IsEmpty();
     }
 
+    [Test]
+    [Arguments("[StringEnum]", "", false)]
+    [Arguments("[StringEnum]", "[Name(\"calm\")]", true)]
+    [Arguments("", "", true)]
+    public async Task ContextStringEnumOption_UsesReachedEnumWireNames(
+        string annotation,
+        string rename,
+        bool warns
+    )
+    {
+        var diagnostics = UnmirroredOf(
+            $$"""
+            [Transpile] {{annotation}}
+            public enum Mood { {{rename}} Calm, Loud }
+
+            [Transpile]
+            public sealed record Song(List<Mood?> Moods);
+
+            [Transpile]
+            [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
+            [JsonSerializable(typeof(Song))]
+            """
+        );
+
+        await Assert.That(diagnostics.Count).IsEqualTo(warns ? 1 : 0);
+    }
+
     // A numeric enum's descriptor writes numbers, the converter names.
     [Test]
     public async Task BuiltinStringEnumConverterOnANumericEnum_IsStillReported()

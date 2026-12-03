@@ -219,6 +219,13 @@ Product requirements added after the migration (normative; each one is traced by
 [baseline/feature-support-matrix.md](./baseline/feature-support-matrix.md) and continues the
 `FR-###` space after `FR-048`):
 
+**FR-046 clarification (#863, spec 009 FR-046):** MS0037 MUST NOT report the built-in
+generic or non-generic `JsonStringEnumConverter` over a `[StringEnum]` whose emitted
+values equal the .NET member names. `UseStringEnumConverter = true` MUST likewise not
+warn when every enum reached through the context's roots and member descriptors has
+that equivalent wire shape. Numeric enums, renamed values and custom converters keep
+the warning. This does not broaden the descriptor's accepted input grammar.
+
 - **FR-049** (constructor access modifiers, #432): The TypeScript backend MUST emit a C#
   constructor's accessibility on the class constructor, and the IR MUST carry the declared
   accessibility on every constructor (`IrConstructorDeclaration`) so other backends can map it

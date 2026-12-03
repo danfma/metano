@@ -69,7 +69,10 @@ internal static class JsonUnmirroredContextOptions
     };
 
     /// <summary>The warnings of <paramref name="contextType"/>'s options, in argument order.</summary>
-    public static IEnumerable<MetanoDiagnostic> WarningsOf(INamedTypeSymbol contextType)
+    public static IEnumerable<MetanoDiagnostic> WarningsOf(
+        INamedTypeSymbol contextType,
+        bool mirrorsStringEnums
+    )
     {
         var attribute = JsonSerializationAttributes.Find(
             contextType,
@@ -79,7 +82,11 @@ internal static class JsonUnmirroredContextOptions
         if (attribute is null)
             return [];
 
-        return attribute.NamedArguments.SelectMany(argument => WarningsOf(attribute, argument));
+        return attribute
+            .NamedArguments.Where(argument =>
+                argument.Key != "UseStringEnumConverter" || !mirrorsStringEnums
+            )
+            .SelectMany(argument => WarningsOf(attribute, argument));
     }
 
     /// <summary>One warning per unmirrored setting of one named argument.</summary>
