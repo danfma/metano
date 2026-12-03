@@ -1,22 +1,28 @@
-using System.Diagnostics;
-
 namespace Metano.Tests;
 
 public class ClosedFamilyJsonDiscriminantTests
 {
     [Test]
-    public async Task StjDiscriminants_RoundTripThroughBun()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task StjDiscriminants_RoundTripThroughBun(bool explicitPolymorphic)
     {
+        var annotation = explicitPolymorphic
+            ? "[JsonPolymorphic(TypeDiscriminatorPropertyName = \"wire-tag\")]"
+            : "";
+
+        var name = explicitPolymorphic ? "wire-tag" : "$type";
+
         var (files, _) = TranspileHelper.TranspileWithJsonSourceGenerator(
-            """
+            $$"""
             using System.Text.Json.Serialization;
             [assembly: TranspileAssembly]
 
-            [JsonPolymorphic(TypeDiscriminatorPropertyName = "wire-tag")]
+            {{annotation}}
             [JsonDerivedType(typeof(TextCase), "monthly")]
             [JsonDerivedType(typeof(IntCase), 7)]
             public closed record Period;
-            public sealed record TextCase(int Months) : Period;
+            public sealed record TextCase([property: JsonPropertyName("wire-value")] int Months) : Period;
             public sealed record IntCase(int Years) : Period;
 
             [JsonSerializable(typeof(Period))]
@@ -24,27 +30,33 @@ public class ClosedFamilyJsonDiscriminantTests
             """ + ClosedFamilyUnionTests.ClosedPolyfill
         );
 
-        var result = await RunGeneratedBun(
+        var result = await ShadowedDispatchOverloadTests.RunWithBun(
             files,
-            """
+            $$"""
+            import { Period } from './period.ts';
             import { TextCase } from './text-case.ts';
             import { IntCase } from './int-case.ts';
             import { WireContext } from './wire-context.ts';
             import { JsonSerializer } from 'metano-runtime/system/json';
 
             const spec = WireContext.default.period;
+            const results: string[] = [];
             for (const original of [new TextCase(3), new IntCase(2)]) {
               const wire = JsonSerializer.serialize(original, spec);
               const restored = JsonSerializer.deserialize(wire, spec);
-              if (wire['wire-tag'] !== original['wire-tag'] || restored['wire-tag'] !== original['wire-tag']) {
+              if (wire['{{name}}'] !== original['{{name}}'] || restored['{{name}}'] !== original['{{name}}']) {
                 throw new Error('The discriminant disagrees with the JSON wire tag');
               }
+              if (original instanceof TextCase && (wire['wire-value'] !== original.months || restored.months !== original.months)) {
+                throw new Error('The quoted JSON property name did not round-trip');
+              }
+              results.push(`${original['{{name}}']}:${restored['{{name}}']}:${restored instanceof Period}:${restored instanceof original.constructor}`);
             }
-            console.log('monthly|7');
+            console.log(results.join('|'));
             """
         );
 
-        await Assert.That(result).IsEqualTo("monthly|7");
+        await Assert.That(result).IsEqualTo("monthly:monthly:true:true|7:7:true:true");
     }
 
     [Test]
@@ -75,7 +87,7 @@ public class ClosedFamilyJsonDiscriminantTests
             .Contains("abstract readonly $type: \"monthly\" | 1 | \"Unregistered\";");
 
         await Assert.That(output).Contains("abstract override readonly $type: \"monthly\" | 1;");
-        await Assert.That(diagnostics.Count(d => d.Code == "MS0080")).IsEqualTo(1);
+        await Assert.That(diagnostics.Count(d => d.Code == "MS0074")).IsEqualTo(1);
 
         var (exitCode, typeErrors) = await TreeShaking.StrictTypeCheck.Run(
             files,
@@ -165,51 +177,5 @@ public class ClosedFamilyJsonDiscriminantTests
 
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
-    }
-
-    internal static async Task<string> RunGeneratedBun(
-        IReadOnlyDictionary<string, string> files,
-        string driver
-    )
-    {
-        var root = Directory.CreateTempSubdirectory("metano-discriminant-").FullName;
-
-        try
-        {
-            TreeShaking.StrictTypeCheck.WriteFiles(root, files);
-            File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
-            Directory.CreateDirectory(Path.Combine(root, "node_modules"));
-
-            Directory.CreateSymbolicLink(
-                Path.Combine(root, "node_modules", "metano-runtime"),
-                Path.Combine(TranspileHelper.RepositoryRoot(), "targets", "js", "metano-runtime")
-            );
-
-            var start = new ProcessStartInfo(
-                "perl",
-                ["-e", "alarm 120; exec @ARGV", "bun", "--conditions", "source", "driver.ts"]
-            )
-            {
-                WorkingDirectory = root,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException("Bun did not start");
-
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-
-            await process.WaitForExitAsync();
-            await Assert.That(await error).IsEmpty();
-            await Assert.That(process.ExitCode).IsEqualTo(0);
-
-            return (await output).Trim();
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
     }
 }

@@ -173,14 +173,12 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
             SymbolEqualityComparer.Default
         );
 
-        var polymorphism = root.GetAttributes()
-            .Any(attribute =>
-                JsonSerializationAttributes.Is(attribute, JsonSerializationAttributes.Polymorphic)
-            )
-            ? JsonPolymorphismReader.TryRead(root)
-            : null;
+        var polymorphism = JsonPolymorphismReader.TryRead(root);
+        var configuredName = root.GetClosedFamilyDiscriminantName();
 
-        var name = polymorphism?.Discriminator ?? ConfiguredName(root) ?? KindMemberName;
+        var name = polymorphism?.Discriminator
+            ?? (string.IsNullOrEmpty(configuredName) ? KindMemberName : configuredName);
+
         var walk = new FamilyWalk(tagsByClosedType, tagByOwner, polymorphism);
 
         CollectTags(root, walk);
@@ -197,14 +195,37 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         );
     }
 
-    private static string? ConfiguredName(INamedTypeSymbol root) =>
-        root.GetAttributes()
-            .FirstOrDefault(attribute =>
-                attribute.AttributeClass?.ToDisplayString()
-                == "Metano.Annotations.TypeScript.ClosedFamilyAttribute"
-            )
-            ?.ConstructorArguments.FirstOrDefault()
-            .Value as string;
+    /// <summary>Invalid or ineffective configuration is reported at its own application,
+    /// not at the root or case declaration that happens to trigger lowering.</summary>
+    public static MetanoDiagnostic? ConfigurationDiagnostic(INamedTypeSymbol type)
+    {
+        if (type.FindClosedFamilyAttribute() is not { } attribute)
+            return null;
+
+        var name = type.GetClosedFamilyDiscriminantName();
+        var polymorphism = JsonPolymorphismReader.TryRead(type);
+
+        var reason = name switch
+        {
+            null => "the discriminant property name is null",
+            "" => "the discriminant property name is empty",
+            _ when !type.IsClosed || type.BaseType?.OriginalDefinition.IsClosed == true =>
+                "the annotation only applies to the root of a closed family",
+            _ when polymorphism is not null && name != polymorphism.Discriminator =>
+                $"System.Text.Json selects '{polymorphism.Discriminator}' instead of '{name}'",
+            _ => null,
+        };
+
+        return reason is null
+            ? null
+            : new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.InvalidClosedFamilyConfiguration,
+                $"Closed family configuration on '{type.Name}' is ignored: {reason}.",
+                attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+                    ?? type.Locations.FirstOrDefault()
+            );
+    }
 
     private sealed record FamilyWalk(
         Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,

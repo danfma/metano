@@ -67,7 +67,7 @@ internal static class IrToTsClosedFamilyBridge
             var tags = plan.TagsByClosedType[type.OriginalDefinition];
 
             return new TsFieldMember(
-                PropertyName(plan.DiscriminantName),
+                TsPropertyName.Literal(plan.DiscriminantName),
                 TagsType(tags),
                 Readonly: true,
                 Abstract: true,
@@ -81,7 +81,7 @@ internal static class IrToTsClosedFamilyBridge
         var tagType = TagType(tag);
 
         return new TsGetterMember(
-            PropertyName(families.CasePlanOf(type)!.DiscriminantName),
+            TsPropertyName.Literal(families.CasePlanOf(type)!.DiscriminantName),
             tagType,
             [new TsReturnStatement(JsonPolymorphismSpecBuilder.TagLiteralOf(tag))],
             Override: true
@@ -222,11 +222,6 @@ internal static class IrToTsClosedFamilyBridge
             JsonTypeTag.Number number => new TsNamedType(number.ToString()),
             _ => throw new ArgumentOutOfRangeException(nameof(tag)),
         };
-
-    private static string PropertyName(string name) =>
-        System.Text.RegularExpressions.Regex.IsMatch(name, @"^[$_\p{L}][$_\p{L}\p{N}]*$")
-            ? name
-            : System.Text.Json.JsonSerializer.Serialize(name);
 
     private static IReadOnlyList<TsType>? TypeParameterArguments(IrClassDeclaration ir) =>
         ir.TypeParameters is { Count: > 0 } parameters

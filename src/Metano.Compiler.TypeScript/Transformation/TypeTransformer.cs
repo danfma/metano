@@ -1127,6 +1127,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// </summary>
     private void ReportClosedFamilyDiagnostics(INamedTypeSymbol type)
     {
+        if (ClosedFamilyLowering.ConfigurationDiagnostic(type) is { } configuration)
+            Context.ReportDiagnostic(configuration);
+
         if (
             Context.ClosedFamilies.PlanOf(type) is { } plan
             && SymbolEqualityComparer.Default.Equals(plan.Root, type.OriginalDefinition)

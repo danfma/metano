@@ -204,16 +204,28 @@ public class ShadowedDispatchOverloadTests
         await Assert.That(await RunWithBun(output, driver)).IsEqualTo("42,2");
     }
 
-    internal static async Task<string> RunWithBun(string probes, string driver)
+    internal static Task<string> RunWithBun(string probes, string driver) =>
+        RunWithBun(new Dictionary<string, string> { ["probes.ts"] = probes }, driver);
+
+    internal static async Task<string> RunWithBun(
+        IReadOnlyDictionary<string, string> files,
+        string driver
+    )
     {
         var root = Directory.CreateTempSubdirectory("metano-778-").FullName;
 
         try
         {
-            File.WriteAllText(Path.Combine(root, "probes.ts"), probes);
+            TreeShaking.StrictTypeCheck.WriteFiles(root, files);
             File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
+            Directory.CreateDirectory(Path.Combine(root, "node_modules"));
 
-            var start = new ProcessStartInfo("bun", ["driver.ts"])
+            Directory.CreateSymbolicLink(
+                Path.Combine(root, "node_modules", "metano-runtime"),
+                Path.Combine(TranspileHelper.RepositoryRoot(), "targets", "js", "metano-runtime")
+            );
+
+            var start = new ProcessStartInfo("bun", ["--conditions", "source", "driver.ts"])
             {
                 WorkingDirectory = root,
                 RedirectStandardOutput = true,
@@ -227,9 +239,23 @@ public class ShadowedDispatchOverloadTests
             var error = process.StandardError.ReadToEndAsync();
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            await process.WaitForExitAsync(timeout.Token);
 
-            return ((await output) + (await error)).Trim();
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync();
+
+                throw new TimeoutException("Bun did not exit within 60 seconds.");
+            }
+
+            await Assert.That(await error).IsEmpty();
+            await Assert.That(process.ExitCode).IsEqualTo(0);
+
+            return (await output).Trim();
         }
         finally
         {
