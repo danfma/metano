@@ -1,6 +1,6 @@
 namespace Conformance;
 
-public static class IntegrationRound3Probes
+public static class LocalFunctionReificationProbes
 {
     public static string LocalDefaultSeed() =>
         new Round3SeedBox<int>().Make() + ":" + new Round3SeedBox<bool>().Make();

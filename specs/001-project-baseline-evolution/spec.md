@@ -35,6 +35,8 @@ recursive-pattern reification triggers apply inside local functions only,
 including lambdas nested in those functions. `default(T)` uses its original type;
 a default literal uses its converted type. Reference-constrained type-parameter
 defaults do not add a trigger because their runtime default is always `null`.
+Reference-constrained `default(T)` and default literals MUST lower to `null` in
+every position, without a descriptor read or containing-instance capture.
 Reified class-slot reads require the same lexical-instance capture and MS0001
 safety checks as ordinary instance reads.
 
@@ -44,8 +46,8 @@ trigger. Without another trigger, `default(T)` can still emit `null` for `T=int`
 whereas its local-function counterpart uses the descriptor and returns `0`.
 Adding a local function containing such a trigger can therefore add the class's
 hidden `$typeArgs` constructor parameter and instance slot. Unifying these shapes
-is outside wave 16. Follow-up issue #722 tracks the remaining reified-parameter
-gaps (#851 also tracks generic-struct defaults).
+is tracked by #722 for the remaining reified-parameter gaps and by #851 for
+generic-struct defaults.
 The committed [follow-up inventory](baseline/local-function-reification-followups.md)
 preserves the independent minimal C# shapes and their .NET comparison controls.
 

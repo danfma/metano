@@ -24,6 +24,8 @@ internal sealed class LocalFunctionCaptureAnalysis
     // capture facts depend only on (root, model, context); equivalent semantic models
     // of the same compilation tree share facts. Ambient diagnostic sinks affect only
     // reporting, suppressed in ExtractRoot, and are not extraction inputs.
+    // PublicationOnly retries failures and may run competing factories: extraction
+    // must be idempotent for the same key, with no externally visible side effects.
     private readonly ConditionalWeakTable<
         SyntaxNode,
         ConcurrentDictionary<IrExtractionContext, Lazy<FrozenSet<string>>>

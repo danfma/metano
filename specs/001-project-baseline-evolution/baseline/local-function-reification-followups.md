@@ -3,7 +3,8 @@
 FR-056 / FR-099 ([#782](https://github.com/danfma/metano/issues/782)) intentionally
 limit the additional default and typed recursive-pattern triggers to local functions,
 including lambdas nested inside them. The following independent C# shapes are the
-follow-up inventory, not new wave-16 support or claims of verified runtime failures.
+follow-up inventory for #722 / #851, not supported shapes or claims of verified
+runtime failures.
 
 Compile each member below **separately** in this wrapper, with the usual
 `using System; using Metano.Annotations;` imports. Do not combine the local

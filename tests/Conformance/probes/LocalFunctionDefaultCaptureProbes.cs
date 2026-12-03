@@ -1,4 +1,4 @@
-public static class LocalCaptureRound4Probes
+public static class LocalFunctionDefaultCaptureProbes
 {
     public static string BoxedDefault() => new BoxedDefaultRepo<int>().Run()?.ToString() ?? "null";
 

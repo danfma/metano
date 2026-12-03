@@ -1,4 +1,4 @@
-public static class LocalAssertionRound4Probes
+public static class LocalFunctionAssertionCastProbes
 {
     public static string AssertionCast() => new AssertionCastRepo<string>().Run("ok");
 

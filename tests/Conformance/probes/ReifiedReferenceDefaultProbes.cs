@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-public static class LocalCaptureRound5Probes
+public static class ReifiedReferenceDefaultProbes
 {
     public static string ReifiedReferenceDefault() =>
         new ReifiedReferenceDefaultRepo<string>().Run("hello");

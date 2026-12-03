@@ -12,7 +12,7 @@ public class ReviewStaticChild : ReviewStaticParent
     public static string Run(bool b) => "bool";
 }
 
-public static class ReviewRound3StaticInheritanceProbes
+public static class InheritedStaticOverloadProbes
 {
     public static string StaticOverloads() =>
         ReviewStaticChild.Run(1)

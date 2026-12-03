@@ -1,4 +1,4 @@
-public static class LocalPropertyLambdaRound4Probes
+public static class PropertyLambdaLocalCaptureProbes
 {
     public static string NestedPropertyLambda() => new NestedPropertyCounter().F()().ToString();
 }

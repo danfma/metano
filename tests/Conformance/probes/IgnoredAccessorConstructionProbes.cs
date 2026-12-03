@@ -15,7 +15,7 @@ public class ReviewIgnoredBox<T> : ReviewIgnoredRoot<T>
     public int Build() => 7;
 }
 
-public static class ReviewRound2IgnoreProbes
+public static class IgnoredAccessorConstructionProbes
 {
     public static string DroppedAccessorConstruction() =>
         new ReviewIgnoredBox<int>().Build().ToString();

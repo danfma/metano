@@ -36,7 +36,7 @@ public class ReviewFastLeaf : ReviewFastMiddle
     public string Run(string x) => "string";
 }
 
-public static class ReviewRound2OverrideProbes
+public static class InheritedOverloadDispatchProbes
 {
     public static string SingleAncestor()
     {
