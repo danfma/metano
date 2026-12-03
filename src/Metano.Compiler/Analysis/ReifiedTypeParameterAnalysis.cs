@@ -287,6 +287,7 @@ public sealed class ReifiedTypeParameterAnalysis
                             break;
 
                         var typeInfo = model.GetTypeInfo(node);
+
                         var defaultType =
                             node is DefaultExpressionSyntax
                                 ? typeInfo.Type

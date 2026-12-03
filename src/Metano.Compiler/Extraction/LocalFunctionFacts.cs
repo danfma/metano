@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -5,6 +7,16 @@ namespace Metano.Compiler.Extraction;
 
 internal static class LocalFunctionFacts
 {
+    private static readonly ConditionalWeakTable<
+        Compilation,
+        IReadOnlyDictionary<SyntaxTree, int>
+    > TreeIndices = new();
+
+    private static readonly ConditionalWeakTable<
+        Compilation,
+        ConcurrentDictionary<SimpleNameSyntax, string?>
+    > References = new();
+
     public static bool HasYield(SyntaxNode syntax) =>
         syntax
             .DescendantNodes(node =>
@@ -44,7 +56,11 @@ internal static class LocalFunctionFacts
         SemanticModel model,
         LocalFunctionStatementSyntax function
     ) =>
-        model.Compilation.SyntaxTrees.TakeWhile(tree => tree != function.SyntaxTree).Count()
+        TreeIndices.GetValue(model.Compilation, static compilation =>
+            compilation
+                .SyntaxTrees.Select((tree, index) => (tree, index))
+                .ToDictionary(entry => entry.tree, entry => entry.index)
+        )[function.SyntaxTree]
         + ":"
         + function.SpanStart;
 
@@ -52,33 +68,27 @@ internal static class LocalFunctionFacts
         SemanticModel model,
         LocalFunctionStatementSyntax function
     ) =>
-        ReferencedFunctions(model, function)
-            .Select(declaration => DeclarationId(model, declaration))
+        function
+            .DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Where(name => !LocalFunctionReferences.IsInsideNameOf(name))
+            .Select(name =>
+                References
+                    .GetValue(model.Compilation, static _ => new())
+                    .GetOrAdd(name, reference => ReferencedDeclarationId(model, reference))
+            )
+            .OfType<string>()
             .Distinct()
             .ToList();
 
-    private static IEnumerable<LocalFunctionStatementSyntax> ReferencedFunctions(
-        SemanticModel model,
-        LocalFunctionStatementSyntax function
-    )
+    private static string? ReferencedDeclarationId(SemanticModel model, SimpleNameSyntax name)
     {
-        foreach (
-            var name in function
-                .DescendantNodes()
-                .OfType<SimpleNameSyntax>()
-                .Where(name => !LocalFunctionReferences.IsInsideNameOf(name))
-        )
-        {
-            var referenced = model.GetSymbolInfo(name).Symbol;
-
-            if (referenced is IMethodSymbol { MethodKind: MethodKind.LocalFunction } local)
-            {
-                if (
-                    local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-                    is LocalFunctionStatementSyntax declaration
-                )
-                    yield return declaration;
-            }
-        }
+        return
+            model.GetSymbolInfo(name).Symbol
+                is IMethodSymbol { MethodKind: MethodKind.LocalFunction } local
+            && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+                is LocalFunctionStatementSyntax declaration
+            ? DeclarationId(model, declaration)
+            : null;
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Metano.Compiler.Analysis;
 using Metano.Compiler.IR;
@@ -10,14 +11,19 @@ namespace Metano.Compiler.Extraction;
 internal sealed class LocalFunctionCaptureAnalysis
 {
     private static readonly ConditionalWeakTable<
-        IrExtractionContext,
+        Compilation,
         LocalFunctionCaptureAnalysis
     > Analyses = new();
 
-    private readonly ConditionalWeakTable<SyntaxNode, HashSet<string>> _capturing = new();
+    // Context records compare by value: repeated extraction of a member shares facts,
+    // while different capabilities or reification results retain separate analyses.
+    private readonly ConditionalWeakTable<
+        SyntaxNode,
+        ConcurrentDictionary<IrExtractionContext, Lazy<HashSet<string>>>
+    > _capturing = new();
 
-    public static LocalFunctionCaptureAnalysis For(IrExtractionContext context) =>
-        Analyses.GetValue(context, static _ => new());
+    public static LocalFunctionCaptureAnalysis For(Compilation compilation) =>
+        Analyses.GetValue(compilation, static _ => new());
 
     public bool UsesContainingInstance(
         LocalFunctionStatementSyntax function,
@@ -36,21 +42,23 @@ internal sealed class LocalFunctionCaptureAnalysis
                 .LastOrDefault(lambda => lambda.Body is BlockSyntax)
             ?? function.SyntaxTree.GetRoot();
 
-        return _capturing
-            .GetValue(root, declaration =>
-                ContainingInstanceUsage.CapturingDeclarations(
-                    ExtractRoot(
-                        declaration,
-                        model,
-                        context with
-                        {
-                            DefersLocalFunctionCapture = true,
-                        }
-                    )
-                )
-            )
+        return CapturingDeclarations(root, model, context)
             .Contains(LocalFunctionFacts.DeclarationId(model, function));
     }
+
+    internal HashSet<string> CapturingDeclarations(
+        SyntaxNode root,
+        SemanticModel model,
+        IrExtractionContext context
+    ) =>
+        _capturing
+            .GetValue(root, static _ => new())
+            .GetOrAdd(context, inputs => new Lazy<HashSet<string>>(() =>
+                ContainingInstanceUsage.CapturingDeclarations(
+                    ExtractRoot(root, model, inputs with { DefersLocalFunctionCapture = true })
+                )
+            ))
+            .Value;
 
     private static IReadOnlyList<IrStatement> ExtractRoot(
         SyntaxNode root,

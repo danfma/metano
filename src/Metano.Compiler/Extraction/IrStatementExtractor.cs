@@ -358,11 +358,9 @@ public sealed partial class IrStatementExtractor(
                         Attributes = [],
                     },
                     !_context.DefersLocalFunctionCapture
-                        && _context.LocalFunctionCaptures.UsesContainingInstance(
-                            function,
-                            _semantic,
-                            _context
-                        ),
+                        && LocalFunctionCaptureAnalysis
+                            .For(_semantic.Compilation)
+                            .UsesContainingInstance(function, _semantic, _context),
                     LocalFunctionFacts.IsReferencedBeforeDeclaration(_semantic, function)
                 )
                 {
