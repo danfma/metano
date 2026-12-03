@@ -392,7 +392,7 @@ public static class PackageJsonWriter
     {
         var existing = root["imports"] as JsonObject;
 
-        var created = generated
+        var owned = generated
             .Where(entry => existing?.ContainsKey(entry.Key) != true)
             .Select(entry => entry.Key)
             .ToHashSet(StringComparer.Ordinal);
@@ -401,7 +401,7 @@ public static class PackageJsonWriter
 
         // Ownership is relative to the previous snapshot, not the new layout.
         // Remap intact owned entries before the shape-based additive merge,
-        // retaining old custom source-condition names for the consumer (#424).
+        // retaining old custom source-condition names with current targets (#424).
         foreach (var (key, mapping) in generated)
         {
             if (
@@ -411,20 +411,17 @@ public static class PackageJsonWriter
                 && JsonNode.DeepEquals(current, snapshot)
             )
             {
-                DropReplacedDefaultSourceCondition(current, next, sourceCondition);
-                MergeConditions(current, next);
+                RemapOwnedImport(current, next, sourceCondition);
+                owned.Add(key);
             }
         }
 
         SeedOrUpgradeImports(root, generated, sourceCondition);
 
-        foreach (var (key, mapping) in generated)
+        foreach (var (key, _) in generated)
         {
-            if (!created.Contains(key) && !recorded.ContainsKey(key))
-                continue;
-
-            if (JsonNode.DeepEquals(root["imports"]?[key], mapping))
-                recorded[key] = mapping?.DeepClone();
+            if (owned.Contains(key))
+                recorded[key] = root["imports"]?[key]?.DeepClone();
             else
                 recorded.Remove(key);
         }
@@ -433,6 +430,28 @@ public static class PackageJsonWriter
             root[GeneratedImportsField] = recorded;
         else
             root.Remove(GeneratedImportsField);
+    }
+
+    /// <summary>Every condition in an intact snapshot is writer-owned. Old custom source
+    /// names survive a rename (#424), but follow the current layout and stay recorded.</summary>
+    private static void RemapOwnedImport(
+        JsonObject current,
+        JsonObject next,
+        SourceCondition sourceCondition
+    )
+    {
+        foreach (var key in current.Select(entry => entry.Key).ToArray())
+        {
+            if (next.ContainsKey(key))
+                continue;
+
+            if (key == SourceCondition.DefaultName)
+                current.Remove(key);
+            else
+                current[key] = next[sourceCondition.Name]?.DeepClone();
+        }
+
+        MergeConditions(current, next);
     }
 
     /// <summary>

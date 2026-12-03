@@ -244,7 +244,11 @@ The isolated alias of this spec moved the problem but did not remove it.
   `package.json#metanoGeneratedImports` with a snapshot of each mapping actually created;
   only obsolete entries still equal to their snapshot may be pruned. An intact owned
   alias that keeps its name across a layout change MUST be updated to the new mapping
-  and its snapshot refreshed. Unmarked, retargeted, extended and partial host mappings
+  and its snapshot refreshed. On a simultaneous source-condition rename, an intact
+  writer-owned entry MUST drop the obsolete default `source` name; previous custom
+  names MUST survive (#424) but point to the new source target. The resulting entry,
+  including retained writer-created custom names, MUST remain recorded (W17-13).
+  Unmarked, retargeted, extended and partial host mappings
   MUST survive, even aliases to the same tree; choosing a preexisting alias MUST NOT
   claim it. Legacy manifests without a ledger MUST NOT have their existing named aliases
   adopted, even when the mapping matches generated output (W17-11). Consumers migrating

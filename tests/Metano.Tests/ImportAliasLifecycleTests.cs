@@ -9,6 +9,67 @@ public class ImportAliasLifecycleTests
     private readonly List<string> _roots = [];
 
     [Test]
+    [Arguments("source", "dev")]
+    [Arguments("dev", "dev2")]
+    public async Task OwnedAlias_LayoutAndConditionRename_RetainsCurrentOwnedTargets(
+        string previousCondition,
+        string nextCondition
+    )
+    {
+        var root = CreateRoot();
+        var files = new[] { new TsSourceFile("index.ts", []) };
+
+        await Assert
+            .That(SourceCondition.TryFrom(previousCondition, out var previous, out _))
+            .IsTrue();
+
+        await Assert.That(SourceCondition.TryFrom(nextCondition, out var next, out _)).IsTrue();
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "src"),
+            files,
+            importAlias: "app",
+            sourceCondition: previous
+        );
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            files,
+            importAlias: "app",
+            sourceCondition: next
+        );
+
+        var manifest = ReadManifest(root);
+
+        foreach (var key in new[] { "#app/*", "#app" })
+        {
+            var mapping = manifest["imports"]![key]!.AsObject();
+
+            await Assert
+                .That(mapping.Any(entry => entry.Value!.GetValue<string>().StartsWith("./src/")))
+                .IsFalse();
+
+            await Assert
+                .That(JsonNode.DeepEquals(mapping, manifest["metanoGeneratedImports"]?[key]))
+                .IsTrue();
+
+            if (previousCondition == "source")
+                await Assert.That(mapping.ContainsKey(previousCondition)).IsFalse();
+            else
+                await Assert
+                    .That(mapping[previousCondition]!.GetValue<string>())
+                    .IsEqualTo(mapping[nextCondition]!.GetValue<string>());
+        }
+
+        PackageJsonWriter.UpdateOrCreate(root, Path.Combine(root, "generated"), files);
+
+        await Assert.That(ReadManifest(root).ContainsKey("imports")).IsFalse();
+        await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+    }
+
+    [Test]
     public async Task SameOwnedAlias_IsUpdatedAfterOutputLayoutChanges()
     {
         var root = CreateRoot();

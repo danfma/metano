@@ -61,7 +61,9 @@ Do not manufacture ledger entries for aliases you want to keep consumer-managed.
 Legacy `#`/`#/*` keys retain their shape-based cleanup rule.
 
 Newly recorded, unmodified aliases follow layout changes even when the alias name stays
-the same. Retargeting a mapping or adding a condition releases ownership and preserves
+the same. If the source-condition name changes too, old custom condition names are kept
+but repointed to the new sources and remain tracked; an obsolete default `source` name
+is removed. Retargeting a mapping or adding a condition releases ownership and preserves
 the customized entry.
 
 ### Key packaging rules
