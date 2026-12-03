@@ -86,15 +86,16 @@ internal static class JsonUnmirroredContextOptions
             .NamedArguments.Where(argument =>
                 argument.Key != "UseStringEnumConverter" || !mirrorsStringEnums
             )
-            .SelectMany(argument => WarningsOf(attribute, argument));
+            .SelectMany(argument => WarningsOf(attribute, argument, mirrorsStringEnums));
     }
 
     /// <summary>One warning per unmirrored setting of one named argument.</summary>
     private static IEnumerable<MetanoDiagnostic> WarningsOf(
         AttributeData attribute,
-        KeyValuePair<string, TypedConstant> argument
+        KeyValuePair<string, TypedConstant> argument,
+        bool mirrorsStringEnums
     ) =>
-        UnmirroredSettingsOf(argument.Key, argument.Value)
+        UnmirroredSettingsOf(argument.Key, argument.Value, mirrorsStringEnums)
             .Select(setting =>
                 UnmirroredJsonWarning.Create(
                     Message(setting),
@@ -106,11 +107,19 @@ internal static class JsonUnmirroredContextOptions
     /// The names under which one named argument is reported: the option
     /// itself, or one <c>NumberHandling.&lt;flag&gt;</c> per unmirrored flag.
     /// </summary>
-    private static IEnumerable<string> UnmirroredSettingsOf(string option, TypedConstant value) =>
+    private static IEnumerable<string> UnmirroredSettingsOf(
+        string option,
+        TypedConstant value,
+        bool mirrorsStringEnums
+    ) =>
         option switch
         {
             JsonOptionNames.NumberHandling => UnmirroredNumberHandlingFlagsOf(value),
-            ConvertersOption => value.Values.All(IsMirroredConverter) ? [] : [option],
+            ConvertersOption => value.Values.All(converter =>
+                IsMirroredConverter(converter, mirrorsStringEnums)
+            )
+                ? []
+                : [option],
             MaxDepthOption => value.Value is 0 or MirroredMaxDepth ? [] : [option],
             JsonOptionNames.DefaultIgnoreCondition => IsMirroredIgnoreCondition(value)
                 ? []
@@ -133,11 +142,16 @@ internal static class JsonUnmirroredContextOptions
     /// <summary>
     /// <c>Metano.Interop.ReadOnlyJsArrayJsonConverter&lt;T&gt;</c>, which NativeAOT
     /// apps register per value-type element (spec 011 FR-056a), writes what the
-    /// TypeScript <c>array</c> descriptor writes, so listing it changes nothing.
+    /// TypeScript <c>array</c> descriptor writes, and built-in
+    /// <c>JsonStringEnumConverter</c> entries whose target enums emit matching
+    /// <c>[StringEnum]</c> wire names.
     /// </summary>
-    private static bool IsMirroredConverter(TypedConstant converter) =>
-        converter.Value is INamedTypeSymbol { Name: "ReadOnlyJsArrayJsonConverter", Arity: 1 } type
-        && type.ContainingNamespace?.ToDisplayString() == "Metano.Interop";
+    private static bool IsMirroredConverter(TypedConstant converter, bool mirrorsStringEnums) =>
+        (
+            converter.Value
+                is INamedTypeSymbol { Name: "ReadOnlyJsArrayJsonConverter", Arity: 1 } type
+            && type.ContainingNamespace?.ToDisplayString() == "Metano.Interop"
+        ) || BuiltinStringEnumConverter.MatchesContextConverter(converter, mirrorsStringEnums);
 
     /// <summary>
     /// <c>Never</c> (the default) and <c>WhenWritingNull</c> (the generated

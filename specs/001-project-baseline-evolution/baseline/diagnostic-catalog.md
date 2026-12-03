@@ -3,10 +3,14 @@
 ## Equivalent string-enum converters (#863)
 
 MS0037 excludes the built-in generic/non-generic `JsonStringEnumConverter` over
-`[StringEnum]` values equal to their .NET member names. It also excludes context
-`UseStringEnumConverter = true` when all reached enums have that shape. Numeric
-enums, renamed values and custom converters remain reported. Tests:
-`JsonUnmirroredOptionTests.ContextStringEnumOption_UsesReachedEnumWireNames`.
+`[StringEnum]` values whose emitted names match System.Text.Json's wire names
+(unrenamed member names or matching `[Name]` / `[JsonStringEnumMemberName]` pairs).
+It also excludes context `UseStringEnumConverter = true` and `Converters` entries
+when all reached (or targeted) enums have that shape. Numeric enums, one-sided
+renames and custom converters remain reported. Tests:
+`JsonUnmirroredOptionTests.ContextStringEnumOption_UsesReachedEnumWireNames`,
+`BuiltinStringEnumConverterWithMatchingMemberRenames_IsNotReported`,
+`ContextConvertersOptionWithBuiltinStringEnumConverter_UsesReachedEnumWireNames`.
 
 Metano's stable diagnostic contract. Source of truth: the diagnostic-code constants in the codebase
 (emitted via `src/Metano.Compiler/Diagnostics/`). Migrated from `old-spec/10-diagnostic-catalog.md` and

@@ -259,6 +259,7 @@ public class JsonUnmirroredOptionTests
     [Test]
     [Arguments("[StringEnum]", "", false)]
     [Arguments("[StringEnum]", "[Name(\"calm\")]", true)]
+    [Arguments("[StringEnum]", "[Name(\"calm\"), JsonStringEnumMemberName(\"calm\")]", false)]
     [Arguments("", "", true)]
     public async Task ContextStringEnumOption_UsesReachedEnumWireNames(
         string annotation,
@@ -281,6 +282,80 @@ public class JsonUnmirroredOptionTests
         );
 
         await Assert.That(diagnostics.Count).IsEqualTo(warns ? 1 : 0);
+    }
+
+    [Test]
+    [Arguments("JsonStringEnumConverter")]
+    [Arguments("JsonStringEnumConverter<AccountKind>")]
+    public async Task BuiltinStringEnumConverterWithMatchingMemberRenames_IsNotReported(
+        string converter
+    )
+    {
+        var diagnostics = UnmirroredOf(
+            $$"""
+            [Transpile, StringEnum]
+            [JsonConverter(typeof({{converter}}))]
+            public enum AccountKind
+            {
+                [Name("checking")]
+                [JsonStringEnumMemberName("checking")]
+                Checking,
+
+                [Name("savings")]
+                [JsonStringEnumMemberName("savings")]
+                Savings,
+            }
+
+            [Transpile]
+            public sealed record Account(AccountKind Kind);
+
+            [Transpile]
+            [JsonSerializable(typeof(Account))]
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task ContextConvertersOptionWithBuiltinStringEnumConverter_UsesReachedEnumWireNames()
+    {
+        var clean = UnmirroredOf(
+            """
+            [Transpile, StringEnum]
+            public enum Mood
+            {
+                [Name("calm")]
+                [JsonStringEnumMemberName("calm")]
+                Calm,
+                Loud,
+            }
+
+            [Transpile]
+            public sealed record Song(Mood Mood);
+
+            [Transpile]
+            [JsonSourceGenerationOptions(Converters = new[] { typeof(JsonStringEnumConverter) })]
+            [JsonSerializable(typeof(Song))]
+            """
+        );
+
+        var mismatched = UnmirroredOf(
+            """
+            [Transpile, StringEnum]
+            public enum Mood { [Name("calm")] Calm, Loud }
+
+            [Transpile]
+            public sealed record Song(Mood Mood);
+
+            [Transpile]
+            [JsonSourceGenerationOptions(Converters = new[] { typeof(JsonStringEnumConverter<Mood>) })]
+            [JsonSerializable(typeof(Song))]
+            """
+        );
+
+        await Assert.That(clean).IsEmpty();
+        await Assert.That(mismatched.Count).IsEqualTo(1);
     }
 
     // A numeric enum's descriptor writes numbers, the converter names.
