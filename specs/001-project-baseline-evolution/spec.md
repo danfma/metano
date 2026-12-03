@@ -2228,8 +2228,12 @@ accepted input grammar.
   additions MUST clamp month ends and enforce .NET's year range; fractional additions
   MUST truncate to ticks, `TimeOnly` MUST wrap, and `TimeSpan` arithmetic MUST check
   signed-64-bit overflow and round scaling to nearest-even ticks. Unmapped Temporal
-  instance calls and non-matching property reads MUST report MS0083 rather than silently
+  instance/static calls and non-matching property reads MUST report MS0083 rather than silently
   assume a same-named JS member. Matching native property reads are excluded.
+  Typed `Equals` on DateOnly/TimeOnly/DateTime MUST map to native `equals`; the
+  DateTimeOffset overload remains diagnosed because ZonedDateTime equality includes
+  its zone. Unmapped CompareTo and culture-sensitive parameterless date/time ToString
+  remain diagnosed; the mapped TimeSpan ToString does not warn.
   `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
   named methods, not arithmetic operators or the existing DateTimeKind limitation.
   Offset tick/unit arithmetic MUST use elapsed time across DST; `UtcNow` MUST use

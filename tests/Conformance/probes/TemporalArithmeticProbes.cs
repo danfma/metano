@@ -4,6 +4,13 @@ namespace Conformance;
 
 public static class TemporalArithmeticProbes
 {
+    public static string TypedEquality() =>
+        new DateOnly(2024, 1, 1).Equals(new DateOnly(2024, 1, 1)).ToString()
+        + "|"
+        + new TimeOnly(1, 2).Equals(new TimeOnly(1, 3)).ToString()
+        + "|"
+        + new DateTime(2024, 1, 1).Equals(new DateTime(2024, 1, 1)).ToString();
+
     public static string DateTimeUpperFractionalEdge()
     {
         try

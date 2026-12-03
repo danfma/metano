@@ -47,7 +47,7 @@ public static partial class IrToTsExpressionBridge
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
-                MatchingTemporalProperties.ContainsKey(call.Origin?.DeclaringTypeFullName ?? "")
+                IsTemporalType(call.Origin?.DeclaringTypeFullName ?? "")
                     ? DiagnosticCodes.UnmappedTemporalMember
                     : DiagnosticCodes.UnsupportedFeature,
                 $"'{call.Origin?.DeclaringTypeFullName}.{call.Origin?.MemberName}' takes 'out' "

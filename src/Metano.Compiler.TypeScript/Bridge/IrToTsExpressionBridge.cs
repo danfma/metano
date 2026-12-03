@@ -1019,7 +1019,7 @@ public static partial class IrToTsExpressionBridge
             if (mapped is not null)
                 return WithCollectionResultSlots(mapped, ma.Origin, context);
 
-            if (IsForeignStaticData(ma.Origin))
+            if (IsForeignStaticData(ma.Origin) && !IsTemporalType(ma.Origin.DeclaringTypeFullName))
                 ReportUnmappedForeignStaticRead(ma.Origin);
 
             ReportUnmappedCollectionMember(ma.Origin, "read");
@@ -1486,7 +1486,7 @@ public static partial class IrToTsExpressionBridge
                 );
             }
 
-            if (IsForeignStatic(call.Origin))
+            if (IsForeignStatic(call.Origin) && !IsTemporalType(call.Origin.DeclaringTypeFullName))
                 ReportUnmappedForeignStaticCall(call.Origin);
 
             ReportUnmappedCollectionMember(call.Origin, "call");

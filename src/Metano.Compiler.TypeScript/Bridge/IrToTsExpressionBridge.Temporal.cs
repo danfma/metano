@@ -70,11 +70,18 @@ public static partial class IrToTsExpressionBridge
         ("System.DateTime", "ToLocalTime"),
     ];
 
+    private static bool IsTemporalType(string typeName) =>
+        MatchingTemporalProperties.ContainsKey(typeName);
+
     private static void ReportUnmappedTemporalCall(IrMemberOrigin? member) =>
         ReportUnmappedTemporalMember(member, "call", isPropertyRead: false);
 
-    private static void ReportUnmappedTemporalRead(IrMemberOrigin? member) =>
-        ReportUnmappedTemporalMember(member, "read", isPropertyRead: true);
+    private static void ReportUnmappedTemporalRead(IrMemberOrigin? member)
+    {
+        // Method accesses are diagnosed by the invocation, not once again as a read.
+        if (member?.ParameterTypes is null)
+            ReportUnmappedTemporalMember(member, "read", isPropertyRead: true);
+    }
 
     private static void ReportUnmappedTemporalMember(
         IrMemberOrigin? member,
@@ -83,7 +90,7 @@ public static partial class IrToTsExpressionBridge
     )
     {
         if (
-            member is null or { IsStatic: true }
+            member is null
             || !MatchingTemporalProperties.TryGetValue(
                 member.DeclaringTypeFullName,
                 out var matchingProperties
@@ -91,7 +98,9 @@ public static partial class IrToTsExpressionBridge
             || ExtractorReportedTemporalMembers.Contains(
                 (member.DeclaringTypeFullName, member.MemberName)
             )
-            || (isPropertyRead && matchingProperties.Contains(member.MemberName))
+            || (
+                isPropertyRead && !member.IsStatic && matchingProperties.Contains(member.MemberName)
+            )
         )
             return;
 

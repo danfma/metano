@@ -642,7 +642,7 @@ public static class DiagnosticCodes
     /// lowered family's tag accessor and declares its own <c>kind</c> member.</summary>
     public const string ClosedFamilyTagSuppressed = "MS0073";
 
-    /// <summary>MS0083 — a Temporal-backed BCL instance member has no supported
+    /// <summary>MS0083 — a Temporal-backed BCL instance or static member has no supported
     /// TypeScript mapping. Matching native properties are excluded; an unmapped
     /// call or read would otherwise silently target a nonexistent or incompatible
     /// JavaScript member (#864, FR-117).</summary>
