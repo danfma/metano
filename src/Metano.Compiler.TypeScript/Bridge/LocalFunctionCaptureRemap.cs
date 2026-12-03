@@ -2,7 +2,10 @@ using Metano.Compiler.IR;
 
 namespace Metano.Compiler.TypeScript.Bridge;
 
-/// <summary>Remap only local declarations in lists owned by the JSX prop rewrite.</summary>
+/// <summary>
+/// Remap only local declarations in fresh, unpublished lists exclusively owned by
+/// the JSX prop rewrite. Never track a shared input-IR list or apply after publication.
+/// </summary>
 internal sealed class LocalFunctionCaptureRemap
 {
     private readonly List<(List<IrStatement> Body, int Index)> _declarations = [];

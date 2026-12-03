@@ -239,6 +239,13 @@ public static class IrToTsJsxComponentBridge
         );
         var referenced = new HashSet<string>(StringComparer.Ordinal);
         var locals = new LocalFunctionCaptureRemap();
+
+        // RewriteList allocates every tracked body list, including branches, lambda
+        // bodies and local-function bodies; none aliases a list in the input IR.
+        // The rebuilt records and lists are exclusively owned here and unpublished
+        // until this method returns. CapturingDeclarations only reads them, so Apply
+        // may replace local declarations in these lists before publishing the result.
+        // Keep this invariant if the walker ever starts reusing unchanged body lists.
         var rewritten = RewriteList(body, propNames, referenced, locals);
         var capturing = ContainingInstanceUsage.CapturingDeclarations(rewritten);
         locals.Apply(capturing);
