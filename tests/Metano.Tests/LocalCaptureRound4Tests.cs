@@ -19,7 +19,9 @@ public class LocalCaptureRound4Tests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+
         await Assert.That(files["repo.ts"]).DoesNotContain("$typeArgs");
+
         await Assert
             .That(files["repo.ts"])
             .Contains("function f(): T | null {\n      return null;\n    }");

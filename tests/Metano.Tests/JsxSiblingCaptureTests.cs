@@ -5,14 +5,31 @@ namespace Metano.Tests;
 public class JsxSiblingCaptureTests
 {
     [Test]
-    [Arguments("string Read() => \"ok\";", "Read()")]
-    [Arguments("string Read() => Label;", "Read()")]
-    [Arguments("string Read() => Label; string Outer() => Read();", "Outer()")]
+    [Arguments(
+        "string Read() => \"ok\";",
+        "Read()",
+        "function read(): string {\n      return \"ok\";\n    }"
+    )]
+    [Arguments(
+        "string Read() => Label;",
+        "Read()",
+        "function read(): string {\n      return props$label;\n    }"
+    )]
+    [Arguments(
+        "string Read() => Label; string Outer() => Read();",
+        "Outer()",
+        "function read(): string {\n      return props$label;\n    }\n\n    function outer(): string {\n      return read();\n    }"
+    )]
     [Arguments(
         "System.Collections.Generic.IEnumerable<string> Read() { yield return \"ok\"; }",
-        "string.Join(\",\", Read())"
+        "string.Join(\",\", Read())",
+        "function* read(): Generator<string> {\n      yield \"ok\";\n    }"
     )]
-    public async Task JsxSiblingIdentity_DoesNotInventCapture(string declaration, string value)
+    public async Task JsxSiblingIdentity_DoesNotInventCapture(
+        string declaration,
+        string value,
+        string expected
+    )
     {
         var (files, diagnostics) = TranspileHelper.TranspileJsxWithDiagnostics(
             $$"""
@@ -36,6 +53,10 @@ public class JsxSiblingCaptureTests
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
 
-        await Assert.That(files["panel.tsx"]).Contains("function");
+        await Assert.That(files["panel.tsx"]).Contains(expected);
+
+        await Assert
+            .That(files["panel.tsx"])
+            .Contains("const read = (): string => {\n      return this.toString();\n    };");
     }
 }

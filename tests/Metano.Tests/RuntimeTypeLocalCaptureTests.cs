@@ -33,12 +33,36 @@ public class RuntimeTypeLocalCaptureTests
     }
 
     [Test]
-    [Arguments("bool Make() => o is T { };")]
-    [Arguments("T? Make() => default(T);")]
-    [Arguments("Inner<T> Make() => default;")]
-    [Arguments("System.Collections.Generic.IEnumerable<T?> Make() { yield return default(T); }")]
-    [Arguments("object? Make() { System.Func<T?> read = static () => default(T); return read(); }")]
-    public async Task MethodAndConstructorDescriptors_DoNotCapture(string declaration)
+    [Arguments(
+        "bool Make() => o is T { };",
+        "function make(): boolean {\n      return isType(o, ($typeArgs?.[0] ?? UnknownType));\n    }",
+        "function make(): boolean {\n      return isType(o, T$type);\n    }"
+    )]
+    [Arguments(
+        "T? Make() => default(T);",
+        "function make(): T | null {\n      return (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n    }",
+        "function make(): T | null {\n      return null;\n    }"
+    )]
+    [Arguments(
+        "Inner<T> Make() => default;",
+        "function make(): Inner<T> {\n      return Inner.$default<T>([($typeArgs?.[0] ?? UnknownType)]);\n    }",
+        "function make(): Inner<T> {\n      return Inner.$default<T>([T$type]);\n    }"
+    )]
+    [Arguments(
+        "System.Collections.Generic.IEnumerable<T?> Make() { yield return default(T); }",
+        "function* make(): Generator<T | null> {\n      yield (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n    }",
+        "function* make(): Generator<T | null> {\n      yield null;\n    }"
+    )]
+    [Arguments(
+        "object? Make() { System.Func<T?> read = static () => default(T); return read(); }",
+        "function make(): Object | null {\n      const read = () => (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n\n      return read();\n    }",
+        "function make(): Object | null {\n      const read = () => null;\n\n      return read();\n    }"
+    )]
+    public async Task MethodAndConstructorDescriptors_DoNotCapture(
+        string declaration,
+        string constructorSnippet,
+        string methodSnippet
+    )
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
@@ -57,7 +81,8 @@ public class RuntimeTypeLocalCaptureTests
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
 
-        await Assert.That(files["box.ts"]).DoesNotContain("const make =");
+        await Assert.That(files["box.ts"]).Contains(constructorSnippet);
+        await Assert.That(files["box.ts"]).Contains(methodSnippet);
     }
 
     [Test]
@@ -89,6 +114,8 @@ public class RuntimeTypeLocalCaptureTests
 
     [Test]
     [Arguments("bool Check() => o is T { };", "return Check();", "")]
+    [Arguments("T Check() => (T)o;", "return Check();", "where T : class")]
+    [Arguments("T Check() => unchecked((T)o);", "return Check();", "where T : class")]
     [Arguments(
         "bool Check() => o is System.Collections.Generic.List<T> { Count: > 0 };",
         "return Check();",
