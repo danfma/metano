@@ -399,15 +399,20 @@ public static class PackageJsonWriter
         var recorded = root[GeneratedImportsField] as JsonObject ?? new JsonObject();
 
         // Ownership is relative to the previous snapshot, not the new layout.
-        // Remap intact owned entries before the shape-based additive merge.
+        // Remap intact owned entries before the shape-based additive merge,
+        // retaining old custom source-condition names for the consumer (#424).
         foreach (var (key, mapping) in generated)
         {
             if (
-                existing is not null
+                existing?[key] is JsonObject current
+                && mapping is JsonObject next
                 && recorded[key] is JsonObject snapshot
-                && JsonNode.DeepEquals(existing[key], snapshot)
+                && JsonNode.DeepEquals(current, snapshot)
             )
-                existing[key] = mapping?.DeepClone();
+            {
+                DropReplacedDefaultSourceCondition(current, next, sourceCondition);
+                MergeConditions(current, next);
+            }
         }
 
         SeedOrUpgradeImports(root, generated, sourceCondition);
