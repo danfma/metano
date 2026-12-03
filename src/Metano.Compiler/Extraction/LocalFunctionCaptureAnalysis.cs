@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using Metano.Compiler.Analysis;
 using Metano.Compiler.IR;
@@ -25,7 +26,7 @@ internal sealed class LocalFunctionCaptureAnalysis
     // reporting, suppressed in ExtractRoot, and are not extraction inputs.
     private readonly ConditionalWeakTable<
         SyntaxNode,
-        ConcurrentDictionary<IrExtractionContext, Lazy<HashSet<string>>>
+        ConcurrentDictionary<IrExtractionContext, Lazy<FrozenSet<string>>>
     > _capturing = new();
 
     public static LocalFunctionCaptureAnalysis For(Compilation compilation) =>
@@ -52,18 +53,27 @@ internal sealed class LocalFunctionCaptureAnalysis
             .Contains(LocalFunctionFacts.DeclarationId(model, function));
     }
 
-    internal HashSet<string> CapturingDeclarations(
+    internal IReadOnlySet<string> CapturingDeclarations(
         SyntaxNode root,
         SemanticModel model,
         IrExtractionContext context
     ) =>
         _capturing
             .GetValue(root, static _ => new())
-            .GetOrAdd(context, inputs => new Lazy<HashSet<string>>(
+            .GetOrAdd(context, inputs => new Lazy<FrozenSet<string>>(
                 () =>
-                    ContainingInstanceUsage.CapturingDeclarations(
-                        ExtractRoot(root, model, inputs with { DefersLocalFunctionCapture = true })
-                    ),
+                    ContainingInstanceUsage
+                        .CapturingDeclarations(
+                            ExtractRoot(
+                                root,
+                                model,
+                                inputs with
+                                {
+                                    DefersLocalFunctionCapture = true,
+                                }
+                            )
+                        )
+                        .ToFrozenSet(StringComparer.Ordinal),
                 LazyThreadSafetyMode.PublicationOnly
             ))
             .Value;

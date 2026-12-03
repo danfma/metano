@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Metano.Compiler.Extraction;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -48,6 +49,7 @@ public class LocalCaptureCacheTests
         );
 
         await Assert.That(first.Count).IsEqualTo(1);
+        await Assert.That(first is FrozenSet<string>).IsTrue();
         await Assert.That(ReferenceEquals(first, repeated)).IsTrue();
         await Assert.That(ReferenceEquals(first, different)).IsFalse();
         await Assert.That(different).IsEmpty();
