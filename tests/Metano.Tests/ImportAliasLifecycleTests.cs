@@ -11,6 +11,7 @@ public class ImportAliasLifecycleTests
     [Test]
     [Arguments("source", "dev")]
     [Arguments("dev", "dev2")]
+    [Arguments("dev", "source")]
     public async Task OwnedAlias_LayoutAndConditionRename_RetainsCurrentOwnedTargets(
         string previousCondition,
         string nextCondition
@@ -107,6 +108,123 @@ public class ImportAliasLifecycleTests
 
         await Assert.That(ReadManifest(root).ContainsKey("imports")).IsFalse();
         await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+    }
+
+    [Test]
+    public async Task OwnedAlias_RemapRetainsOnlyObsoleteSourceConditions()
+    {
+        var root = CreateRoot();
+        var files = new[] { new TsSourceFile("index.ts", []) };
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "src"),
+            files,
+            importAlias: "app"
+        );
+
+        var manifest = ReadManifest(root);
+
+        // Simulate intact provenance from an older writer with obsolete conditions.
+        foreach (var key in new[] { "#app/*", "#app" })
+        {
+            var mapping = manifest["imports"]![key]!.AsObject();
+            mapping["old-source"] = mapping["default"]!.DeepClone();
+            mapping["old-import"] = mapping["import"]!.DeepClone();
+            mapping["old-types"] = mapping["types"]!.DeepClone();
+            mapping["old-disabled"] = null;
+            manifest["metanoGeneratedImports"]![key] = mapping.DeepClone();
+        }
+
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            files,
+            importAlias: "app"
+        );
+
+        var updated = ReadManifest(root);
+
+        foreach (var key in new[] { "#app/*", "#app" })
+        {
+            var mapping = updated["imports"]![key]!.AsObject();
+
+            await Assert
+                .That(JsonNode.DeepEquals(mapping["old-source"], mapping["source"]))
+                .IsTrue();
+
+            await Assert.That(mapping.ContainsKey("old-import")).IsFalse();
+            await Assert.That(mapping.ContainsKey("old-types")).IsFalse();
+            await Assert.That(mapping.ContainsKey("old-disabled")).IsFalse();
+
+            await Assert
+                .That(JsonNode.DeepEquals(mapping, updated["metanoGeneratedImports"]![key]))
+                .IsTrue();
+        }
+
+        PackageJsonWriter.UpdateOrCreate(root, Path.Combine(root, "generated"), files);
+
+        await Assert.That(ReadManifest(root).ContainsKey("imports")).IsFalse();
+        await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+    }
+
+    [Test]
+    public async Task ConsumerMappingEqualToNewLayout_ReleasesOwnershipAndIsNeverReadopted()
+    {
+        var root = CreateRoot();
+        var files = new[] { new TsSourceFile("index.ts", []) };
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "src"),
+            files,
+            importAlias: "app"
+        );
+
+        var manifest = ReadManifest(root);
+
+        foreach (var key in new[] { "#app/*", "#app" })
+        {
+            var mapping = manifest["imports"]![key]!.AsObject();
+
+            foreach (var condition in new[] { "source", "bun", "default" })
+                mapping[condition] = mapping[condition]!
+                    .GetValue<string>()
+                    .Replace("./src/", "./generated/");
+        }
+
+        var consumerImports = manifest["imports"]!.DeepClone();
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            files,
+            importAlias: "app"
+        );
+
+        await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+
+        await Assert
+            .That(JsonNode.DeepEquals(ReadManifest(root)["imports"], consumerImports))
+            .IsTrue();
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            files,
+            importAlias: "app"
+        );
+
+        await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+
+        PackageJsonWriter.UpdateOrCreate(root, Path.Combine(root, "generated"), files);
+
+        await Assert
+            .That(JsonNode.DeepEquals(ReadManifest(root)["imports"], consumerImports))
+            .IsTrue();
     }
 
     [Test]

@@ -1,6 +1,4 @@
 using Metano.Compiler.Diagnostics;
-using Metano.Compiler.IR;
-using Metano.Compiler.TypeScript.Bridge;
 
 namespace Metano.Tests;
 
@@ -24,35 +22,32 @@ public class TemporalArithmeticTests
     }
 
     [Test]
-    public async Task MemberCallee_KeepsMaterializedCallPrelude()
+    public async Task UnmappedTemporalReceiver_StillReportsBesideItsInvocation()
     {
-        var owner = new IrTypeReference("Factory");
-
-        var declaringType = new IrNamedTypeRef(
-            "Factory",
-            Semantics: new IrNamedTypeSemantics(IrNamedTypeKind.Class, IsTranspilable: true)
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static string Text(DateTime date) => date.Date.ToLongDateString();
+            }
+            """
         );
 
-        var callee = new IrMemberAccess(new IrIdentifier("discarded"), "Invoke")
-        {
-            BoundStaticCall = new IrBoundStaticCall(
-                owner,
-                declaringType,
-                IsContainerless: false,
-                HasExtensionMembers: false,
-                MaterializedCall: new IrCallExpression(new IrIdentifier("createDelegate"), [])
-            ),
-        };
+        var temporal = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnmappedTemporalMember)
+            .ToArray();
 
-        var mapped = IrToTsExpressionBridge.Map(
-            new IrCallExpression(callee, []),
-            IrToTsBridgeContext.For(null)
-        );
+        await Assert.That(temporal.Length).IsEqualTo(2);
 
-        var text = new Metano.Compiler.TypeScript.Printer().PrintExpressionFragment(mapped);
+        await Assert
+            .That(temporal.Single(d => d.Message.Contains("System.DateTime.Date'")).Message)
+            .Contains("emitted read");
 
-        await Assert.That(text).Contains("createDelegate()");
-        await Assert.That(text).DoesNotContain("discarded");
+        await Assert
+            .That(temporal.Single(d => d.Message.Contains("ToLongDateString")).Message)
+            .Contains("emitted call");
     }
 
     [Test]

@@ -248,9 +248,14 @@ The isolated alias of this spec moved the problem but did not remove it.
   writer-owned entry MUST drop the obsolete default `source` name; previous custom
   names MUST survive (#424) but point to the new source target. The resulting entry,
   including retained writer-created custom names, MUST remain recorded (W17-13).
+  Only obsolete condition keys whose snapshot value equals the old source target
+  (`default`/`bun`) may be re-pointed; other obsolete writer-created conditions MUST
+  be removed (W17-14).
   Unmarked, retargeted, extended and partial host mappings
   MUST survive, even aliases to the same tree; choosing a preexisting alias MUST NOT
-  claim it. Legacy manifests without a ledger MUST NOT have their existing named aliases
+  claim it. A consumer-modified mapping MUST leave the ledger even if it equals the
+  newly generated mapping, and MUST NOT be re-adopted on subsequent runs (#866, W17-14).
+  Legacy manifests without a ledger MUST NOT have their existing named aliases
   adopted, even when the mapping matches generated output (W17-11). Consumers migrating
   to 5.0 must review/remove obsolete aliases themselves; removing an entry and regenerating
   lets the writer create and track its replacement. Legacy `#`/`#/*` entries retain

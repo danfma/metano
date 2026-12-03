@@ -986,16 +986,23 @@ public static partial class IrToTsExpressionBridge
                 ? groupFastPath
                 : AccessedMemberName(ma);
 
+        var receiverContext = context.TemporalCallTarget is null
+            ? context
+            : context with
+            {
+                TemporalCallTarget = null,
+            };
+
         // `[Branded]` value read: the companion lowers the wrapper to
         // `T = primitive & { __brand }`, so the receiver already IS the
         // wrapped value — `id.Value` → `id`, `id.Value.Length` → `id.length`
         // (ADR-0005). The receiver is the value read, so it is not
         // null-tolerant.
         if (ma.Origin is { IsBrandedValueMember: true })
-            return Map(ma.Target, context);
+            return Map(ma.Target, receiverContext);
 
         var loweredTarget = ClosedSelfLowering.ProtectedReceiver(
-            MapNullTolerant(ma.Target, context),
+            MapNullTolerant(ma.Target, receiverContext),
             ma,
             context.ClosedSelf
         );

@@ -411,7 +411,7 @@ public static class PackageJsonWriter
                 && JsonNode.DeepEquals(current, snapshot)
             )
             {
-                RemapOwnedImport(current, next, sourceCondition);
+                RemapOwnedImport(current, next, snapshot, sourceCondition);
                 owned.Add(key);
             }
         }
@@ -432,23 +432,30 @@ public static class PackageJsonWriter
             root.Remove(GeneratedImportsField);
     }
 
-    /// <summary>Every condition in an intact snapshot is writer-owned. Old custom source
-    /// names survive a rename (#424), but follow the current layout and stay recorded.</summary>
+    /// <summary>Old custom conditions targeting the snapshot's source survive a rename
+    /// (#424) with the current source target; other obsolete writer-owned keys are removed.</summary>
     private static void RemapOwnedImport(
         JsonObject current,
         JsonObject next,
+        JsonObject snapshot,
         SourceCondition sourceCondition
     )
     {
+        var oldSourceTarget = snapshot["default"] ?? snapshot[BunCondition];
+
         foreach (var key in current.Select(entry => entry.Key).ToArray())
         {
             if (next.ContainsKey(key))
                 continue;
 
-            if (key == SourceCondition.DefaultName)
-                current.Remove(key);
-            else
+            if (
+                key != SourceCondition.DefaultName
+                && oldSourceTarget is not null
+                && JsonNode.DeepEquals(snapshot[key], oldSourceTarget)
+            )
                 current[key] = next[sourceCondition.Name]?.DeepClone();
+            else
+                current.Remove(key);
         }
 
         MergeConditions(current, next);

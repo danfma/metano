@@ -1,8 +1,98 @@
+using Metano.Compiler.IR;
+using Metano.Compiler.TypeScript.Bridge;
+
 namespace Metano.Tests;
 
 /// <summary>FR-066 / #696: erased static calls still trigger their source owner.</summary>
 public class LazyStaticCallTriggerTests
 {
+    [Test]
+    public async Task MemberCallee_KeepsMaterializedCallPrelude()
+    {
+        var owner = new IrTypeReference("Factory");
+
+        var declaringType = new IrNamedTypeRef(
+            "Factory",
+            Semantics: new IrNamedTypeSemantics(IrNamedTypeKind.Class, IsTranspilable: true)
+        );
+
+        var callee = new IrMemberAccess(new IrIdentifier("discarded"), "Invoke")
+        {
+            BoundStaticCall = new IrBoundStaticCall(
+                owner,
+                declaringType,
+                IsContainerless: false,
+                HasExtensionMembers: false,
+                MaterializedCall: new IrCallExpression(new IrIdentifier("createDelegate"), [])
+            ),
+        };
+
+        var mapped = IrToTsExpressionBridge.Map(
+            new IrCallExpression(callee, []),
+            IrToTsBridgeContext.For(null)
+        );
+
+        var text = new Metano.Compiler.TypeScript.Printer().PrintExpressionFragment(mapped);
+
+        await Assert.That(text).Contains("createDelegate()");
+        await Assert.That(text).DoesNotContain("discarded");
+    }
+
+    [Test]
+    public async Task StaticDelegateCallee_KeepsItsOwnersInitializationGuard()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System;
+            [Transpile]
+            public class LazyDelegate
+            {
+                public static Func<int, int> Callback;
+                static LazyDelegate() { Callback = x => x + 1; }
+            }
+            [Transpile]
+            public static class Calls
+            {
+                public static int Run() => LazyDelegate.Callback(4);
+            }
+            """
+        );
+
+        await Assert.That(files["calls.ts"]).Contains("return LazyDelegate.callback(4);");
+
+        await Assert
+            .That(files["lazy-delegate.ts"])
+            .Contains(
+                "static get callback(): (arg: number) => number {\n    LazyDelegate.#$init();"
+            );
+    }
+
+    [Test]
+    public async Task ShadowedModuleDelegateCallee_UsesItsImportAlias()
+    {
+        var output = TranspileHelper.Transpile(
+            """
+            using System;
+            [Transpile, NoContainer]
+            public static class Callbacks
+            {
+                public static Func<int> Callback = () => 7;
+            }
+            [Transpile]
+            public class Caller
+            {
+                public int Result = Callbacks.Callback();
+                public int Value;
+                public Caller(int callback) { Value = callback; }
+            }
+            """
+        )["caller.ts"];
+
+        await Assert.That(output).Contains("callback as callback$1");
+        await Assert.That(output).Contains("this.result = callback$1();");
+        await Assert.That(output).DoesNotContain("this.result = callback();");
+    }
+
     [Test]
     public async Task InlineCall_BindsArgumentsBeforeTriggeringTheOwner()
     {

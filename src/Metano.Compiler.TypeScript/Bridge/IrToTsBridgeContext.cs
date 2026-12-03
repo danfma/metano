@@ -72,7 +72,8 @@ internal sealed record IrToTsBridgeContext(
     public ClosedSelfLowering? ClosedSelf { get; init; }
 
     /// <summary>The exact access being mapped as a call target: its invocation already
-    /// reports an unmapped Temporal member. Receiver and method-group reads still report.</summary>
+    /// reports an unmapped Temporal member. Cleared before mapping its receiver, so receiver
+    /// and method-group reads still report.</summary>
     public IrMemberAccess? TemporalCallTarget { get; init; }
 
     /// <summary>
