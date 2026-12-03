@@ -59,6 +59,7 @@ public class LocalCaptureCacheTests
     public async Task FailedCaptureExtraction_IsRetriedInsteadOfCachingTheException()
     {
         var tree = CSharpSyntaxTree.ParseText("class Counter { }");
+
         var compilation = CSharpCompilation.Create(
             "FailedCaptureCache",
             [tree],
@@ -98,6 +99,7 @@ public class LocalCaptureCacheTests
         var tree = CSharpSyntaxTree.ParseText("class A { }");
         var foreign = CSharpSyntaxTree.ParseText("class B { void Run() { void L() { } } }");
         var compilation = CSharpCompilation.Create("ForeignDeclarationId", [tree]);
+
         var local = foreign
             .GetRoot()
             .DescendantNodes()
@@ -107,8 +109,9 @@ public class LocalCaptureCacheTests
         await Assert
             .That(() => LocalFunctionFacts.DeclarationId(compilation.GetSemanticModel(tree), local))
             .Throws<InvalidOperationException>()
-            .WithMessageContaining("Local function 'L'")
-            .WithMessageContaining("outside the semantic model's compilation");
+            .WithMessageContaining(
+                "Local function 'L' belongs to a syntax tree outside the semantic model's compilation."
+            );
     }
 
     [Test]
