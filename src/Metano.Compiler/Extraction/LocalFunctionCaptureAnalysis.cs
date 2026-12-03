@@ -17,6 +17,12 @@ internal sealed class LocalFunctionCaptureAnalysis
 
     // Context records compare by value: repeated extraction of a member shares facts,
     // while different capabilities or reification results retain separate analyses.
+    // The host keeps primary-constructor facts fixed for the root's containing type
+    // and delegate/reachability policies fixed for the compilation. Context resolvers
+    // and callbacks must likewise remain stable during extraction. Under that invariant,
+    // capture facts depend only on (root, model, context); equivalent semantic models
+    // of the same compilation tree share facts. Ambient diagnostic sinks affect only
+    // reporting, suppressed in ExtractRoot, and are not extraction inputs.
     private readonly ConditionalWeakTable<
         SyntaxNode,
         ConcurrentDictionary<IrExtractionContext, Lazy<HashSet<string>>>
@@ -53,10 +59,12 @@ internal sealed class LocalFunctionCaptureAnalysis
     ) =>
         _capturing
             .GetValue(root, static _ => new())
-            .GetOrAdd(context, inputs => new Lazy<HashSet<string>>(() =>
-                ContainingInstanceUsage.CapturingDeclarations(
-                    ExtractRoot(root, model, inputs with { DefersLocalFunctionCapture = true })
-                )
+            .GetOrAdd(context, inputs => new Lazy<HashSet<string>>(
+                () =>
+                    ContainingInstanceUsage.CapturingDeclarations(
+                        ExtractRoot(root, model, inputs with { DefersLocalFunctionCapture = true })
+                    ),
+                LazyThreadSafetyMode.PublicationOnly
             ))
             .Value;
 

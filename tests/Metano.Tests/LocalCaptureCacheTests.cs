@@ -54,6 +54,43 @@ public class LocalCaptureCacheTests
     }
 
     [Test]
+    public async Task FailedCaptureExtraction_IsRetriedInsteadOfCachingTheException()
+    {
+        var tree = CSharpSyntaxTree.ParseText("class Counter { }");
+        var compilation = CSharpCompilation.Create(
+            "FailedCaptureCache",
+            [tree],
+            TranspileHelper.BaseReferences,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var model = compilation.GetSemanticModel(tree);
+        var root = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().Single();
+        var analysis = LocalFunctionCaptureAnalysis.For(compilation);
+
+        var first = CaptureFailure();
+        var repeated = CaptureFailure();
+
+        await Assert.That(first.Message).Contains("Unsupported local-function capture root");
+        await Assert.That(repeated.Message).IsEqualTo(first.Message);
+        await Assert.That(ReferenceEquals(first, repeated)).IsFalse();
+
+        InvalidOperationException CaptureFailure()
+        {
+            try
+            {
+                analysis.CapturingDeclarations(root, model, IrExtractionContext.Empty);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return exception;
+            }
+
+            throw new InvalidOperationException("Expected unsupported capture root to fail.");
+        }
+    }
+
+    [Test]
     public async Task DeclarationIds_DistinguishTreesWithIdenticalPathsAndSpans()
     {
         var first = CSharpSyntaxTree.ParseText(
