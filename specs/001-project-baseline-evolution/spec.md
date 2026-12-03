@@ -2226,6 +2226,10 @@ Product requirements added after the migration (normative; each one is traced by
   round trips MUST restore instances whose discriminants agree with the registered wire tags.
   No per-instance field, closure or runtime mapping is introduced. Dart retains its existing
   abstract-class shape. This STJ-tagged TypeScript shape change belongs to the 5.0 major release.
+  An unusable STJ discriminator (empty or `constructor`) MUST suppress the union with
+  `MS0073`, preserving the abstract-class shape without a generated tag getter. The JSON
+  wire name MUST NOT be replaced. The same `IsUsableConfiguredName(string?)` predicate
+  validates the STJ name, the configuration diagnostic and the configuration fallback.
   Tests: `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes`.
 
   Amendment #862 (W17-2): `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` on
@@ -2234,11 +2238,14 @@ Product requirements added after the migration (normative; each one is traced by
   intermediate and nested cases inherit the root configuration. A collision at the
   configured name still suppresses the union with `MS0073`. The annotation is not
   inherited, does not infer a closed family, and has no effect on JSON or Dart.
-  `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty, null or
-  unusable class-member name (`constructor`, `prototype`),
+  `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty or null
+  name, the unusable class-member name `constructor`,
   an ineffective position (a non-closed class, intermediate family or case), or conflicting
   STJ metadata MUST report warning `MS0075` at the attribute. Invalid names fall back to
   `kind`; ineffective placements are ignored; STJ continues to win on a configured root.
+  Ineffective position MUST be checked before name validity. The rule does not reject
+  `prototype`: an instance getter of that name is legal TypeScript and does not conflict
+  with the constructor's static `prototype` in the generated `Symbol.hasInstance` type.
   Tests: `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (MS0075 and root configuration),
   `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs` (STJ tags/MS0074/MS0073),
   `tests/Metano.Tests/PrinterPropertyNameTests.cs` (quoted const-object Shape/value keys);

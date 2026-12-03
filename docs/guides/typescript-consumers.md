@@ -950,6 +950,11 @@ Closed-family guards (including `[StrictUnionGuard]`) remain nominal and instanc
 deserialize raw JSON through the generated context rather than treating a tagged plain
 object as an instance. Dart output is unchanged.
 
+An empty STJ discriminator name or `"constructor"` cannot be used by closed-family
+lowering: MS0073 retains the abstract-class shape without a generated tag getter.
+The JSON context keeps the wire name; it is not silently renamed. `"prototype"`
+is allowed as an instance getter and does not conflict with the constructor's prototype.
+
 #### Configuring non-STJ families (#862)
 
 Set `[Metano.Annotations.TypeScript.ClosedFamily("type")]` on a non-STJ family root
@@ -959,9 +964,10 @@ still reports MS0073 and keeps the abstract-class shape. Nested and intermediate
 share the root setting. Names such as `"wire-tag"` are quoted and read with brackets.
 
 STJ metadata (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) always wins over this
-option. `MS0075` warns at the attribute for an empty/null name, placement on a
+option. `MS0075` warns at the attribute for an empty/null or `"constructor"` name, placement on a
 non-closed class, intermediate or case, or a root configuration that conflicts with STJ.
-An invalid name falls back to `kind`; ineffective placements are ignored. The option
+Position is checked before name validity. An invalid configured name falls back to
+`kind`; ineffective placements are ignored. The option
 does not configure JSON or turn an ordinary abstract class into a union.
 
 #### Narrowing and guard examples
