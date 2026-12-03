@@ -2211,14 +2211,16 @@ Product requirements added after the migration (normative; each one is traced by
   `Wave16SharedExtractionReviewTests`; conformance `Wave16ReviewProbes` (Bun and Node).
 
 - **FR-116** (closed-family discriminants, #861, W17-1, TypeScript; extends 010 FR-C5):
-  A lowered C# `closed` family whose root declares `[JsonPolymorphic]` MUST use that
-  root's `TypeDiscriminatorPropertyName` verbatim (default `$type`) and each tag owner's
+  A lowered C# `closed` family whose root is STJ-polymorphic according to the shared
+  `JsonPolymorphismReader.TryRead` (`[JsonPolymorphic]` or `[JsonDerivedType]` alone)
+  MUST use the root's `TypeDiscriminatorPropertyName` verbatim (default `$type`) and each tag owner's
   `[JsonDerivedType]` string or int value, retaining the difference between `1` and `"1"`.
   Nested cases and closed intermediate levels share the root's resolved name and tag set.
   Non-identifier property names MUST be quoted. A case without a tagged registration MUST
-  retain its TypeScript-name fallback and report warning `MS0080`; this does not invent a
+  retain its TypeScript-name fallback and report warning `MS0074` at that tag owner's type;
+  this does not invent a
   JSON registration or change System.Text.Json's unknown-derived-type policy.
-  Without `[JsonPolymorphic]`, the existing `kind` and TypeScript-name literals remain.
+  Without either STJ attribute, the existing `kind` and TypeScript-name literals remain.
   Collision checks MUST use the resolved name and preserve `MS0073` fallback. Generated
   closed-family guards remain instance-only, including `[StrictUnionGuard]`; JSON context
   round trips MUST restore instances whose discriminants agree with the registered wire tags.
@@ -2227,15 +2229,18 @@ Product requirements added after the migration (normative; each one is traced by
   Tests: `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes`.
 
   Amendment #862 (W17-2): `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` on
-  the family root configures its discriminant name when `[JsonPolymorphic]` is absent.
+  the family root configures its discriminant name when the root is not STJ-polymorphic.
   STJ metadata takes precedence over this option. Type-name literals are unchanged;
   intermediate and nested cases inherit the root configuration. A collision at the
   configured name still suppresses the union with `MS0073`. The annotation is not
   inherited, does not infer a closed family, and has no effect on JSON or Dart.
+  `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty or null name,
+  an ineffective position (a non-closed class, intermediate family or case), or conflicting
+  STJ metadata MUST report warning `MS0075` at the attribute. Invalid names fall back to
+  `kind`; ineffective placements are ignored; STJ continues to win on a configured root.
   Tests: `ClosedFamilyConfigurationTests`; conformance `ClosedFamilyConfigurationProbes`.
 
 ### Key Entities
-
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.
 - **Intermediate Representation (IR)**: The canonical, language-neutral semantic model that

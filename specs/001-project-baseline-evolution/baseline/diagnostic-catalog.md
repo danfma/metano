@@ -39,20 +39,7 @@ Code: `Extraction/IrExpressionExtractor.cs`,
 Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 `tests/Metano.Tests/ReviewRound3OverrideTests.cs`.
 
-## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0073`)
-
-### Wave 17 closed-family diagnostics (#861, FR-116)
-
-| Code | Symbol | Meaning |
-| --- | --- | --- |
-| `MS0080` | `ClosedFamilyJsonTagFallback` | Warning on an emitted tag owner in a lowered `[JsonPolymorphic]` closed family without a tagged `[JsonDerivedType]` registration at the root. The TypeScript-name fallback is retained, but is not an STJ wire discriminator. `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyJsonDiscriminantTests`. |
-
-`MS0073` collision checks use the resolved STJ property name rather than hard-coded `kind`;
-duplicate tags distinguish JSON strings from integers. Other suppression rules are unchanged.
-
-For #862, `MS0073` also checks the root's `[ClosedFamily("name")]` option when STJ
-does not supply the name. Its message identifies that resolved member; a domain `Kind`
-no longer suppresses a family configured with another name. No new diagnostic code.
+## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0075`)
 
 | Code | Symbolic name | Meaning |
 | --- | --- | --- |
@@ -115,6 +102,22 @@ no longer suppresses a family configured with another name. No new diagnostic co
 | `MS0071` | `RuntimeHelperNameHijacked` | A user declaration or import takes the name of a runtime type the module imports and the collision cannot be aliased (`Temporal`: its only value-side emission is a mapping template that does not declare the binding, so an alias would break that call while the type references alias). An error at the module; the user renames the member with `[Name]` (#484). Message: `'Temporal' is a runtime type the generated module imports, and a user declaration or import in the same module takes that name. The collision cannot be aliased; rename the user member with [Name("...")] (or the import via [Import(name: "...")]).` (`Transformation/ImportCollector.cs`). Tests: `tests/Metano.Tests/RuntimeHelperAliasTests.cs`. |
 | `MS0072` | `JsonPropertyNameCollision` | Error. Two serialized members of one contract resolve to the same JSON property name (ordinal, or case-insensitive under the Web policy; inherited members count; a redeclaration counts once; a base member hidden by a more-derived `[JsonIgnore]` member is skipped), which System.Text.Json rejects at run time (#442; spec 009 `contracts/diagnostics.md`). (`Transformation/Json/JsonPropertyNameCollisions.cs`). Tests: `tests/Metano.Tests/Json/JsonPropertyNameCollisionTests.cs`. |
 | `MS0073` | `ClosedFamilyTagSuppressed` | Warning at the root of a C# 15 `closed` family that keeps the abstract-class TypeScript shape instead of the union type with a read-only `kind` discriminant (spec 010 FR-C5, #738): a family type, an emitted ancestor or a same-assembly descendant of an open case already declares a `kind` member (explicit interface implementations included), two cases share a tag, a family type is `[PlainObject]`, a case's generic shape cannot be written as a union member, Roslyn reports the case set incomplete, a nested type takes the runtime class name `X$Base`, or the family derives from an open case of another closed family. A `[Discriminator]` family is suppressed silently. Error severity at a type of another assembly that inherits a lowered family's tag accessor and declares its own `kind` member. (`Bridge/ClosedFamilyLowering.cs`). Tests: `tests/Metano.Tests/ClosedFamilyUnionTests.cs`. |
+
+### Wave 17 closed-family diagnostics (#861, #862, FR-116)
+
+| Code | Symbol | Meaning |
+| --- | --- | --- |
+| `MS0074` | `ClosedFamilyJsonTagFallback` | Warning at an emitted tag owner's type in a lowered STJ-polymorphic closed family (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) without a tagged root registration. The TypeScript-name fallback is retained, but is not an STJ wire discriminator. `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyJsonDiscriminantTests`. |
+| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null name, an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Invalid names fall back to `kind`, ineffective positions are ignored, and STJ wins. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyConfigurationTests`. |
+
+`MS0073` collision checks use the resolved STJ property name rather than hard-coded `kind`;
+duplicate tags distinguish JSON strings from integers. A type-name fallback colliding
+with a registered string tag still suppresses the union. Other suppression rules are unchanged.
+
+For #862, `MS0073` also checks the root's `[ClosedFamily("name")]` option when STJ
+does not supply the name. Its message identifies that resolved member; a domain `Kind`
+no longer suppresses a family configured with another name. An external derived type
+that declares a lowered ancestor's resolved tag name reports an error at that type.
 
 | Code | Symbolic name | Severity | Meaning | Spec |
 | --- | --- | --- | --- | --- |
