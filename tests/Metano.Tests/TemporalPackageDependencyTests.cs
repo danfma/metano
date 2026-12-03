@@ -8,6 +8,57 @@ namespace Metano.Tests;
 public class TemporalPackageDependencyTests
 {
     [Test]
+    [Arguments("^0.5.1", "^0.6.0", "^0.6.0")]
+    [Arguments("^0.5.0", "^0.4.0", "^0.5.0")]
+    [Arguments("^0.5.0", "~0.6.0", "^0.5.0")]
+    [Arguments("^0.5.0", "0.6.0", "^0.5.0")]
+    public async Task Refresh_UsesActualRequiredSpecifier(
+        string existing,
+        string required,
+        string expected
+    )
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"metano-temporal-required-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+
+        var manifest = new JsonObject
+        {
+            ["dependencies"] = new JsonObject
+            {
+                [TemporalPackageDependency.PackageName] = existing,
+            },
+        };
+
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        try
+        {
+            PackageJsonWriter.UpdateOrCreate(
+                root,
+                Path.Combine(root, "src"),
+                [],
+                crossPackageDependencies: new Dictionary<string, string>
+                {
+                    [TemporalPackageDependency.PackageName] = required,
+                }
+            );
+
+            var updated = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "package.json")))!;
+
+            await Assert
+                .That(
+                    updated["dependencies"]
+                        ?[TemporalPackageDependency.PackageName]?.GetValue<string>()
+                )
+                .IsEqualTo(expected);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
     [Arguments("dependencies", "0.5.0")]
     [Arguments("dependencies", "~0.5.0")]
     [Arguments("dependencies", "*")]

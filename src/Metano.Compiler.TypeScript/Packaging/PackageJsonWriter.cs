@@ -253,7 +253,8 @@ public static class PackageJsonWriter
                         || (
                             deps.ContainsKey(pkg)
                             && !TemporalPackageDependency.ShouldUpgradeSpecifier(
-                                StringOf(deps[pkg])
+                                StringOf(deps[pkg]),
+                                version
                             )
                         )
                     )
@@ -458,6 +459,9 @@ public static class PackageJsonWriter
         var peers = root[PeerDependenciesSection] as JsonObject ?? new JsonObject();
         var existing = ReadStringField(peers, RuntimePeerDependency.PackageName);
 
+        // metano-runtime follows the compiler's release, including downgrades.
+        // Unlike the third-party Temporal polyfill, its writer-shaped peer range
+        // is compiler-owned rather than merely an upgradeable consumer range.
         var isConsumerEntry =
             peers.ContainsKey(RuntimePeerDependency.PackageName)
             && !RuntimePeerDependency.IsOwnSpecifier(existing);

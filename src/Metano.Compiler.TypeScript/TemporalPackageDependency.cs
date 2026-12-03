@@ -13,13 +13,17 @@ public static partial class TemporalPackageDependency
     public const string VersionSpecifier = "^0.5.1";
 
     /// <summary>Refresh only older stable caret ranges; never downgrade a consumer's range.</summary>
-    public static bool ShouldUpgradeSpecifier(string? specifier)
+    public static bool ShouldUpgradeSpecifier(string? specifier, string requiredSpecifier)
     {
-        if (specifier is null || !StableCaretSpecifier().IsMatch(specifier))
+        if (
+            specifier is null
+            || !StableCaretSpecifier().IsMatch(specifier)
+            || !StableCaretSpecifier().IsMatch(requiredSpecifier)
+        )
             return false;
 
         var existing = specifier[1..].Split('.');
-        var required = VersionSpecifier[1..].Split('.');
+        var required = requiredSpecifier[1..].Split('.');
 
         for (var index = 0; index < required.Length; index++)
         {
