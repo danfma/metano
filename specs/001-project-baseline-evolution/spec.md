@@ -2234,11 +2234,15 @@ Product requirements added after the migration (normative; each one is traced by
   intermediate and nested cases inherit the root configuration. A collision at the
   configured name still suppresses the union with `MS0073`. The annotation is not
   inherited, does not infer a closed family, and has no effect on JSON or Dart.
-  `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty or null name,
+  `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty, null or
+  unusable class-member name (`constructor`, `prototype`),
   an ineffective position (a non-closed class, intermediate family or case), or conflicting
   STJ metadata MUST report warning `MS0075` at the attribute. Invalid names fall back to
   `kind`; ineffective placements are ignored; STJ continues to win on a configured root.
-  Tests: `ClosedFamilyConfigurationTests`; conformance `ClosedFamilyConfigurationProbes`.
+  Tests: `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (MS0075 and root configuration),
+  `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs` (STJ tags/MS0074/MS0073),
+  `tests/Metano.Tests/PrinterPropertyNameTests.cs` (quoted const-object Shape/value keys);
+  conformance `ClosedFamilyConfigurationProbes`.
 
 ### Key Entities
 

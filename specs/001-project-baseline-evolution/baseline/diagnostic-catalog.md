@@ -108,7 +108,14 @@ Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 | Code | Symbol | Meaning |
 | --- | --- | --- |
 | `MS0074` | `ClosedFamilyJsonTagFallback` | Warning at an emitted tag owner's type in a lowered STJ-polymorphic closed family (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) without a tagged root registration. The TypeScript-name fallback is retained, but is not an STJ wire discriminator. `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyJsonDiscriminantTests`. |
-| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null name, an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Invalid names fall back to `kind`, ineffective positions are ignored, and STJ wins. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyConfigurationTests`. |
+| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null or unusable class-member name (`constructor`, `prototype`), an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Invalid names fall back to `kind`, ineffective positions are ignored, and STJ wins. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (`InvalidConfiguration_WarnsAtItsApplication`, `UnusableClassMemberName_WarnsAndFallsBackToKind`, STJ conflict tests). |
+
+Configuration diagnostics run only for types selected for TypeScript emission.
+`[ClosedFamily]` on a non-transpiled type is silent: a type excluded from selection
+(the legacy `[NoTranspile]` scenario), or one with active `[Ignore]` or `[Import]`.
+This does not introduce a new `[NoTranspile]` attribute; `[Ignore]` is the current opt-out.
+STJ tag/fallback and collision tests live in `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs`;
+literal Shape/value quoting tests live in `tests/Metano.Tests/PrinterPropertyNameTests.cs`.
 
 `MS0073` collision checks use the resolved STJ property name rather than hard-coded `kind`;
 duplicate tags distinguish JSON strings from integers. A type-name fallback colliding

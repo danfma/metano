@@ -215,9 +215,13 @@ Implemented. Generated internal imports are relative and `.js`-suffixed, so the 
 Root configuration (#862, FR-116 / W17-2): TypeScript also supports
 `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` to avoid a domain `Kind` collision.
 STJ (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) takes precedence; MS0073 stays
-on a real resolved-name collision. Invalid/ineffective configuration warns MS0075. Implementation:
+on a real resolved-name collision. Invalid/ineffective configuration, including unusable
+`constructor`/`prototype` names, warns MS0075. Implementation:
 `Annotations/TypeScript/ClosedFamilyAttribute.cs`, `SymbolHelper.GetClosedFamilyDiscriminantName`.
-Tests: `ClosedFamilyConfigurationTests`, conformance `ClosedFamilyConfigurationProbes`.
+Tests: `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (configuration/MS0075),
+`tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs` (STJ tags/MS0074/MS0073),
+`tests/Metano.Tests/PrinterPropertyNameTests.cs` (quoted Shape/value keys);
+conformance `ClosedFamilyConfigurationProbes`.
 
 | Area | Capability | Target | Status | Code | Tests | Contract |
 | --- | --- | --- | --- | --- | --- | --- |
