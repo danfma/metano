@@ -967,11 +967,7 @@ public static partial class IrToTsExpressionBridge
             : failure;
     }
 
-    private static TsExpression MapMemberAccess(
-        IrMemberAccess ma,
-        IrToTsBridgeContext context,
-        bool isCallTarget = false
-    )
+    private static TsExpression MapMemberAccess(IrMemberAccess ma, IrToTsBridgeContext context)
     {
         if (
             IrToTsExceptionConstructionBridge.TryMapKeptBaseMessageRead(ma, context) is
@@ -1028,7 +1024,7 @@ public static partial class IrToTsExpressionBridge
 
             ReportUnmappedCollectionMember(ma.Origin, "read");
 
-            if (!isCallTarget)
+            if (!ReferenceEquals(ma, context.TemporalCallTarget))
                 ReportUnmappedTemporalRead(ma.Origin);
         }
 
@@ -1500,9 +1496,13 @@ public static partial class IrToTsExpressionBridge
         }
 
         return new TsCallExpression(
-            call.Target is IrMemberAccess target
-                ? MapMemberAccess(target, context, isCallTarget: true)
-                : MapNullTolerant(call.Target, context),
+            MapNullTolerant(
+                call.Target,
+                context with
+                {
+                    TemporalCallTarget = call.Target as IrMemberAccess,
+                }
+            ),
             WithReifiedCallArguments(
                 WithoutNullRestArray(call.Arguments, loweredArgs),
                 call,

@@ -1,9 +1,43 @@
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.IR;
+using Metano.Compiler.TypeScript.Bridge;
 
 namespace Metano.Tests;
 
 public class TemporalArithmeticTests
 {
+    [Test]
+    public async Task MemberCallee_KeepsMaterializedCallPrelude()
+    {
+        var owner = new IrTypeReference("Factory");
+
+        var declaringType = new IrNamedTypeRef(
+            "Factory",
+            Semantics: new IrNamedTypeSemantics(IrNamedTypeKind.Class, IsTranspilable: true)
+        );
+
+        var callee = new IrMemberAccess(new IrIdentifier("discarded"), "Invoke")
+        {
+            BoundStaticCall = new IrBoundStaticCall(
+                owner,
+                declaringType,
+                IsContainerless: false,
+                HasExtensionMembers: false,
+                MaterializedCall: new IrCallExpression(new IrIdentifier("createDelegate"), [])
+            ),
+        };
+
+        var mapped = IrToTsExpressionBridge.Map(
+            new IrCallExpression(callee, []),
+            IrToTsBridgeContext.For(null)
+        );
+
+        var text = new Metano.Compiler.TypeScript.Printer().PrintExpressionFragment(mapped);
+
+        await Assert.That(text).Contains("createDelegate()");
+        await Assert.That(text).DoesNotContain("discarded");
+    }
+
     [Test]
     [Arguments("DateOnly")]
     [Arguments("DateTime")]
