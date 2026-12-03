@@ -74,19 +74,21 @@ internal static class LocalFunctionFacts
     public static IReadOnlyList<string> ReferencedDeclarationIds(
         SemanticModel model,
         LocalFunctionStatementSyntax function
-    ) =>
-        function
+    )
+    {
+        var references = References.GetValue(model.Compilation, static _ => new());
+
+        return function
             .DescendantNodes()
             .OfType<SimpleNameSyntax>()
             .Where(name => !LocalFunctionReferences.IsInsideNameOf(name))
             .Select(name =>
-                References
-                    .GetValue(model.Compilation, static _ => new())
-                    .GetOrAdd(name, reference => ReferencedDeclarationId(model, reference))
+                references.GetOrAdd(name, reference => ReferencedDeclarationId(model, reference))
             )
             .OfType<string>()
             .Distinct()
             .ToList();
+    }
 
     private static string? ReferencedDeclarationId(SemanticModel model, SimpleNameSyntax name)
     {
