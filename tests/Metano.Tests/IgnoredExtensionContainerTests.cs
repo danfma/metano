@@ -152,7 +152,7 @@ public class IgnoredExtensionContainerTests
 
     private static async Task AssertStrict(Dictionary<string, string> files)
     {
-        var (code, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (code, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

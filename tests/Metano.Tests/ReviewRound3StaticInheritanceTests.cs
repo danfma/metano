@@ -31,7 +31,7 @@ public class ReviewRound3StaticInheritanceTests
         await Assert.That(files["child.ts"]).Contains("static override run(");
         await Assert.That(files["child.ts"]).Contains("super.run(");
 
-        var (code, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (code, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

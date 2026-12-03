@@ -216,7 +216,7 @@ Root configuration (#862, FR-116 / W17-2): TypeScript also supports
 `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` to avoid a domain `Kind` collision.
 STJ (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) takes precedence; MS0073 stays
 on a real resolved-name collision. Invalid/ineffective configuration, including unusable
-`constructor` names, warns MS0075; position is checked first. `prototype` is allowed.
+`constructor` or `__proto__` names, warns MS0075; position is checked first. `prototype` is allowed.
 An unusable STJ name suppresses the union with MS0073 without changing JSON metadata. Implementation:
 `Annotations/TypeScript/ClosedFamilyAttribute.cs`, `SymbolHelper.GetClosedFamilyDiscriminantName`.
 Tests: `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (configuration/MS0075),

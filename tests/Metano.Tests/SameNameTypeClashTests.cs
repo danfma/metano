@@ -449,7 +449,7 @@ public class SameNameTypeClashTests
                 """
         );
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -502,7 +502,7 @@ public class SameNameTypeClashTests
         await Assert.That(output).Contains("import type { Node } from \"../app/node.js\";");
         await Assert.That(output).DoesNotContain("cyc/node.js");
 
-        var (exitCode, tsgo) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, tsgo) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

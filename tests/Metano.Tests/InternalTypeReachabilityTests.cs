@@ -94,7 +94,7 @@ public class InternalTypeReachabilityTests
     {
         var files = TranspileHelper.Transpile(Signals);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -146,7 +146,7 @@ public class InternalTypeReachabilityTests
             .That(files["app/index.ts"])
             .IsEqualTo("export { Worker } from \"./worker.js\";\n");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

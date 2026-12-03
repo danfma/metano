@@ -1,5 +1,5 @@
 using Metano.Compiler.Diagnostics;
-using Metano.Tests.TreeShaking;
+using Metano.Tests.Support;
 
 namespace Metano.Tests;
 
@@ -56,7 +56,7 @@ public class ReifiedStaticCallReachabilityTests
             .That(files["app/component.ts"])
             .Contains("static get $runtimeType(): ClassType<Component<any>> {");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

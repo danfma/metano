@@ -85,7 +85,7 @@ public class SingleOverrideOverloadTests
         await Assert.That(files["leaf.ts"]).DoesNotContain("...args: unknown[]");
         await Assert.That(diagnostics.Select(d => d.Code)).IsEquivalentTo(["MS0067"]);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -139,7 +139,7 @@ public class SingleOverrideOverloadTests
         await Assert.That(files["calls.ts"]).Contains("derived.runCount(1)");
         await Assert.That(diagnostics).IsEmpty();
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(library),
             files
         );

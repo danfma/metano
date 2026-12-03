@@ -149,7 +149,7 @@ ships in `Metano.Annotations.TypeScript` so a family root can configure its name
 exposed as `DiscriminantPropertyName`; non-identifiers are quoted. `[JsonPolymorphic]`
 or `[JsonDerivedType]` alone takes precedence. The attribute is not inherited; it does
 not infer closedness, change tag literals, configure JSON, or affect Dart. Empty/null
-names or `constructor`, ineffective placements
+names, `constructor`, or `__proto__`, ineffective placements
 (non-closed class, intermediate or case), and STJ conflicts
 warn `MS0075` at the attribute. Code: `Annotations/TypeScript/ClosedFamilyAttribute.cs`,
 `SymbolHelper.GetClosedFamilyDiscriminantName`; configuration/diagnostic tests:

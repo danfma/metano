@@ -26,7 +26,7 @@ public class AccessorBodyImportTests
     {
         var files = TranspileHelper.Transpile(Sink + source);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -412,7 +412,7 @@ public class AccessorBodyImportTests
         await Assert.That(files["tag.ts"]).Contains("type ILabel } from \"./i-label.js\";");
         await Assert.That(files["tag.ts"]).Contains("type IKey } from \"./i-key.js\";");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

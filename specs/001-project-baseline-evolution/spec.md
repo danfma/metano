@@ -2248,10 +2248,12 @@ Product requirements added after the migration (normative; each one is traced by
   round trips MUST restore instances whose discriminants agree with the registered wire tags.
   No per-instance field, closure or runtime mapping is introduced. Dart retains its existing
   abstract-class shape. This STJ-tagged TypeScript shape change belongs to the 5.0 major release.
-  An unusable STJ discriminator (empty or `constructor`) MUST suppress the union with
+  An unusable STJ discriminator (empty, `constructor`, or `__proto__`) MUST suppress the union with
   `MS0073`, preserving the abstract-class shape without a generated tag getter. The JSON
-  wire name MUST NOT be replaced. The same `IsUsableConfiguredName(string?)` predicate
-  validates the STJ name, the configuration diagnostic and the configuration fallback.
+  wire name MUST NOT be replaced. A usable discriminant name is non-null and non-empty,
+  and is neither `constructor` (not a legal class getter) nor `__proto__` (reserved for
+  JavaScript prototype access and object-literal semantics). This rule applies equally
+  to STJ names, configuration diagnostics, and configuration fallback.
   Tests: `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes`.
 
   Amendment #862 (W17-2): `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` on
@@ -2261,7 +2263,7 @@ Product requirements added after the migration (normative; each one is traced by
   configured name still suppresses the union with `MS0073`. The annotation is not
   inherited, does not infer a closed family, and has no effect on JSON or Dart.
   `SymbolHelper.GetClosedFamilyDiscriminantName` reads this option. An empty or null
-  name, the unusable class-member name `constructor`,
+  name, the unusable discriminant names `constructor` or `__proto__`,
   an ineffective position (a non-closed class, intermediate family or case), or conflicting
   STJ metadata MUST report warning `MS0075` at the attribute. Invalid names fall back to
   `kind`; ineffective placements are ignored; STJ continues to win on a configured root.

@@ -212,7 +212,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         {
             _ when !type.IsClosed || type.BaseType?.OriginalDefinition.IsClosed == true =>
                 "the annotation only applies to the root of a closed family",
-            _ when !IsUsableConfiguredName(name) => name switch
+            _ when !IsUsableDiscriminantName(name) => name switch
             {
                 null => "the discriminant property name is null",
                 "" => "the discriminant property name is empty",
@@ -235,10 +235,10 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     }
 
     private static string ConfiguredNameOrDefault(string? name) =>
-        IsUsableConfiguredName(name) ? name : KindMemberName;
+        IsUsableDiscriminantName(name) ? name : KindMemberName;
 
-    private static bool IsUsableConfiguredName([NotNullWhen(true)] string? name) =>
-        !string.IsNullOrEmpty(name) && name != "constructor";
+    private static bool IsUsableDiscriminantName([NotNullWhen(true)] string? name) =>
+        !string.IsNullOrEmpty(name) && name is not ("constructor" or "__proto__");
 
     private sealed record FamilyWalk(
         Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,
@@ -302,7 +302,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         if (walk.Members.Any(type => type.GetDiscriminatorFieldName() is not null))
             return ClosedFamilySuppression.Discriminator;
 
-        if (!IsUsableConfiguredName(name))
+        if (!IsUsableDiscriminantName(name))
             return ClosedFamilySuppression.UnusableDiscriminantName;
 
         if (HasClosedAncestor(root))

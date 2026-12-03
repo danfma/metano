@@ -99,7 +99,7 @@ public class ClosedFamilyConfigurationTests
             console.log(`${value.prototype}:${value instanceof Command}:${value instanceof Registered}:${Command[Symbol.hasInstance](value)}:${Registered[Symbol.hasInstance](value)}`);
             """;
 
-        var (exitCode, errors) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
             new Dictionary<string, string>(files) { ["driver.ts"] = driver },
             new Dictionary<string, string>()
         );
@@ -251,15 +251,14 @@ public class ClosedFamilyConfigurationTests
     }
 
     [Test]
-    [Arguments("constructor")]
-    public async Task UnusableClassMemberName_WarnsAndFallsBackToKind(string name)
+    public async Task ConstructorName_WarnsAndFallsBackToKind()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
-            $$"""
+            """
             using Metano.Annotations.TypeScript;
             [assembly: TranspileAssembly]
 
-            [ClosedFamily("{{name}}")]
+            [ClosedFamily("constructor")]
             public closed record Command;
             public sealed record Registered : Command;
             """ + ClosedFamilyUnionTests.ClosedPolyfill
@@ -268,25 +267,76 @@ public class ClosedFamilyConfigurationTests
         var warning = diagnostics.Single(d => d.Code == "MS0075");
 
         await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
-        await Assert.That(warning.Message).Contains(name);
+        await Assert.That(warning.Message).Contains("constructor");
         await Assert.That(warning.Message).Contains("class member");
 
         var location = warning.Location!;
 
         await Assert
             .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
-            .IsEqualTo($"ClosedFamily(\"{name}\")");
+            .IsEqualTo("ClosedFamily(\"constructor\")");
 
         await Assert.That(files["command.ts"]).Contains("abstract readonly kind: \"Registered\";");
         await Assert.That(files["registered.ts"]).Contains("override get kind(): \"Registered\"");
 
-        var (exitCode, errors) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
 
         await Assert.That(errors).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task PrototypeChainName_WarnsAndFallsBackToKind()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using Metano.Annotations.TypeScript;
+            [assembly: TranspileAssembly]
+
+            [ClosedFamily("__proto__")]
+            public closed record Command;
+            public sealed record Registered(int Value) : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == "MS0075");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("__proto__");
+
+        var location = warning.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo("ClosedFamily(\"__proto__\")");
+
+        await Assert.That(diagnostics.Any(d => d.Code == "MS0073")).IsFalse();
+        await Assert.That(files["command.ts"]).Contains("abstract readonly kind: \"Registered\";");
+        await Assert.That(files["registered.ts"]).Contains("override get kind(): \"Registered\"");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get __proto__()");
+
+        var driver = """
+            import { Command } from './command.ts';
+            import { Registered } from './registered.ts';
+
+            const value: Command = new Registered(3);
+            console.log(`${value.kind}:${value instanceof Command}:${value instanceof Registered}`);
+            """;
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            new Dictionary<string, string>(files) { ["driver.ts"] = driver },
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("Registered:true:true");
     }
 
     [Test]
@@ -315,7 +365,7 @@ public class ClosedFamilyConfigurationTests
 
         await Assert.That(files["registered.ts"]).Contains("kind: string;");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -365,6 +415,20 @@ public class ClosedFamilyConfigurationTests
         await Assert.That(files["command.ts"]).Contains("export type Command = Registered;");
         await Assert.That(files["registered.ts"]).Contains("override get type(): \"registered\"");
         await Assert.That(diagnostics.Any(d => d.Code == "MS0073")).IsFalse();
+
+        var warning = diagnostics.Single(d => d.Code == "MS0075");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+
+        await Assert
+            .That(warning.Message)
+            .Contains("System.Text.Json selects 'type' instead of 'kind'");
+
+        var location = warning.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo("ClosedFamily(\"kind\")");
     }
 
     [Test]

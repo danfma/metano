@@ -49,7 +49,7 @@ public class PrinterPropertyNameTests
         await Assert.That(output).Contains("\"wire-tag\": \"registered\",");
         await Assert.That(output).Contains("\"quote\\\"tag\": 1,");
 
-        var (exitCode, errors) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
             new Dictionary<string, string> { ["wire.ts"] = output },
             new Dictionary<string, string>()
         );

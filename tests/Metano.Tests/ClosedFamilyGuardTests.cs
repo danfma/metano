@@ -72,7 +72,7 @@ public class ClosedFamilyGuardTests
     {
         var files = TranspileHelper.Transpile(Family + ClosedFamilyUnionTests.ClosedPolyfill);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

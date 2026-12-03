@@ -203,7 +203,7 @@ public class ReviewRound2OverloadTests
     {
         await Assert.That(diagnostics).IsEmpty();
 
-        var (code, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (code, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

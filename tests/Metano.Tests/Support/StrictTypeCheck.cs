@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Metano.Tests.TreeShaking;
+namespace Metano.Tests.Support;
 
 /// <summary>
 /// Type-checks transpiled packages with <c>tsgo --strict --noImplicitOverride</c> in a

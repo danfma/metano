@@ -108,7 +108,7 @@ public class SwitchSharedLocalTests
     {
         var files = TranspileHelper.Transpile(Source);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -166,7 +166,7 @@ public class SwitchSharedLocalTests
     [Test]
     public async Task OutVarUsedInALaterSection_PassesTsgo()
     {
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(OutVarSource),
             new Dictionary<string, string>()
         );
@@ -225,7 +225,7 @@ public class SwitchSharedLocalTests
         await Assert.That(output).Contains("let ok: boolean;");
         await Assert.That(output).Contains("[ok, q] = Lookup.tryGet(s);");
 
-        var (exitCode, typeCheck) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, typeCheck) = await Support.StrictTypeCheck.Run(
             TranspileHelper.Transpile(UsedResultSource),
             new Dictionary<string, string>()
         );

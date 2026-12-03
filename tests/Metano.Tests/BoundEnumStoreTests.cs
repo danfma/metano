@@ -101,7 +101,7 @@ public class BoundEnumStoreTests
     {
         var (files, _) = TranspileHelper.TranspileWithOverflowChecks(Source);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

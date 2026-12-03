@@ -15,7 +15,7 @@ internal static class BunTestRunner
 
         try
         {
-            TreeShaking.StrictTypeCheck.WriteFiles(root, files);
+            StrictTypeCheck.WriteFiles(root, files);
             File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
             Directory.CreateDirectory(Path.Combine(root, "node_modules"));
 

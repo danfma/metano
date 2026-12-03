@@ -108,7 +108,7 @@ Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 | Code | Symbol | Meaning |
 | --- | --- | --- |
 | `MS0074` | `ClosedFamilyJsonTagFallback` | Warning at an emitted tag owner's type in a lowered STJ-polymorphic closed family (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) without a tagged root registration. The TypeScript-name fallback is retained, but is not an STJ wire discriminator. `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyJsonDiscriminantTests`. |
-| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null name or `constructor`, an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Position is checked before name validity. Invalid configured names fall back to `kind`, ineffective positions are ignored, and STJ wins unless its name also suppresses the union with MS0073. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (`InvalidConfiguration_WarnsAtItsApplication`, `UnusableClassMemberName_WarnsAndFallsBackToKind`, STJ conflict and non-emitted-type tests). |
+| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null name, `constructor`, or `__proto__`, an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Position is checked before name validity. Invalid configured names fall back to `kind` without STJ; ineffective positions are ignored. STJ always wins; an unusable STJ name suppresses the union (MS0073) and the configured name is not used. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (`InvalidConfiguration_WarnsAtItsApplication`, `ConstructorName_WarnsAndFallsBackToKind`, `PrototypeChainName_WarnsAndFallsBackToKind`, STJ conflict and non-emitted-type tests). |
 
 Configuration diagnostics run only for types selected for TypeScript emission.
 `[ClosedFamily]` on a non-transpiled type is silent: a type excluded from selection
@@ -117,13 +117,16 @@ This does not introduce a new `[NoTranspile]` attribute; `[Ignore]` is the curre
 STJ tag/fallback and collision tests live in `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs`;
 literal Shape/value quoting tests live in `tests/Metano.Tests/PrinterPropertyNameTests.cs`.
 
-An unusable STJ discriminator name (empty or `constructor`) suppresses closed-family
+An unusable STJ discriminator name (empty, `constructor`, or `__proto__`) suppresses closed-family
 union lowering with **MS0073** at the root. The family keeps its abstract-class shape
 without the generated discriminant; its JSON wire name is not replaced. This reuses
 `ClosedFamilyTagSuppressed` because the diagnostic describes why a union cannot be emitted.
 Tests: `ClosedFamilyJsonDiscriminantTests` (unusable STJ names with/without configuration).
 `prototype` is allowed: it is a legal instance getter and does not collide with the
 constructor's static `prototype` used by the generated `Symbol.hasInstance` signature.
+`__proto__` is rejected for both configured and STJ names because JavaScript prototype
+accessors and object-literal semantics can turn a tag into a prototype read rather than
+an ordinary data-property read. It is not interchangeable with the legal `prototype` getter.
 
 `MS0073` collision checks use the resolved STJ property name rather than hard-coded `kind`;
 duplicate tags distinguish JSON strings from integers. A type-name fallback colliding

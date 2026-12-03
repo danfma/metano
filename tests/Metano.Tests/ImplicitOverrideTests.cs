@@ -93,7 +93,7 @@ public class ImplicitOverrideTests
     {
         var result = TranspileHelper.Transpile(Source + ClosedFamilyUnionTests.ClosedPolyfill);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             result,
             new Dictionary<string, string>()
         );

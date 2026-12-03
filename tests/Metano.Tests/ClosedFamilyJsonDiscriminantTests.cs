@@ -5,11 +5,13 @@ namespace Metano.Tests;
 public class ClosedFamilyJsonDiscriminantTests
 {
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task ConstructorWireName_SuppressesUnionWithoutRenaming(bool configured)
+    [Arguments("")]
+    [Arguments("constructor")]
+    [Arguments("tag")]
+    public async Task ConstructorWireName_SuppressesUnionWithoutRenaming(string configuredName)
     {
-        var configuration = configured ? "[ClosedFamily(\"constructor\")]" : "";
+        var configuration =
+            configuredName.Length == 0 ? "" : $"[ClosedFamily(\"{configuredName}\")]";
 
         var (files, diagnostics) = TranspileHelper.TranspileWithJsonSourceGenerator(
             $$"""
@@ -34,6 +36,31 @@ public class ClosedFamilyJsonDiscriminantTests
         await Assert.That(warning.Message).Contains("constructor");
         await Assert.That(warning.Message).Contains("class member");
 
+        if (configuredName.Length != 0)
+        {
+            var configurationWarning = diagnostics.Single(d => d.Code == "MS0075");
+
+            await Assert
+                .That(configurationWarning.Severity)
+                .IsEqualTo(MetanoDiagnosticSeverity.Warning);
+
+            await Assert.That(configurationWarning.Message).Contains("constructor");
+
+            var configurationLocation = configurationWarning.Location!;
+
+            await Assert
+                .That(
+                    configurationLocation
+                        .SourceTree!.GetText()
+                        .ToString(configurationLocation.SourceSpan)
+                )
+                .IsEqualTo($"ClosedFamily(\"{configuredName}\")");
+        }
+        else
+        {
+            await Assert.That(diagnostics.Any(d => d.Code == "MS0075")).IsFalse();
+        }
+
         var location = warning.Location!;
 
         await Assert
@@ -44,10 +71,96 @@ public class ClosedFamilyJsonDiscriminantTests
         await Assert.That(files["command.ts"]).DoesNotContain("export type Command =");
         await Assert.That(files["registered.ts"]).DoesNotContain("get constructor()");
         await Assert.That(files["registered.ts"]).DoesNotContain("get kind()");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get tag()");
         await Assert.That(files["wire-context.ts"]).Contains("discriminator: \"constructor\"");
         await Assert.That(files["wire-context.ts"]).Contains("tag: \"registered\"");
 
-        var (exitCode, errors) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task EmptyWireName_SuppressesUnionWithoutRenaming()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithJsonSourceGenerator(
+            """
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            [JsonPolymorphic(TypeDiscriminatorPropertyName = "")]
+            [JsonDerivedType(typeof(Registered), "registered")]
+            public closed record Command;
+            public sealed record Registered : Command;
+
+            [JsonSerializable(typeof(Command))]
+            public partial class WireContext : JsonSerializerContext;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == "MS0073");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("'' cannot be used");
+        await Assert.That(files["command.ts"]).Contains("export abstract class Command");
+        await Assert.That(files["command.ts"]).DoesNotContain("export type Command =");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get \"\"()");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get kind()");
+        await Assert.That(files["wire-context.ts"]).Contains("discriminator: \"\"");
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PrototypeChainWireName_SuppressesUnionWithoutRenaming(bool configured)
+    {
+        var configuration = configured ? "[ClosedFamily(\"tag\")]" : "";
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using Metano.Annotations.TypeScript;
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            {{configuration}}
+            [JsonPolymorphic(TypeDiscriminatorPropertyName = "__proto__")]
+            [JsonDerivedType(typeof(Registered), "registered")]
+            public closed record Command;
+            public sealed record Registered : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == "MS0073");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("__proto__");
+
+        var location = warning.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo("Command");
+
+        await Assert.That(diagnostics.Count(d => d.Code == "MS0075")).IsEqualTo(configured ? 1 : 0);
+        await Assert.That(files["command.ts"]).Contains("export abstract class Command");
+        await Assert.That(files["command.ts"]).DoesNotContain("export type Command =");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get __proto__()");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get tag()");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get kind()");
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -282,7 +395,7 @@ public class ClosedFamilyJsonDiscriminantTests
         await Assert.That(output).Contains("abstract override readonly $type: \"monthly\" | 1;");
         await Assert.That(diagnostics.Count(d => d.Code == "MS0074")).IsEqualTo(1);
 
-        var (exitCode, typeErrors) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, typeErrors) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -318,7 +431,7 @@ public class ClosedFamilyJsonDiscriminantTests
         await Assert.That(files["wire-context.ts"]).Contains("discriminator: \"type\"");
         await Assert.That(files["wire-context.ts"]).Contains("tag: \"monthly\"");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -363,7 +476,7 @@ public class ClosedFamilyJsonDiscriminantTests
         await Assert.That(files["int-case.ts"]).Contains("return 7;");
         await Assert.That(files["period.ts"]).Contains("return value instanceof Period$Base;");
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );

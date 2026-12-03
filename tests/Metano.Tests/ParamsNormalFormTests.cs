@@ -222,7 +222,7 @@ public class ParamsNormalFormTests
                 """
         );
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
@@ -332,7 +332,7 @@ public class ParamsNormalFormTests
     {
         var files = TranspileHelper.Transpile(PlainObjectSource);
 
-        var (exitCode, output) = await TreeShaking.StrictTypeCheck.Run(
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
             new Dictionary<string, string>()
         );
