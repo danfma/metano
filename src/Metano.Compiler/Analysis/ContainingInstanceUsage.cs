@@ -100,7 +100,10 @@ public static class ContainingInstanceUsage
             IrReifiedDefaultExpression defaultValue => [defaultValue.Type],
             IrTypeOfExpression typeOf => [typeOf.Type],
             IrTypeCheck typeCheck => [typeCheck.Type],
-            IrCastExpression cast => [cast.TargetType],
+            IrCastExpression { IsAssertion: false, ReferenceConversion: not null } cast =>
+            [
+                cast.TargetType,
+            ],
             IrNewExpression creation =>
             [
                 .. creation.Type is IrTypeParameterRef ? new[] { creation.Type } : [],
