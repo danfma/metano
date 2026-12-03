@@ -178,23 +178,24 @@ public static class PackageJsonWriter
         // Imports exist only for a configured alias (spec 004 FR-014): generated
         // code imports its files relatively, so no key is seeded without one, and
         // entries an earlier version wrote (`#`, `#/*`) are pruned only while they
-        // still hold the writer's own mapping (see PruneUnaliasedImports). Aliased entries
+        // still hold the writer's own mapping (see PruneSupersededImports). Aliased entries
         // follow the same write-if-missing rule as the scalar fields above: a
         // consumer who has retargeted an alias by hand (e.g. pointing `#app/*` at
         // `./lib/*` for a non-default build directory) keeps that mapping across
         // regenerations. Keys absent from the existing object are added; an
         // existing key is only touched when it still holds the transpiler's own
         // mapping, which then gains any condition introduced since (e.g. `source`).
+        PruneSupersededImports(
+            root,
+            srcRelative,
+            distDirRelativeToPackageRoot,
+            outputPrefix,
+            sourceCondition,
+            imports
+        );
+
         if (imports is not null)
             SeedOrUpgradeImports(root, imports, sourceCondition);
-        else
-            PruneUnaliasedImports(
-                root,
-                srcRelative,
-                distDirRelativeToPackageRoot,
-                outputPrefix,
-                sourceCondition
-            );
 
         // After the imports: a consumer who retargeted the compiled tree
         // (`#/*` → `./lib/*`) has the side-effect modules listed there too.
@@ -292,37 +293,44 @@ public static class PackageJsonWriter
     }
 
     /// <summary>
-    /// Without an alias no <c>imports</c> are written, and the bare <c>#</c> and <c>#/*</c>
-    /// keys an earlier version seeded are rejected by Node 24 and Bun. An entry that still
+    /// Removes keys no longer generated: a removed or renamed alias, an obsolete bare
+    /// key after its root barrel disappears, and legacy <c>#</c> / <c>#/*</c> entries.
+    /// An entry that still
     /// holds exactly the mapping this writer would have produced (shape-based ownership,
     /// as in <see cref="HoldsTranspilerMapping"/>) and carries no condition beyond the
     /// writer's own is removed; a retargeted, extended or host-authored one stays. An <c>imports</c> object left empty is removed too.
     /// </summary>
-    private static void PruneUnaliasedImports(
+    private static void PruneSupersededImports(
         JsonObject root,
         string srcRelative,
         string distRelative,
         string outputPrefix,
-        SourceCondition sourceCondition
+        SourceCondition sourceCondition,
+        JsonObject? generatedImports
     )
     {
         if (root["imports"] is not JsonObject existing)
             return;
 
-        var owned = BuildImportEntries(
-            UnaliasedPrefix,
-            srcRelative,
-            distRelative,
-            hasRootIndex: true,
-            outputPrefix,
-            sourceCondition
-        );
-
-        foreach (var (key, generated) in owned)
+        foreach (var key in existing.Select(entry => entry.Key).ToArray())
         {
+            if (!key.StartsWith('#') || generatedImports?.ContainsKey(key) == true)
+                continue;
+
+            var prefix = key.EndsWith("/*", StringComparison.Ordinal) ? key[..^2] : key;
+
+            var owned = BuildImportEntries(
+                prefix,
+                srcRelative,
+                distRelative,
+                hasRootIndex: true,
+                outputPrefix,
+                sourceCondition
+            );
+
             if (
                 existing[key] is JsonObject entry
-                && generated is JsonObject generatedEntry
+                && owned[key] is JsonObject generatedEntry
                 && HoldsOnlyTranspilerMapping(entry, generatedEntry, sourceCondition)
             )
                 existing.Remove(key);

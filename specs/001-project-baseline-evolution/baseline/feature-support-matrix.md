@@ -1,5 +1,11 @@
 # Feature Support Matrix (Baseline)
 
+## Import-alias lifecycle and ObjectArgs guide (#866)
+
+| Capability | Target | Status | Code | Tests | Requirement |
+|---|---|---|---|---|---|
+| Prune obsolete writer-shaped alias keys; preserve custom mappings | TS | Implemented | `Packaging/PackageJsonWriter.cs` | `ImportAliasLifecycleTests`, `EmitPackageTests`, `PackageWorkspaceTests` | Spec 004 FR-014; ObjectArgs record guide verified against `ObjectArgsPrimaryConstructorTests`, FR-096. |
+
 ## Temporal package dependency (#865)
 
 | Capability | Target | Status | Code | Tests | Requirement |

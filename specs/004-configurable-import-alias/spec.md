@@ -15,6 +15,14 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
+### Alias lifecycle amendment (#866, FR-014)
+
+Regeneration prunes alias keys the current configuration no longer emits, including
+removed/renamed aliases and a bare alias whose root barrel disappeared. Ownership is
+shape-based: prune only full mappings matching the current source/dist layout with
+no consumer-added conditions. Retargeted, extended and partial host mappings survive.
+An empty imports object is removed. Tests: `ImportAliasLifecycleTests`.
+
 The "users" of this feature are developers who run Metano to generate TypeScript
 and consume the output inside a TypeScript/npm project.
 

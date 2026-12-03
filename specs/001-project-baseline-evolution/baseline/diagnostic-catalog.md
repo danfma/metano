@@ -1,5 +1,8 @@
 # Diagnostic Catalog (Baseline)
 
+Import-alias lifecycle and the corrected ObjectArgs consumer guide (#866) introduce no
+diagnostic. Cleanup reuses shape-based ownership and preserves consumer customization.
+
 Temporal package dependency discovery (#865) introduces no diagnostic; it records
 actual polyfill imports in the existing package dependency ledger (FR-117).
 

@@ -61,7 +61,10 @@ Here is the `package.json` Metano generates for an assembly marked with
   `.js` specifiers (such as `import { PaymentMethod } from "./payment-method.js"`).
   You do **not** need `tsconfig.json` `paths`, a Node resolve hook, or
   `package.json#imports` (`#...` entries are only written if the build opts
-  into `--import-alias` / `MetanoImportAlias`).
+   into `--import-alias` / `MetanoImportAlias`).
+  Removing or changing the alias prunes obsolete writer-shaped entries, as does
+  removing the root barrel. Retargeted entries and consumer-added conditions are
+  preserved; cleanup only recognizes mappings matching the current source/dist layout.
 - **`metano-runtime` as a `peerDependency`.** Generated packages declare
   `metano-runtime` as a peer dependency instead of bundling private copies. Install
   **one** shared copy in your application (matching the compiler's major version)
@@ -367,9 +370,13 @@ export const CreateInvoiceDto$runtimeType: PlainObjectType<CreateInvoiceDto> = {
   `MS0001` and skips synthesizing `toString()`.)
 - **`[ObjectArgs]` constructors today:** Methods and class constructors marked
   with `[ObjectArgs]` emit an object-parameter surface (on classes, a static
-  `create({ ... })` factory beside the positional constructor). Using
-  `[ObjectArgs]` directly on record positional constructors is not supported
-  yet (tracked in [#739](https://github.com/danfma/metano/issues/739)).
+  `create({ ... })` factory beside the positional constructor). Positional
+  records support `[method: ObjectArgs]`, or type-level `[ObjectArgs]` when
+  the type has one constructor (FR-096, #739). For example,
+  `[method: ObjectArgs] public record Point(int X, int Y = 2);` exposes
+  `Point.create({ x: 1 })` in TypeScript, with the default `y = 2`.
+  The positional constructor and record `.equals()`, `.hashCode()`, `.with()`
+  and `.toString()` remain available.
 
 ### When to use `[PlainObject]` at boundaries
 

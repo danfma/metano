@@ -2238,6 +2238,14 @@ accepted input grammar.
   Packages without that import MUST NOT gain the dependency. Discovery MUST use the
   emitted imports and the existing cross-package dependency ledger.
 
+Package alias lifecycle (#866, spec 004 FR-014): removing or renaming an import alias,
+or removing its root barrel, MUST prune obsolete `imports` keys only while their full
+mapping matches the writer's current source/dist layout and has no consumer-added
+conditions. Retargeted, extended and hand-authored mappings MUST survive. An empty
+`imports` object MUST be removed. ObjectArgs positional-record support remains FR-096;
+the consumer guide MUST describe the existing factory surface rather than claim it
+unsupported. No new runtime behavior or diagnostic is introduced.
+
 ### Key Entities
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.
