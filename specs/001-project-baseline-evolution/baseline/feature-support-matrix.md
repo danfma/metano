@@ -212,6 +212,12 @@ Implemented. Generated internal imports are relative and `.js`-suffixed, so the 
 
 ### STJ closed-family discriminants (5.0, #861)
 
+Root configuration (#862, FR-116 / W17-2): TypeScript also supports
+`[Metano.Annotations.TypeScript.ClosedFamily("tag")]` to avoid a domain `Kind` collision.
+STJ takes precedence; MS0073 stays on a real resolved-name collision. Implementation:
+`Annotations/TypeScript/ClosedFamilyAttribute.cs`, `ClosedFamilyLowering.ConfiguredName`.
+Tests: `ClosedFamilyConfigurationTests`, conformance `ClosedFamilyConfigurationProbes`.
+
 | Area | Capability | Target | Status | Code | Tests | Contract |
 | --- | --- | --- | --- | --- | --- | --- |
 | Types / serialization | Closed-family discriminants follow the root's STJ name and string/int wire tags | TS | Implemented | `Bridge/ClosedFamilyLowering.cs`, `Bridge/IrToTsClosedFamilyBridge.cs`, existing `Transformation/Json/JsonPolymorphismReader.cs` | `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes` | FR-116 / 010 FR-C5, W17-1. Default `$type`, quoted non-identifiers, root-resolved nested tags, warning MS0080 for unregistered tag owners; instance-only guards and serializer round trips. Without STJ, `kind` + TS name stays. Dart abstract-class output unchanged. |

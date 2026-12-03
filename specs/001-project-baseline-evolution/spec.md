@@ -2226,6 +2226,14 @@ Product requirements added after the migration (normative; each one is traced by
   abstract-class shape. This STJ-tagged TypeScript shape change belongs to the 5.0 major release.
   Tests: `ClosedFamilyJsonDiscriminantTests`; conformance `ClosedFamilyUnionProbes`.
 
+  Amendment #862 (W17-2): `[Metano.Annotations.TypeScript.ClosedFamily("tag")]` on
+  the family root configures its discriminant name when `[JsonPolymorphic]` is absent.
+  STJ metadata takes precedence over this option. Type-name literals are unchanged;
+  intermediate and nested cases inherit the root configuration. A collision at the
+  configured name still suppresses the union with `MS0073`. The annotation is not
+  inherited, does not infer a closed family, and has no effect on JSON or Dart.
+  Tests: `ClosedFamilyConfigurationTests`; conformance `ClosedFamilyConfigurationProbes`.
+
 ### Key Entities
 
 

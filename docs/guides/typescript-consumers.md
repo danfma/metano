@@ -933,6 +933,13 @@ export class CardPayment extends PaymentMethod {
 
 #### STJ-tagged families (breaking in 5.0, #861)
 
+For non-STJ families (#862), set `[Metano.Annotations.TypeScript.ClosedFamily("type")]`
+on the root to emit `type: "CaseName"` prototype getters instead of `kind`. Domain
+members such as `Registered.Kind` then stay untouched. A real collision with `Type`
+(emitted as `type`) still reports MS0073 and keeps the abstract-class shape. Nested
+and intermediate cases share the root setting. `[JsonPolymorphic]` always wins over
+this option; it does not configure JSON or turn an ordinary abstract class into a union.
+
 For a root with `[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]` and
 `[JsonDerivedType(typeof(MonthlyPeriod), "monthly")]`, switch on `period.type`, whose
 literal is `"monthly"`, not `"MonthlyPeriod"`. Integer registrations stay numeric literals.

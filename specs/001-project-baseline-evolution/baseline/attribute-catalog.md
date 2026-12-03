@@ -11,6 +11,16 @@ project. Migrated from `old-spec/09-attribute-catalog.md` and **corrected agains
 
 ## Core attributes (`Metano.Annotations`)
 
+### TypeScript closed-family configuration (#862, FR-116)
+
+`[Metano.Annotations.TypeScript.ClosedFamily("tag")]` configures the prototype
+discriminant property name on a C# `closed` family root. Its constructor accepts the
+verbatim name, exposed as `DiscriminantPropertyName`; non-identifiers are quoted.
+`[JsonPolymorphic]` takes precedence. The attribute is not inherited; it does not infer
+closedness, change tag literals, configure JSON, or affect Dart. Collisions at the
+resolved name retain MS0073 suppression. Code: `Annotations/TypeScript/ClosedFamilyAttribute.cs`;
+tests: `ClosedFamilyConfigurationTests` and `ClosedFamilyConfigurationProbes`.
+
 ### Type selection & inclusion
 
 | Attribute | Purpose | Code |

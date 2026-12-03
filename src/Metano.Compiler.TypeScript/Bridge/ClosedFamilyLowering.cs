@@ -180,7 +180,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
             ? JsonPolymorphismReader.TryRead(root)
             : null;
 
-        var name = polymorphism?.Discriminator ?? KindMemberName;
+        var name = polymorphism?.Discriminator ?? ConfiguredName(root) ?? KindMemberName;
         var walk = new FamilyWalk(tagsByClosedType, tagByOwner, polymorphism);
 
         CollectTags(root, walk);
@@ -196,6 +196,15 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
             walk.UntaggedOwners
         );
     }
+
+    private static string? ConfiguredName(INamedTypeSymbol root) =>
+        root.GetAttributes()
+            .FirstOrDefault(attribute =>
+                attribute.AttributeClass?.ToDisplayString()
+                == "Metano.Annotations.TypeScript.ClosedFamilyAttribute"
+            )
+            ?.ConstructorArguments.FirstOrDefault()
+            .Value as string;
 
     private sealed record FamilyWalk(
         Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,
