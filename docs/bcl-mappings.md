@@ -165,7 +165,7 @@ for NaN and `OverflowException` past the range; a `long` argument past the range
 `ArgumentOutOfRangeException`, as in .NET, but an `int` argument (`FromDays(int.MaxValue)`)
 throws `OverflowException` where .NET throws `ArgumentOutOfRangeException`, because a `number`
 carries no static type to tell the `int` overload from the `double` one. The .NET 9 `FromHours(2, 30)` forms that combine units stay
-unmapped (MS0083). `DateTimeOffset` takes an offset in whole minutes within fourteen hours
+unmapped (MS0076). `DateTimeOffset` takes an offset in whole minutes within fourteen hours
 (`ArgumentException` / `ArgumentOutOfRangeException` otherwise) and a UTC time inside years 1 to
 9999; a `DateTime` argument carries no kind in TypeScript, so the UTC-kind offset check is
 skipped.
@@ -187,7 +187,7 @@ backed by runtime helpers, not calls such as `date.addMonths(...)` on Temporal o
 
 Typed `DateOnly`, `TimeOnly` and `DateTime.Equals` map to native `equals`.
 `DateTimeOffset.Equals` remains diagnosed: ZonedDateTime equality also compares its zone.
-Unmapped instance/static calls and non-matching property reads report MS0083.
+Unmapped instance/static calls and non-matching property reads report MS0076.
 Matching native properties and mapped TimeSpan `ToString()` do not warn; unmapped
 `CompareTo` and culture-sensitive date/time `ToString()` do. Arithmetic operators are
 outside this named-method coverage; DateTimeKind remains unrepresented.

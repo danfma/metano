@@ -7,6 +7,23 @@ namespace Metano.Tests;
 public class TemporalArithmeticTests
 {
     [Test]
+    public async Task UnmappedTemporalDiagnostic_UsesStableCode()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static string Text(DateTime date) => date.ToLongDateString();
+            }
+            """
+        );
+
+        await Assert.That(diagnostics.Single().Code).IsEqualTo("MS0076");
+    }
+
+    [Test]
     public async Task MemberCallee_KeepsMaterializedCallPrelude()
     {
         var owner = new IrTypeReference("Factory");
