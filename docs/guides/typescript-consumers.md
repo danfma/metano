@@ -50,6 +50,20 @@ Here is the `package.json` Metano generates for an assembly marked with
 > gets a caret range matching that release (for example, `"^3.0.2"`); unpublished
 > local compiler builds emit `"*"`.
 
+### Migrating to 5.0: import-alias ownership
+
+Existing named aliases in manifests without `metanoGeneratedImports` are **not adopted**,
+even if they match generated mappings. Metano cannot distinguish older generated aliases
+from hand-authored ones, so they remain consumer-managed after alias or layout changes.
+Review and remove obsolete entries yourself. To let Metano manage a configured alias,
+remove its existing keys and regenerate; the writer records the replacement it creates.
+Do not manufacture ledger entries for aliases you want to keep consumer-managed.
+Legacy `#`/`#/*` keys retain their shape-based cleanup rule.
+
+Newly recorded, unmodified aliases follow layout changes even when the alias name stays
+the same. Retargeting a mapping or adding a condition releases ownership and preserves
+the customized entry.
+
 ### Key packaging rules
 
 - **Package `exports` and `SubpathRoot`.** Each C# namespace gets an entry in

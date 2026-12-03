@@ -335,7 +335,11 @@ public static class PackageJsonWriter
     )
     {
         if (root["imports"] is not JsonObject existing)
+        {
+            root.Remove(GeneratedImportsField);
+
             return;
+        }
 
         if (root[GeneratedImportsField] is JsonObject recorded)
         {
@@ -392,9 +396,21 @@ public static class PackageJsonWriter
             .Select(entry => entry.Key)
             .ToHashSet(StringComparer.Ordinal);
 
-        SeedOrUpgradeImports(root, generated, sourceCondition);
-
         var recorded = root[GeneratedImportsField] as JsonObject ?? new JsonObject();
+
+        // Ownership is relative to the previous snapshot, not the new layout.
+        // Remap intact owned entries before the shape-based additive merge.
+        foreach (var (key, mapping) in generated)
+        {
+            if (
+                existing is not null
+                && recorded[key] is JsonObject snapshot
+                && JsonNode.DeepEquals(existing[key], snapshot)
+            )
+                existing[key] = mapping?.DeepClone();
+        }
+
+        SeedOrUpgradeImports(root, generated, sourceCondition);
 
         foreach (var (key, mapping) in generated)
         {

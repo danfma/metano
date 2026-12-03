@@ -9,6 +9,63 @@ public class ImportAliasLifecycleTests
     private readonly List<string> _roots = [];
 
     [Test]
+    public async Task SameOwnedAlias_IsUpdatedAfterOutputLayoutChanges()
+    {
+        var root = CreateRoot();
+        var files = new[] { new TsSourceFile("index.ts", []) };
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "src"),
+            files,
+            importAlias: "app"
+        );
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            files,
+            importAlias: "app"
+        );
+
+        var manifest = ReadManifest(root);
+
+        await Assert
+            .That(manifest["imports"]?["#app/*"]?["source"]?.GetValue<string>())
+            .IsEqualTo("./generated/*.ts");
+
+        await Assert
+            .That(manifest["imports"]?["#app"]?["source"]?.GetValue<string>())
+            .IsEqualTo("./generated/index.ts");
+
+        await Assert
+            .That(JsonNode.DeepEquals(manifest["imports"], manifest["metanoGeneratedImports"]))
+            .IsTrue();
+
+        PackageJsonWriter.UpdateOrCreate(root, Path.Combine(root, "generated"), files);
+
+        await Assert.That(ReadManifest(root).ContainsKey("imports")).IsFalse();
+        await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+    }
+
+    [Test]
+    public async Task MissingImports_ClearsOrphanOwnershipLedger()
+    {
+        var root = CreateRoot();
+        var source = Path.Combine(root, "src");
+
+        PackageJsonWriter.UpdateOrCreate(root, source, [], importAlias: "app");
+
+        var manifest = ReadManifest(root);
+        manifest.Remove("imports");
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(root, source, []);
+
+        await Assert.That(ReadManifest(root).ContainsKey("metanoGeneratedImports")).IsFalse();
+    }
+
+    [Test]
     [Arguments("browser", "./browser/*.js")]
     [Arguments("import", "./custom/*.js")]
     public async Task CustomizedOwnedAlias_IsPreservedAndOwnershipReleased(
@@ -24,6 +81,13 @@ public class ImportAliasLifecycleTests
         var manifest = ReadManifest(root);
         manifest["imports"]!["#app/*"]![condition] = target;
         File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            [],
+            importAlias: "app"
+        );
 
         PackageJsonWriter.UpdateOrCreate(root, source, []);
 
