@@ -47,6 +47,8 @@ hidden `$typeArgs` constructor parameter and instance slot. Unifying these shape
 is outside wave 16. Follow-up issue #722 tracks the remaining reified-parameter
 gaps (#851 also tracks generic-struct defaults); the Round 4 integration report's
 "Follow-up issue" section records the lambda/method-body repros for that work.
+The committed [follow-up inventory](baseline/local-function-reification-followups.md)
+preserves the independent minimal C# shapes and their .NET comparison controls.
 
 Metano is an established source-to-source transpiler. In compiler terms it has a
 **frontend** (source-language ingestion — today C#/Roslyn), a canonical
