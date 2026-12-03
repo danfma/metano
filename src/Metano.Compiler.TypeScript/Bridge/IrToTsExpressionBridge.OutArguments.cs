@@ -47,7 +47,9 @@ public static partial class IrToTsExpressionBridge
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
-                DiagnosticCodes.UnsupportedFeature,
+                MatchingTemporalProperties.ContainsKey(call.Origin?.DeclaringTypeFullName ?? "")
+                    ? DiagnosticCodes.UnmappedTemporalMember
+                    : DiagnosticCodes.UnsupportedFeature,
                 $"'{call.Origin?.DeclaringTypeFullName}.{call.Origin?.MemberName}' takes 'out' "
                     + "arguments but has no declarative mapping returning its 'out' values: "
                     + "the call is emitted without them."

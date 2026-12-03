@@ -1023,6 +1023,7 @@ public static partial class IrToTsExpressionBridge
                 ReportUnmappedForeignStaticRead(ma.Origin);
 
             ReportUnmappedCollectionMember(ma.Origin, "read");
+            ReportUnmappedTemporalRead(ma.Origin);
         }
 
         // `[External]` and `[NoContainer]` declaring types: the class
@@ -1489,6 +1490,7 @@ public static partial class IrToTsExpressionBridge
                 ReportUnmappedForeignStaticCall(call.Origin);
 
             ReportUnmappedCollectionMember(call.Origin, "call");
+            ReportUnmappedTemporalCall(call.Origin);
         }
 
         return new TsCallExpression(

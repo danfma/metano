@@ -126,6 +126,22 @@ if you're sure about the shape), and cast back to plain `string` with `uuid as s
 
 ## Date / time (Temporal API)
 
+### Arithmetic members (#864)
+
+`DateOnly.AddDays` / `AddMonths` / `AddYears` use calendar addition with month-end
+clamping and .NET's year bounds. `DateTime` and `DateTimeOffset` also support fractional
+`AddDays` through `AddMicroseconds`, exact `AddTicks`, `Add(TimeSpan)` and both `Subtract`
+overloads. Offset subtraction compares instants; other offset additions retain the
+fixed offset. `TimeOnly.Add(TimeSpan)` / `AddHours` / `AddMinutes` wrap across midnight;
+their `out wrappedDays` overloads remain unsupported. `TimeSpan.Add` / `Subtract` /
+`Negate` / `Duration` check overflow; `Multiply` and `Divide(double)` round to nearest-even
+ticks, while `Divide(TimeSpan)` returns a numeric ratio. These are runtime-helper-backed
+declarative mappings, not calls such as `date.addMonths(...)` on Temporal objects.
+
+An unmapped Temporal instance call or non-matching property read reports MS0083.
+Matching native properties do not warn. Arithmetic operators are outside
+this named-method coverage; DateTimeKind remains unrepresented.
+
 Metano uses the [Temporal API](https://tc39.es/proposal-temporal/docs/) via the
 `@js-temporal/polyfill` package.
 

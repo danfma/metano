@@ -2220,6 +2220,19 @@ accepted input grammar.
   Tests: `GenericNullabilityConstraintTests`, `Wave16ConstraintReviewTests`,
   `Wave16SharedExtractionReviewTests`; conformance `Wave16ReviewProbes` (Bun and Node).
 
+- **FR-117** (Temporal arithmetic members, #864): TypeScript MUST map `DateOnly.AddDays`,
+  `AddMonths`, `AddYears`; `DateTime` / `DateTimeOffset` calendar additions, fractional
+  `AddDays` through `AddMicroseconds`, `AddTicks`, `Add(TimeSpan)` and both `Subtract`
+  overloads; single-argument `TimeOnly.Add`, `AddHours`, `AddMinutes`; and `TimeSpan.Add`,
+  `Subtract`, `Negate`, `Duration`, `Multiply`, and both `Divide` overloads. Calendar
+  additions MUST clamp month ends and enforce .NET's year range; fractional additions
+  MUST truncate to ticks, `TimeOnly` MUST wrap, and `TimeSpan` arithmetic MUST check
+  signed-64-bit overflow and round scaling to nearest-even ticks. Unmapped Temporal
+  instance calls and non-matching property reads MUST report MS0083 rather than silently
+  assume a same-named JS member. Matching native property reads are excluded.
+  `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
+  named methods, not arithmetic operators or the existing DateTimeKind limitation.
+
 ### Key Entities
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.

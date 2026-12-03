@@ -1,5 +1,11 @@
 # Diagnostic Catalog (Baseline)
 
+## Unmapped Temporal members (#864, FR-117)
+
+An unmapped instance call or non-matching property read on `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` or
+`TimeSpan` reports **MS0083**, including `TimeOnly` arithmetic with `out wrappedDays`.
+Matching native properties do not warn. Static unmapped members retain MS0001.
+
 ## Equivalent string-enum converters (#863)
 
 MS0037 excludes the built-in generic/non-generic `JsonStringEnumConverter` over

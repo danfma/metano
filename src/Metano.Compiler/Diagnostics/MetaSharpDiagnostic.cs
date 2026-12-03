@@ -641,4 +641,10 @@ public static class DiagnosticCodes
     /// union. An error, with the same code, at a type of another assembly that inherits a
     /// lowered family's tag accessor and declares its own <c>kind</c> member.</summary>
     public const string ClosedFamilyTagSuppressed = "MS0073";
+
+    /// <summary>MS0083 — a Temporal-backed BCL instance member has no supported
+    /// TypeScript mapping. Matching native properties are excluded; an unmapped
+    /// call or read would otherwise silently target a nonexistent or incompatible
+    /// JavaScript member (#864, FR-117).</summary>
+    public const string UnmappedTemporalMember = "MS0083";
 }

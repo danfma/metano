@@ -1,5 +1,11 @@
 # Feature Support Matrix (Baseline)
 
+## Temporal arithmetic members (#864)
+
+| Capability | Target | Status | Code | Tests | Requirement |
+|---|---|---|---|---|---|
+| Calendar, fractional date/time, wrapping time-only and checked TimeSpan named arithmetic; diagnose unmapped members | TS | Implemented; `out wrappedDays` unsupported | `Runtime/TemporalArithmetic.cs`, runtime `temporal-arithmetic.ts`, `time-span.ts`, bridge `IrToTsExpressionBridge.Temporal.cs` | `TemporalArithmeticTests`, `TemporalArithmeticProbes`, runtime `temporal-arithmetic.test.ts` | FR-117; no arithmetic-operator or DateTimeKind expansion. |
+
 ## Equivalent string-enum configuration (#863)
 
 | Capability | Target | Status | Code | Tests | Requirement |

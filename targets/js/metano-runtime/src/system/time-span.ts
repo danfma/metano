@@ -10,7 +10,8 @@ import type { Temporal } from "@js-temporal/polyfill";
 import { ArgumentException } from "./exceptions/argument-exception.ts";
 import { ArgumentOutOfRangeException } from "./exceptions/argument-out-of-range-exception.ts";
 import { OverflowException } from "./exceptions/overflow-exception.ts";
-import { durationFromTicks } from "./temporal-helpers.ts";
+import { roundNumber } from "./math.ts";
+import { durationFromTicks, durationTicks } from "./temporal-helpers.ts";
 
 /** An amount of a time unit: a `number` (the `double` and `int` overloads) or a `bigint` (`long`). */
 export type TimeSpanAmount = number | bigint;
@@ -123,4 +124,61 @@ export function timeSpanFromMilliseconds(milliseconds: TimeSpanAmount): Temporal
 /** `TimeSpan.FromMicroseconds(value)`. */
 export function timeSpanFromMicroseconds(microseconds: TimeSpanAmount): Temporal.Duration {
   return timeSpanFromUnit(microseconds, TICKS_PER_MICROSECOND);
+}
+
+/** Exact Add/Subtract, with the signed 64-bit TimeSpan range check. */
+export function addTimeSpan(
+  left: Temporal.Duration,
+  right: Temporal.Duration,
+  subtract = false,
+): Temporal.Duration {
+  const ticks = durationTicks(left) + (subtract ? -durationTicks(right) : durationTicks(right));
+
+  return arithmeticTimeSpan(ticks);
+}
+
+export function negateTimeSpan(value: Temporal.Duration): Temporal.Duration {
+  return arithmeticTimeSpan(-durationTicks(value));
+}
+
+export function absoluteTimeSpan(value: Temporal.Duration): Temporal.Duration {
+  const ticks = durationTicks(value);
+
+  return arithmeticTimeSpan(ticks < 0n ? -ticks : ticks);
+}
+
+/** Multiply/Divide round to the nearest even tick, as Math.Round does in .NET. */
+export function scaleTimeSpan(
+  value: Temporal.Duration,
+  factor: number,
+  divide = false,
+): Temporal.Duration {
+  if (Number.isNaN(factor)) {
+    throw new ArgumentException(
+      "TimeSpan does not accept floating point Not-a-Number values.",
+      divide ? "divisor" : "factor",
+    );
+  }
+
+  const ticks = Number(durationTicks(value));
+  const scaled = roundNumber(divide ? ticks / factor : ticks * factor);
+
+  if (!Number.isFinite(scaled) || scaled < Number(MIN_TICKS) || scaled > Number(MAX_TICKS)) {
+    throw new OverflowException(TIME_SPAN_OVERFLOW_MESSAGE);
+  }
+
+  // The rounded double representation of MaxValue is 2^63; .NET returns MaxValue here.
+  return durationFromTicks(scaled === Number(MAX_TICKS) ? MAX_TICKS : BigInt(scaled));
+}
+
+export function timeSpanRatio(left: Temporal.Duration, right: Temporal.Duration): number {
+  return Number(durationTicks(left)) / Number(durationTicks(right));
+}
+
+function arithmeticTimeSpan(ticks: bigint): Temporal.Duration {
+  if (ticks < MIN_TICKS || ticks > MAX_TICKS) {
+    throw new OverflowException(TIME_SPAN_OVERFLOW_MESSAGE);
+  }
+
+  return durationFromTicks(ticks);
 }

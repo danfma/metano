@@ -2,6 +2,7 @@ export * from "./hash-code.ts";
 export * from "./equality.ts";
 export * from "./record-copy.ts";
 export * from "./temporal-helpers.ts";
+export * from "./temporal-arithmetic.ts";
 export * from "./time-span.ts";
 export * from "./time-span-format.ts";
 export * from "./date-time-offset.ts";

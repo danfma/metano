@@ -1,0 +1,136 @@
+using Metano.Compiler.Diagnostics;
+
+namespace Metano.Tests;
+
+public class TemporalArithmeticTests
+{
+    [Test]
+    [Arguments("DateOnly", "AddDays(1)", "addCalendarUnits(value, 1, \"days\")")]
+    [Arguments("DateOnly", "AddMonths(1)", "addCalendarUnits(value, 1, \"months\")")]
+    [Arguments("DateOnly", "AddYears(-1)", "addCalendarUnits(value, -1, \"years\")")]
+    [Arguments("DateTime", "AddMonths(1)", "addCalendarUnits(value, 1, \"months\")")]
+    [Arguments("DateTime", "AddYears(-1)", "addCalendarUnits(value, -1, \"years\")")]
+    [Arguments("DateTimeOffset", "AddMonths(1)", "addCalendarUnits(value, 1, \"months\")")]
+    [Arguments("DateTimeOffset", "AddYears(1)", "addCalendarUnits(value, 1, \"years\")")]
+    [Arguments("DateTime", "AddHours(1.5)", "addDateTimeUnits(value, 1.5, 36000000000)")]
+    [Arguments("DateTime", "AddDays(0.5)", "addDateTimeUnits(value, 0.5, 864000000000)")]
+    [Arguments("DateTime", "AddMinutes(0.5)", "addDateTimeUnits(value, 0.5, 600000000)")]
+    [Arguments("DateTime", "AddSeconds(0.5)", "addDateTimeUnits(value, 0.5, 10000000)")]
+    [Arguments("DateTime", "AddMilliseconds(0.5)", "addDateTimeUnits(value, 0.5, 10000)")]
+    [Arguments("DateTime", "AddMicroseconds(0.5)", "addDateTimeUnits(value, 0.5, 10)")]
+    [Arguments("DateTimeOffset", "AddDays(0.5)", "addDateTimeUnits(value, 0.5, 864000000000)")]
+    [Arguments("DateTimeOffset", "AddHours(0.5)", "addDateTimeUnits(value, 0.5, 36000000000)")]
+    [Arguments("DateTimeOffset", "AddMinutes(0.5)", "addDateTimeUnits(value, 0.5, 600000000)")]
+    [Arguments("DateTimeOffset", "AddSeconds(0.5)", "addDateTimeUnits(value, 0.5, 10000000)")]
+    [Arguments("DateTimeOffset", "AddMilliseconds(0.5)", "addDateTimeUnits(value, 0.5, 10000)")]
+    [Arguments("DateTimeOffset", "AddMicroseconds(0.5)", "addDateTimeUnits(value, 0.5, 10)")]
+    [Arguments("DateTime", "AddTicks(1)", "addDateTimeTicks(value, 1n)")]
+    [Arguments("DateTimeOffset", "AddTicks(1)", "addDateTimeTicks(value, 1n)")]
+    [Arguments(
+        "DateTime",
+        "Add(TimeSpan.Zero)",
+        "addDateTimeTicks(value, durationTicks(timeSpanZero))"
+    )]
+    [Arguments(
+        "DateTimeOffset",
+        "Add(TimeSpan.Zero)",
+        "addDateTimeTicks(value, durationTicks(timeSpanZero))"
+    )]
+    [Arguments(
+        "DateTime",
+        "Subtract(TimeSpan.Zero)",
+        "addDateTimeTicks(value, -durationTicks(timeSpanZero))"
+    )]
+    [Arguments(
+        "DateTimeOffset",
+        "Subtract(TimeSpan.Zero)",
+        "addDateTimeTicks(value, -durationTicks(timeSpanZero))"
+    )]
+    [Arguments(
+        "DateTime",
+        "Subtract(value)",
+        "durationFromTicks(dateTimeDifference(value, value))"
+    )]
+    [Arguments(
+        "DateTimeOffset",
+        "Subtract(value)",
+        "durationFromTicks(dateTimeDifference(value, value))"
+    )]
+    [Arguments("TimeOnly", "Add(TimeSpan.Zero)", "addTimeOnly(value, timeSpanZero)")]
+    [Arguments("TimeOnly", "AddHours(1.5)", "addTimeOnlyUnits(value, 1.5, 36000000000)")]
+    [Arguments("TimeOnly", "AddMinutes(-0.5)", "addTimeOnlyUnits(value, -0.5, 600000000)")]
+    [Arguments("TimeSpan", "Negate()", "negateTimeSpan(value)")]
+    [Arguments("TimeSpan", "Duration()", "absoluteTimeSpan(value)")]
+    [Arguments("TimeSpan", "Multiply(1.5)", "scaleTimeSpan(value, 1.5)")]
+    [Arguments("TimeSpan", "Add(value)", "addTimeSpan(value, value)")]
+    [Arguments("TimeSpan", "Subtract(value)", "addTimeSpan(value, value, true)")]
+    [Arguments("TimeSpan", "Divide(1.5)", "scaleTimeSpan(value, 1.5, true)")]
+    [Arguments("TimeSpan", "Divide(value)", "timeSpanRatio(value, value)")]
+    public async Task Arithmetic_UsesDeclarativeMappings(string type, string operation, string call)
+    {
+        var files = TranspileHelper.Transpile(
+            $$"""
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static object Apply({{type}} value) => value.{{operation}};
+            }
+            """
+        );
+
+        await Assert.That(files["arithmetic.ts"]).Contains(call);
+    }
+
+    [Test]
+    [Arguments("DateOnly", "ToDateTime(new TimeOnly(1, 0))")]
+    [Arguments("DateOnly", "DayOfWeek")]
+    [Arguments("DateTime", "ToFileTime()")]
+    [Arguments("DateTime", "TimeOfDay")]
+    [Arguments("DateTimeOffset", "ToUnixTimeSeconds()")]
+    [Arguments("DateTimeOffset", "Offset")]
+    [Arguments("TimeOnly", "IsBetween(new TimeOnly(1, 0), new TimeOnly(2, 0))")]
+    [Arguments("TimeOnly", "AddHours(1, out _)")]
+    [Arguments("TimeSpan", "TotalSeconds")]
+    public async Task UnmappedTemporalMember_ReportsDiagnostic(string type, string operation)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static object Apply({{type}} value) => value.{{operation}};
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Any(d => d.Code == DiagnosticCodes.UnmappedTemporalMember))
+            .IsTrue();
+    }
+
+    [Test]
+    [Arguments("DateOnly", "Year")]
+    [Arguments("TimeOnly", "Minute")]
+    [Arguments("DateTime", "DayOfYear")]
+    [Arguments("DateTimeOffset", "Hour")]
+    [Arguments("TimeSpan", "Seconds")]
+    public async Task MatchingTemporalProperty_DoesNotReportDiagnostic(string type, string property)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static object Apply({{type}} value) => value.{{property}};
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnmappedTemporalMember))
+            .IsEmpty();
+    }
+}
