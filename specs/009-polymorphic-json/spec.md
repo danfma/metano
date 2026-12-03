@@ -814,7 +814,15 @@ case-insensitive reads and numbers read from strings, plus error rows for the st
      reported only for a value System.Text.Json rejects.
      Mirrored: `PropertyNamingPolicy`, `PropertyNameCaseInsensitive`,
      `NumberHandling = AllowReadingFromString`, the `JsonSerializerDefaults.Web` constructor
-     argument that sets those three (FR-048), and `AllowOutOfOrderMetadataProperties` (FR-002).
+      argument that sets those three (FR-048), and `AllowOutOfOrderMetadataProperties` (FR-002).
+      **Equivalent string-enum configuration (#863).** The built-in generic/non-generic
+      `JsonStringEnumConverter` MUST NOT warn when its targeted/reached `[StringEnum]`
+      values match System.Text.Json's wire names (unrenamed C# names or matching `[Name]`
+      / `[JsonStringEnumMemberName]` overrides). Context `UseStringEnumConverter = true`
+      and built-in `Converters` entries follow that rule through roots, nested descriptors,
+      nullable and collection elements. Zero reached enums MUST count as mirrored.
+      Numeric enums, one-sided renames and custom converters keep the warning; this
+      does not broaden the descriptor's accepted input grammar.
   2. **Member selection and `[JsonInclude]`** are mirrored as the source generator applies them
      (measured): a public property is serialized only when its getter is public too; a field or
      a non-public property only with `[JsonInclude]`, and only when the generated code reaches
@@ -852,7 +860,9 @@ case-insensitive reads and numbers read from strings, plus error rows for the st
      modifier on a nullable member (at the member for the modifier),
      `[JsonIgnore]` with a condition other than `Always` / `Never` (the member is kept), and
      `[JsonConstructor]` on a constructor other than the one the factory calls. `[JsonIgnore]`
-     with `Never` keeps the member and is not reported.
+      with `Never` keeps the member and is not reported.
+      Built-in string-enum converter attributes are also excluded when their enum has
+      the equivalent wire shape described in item 1.
 - **FR-047**: Cross-package contracts (DECIDED-10): the closure MUST admit object types declared in a
   referenced `[TranspileAssembly]` + `[EmitPackage]` library (FR-010 rule), with imports resolved
   through the existing `OriginResolver` path and the package added to `package.json#dependencies`

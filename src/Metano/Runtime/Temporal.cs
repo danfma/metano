@@ -16,11 +16,11 @@ using Metano.Annotations;
     WhenArgCount = 0
 )]
 
-// DateTimeOffset.UtcNow → Temporal.Now.zonedDateTimeISO()
+// DateTimeOffset.UtcNow carries the UTC offset, independent of the system time zone.
 [assembly: MapProperty(
     typeof(DateTimeOffset),
     nameof(DateTimeOffset.UtcNow),
-    JsTemplate = "Temporal.Now.zonedDateTimeISO()"
+    JsTemplate = "Temporal.Now.zonedDateTimeISO(\"UTC\")"
 )]
 
 // DateOnly.DayNumber → dayNumber($this)

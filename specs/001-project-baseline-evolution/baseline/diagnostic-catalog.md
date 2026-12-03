@@ -39,7 +39,7 @@ Code: `Extraction/IrExpressionExtractor.cs`,
 Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 `tests/Metano.Tests/ReviewRound3OverrideTests.cs`.
 
-## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0075`)
+## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0075`, `MS0083`)
 
 | Code | Symbolic name | Meaning |
 | --- | --- | --- |
@@ -102,6 +102,24 @@ Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 | `MS0071` | `RuntimeHelperNameHijacked` | A user declaration or import takes the name of a runtime type the module imports and the collision cannot be aliased (`Temporal`: its only value-side emission is a mapping template that does not declare the binding, so an alias would break that call while the type references alias). An error at the module; the user renames the member with `[Name]` (#484). Message: `'Temporal' is a runtime type the generated module imports, and a user declaration or import in the same module takes that name. The collision cannot be aliased; rename the user member with [Name("...")] (or the import via [Import(name: "...")]).` (`Transformation/ImportCollector.cs`). Tests: `tests/Metano.Tests/RuntimeHelperAliasTests.cs`. |
 | `MS0072` | `JsonPropertyNameCollision` | Error. Two serialized members of one contract resolve to the same JSON property name (ordinal, or case-insensitive under the Web policy; inherited members count; a redeclaration counts once; a base member hidden by a more-derived `[JsonIgnore]` member is skipped), which System.Text.Json rejects at run time (#442; spec 009 `contracts/diagnostics.md`). (`Transformation/Json/JsonPropertyNameCollisions.cs`). Tests: `tests/Metano.Tests/Json/JsonPropertyNameCollisionTests.cs`. |
 | `MS0073` | `ClosedFamilyTagSuppressed` | Warning at the root of a C# 15 `closed` family that keeps the abstract-class TypeScript shape instead of the union type with a read-only `kind` discriminant (spec 010 FR-C5, #738): a family type, an emitted ancestor or a same-assembly descendant of an open case already declares a `kind` member (explicit interface implementations included), two cases share a tag, a family type is `[PlainObject]`, a case's generic shape cannot be written as a union member, Roslyn reports the case set incomplete, a nested type takes the runtime class name `X$Base`, or the family derives from an open case of another closed family. A `[Discriminator]` family is suppressed silently. Error severity at a type of another assembly that inherits a lowered family's tag accessor and declares its own `kind` member. (`Bridge/ClosedFamilyLowering.cs`). Tests: `tests/Metano.Tests/ClosedFamilyUnionTests.cs`. |
+| `MS0083` | `UnmappedTemporalMember` | Warning for an unmapped instance/static call or non-matching property read on `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` or `TimeSpan`, including `TimeOnly` arithmetic with `out wrappedDays` (#864, FR-117). Matching native properties, mapped typed DateOnly/TimeOnly/DateTime `Equals` and TimeSpan `ToString()` do not warn. DateTimeOffset `Equals`, unmapped `CompareTo` and culture-sensitive date/time `ToString()` remain diagnosed. Code: `Bridge/IrToTsExpressionBridge.Temporal.cs`, `IrToTsExpressionBridge.OutArguments.cs`; tests: `TemporalArithmeticTests`. MS0083 remains allocated to O2 pending integration renumbering (W17-8). |
+
+### MS0037 equivalent string-enum exclusions (#863, spec 009 FR-046)
+
+MS0037 excludes the built-in generic/non-generic `JsonStringEnumConverter` over
+`[StringEnum]` values whose emitted names match System.Text.Json's wire names
+(unrenamed member names or matching `[Name]` / `[JsonStringEnumMemberName]` pairs).
+It also excludes context `UseStringEnumConverter = true` and `Converters` entries
+when all reached (or targeted) enums have that shape; zero reached enums count as
+mirrored. Numeric enums, one-sided renames and custom converters remain reported.
+Tests: `JsonUnmirroredOptionTests.ContextStringEnumOption_UsesReachedEnumWireNames`,
+`BuiltinStringEnumConverterWithMatchingMemberRenames_IsNotReported`,
+`ContextConvertersOptionWithBuiltinStringEnumConverter_UsesReachedEnumWireNames`,
+`StringEnumOption_WithNoReachedEnums_IsMirrored`.
+
+Alias lifecycle (#866, FR-098) and Temporal dependency discovery (#865, FR-117)
+introduce no diagnostic. Alias cleanup uses recorded writer provenance; dependency
+discovery uses actual imports and the existing package dependency ledger.
 
 ### Wave 17 closed-family diagnostics (#861, #862, FR-116)
 

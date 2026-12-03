@@ -649,4 +649,10 @@ public static class DiagnosticCodes
     /// <summary>MS0075 — a TypeScript closed-family configuration is invalid or
     /// ineffective. A warning at the annotation application.</summary>
     public const string InvalidClosedFamilyConfiguration = "MS0075";
+
+    /// <summary>MS0083 — a Temporal-backed BCL instance or static member has no supported
+    /// TypeScript mapping. Matching native properties are excluded; an unmapped
+    /// call or read would otherwise silently target a nonexistent or incompatible
+    /// JavaScript member (#864, FR-117).</summary>
+    public const string UnmappedTemporalMember = "MS0083";
 }

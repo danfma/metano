@@ -237,6 +237,18 @@ Reconciliation (single source of truth):
   existing ADRs (notably the target-agnostic core and shared-IR ADRs); any divergence MUST
   be surfaced rather than applied silently.
 
+**Spec 009 FR-046 clarification (#863):** MS0037 MUST NOT report the built-in
+generic or non-generic `JsonStringEnumConverter` over a `[StringEnum]` whose emitted
+values match System.Text.Json's wire names (either unrenamed C# member names or matching
+`[Name]` and `[JsonStringEnumMemberName]` overrides). `UseStringEnumConverter = true` and
+context `Converters` entries for the built-in string enum converter MUST likewise not
+warn when every enum reached through the context's roots and member descriptors (or the
+generic converter's target enum) has that equivalent wire shape. Numeric enums, one-sided
+renames and custom converters keep the warning. This does not broaden the descriptor's
+accepted input grammar.
+For `UseStringEnumConverter`, zero reached enums MUST count as mirrored: the option
+has no wire effect on those roots.
+
 Product requirements added after the migration (normative; each one is traced by a row of
 [baseline/feature-support-matrix.md](./baseline/feature-support-matrix.md) and continues the
 `FR-###` space after `FR-048`):
@@ -1651,6 +1663,14 @@ Product requirements added after the migration (normative; each one is traced by
   writer's own mapping and no condition of the consumer's; a retargeted, extended or
   host-authored entry stays (this amends spec 004 FR-014). Traced by
   `PackageWorkspaceTests` and `EmitPackageTests`.
+  *Alias lifecycle (#866, extends spec 004 FR-014).* Removing or renaming an import alias,
+  or removing its root barrel, MUST prune obsolete `imports` keys only when recorded in
+  `metanoGeneratedImports` and still equal to their writer snapshot. Legacy `#`/`#/*`
+  keys retain shape-based cleanup. Retargeted, extended and unmarked hand-authored mappings
+  MUST survive, even aliases to the same tree. An empty `imports` object MUST be removed.
+  Tests: `ImportAliasLifecycleTests`. ObjectArgs positional-record support remains FR-096;
+  the consumer guide MUST describe the existing factory surface rather than claim it
+  unsupported. No new runtime behavior or diagnostic is introduced.
 - **FR-102** (internal types reached from emitted code, #770, decision W9-9, amends the
   `[assembly: TranspileAssembly]` selection rule): under `[assembly: TranspileAssembly]`, a
   non-public type of the assembly that emitted code reaches MUST be transpiled, so the output
@@ -2274,6 +2294,37 @@ Product requirements added after the migration (normative; each one is traced by
   `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs` (STJ tags/MS0074/MS0073),
   `tests/Metano.Tests/PrinterPropertyNameTests.cs` (quoted const-object Shape/value keys);
   conformance `ClosedFamilyConfigurationProbes`.
+
+- **FR-117** (Temporal arithmetic members, #864): TypeScript MUST map `DateOnly.AddDays`,
+  `AddMonths`, `AddYears`; `DateTime` / `DateTimeOffset` calendar additions, fractional
+  `AddDays` through `AddMicroseconds`, `AddTicks`, `Add(TimeSpan)` and both `Subtract`
+  overloads; single-argument `TimeOnly.Add`, `AddHours`, `AddMinutes`; and `TimeSpan.Add`,
+  `Subtract`, `Negate`, `Duration`, `Multiply`, and both `Divide` overloads. Calendar
+  additions MUST clamp month ends and enforce .NET's year range; fractional additions
+  MUST truncate to ticks, `TimeOnly` MUST wrap, and `TimeSpan` arithmetic MUST check
+  signed-64-bit overflow and round scaling to nearest-even ticks. Unmapped Temporal
+  instance/static calls and non-matching property reads MUST report MS0083 rather than silently
+  assume a same-named JS member. Matching native property reads are excluded.
+  Typed `Equals` on DateOnly/TimeOnly/DateTime MUST map to native `equals`; the
+  DateTimeOffset overload remains diagnosed because ZonedDateTime equality includes
+  its zone. Unmapped CompareTo and culture-sensitive parameterless date/time ToString
+  remain diagnosed; the mapped TimeSpan ToString does not warn.
+  `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
+  named methods, not arithmetic operators or the existing DateTimeKind limitation.
+  Offset tick/unit arithmetic MUST use elapsed time across DST; `UtcNow` MUST use
+  the UTC zone. Instant subtraction/range checks MUST recognize Temporal values by
+  shape, not by constructor identity from one polyfill copy. AddDays/AddHours limits
+  follow the measured .NET 10 limits (3652058 days / 87649415 hours), including rejection
+  of fractions exceeding those limits; do not infer limits solely from result range.
+
+  Generated packages importing `@js-temporal/polyfill` MUST declare the runtime's version
+  in `dependencies`, including type-only imports and cache-reused output (#865).
+  Packages without that import MUST NOT gain the dependency. Discovery MUST use the
+  emitted imports and the existing cross-package dependency ledger.
+  A consumer declaration in any dependency section MUST win; only a `^x.y.z` entry
+  in `dependencies` has the writer's shape and may be refreshed when its version is
+  lower than the runtime's version (W17-11). Equal or higher ranges MUST NOT be downgraded.
+  Pins/custom ranges and declarations in other sections MUST NOT be replaced or duplicated.
 
 ### Key Entities
 

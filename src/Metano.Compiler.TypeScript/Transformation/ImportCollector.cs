@@ -42,7 +42,7 @@ public sealed partial class ImportCollector(
     /// runtime line like the <c>metano-runtime</c> ones, so its names don't
     /// count as user claims.
     /// </summary>
-    private const string TemporalModuleName = "@js-temporal/polyfill";
+    private const string TemporalModuleName = TemporalPackageDependency.PackageName;
 
     /// <summary>The root <c>metano-runtime</c> module as an import source.</summary>
     private static readonly TsPackageModule RuntimeModule = new(RuntimeModuleName);
@@ -855,6 +855,14 @@ public sealed partial class ImportCollector(
         }
 
         imports.AddRange(CollectionTypeImports(imports, sink));
+
+        // Record the actual import, including type-only use. The existing dependency
+        // ledger persists it on per-group and full cache hits just like BCL exports.
+        if (imports.Any(import => import.From is TsPackageModule { Specifier: TemporalModuleName }))
+            _typeMappingContext.CrossPackageDependencies.Record(
+                TemporalModuleName,
+                TemporalPackageDependency.VersionSpecifier
+            );
 
         var (stampedImports, helperAliases) = AliasCollidingRuntimeHelpers(
             RoutedToCollectionsBarrel(imports),

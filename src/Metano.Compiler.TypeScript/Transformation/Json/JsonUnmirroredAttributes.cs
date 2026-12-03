@@ -28,6 +28,21 @@ internal sealed class JsonUnmirroredAttributes(JsonPropertyCollector properties)
 {
     private readonly JsonPropertyCollector _properties = properties;
 
+    public bool MirrorsStringEnums(IReadOnlyList<JsonContractEntry> entries)
+    {
+        var contracts = entries
+            .Where(entry => entry.Kind == JsonPropertyKind.Ref)
+            .Select(entry => entry.Type)
+            .OfType<INamedTypeSymbol>()
+            .ToList();
+
+        var enums = ReachedTypesOf(entries, contracts)
+            .Where(type => type.TypeKind == TypeKind.Enum)
+            .ToList();
+
+        return enums.All(BuiltinStringEnumConverter.WritesStringEnumNames);
+    }
+
     /// <summary>
     /// The warnings of every entry, each member and type reported once
     /// (generic constructions share their definition's warnings).

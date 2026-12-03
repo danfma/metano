@@ -71,6 +71,10 @@ internal sealed record IrToTsBridgeContext(
     /// </summary>
     public ClosedSelfLowering? ClosedSelf { get; init; }
 
+    /// <summary>The exact access being mapped as a call target: its invocation already
+    /// reports an unmapped Temporal member. Receiver and method-group reads still report.</summary>
+    public IrMemberAccess? TemporalCallTarget { get; init; }
+
     /// <summary>
     /// The imported names a constructor parameter or local shadows, each with
     /// the alias a read of the import spells instead (W10-1b): the instance
