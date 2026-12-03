@@ -29,6 +29,25 @@ existing unsupported-protocol diagnostic. No IIFEs are introduced. This supersed
 the older FR-056/FR-099 local-function rejection for supported TypeScript shapes;
 Dart retains its previous output and diagnostics.
 
+**Reification boundary (FR-056 / FR-099, #782; W16-16 / W16-17):**
+The additional `default(T)`, default-literal, generic-struct-default and typed
+recursive-pattern reification triggers apply inside local functions only,
+including lambdas nested in those functions. `default(T)` uses its original type;
+a default literal uses its converted type. Reference-constrained type-parameter
+defaults do not add a trigger because their runtime default is always `null`.
+Reified class-slot reads require the same lexical-instance capture and MS0001
+safety checks as ordinary instance reads.
+
+This is intentionally asymmetric with standalone lambdas and method bodies:
+the same default or recursive pattern there does not, by itself, add a reification
+trigger. Without another trigger, `default(T)` can still emit `null` for `T=int`,
+whereas its local-function counterpart uses the descriptor and returns `0`.
+Adding a local function containing such a trigger can therefore add the class's
+hidden `$typeArgs` constructor parameter and instance slot. Unifying these shapes
+is outside wave 16. Follow-up issue #722 tracks the remaining reified-parameter
+gaps (#851 also tracks generic-struct defaults); the Round 4 integration report's
+"Follow-up issue" section records the lambda/method-body repros for that work.
+
 Metano is an established source-to-source transpiler. In compiler terms it has a
 **frontend** (source-language ingestion — today C#/Roslyn), a canonical
 **intermediate representation** (IR), and one or more **backends** (target-language
