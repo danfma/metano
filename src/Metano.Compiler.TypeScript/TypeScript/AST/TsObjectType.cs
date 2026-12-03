@@ -10,10 +10,13 @@ public sealed record TsObjectType(IReadOnlyList<TsObjectTypeField> Fields) : TsT
 
 /// <param name="Readonly">Printed as <c>readonly name: T</c>.</param>
 /// <param name="JSDoc">The field's JSDoc, printed ahead of it.</param>
+/// <param name="Computed">The name is a computed key token, including its brackets,
+/// rather than a literal property name.</param>
 public sealed record TsObjectTypeField(
     string Name,
     TsType Type,
     bool Optional = false,
     bool Readonly = false,
-    TsJSDoc? JSDoc = null
+    TsJSDoc? JSDoc = null,
+    bool Computed = false
 );

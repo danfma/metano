@@ -763,7 +763,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         if (field.Readonly)
             _sb.Write("readonly ");
 
-        _sb.Write(field.Name);
+        _sb.Write(field.Computed ? field.Name : TsPropertyName.Literal(field.Name));
         _sb.Write(field.Optional ? "?: " : ": ");
         PrintType(field.Type);
     }

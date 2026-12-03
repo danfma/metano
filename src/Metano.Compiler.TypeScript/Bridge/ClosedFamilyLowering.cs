@@ -176,8 +176,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         var polymorphism = JsonPolymorphismReader.TryRead(root);
         var configuredName = root.GetClosedFamilyDiscriminantName();
 
-        var name = polymorphism?.Discriminator
-            ?? (string.IsNullOrEmpty(configuredName) ? KindMemberName : configuredName);
+        var name = polymorphism?.Discriminator ?? ConfiguredNameOrDefault(configuredName);
 
         var walk = new FamilyWalk(tagsByClosedType, tagByOwner, polymorphism);
 
@@ -209,6 +208,8 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
         {
             null => "the discriminant property name is null",
             "" => "the discriminant property name is empty",
+            "constructor" or "prototype" =>
+                $"'{name}' cannot be used as a class member discriminant",
             _ when !type.IsClosed || type.BaseType?.OriginalDefinition.IsClosed == true =>
                 "the annotation only applies to the root of a closed family",
             _ when polymorphism is not null && name != polymorphism.Discriminator =>
@@ -226,6 +227,9 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
                     ?? type.Locations.FirstOrDefault()
             );
     }
+
+    private static string ConfiguredNameOrDefault(string? name) =>
+        name is null or "" or "constructor" or "prototype" ? KindMemberName : name;
 
     private sealed record FamilyWalk(
         Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,

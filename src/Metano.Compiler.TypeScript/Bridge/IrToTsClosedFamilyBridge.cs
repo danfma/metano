@@ -152,7 +152,7 @@ internal static class IrToTsClosedFamilyBridge
         );
 
         return new TsIntersectionType([
-            new TsObjectType([new TsObjectTypeField(HasInstanceKey, hasInstance)]),
+            new TsObjectType([new TsObjectTypeField(HasInstanceKey, hasInstance, Computed: true)]),
             new TsTypeQuery(self.RuntimeClassName),
         ]);
     }

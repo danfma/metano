@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Metano.Compiler.Diagnostics;
 
 namespace Metano.Tests;
@@ -201,66 +200,7 @@ public class ShadowedDispatchOverloadTests
             console.log(`${value},${seen}`);
             """;
 
-        await Assert.That(await RunWithBun(output, driver)).IsEqualTo("42,2");
-    }
-
-    internal static Task<string> RunWithBun(string probes, string driver) =>
-        RunWithBun(new Dictionary<string, string> { ["probes.ts"] = probes }, driver);
-
-    internal static async Task<string> RunWithBun(
-        IReadOnlyDictionary<string, string> files,
-        string driver
-    )
-    {
-        var root = Directory.CreateTempSubdirectory("metano-778-").FullName;
-
-        try
-        {
-            TreeShaking.StrictTypeCheck.WriteFiles(root, files);
-            File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
-            Directory.CreateDirectory(Path.Combine(root, "node_modules"));
-
-            Directory.CreateSymbolicLink(
-                Path.Combine(root, "node_modules", "metano-runtime"),
-                Path.Combine(TranspileHelper.RepositoryRoot(), "targets", "js", "metano-runtime")
-            );
-
-            var start = new ProcessStartInfo("bun", ["--conditions", "source", "driver.ts"])
-            {
-                WorkingDirectory = root,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException("bun did not start");
-
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-
-            try
-            {
-                await process.WaitForExitAsync(timeout.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync();
-
-                throw new TimeoutException("Bun did not exit within 60 seconds.");
-            }
-
-            await Assert.That(await error).IsEmpty();
-            await Assert.That(process.ExitCode).IsEqualTo(0);
-
-            return (await output).Trim();
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        await Assert.That(await TreeShaking.BunTestRunner.Run(output, driver)).IsEqualTo("42,2");
     }
 
     /// <summary>
@@ -442,7 +382,7 @@ public class ShadowedDispatchOverloadTests
             """;
 
         await Assert
-            .That(await RunWithBun(files["probes.ts"], driver))
+            .That(await TreeShaking.BunTestRunner.Run(files["probes.ts"], driver))
             .IsEqualTo("M2,M1,N2,N1,C2,R0,R2,R3");
     }
 }

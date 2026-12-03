@@ -1,7 +1,148 @@
+using Metano.Compiler.Diagnostics;
+
 namespace Metano.Tests;
 
 public class ClosedFamilyJsonDiscriminantTests
 {
+    [Test]
+    public async Task DerivedTypeOnly_UsesDefaultWireNameAndRegisteredTag()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            [JsonDerivedType(typeof(Registered), "registered")]
+            public closed record Command;
+            public sealed record Registered : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        await Assert.That(files["command.ts"]).Contains("abstract readonly $type: \"registered\";");
+        await Assert.That(files["registered.ts"]).Contains("override get $type(): \"registered\"");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ConfiguredForeignOpenCase_RejectsInheritedNameCollision(bool stj)
+    {
+        var configuration = stj
+            ? "[JsonPolymorphic(TypeDiscriminatorPropertyName = \"type\")] [JsonDerivedType(typeof(Add), \"add\")]"
+            : "[ClosedFamily(\"type\")]";
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            $$"""
+            using Metano.Annotations.TypeScript;
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("closed-lib")]
+
+            namespace Lib
+            {
+                {{configuration}}
+                public closed record Op;
+                public record Add : Op;
+            }
+            """ + ClosedFamilyUnionTests.ClosedPolyfill,
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed record AddMore : Lib.Add
+            {
+                public string Type => "more";
+            }
+            """
+        );
+
+        var conflict = diagnostics.Single(d => d.Code == DiagnosticCodes.ClosedFamilyTagSuppressed);
+
+        await Assert.That(conflict.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
+        await Assert.That(conflict.Message).Contains("'AddMore' declares a 'type' member");
+
+        var location = conflict.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo("AddMore");
+    }
+
+    [Test]
+    public async Task TypedTags_DistinguishNumberOneFromStringOne()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            [JsonPolymorphic]
+            [JsonDerivedType(typeof(TextCase), "1")]
+            [JsonDerivedType(typeof(IntCase), 1)]
+            public closed record Command;
+            public sealed record TextCase : Command;
+            public sealed record IntCase : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        await Assert.That(files["command.ts"]).Contains("abstract readonly $type: \"1\" | 1;");
+
+        await Assert
+            .That(diagnostics.Any(d => d.Code == DiagnosticCodes.ClosedFamilyTagSuppressed))
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task RegisteredTag_CollidingWithFallback_SuppressesTheFamily()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            [JsonPolymorphic]
+            [JsonDerivedType(typeof(Registered), "Fallback")]
+            public closed record Command;
+            public sealed record Registered : Command;
+            public sealed record Fallback : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == DiagnosticCodes.ClosedFamilyTagSuppressed);
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("JSON discriminant");
+        await Assert.That(files["command.ts"]).Contains("export abstract class Command");
+    }
+
+    [Test]
+    public async Task MissingRegistration_WarnsOnTheFallbackCaseWithMs0074()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            [JsonPolymorphic]
+            [JsonDerivedType(typeof(Registered), "registered")]
+            public closed record Command;
+            public sealed record Registered : Command;
+            public sealed record Fallback : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == "MS0074");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("case 'Fallback'");
+        await Assert.That(warning.Message).Contains("'$type'");
+
+        var location = warning.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo("Fallback");
+    }
+
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -30,7 +171,7 @@ public class ClosedFamilyJsonDiscriminantTests
             """ + ClosedFamilyUnionTests.ClosedPolyfill
         );
 
-        var result = await ShadowedDispatchOverloadTests.RunWithBun(
+        var result = await TreeShaking.BunTestRunner.Run(
             files,
             $$"""
             import { Period } from './period.ts';
