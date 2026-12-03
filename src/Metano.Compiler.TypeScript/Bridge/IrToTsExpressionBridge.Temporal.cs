@@ -76,12 +76,12 @@ public static partial class IrToTsExpressionBridge
     private static void ReportUnmappedTemporalCall(IrMemberOrigin? member) =>
         ReportUnmappedTemporalMember(member, "call", isPropertyRead: false);
 
-    private static void ReportUnmappedTemporalRead(IrMemberOrigin? member)
-    {
-        // Method accesses are diagnosed by the invocation, not once again as a read.
-        if (member?.ParameterTypes is null)
-            ReportUnmappedTemporalMember(member, "read", isPropertyRead: true);
-    }
+    private static void ReportUnmappedTemporalRead(IrMemberOrigin? member) =>
+        ReportUnmappedTemporalMember(
+            member,
+            "read",
+            isPropertyRead: member?.ParameterTypes is null
+        );
 
     private static void ReportUnmappedTemporalMember(
         IrMemberOrigin? member,

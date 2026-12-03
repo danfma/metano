@@ -967,7 +967,11 @@ public static partial class IrToTsExpressionBridge
             : failure;
     }
 
-    private static TsExpression MapMemberAccess(IrMemberAccess ma, IrToTsBridgeContext context)
+    private static TsExpression MapMemberAccess(
+        IrMemberAccess ma,
+        IrToTsBridgeContext context,
+        bool isCallTarget = false
+    )
     {
         if (
             IrToTsExceptionConstructionBridge.TryMapKeptBaseMessageRead(ma, context) is
@@ -1023,7 +1027,9 @@ public static partial class IrToTsExpressionBridge
                 ReportUnmappedForeignStaticRead(ma.Origin);
 
             ReportUnmappedCollectionMember(ma.Origin, "read");
-            ReportUnmappedTemporalRead(ma.Origin);
+
+            if (!isCallTarget)
+                ReportUnmappedTemporalRead(ma.Origin);
         }
 
         // `[External]` and `[NoContainer]` declaring types: the class
@@ -1494,7 +1500,9 @@ public static partial class IrToTsExpressionBridge
         }
 
         return new TsCallExpression(
-            MapNullTolerant(call.Target, context),
+            call.Target is IrMemberAccess target
+                ? MapMemberAccess(target, context, isCallTarget: true)
+                : MapNullTolerant(call.Target, context),
             WithReifiedCallArguments(
                 WithoutNullRestArray(call.Arguments, loweredArgs),
                 call,

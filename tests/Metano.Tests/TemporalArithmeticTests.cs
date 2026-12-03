@@ -6,6 +6,46 @@ public class TemporalArithmeticTests
 {
     [Test]
     [Arguments("DateOnly")]
+    [Arguments("DateTime")]
+    public async Task UnmappedTemporalMethodGroup_ReportsOneDiagnostic(string type)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static Func<string> Text({{type}} date) => date.ToLongDateString;
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Count(d => d.Code == DiagnosticCodes.UnmappedTemporalMember))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task UnmappedTemporalInvocation_ReportsOneDiagnostic()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Arithmetic
+            {
+                public static string Text(DateTime date) => date.ToLongDateString();
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Count(d => d.Code == DiagnosticCodes.UnmappedTemporalMember))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("DateOnly")]
     [Arguments("TimeOnly")]
     [Arguments("DateTime")]
     public async Task TypedEquals_UsesNativeMappingWithoutWarning(string type)
