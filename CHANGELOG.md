@@ -4,6 +4,19 @@ All notable changes to Metano are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 5.0.0
+
+_2026-12-03_
+
+
+### ⚠ BREAKING CHANGES
+
+* class/notnull constraints emit `T extends {}`; a `new` hide of a reserved virtual is renamed (e.g. resetDefault); a static class whose extension members are all ignored emits as a class; unsafe override/interface shapes are MS0001 errors; MSBuild auto-forwards only Configuration (use MetanoForwardedProperties); STJ-tagged closed families use the STJ discriminant name and tags; DateTimeOffset.UtcNow uses the UTC zone. See the consumer guide's "Migrating to 5.0" section.
+
+### ✨ Features
+
+* ship the wave 16 fixes and STJ-aligned closed-family discriminants ([e9d0c86](https://github.com/danfma/metano/commit/e9d0c860996575c61b0f120d5c9d6aefe9faa97a)), closes [#782](https://github.com/danfma/metano/issues/782) [#838](https://github.com/danfma/metano/issues/838) [#840](https://github.com/danfma/metano/issues/840) [#841](https://github.com/danfma/metano/issues/841) [#842](https://github.com/danfma/metano/issues/842) [#849](https://github.com/danfma/metano/issues/849) [#856](https://github.com/danfma/metano/issues/856) [#857](https://github.com/danfma/metano/issues/857) [#858](https://github.com/danfma/metano/issues/858) [#861](https://github.com/danfma/metano/issues/861) [#862](https://github.com/danfma/metano/issues/862) [#863](https://github.com/danfma/metano/issues/863) [#864](https://github.com/danfma/metano/issues/864) [#865](https://github.com/danfma/metano/issues/865) [#866](https://github.com/danfma/metano/issues/866)
+
 ## 4.1.0
 
 _2026-11-27_
