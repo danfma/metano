@@ -29,7 +29,7 @@ existing unsupported-protocol diagnostic. No IIFEs are introduced. This supersed
 the older FR-056/FR-099 local-function rejection for supported TypeScript shapes;
 Dart retains its previous output and diagnostics.
 
-**Reification boundary (FR-056 / FR-099, #782; W16-16 / W16-17):**
+**Reification boundary (FR-056 / FR-099, #782):**
 The additional `default(T)`, default-literal, generic-struct-default and typed
 recursive-pattern reification triggers apply inside local functions only,
 including lambdas nested in those functions. `default(T)` uses its original type;
@@ -45,8 +45,7 @@ whereas its local-function counterpart uses the descriptor and returns `0`.
 Adding a local function containing such a trigger can therefore add the class's
 hidden `$typeArgs` constructor parameter and instance slot. Unifying these shapes
 is outside wave 16. Follow-up issue #722 tracks the remaining reified-parameter
-gaps (#851 also tracks generic-struct defaults); the Round 4 integration report's
-"Follow-up issue" section records the lambda/method-body repros for that work.
+gaps (#851 also tracks generic-struct defaults).
 The committed [follow-up inventory](baseline/local-function-reification-followups.md)
 preserves the independent minimal C# shapes and their .NET comparison controls.
 
@@ -2198,7 +2197,7 @@ Product requirements added after the migration (normative; each one is traced by
   Tests: `tests/Metano.Tests/CrtpStaticConstructionTests.cs`; conformance `CrtpStaticProbes`
   (Bun and Node).
 
-- **FR-114** (opt-in inherited ignore, #856, decision W16-1, all targets):
+- **FR-114** (opt-in inherited ignore, #856, all targets):
   1. `IgnoreAttribute.Inherited` is a named `bool` property, default `false`.
      `[Ignore(Inherited = true)]` applies to all targets;
      `[Ignore(TargetLanguage.X, Inherited = true)]` applies only to target `X`.
@@ -2216,7 +2215,7 @@ Product requirements added after the migration (normative; each one is traced by
   Tests: `tests/Metano.Tests/InheritedIgnoreTests.cs`; conformance
   `InheritedIgnoreProbes` (Bun and Node).
 
-- **FR-115** (generic constraint nullability, #842, W16-3, TypeScript): the IR MUST retain
+- **FR-115** (generic constraint nullability, #842, TypeScript): the IR MUST retain
   the declared `class`, `class?` and `notnull` constraint facts. The TypeScript backend MUST
   emit `T extends {}` for `class` or `notnull`, and `T extends {} | null` for `class?`,
   unless existing named bounds already exclude null and undefined. An unconstrained parameter

@@ -1,9 +1,9 @@
 # Local-function reification follow-up (#722 / #851)
 
-FR-056 / FR-099 and W16-17 intentionally limit the additional default and typed
-recursive-pattern triggers to local functions, including lambdas nested inside
-them. The following independent C# shapes are the follow-up inventory, not new
-wave-16 support or claims of verified runtime failures.
+FR-056 / FR-099 ([#782](https://github.com/danfma/metano/issues/782)) intentionally
+limit the additional default and typed recursive-pattern triggers to local functions,
+including lambdas nested inside them. The following independent C# shapes are the
+follow-up inventory, not new wave-16 support or claims of verified runtime failures.
 
 Compile each member below **separately** in this wrapper, with the usual
 `using System; using Metano.Annotations;` imports. Do not combine the local
@@ -36,8 +36,8 @@ public object? Method() => default(T);
 public object? Lambda() => ((Func<object?>)(() => default(T)))();
 ```
 
-For `Box<int>`, .NET returns boxed `0`, not `null`. F2 fixes the local-function
-control below, not these standalone shapes:
+For `Box<int>`, .NET returns boxed `0`, not `null`. Local-function reification
+supports the control below, not these standalone shapes:
 
 ```csharp
 public object? Local() { object? Make() => default(T); return Make(); }
@@ -75,7 +75,7 @@ descriptor passed to the struct need comparison against .NET.
 
 ## Previously identified standalone-lambda scope candidates
 
-These remain unverified follow-ups from round 3, not newly fixed shapes:
+These remain unverified standalone-lambda follow-ups, not supported local-function shapes:
 
 ```csharp
 // Constructor case in Box<T>, with no other trigger:
