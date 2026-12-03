@@ -30,7 +30,10 @@ internal sealed class LocalFunctionCaptureAnalysis
             .FirstOrDefault(node =>
                 node is BaseMethodDeclarationSyntax or AccessorDeclarationSyntax
             )
-            ?? function.Ancestors().OfType<AnonymousFunctionExpressionSyntax>().LastOrDefault()
+            ?? function
+                .Ancestors()
+                .OfType<AnonymousFunctionExpressionSyntax>()
+                .LastOrDefault(lambda => lambda.Body is BlockSyntax)
             ?? function.SyntaxTree.GetRoot();
 
         return _capturing
@@ -78,7 +81,9 @@ internal sealed class LocalFunctionCaptureAnalysis
                         .ToList()
                 )
                 .Statements,
-            _ => [],
+            _ => throw new InvalidOperationException(
+                $"Unsupported local-function capture root: {root.GetType().Name}"
+            ),
         };
     }
 }
