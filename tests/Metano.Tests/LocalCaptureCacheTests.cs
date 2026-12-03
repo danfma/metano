@@ -91,6 +91,25 @@ public class LocalCaptureCacheTests
     }
 
     [Test]
+    public async Task DeclarationId_RejectsTreesOutsideTheCompilationExplicitly()
+    {
+        var tree = CSharpSyntaxTree.ParseText("class A { }");
+        var foreign = CSharpSyntaxTree.ParseText("class B { void Run() { void L() { } } }");
+        var compilation = CSharpCompilation.Create("ForeignDeclarationId", [tree]);
+        var local = foreign
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<LocalFunctionStatementSyntax>()
+            .Single();
+
+        await Assert
+            .That(() => LocalFunctionFacts.DeclarationId(compilation.GetSemanticModel(tree), local))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("Local function 'L'")
+            .WithMessageContaining("outside the semantic model's compilation");
+    }
+
+    [Test]
     public async Task DeclarationIds_DistinguishTreesWithIdenticalPathsAndSpans()
     {
         var first = CSharpSyntaxTree.ParseText(

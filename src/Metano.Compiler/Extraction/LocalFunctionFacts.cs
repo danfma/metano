@@ -52,17 +52,24 @@ internal static class LocalFunctionFacts
             ?? false;
     }
 
-    public static string DeclarationId(
-        SemanticModel model,
-        LocalFunctionStatementSyntax function
-    ) =>
-        TreeIndices.GetValue(model.Compilation, static compilation =>
+    public static string DeclarationId(SemanticModel model, LocalFunctionStatementSyntax function)
+    {
+        var indices = TreeIndices.GetValue(model.Compilation, static compilation =>
             compilation
                 .SyntaxTrees.Select((tree, index) => (tree, index))
                 .ToDictionary(entry => entry.tree, entry => entry.index)
-        )[function.SyntaxTree]
-        + ":"
-        + function.SpanStart;
+        );
+
+        if (!indices.TryGetValue(function.SyntaxTree, out var index))
+        {
+            throw new InvalidOperationException(
+                $"Local function '{function.Identifier.ValueText}' belongs to a syntax tree "
+                    + "outside the semantic model's compilation."
+            );
+        }
+
+        return index + ":" + function.SpanStart;
+    }
 
     public static IReadOnlyList<string> ReferencedDeclarationIds(
         SemanticModel model,
