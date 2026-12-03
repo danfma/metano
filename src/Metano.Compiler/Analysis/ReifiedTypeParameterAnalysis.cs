@@ -286,10 +286,13 @@ public sealed class ReifiedTypeParameterAnalysis
                         if (!node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any())
                             break;
 
-                        var defaultType = model.GetTypeInfo(node).ConvertedType
-                            ?? model.GetTypeInfo(node).Type;
+                        var typeInfo = model.GetTypeInfo(node);
+                        var defaultType =
+                            node is DefaultExpressionSyntax
+                                ? typeInfo.Type
+                                : typeInfo.ConvertedType;
 
-                        if (defaultType is ITypeParameterSymbol)
+                        if (defaultType is ITypeParameterSymbol { IsReferenceType: false })
                         {
                             RecordTypeTrigger(
                                 defaultType,
