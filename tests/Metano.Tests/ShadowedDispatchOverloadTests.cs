@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Metano.Compiler.Diagnostics;
 
 namespace Metano.Tests;
@@ -201,40 +200,7 @@ public class ShadowedDispatchOverloadTests
             console.log(`${value},${seen}`);
             """;
 
-        await Assert.That(await RunWithBun(output, driver)).IsEqualTo("42,2");
-    }
-
-    internal static async Task<string> RunWithBun(string probes, string driver)
-    {
-        var root = Directory.CreateTempSubdirectory("metano-778-").FullName;
-
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "probes.ts"), probes);
-            File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
-
-            var start = new ProcessStartInfo("bun", ["driver.ts"])
-            {
-                WorkingDirectory = root,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException("bun did not start");
-
-            var output = process.StandardOutput.ReadToEndAsync();
-            var error = process.StandardError.ReadToEndAsync();
-
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            await process.WaitForExitAsync(timeout.Token);
-
-            return ((await output) + (await error)).Trim();
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        await Assert.That(await Support.BunTestRunner.Run(output, driver)).IsEqualTo("42,2");
     }
 
     /// <summary>
@@ -416,7 +382,7 @@ public class ShadowedDispatchOverloadTests
             """;
 
         await Assert
-            .That(await RunWithBun(files["probes.ts"], driver))
+            .That(await Support.BunTestRunner.Run(files["probes.ts"], driver))
             .IsEqualTo("M2,M1,N2,N1,C2,R0,R2,R3");
     }
 }

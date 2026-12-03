@@ -931,6 +931,47 @@ export class CardPayment extends PaymentMethod {
 
 ### Narrowing closed families and generated guards
 
+#### STJ-tagged families (breaking in 5.0, #861)
+
+For a root with `[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]` and
+`[JsonDerivedType(typeof(MonthlyPeriod), "monthly")]`, switch on `period.type`, whose
+literal is `"monthly"`, not `"MonthlyPeriod"`. Integer registrations stay numeric literals.
+An omitted property-name option uses `$type`; names such as `"wire-tag"` are quoted
+and accessed with `period["wire-tag"]`. Closed intermediate and nested cases use the
+family root's metadata. The generated JSON context uses the same registrations and
+restores class instances with those prototype getters after deserialization.
+
+A root with only `[JsonDerivedType(typeof(MonthlyPeriod), "monthly")]` is also
+STJ-polymorphic: its discriminant is `$type` with the literal `"monthly"`.
+Without either STJ attribute, the examples below retain `kind` and the TypeScript class
+name. `MS0074` warns at a tag owner's type when it has no tagged root registration: its type-name
+fallback is **not** a wire tag, and serialization still follows STJ's unknown-type policy.
+Closed-family guards (including `[StrictUnionGuard]`) remain nominal and instance-only;
+deserialize raw JSON through the generated context rather than treating a tagged plain
+object as an instance. Dart output is unchanged.
+
+An empty STJ discriminator name or `"constructor"` cannot be used by closed-family
+lowering: MS0073 retains the abstract-class shape without a generated tag getter.
+The JSON context keeps the wire name; it is not silently renamed. `"prototype"`
+is allowed as an instance getter and does not conflict with the constructor's prototype.
+
+#### Configuring non-STJ families (#862)
+
+Set `[Metano.Annotations.TypeScript.ClosedFamily("type")]` on a non-STJ family root
+to emit `type: "CaseName"` prototype getters instead of `kind`. Domain members such
+as `Registered.Kind` stay untouched. A real collision with `Type` (emitted as `type`)
+still reports MS0073 and keeps the abstract-class shape. Nested and intermediate cases
+share the root setting. Names such as `"wire-tag"` are quoted and read with brackets.
+
+STJ metadata (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) always wins over this
+option. `MS0075` warns at the attribute for an empty/null or `"constructor"` name, placement on a
+non-closed class, intermediate or case, or a root configuration that conflicts with STJ.
+Position is checked before name validity. An invalid configured name falls back to
+`kind`; ineffective placements are ignored. The option
+does not configure JSON or turn an ordinary abstract class into a union.
+
+#### Narrowing and guard examples
+
 - **Closed families:** switch on `kind`. The compiler checks exhaustiveness, so a
   new case breaks the build until it is handled:
 

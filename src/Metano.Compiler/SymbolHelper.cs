@@ -1209,6 +1209,16 @@ public static partial class SymbolHelper
             )
             .FirstOrDefault(s => s is not null);
 
+    /// <summary>Reads the TypeScript closed-family discriminant name from the symbol's
+    /// own configuration. Other targets ignore this annotation.</summary>
+    public static string? GetClosedFamilyDiscriminantName(this ISymbol symbol) =>
+        symbol.FindClosedFamilyAttribute()?.ConstructorArguments.FirstOrDefault().Value as string;
+
+    /// <summary>The namespace-qualified closed-family configuration, including an
+    /// invalid null name, so diagnostics can point to its application.</summary>
+    public static AttributeData? FindClosedFamilyAttribute(this ISymbol symbol) =>
+        symbol.GetAttributes().FirstOrDefault(a => IsMetanoTsAttribute(a, "ClosedFamily"));
+
     /// <summary>
     /// Reads the file name from <c>[EmitInFile("name")]</c> on a type symbol, or null
     /// when the attribute isn't present (in which case the type takes its own name as

@@ -39,7 +39,7 @@ Code: `Extraction/IrExpressionExtractor.cs`,
 Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 `tests/Metano.Tests/ReviewRound3OverrideTests.cs`.
 
-## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0073`)
+## Stable codes (`MS0001`–`MS0038`, `MS0044`, `MS0059`–`MS0065`, `MS0067`–`MS0068`, `MS0070`–`MS0075`)
 
 | Code | Symbolic name | Meaning |
 | --- | --- | --- |
@@ -102,6 +102,37 @@ Tests: `tests/Metano.Tests/ReviewRound2OverloadTests.cs`,
 | `MS0071` | `RuntimeHelperNameHijacked` | A user declaration or import takes the name of a runtime type the module imports and the collision cannot be aliased (`Temporal`: its only value-side emission is a mapping template that does not declare the binding, so an alias would break that call while the type references alias). An error at the module; the user renames the member with `[Name]` (#484). Message: `'Temporal' is a runtime type the generated module imports, and a user declaration or import in the same module takes that name. The collision cannot be aliased; rename the user member with [Name("...")] (or the import via [Import(name: "...")]).` (`Transformation/ImportCollector.cs`). Tests: `tests/Metano.Tests/RuntimeHelperAliasTests.cs`. |
 | `MS0072` | `JsonPropertyNameCollision` | Error. Two serialized members of one contract resolve to the same JSON property name (ordinal, or case-insensitive under the Web policy; inherited members count; a redeclaration counts once; a base member hidden by a more-derived `[JsonIgnore]` member is skipped), which System.Text.Json rejects at run time (#442; spec 009 `contracts/diagnostics.md`). (`Transformation/Json/JsonPropertyNameCollisions.cs`). Tests: `tests/Metano.Tests/Json/JsonPropertyNameCollisionTests.cs`. |
 | `MS0073` | `ClosedFamilyTagSuppressed` | Warning at the root of a C# 15 `closed` family that keeps the abstract-class TypeScript shape instead of the union type with a read-only `kind` discriminant (spec 010 FR-C5, #738): a family type, an emitted ancestor or a same-assembly descendant of an open case already declares a `kind` member (explicit interface implementations included), two cases share a tag, a family type is `[PlainObject]`, a case's generic shape cannot be written as a union member, Roslyn reports the case set incomplete, a nested type takes the runtime class name `X$Base`, or the family derives from an open case of another closed family. A `[Discriminator]` family is suppressed silently. Error severity at a type of another assembly that inherits a lowered family's tag accessor and declares its own `kind` member. (`Bridge/ClosedFamilyLowering.cs`). Tests: `tests/Metano.Tests/ClosedFamilyUnionTests.cs`. |
+
+### Wave 17 closed-family diagnostics (#861, #862, FR-116)
+
+| Code | Symbol | Meaning |
+| --- | --- | --- |
+| `MS0074` | `ClosedFamilyJsonTagFallback` | Warning at an emitted tag owner's type in a lowered STJ-polymorphic closed family (`[JsonPolymorphic]` or `[JsonDerivedType]` alone) without a tagged root registration. The TypeScript-name fallback is retained, but is not an STJ wire discriminator. `Bridge/ClosedFamilyLowering.cs`; `ClosedFamilyJsonDiscriminantTests`. |
+| `MS0075` | `InvalidClosedFamilyConfiguration` | Warning at `[ClosedFamily]` for an empty/null name or `constructor`, an ineffective position (non-closed class, intermediate or case), or a conflict with the root's STJ metadata. Position is checked before name validity. Invalid configured names fall back to `kind`, ineffective positions are ignored, and STJ wins unless its name also suppresses the union with MS0073. `SymbolHelper.GetClosedFamilyDiscriminantName`, `Bridge/ClosedFamilyLowering.cs`; `tests/Metano.Tests/ClosedFamilyConfigurationTests.cs` (`InvalidConfiguration_WarnsAtItsApplication`, `UnusableClassMemberName_WarnsAndFallsBackToKind`, STJ conflict and non-emitted-type tests). |
+
+Configuration diagnostics run only for types selected for TypeScript emission.
+`[ClosedFamily]` on a non-transpiled type is silent: a type excluded from selection
+(the legacy `[NoTranspile]` scenario), or one with active `[Ignore]` or `[Import]`.
+This does not introduce a new `[NoTranspile]` attribute; `[Ignore]` is the current opt-out.
+STJ tag/fallback and collision tests live in `tests/Metano.Tests/ClosedFamilyJsonDiscriminantTests.cs`;
+literal Shape/value quoting tests live in `tests/Metano.Tests/PrinterPropertyNameTests.cs`.
+
+An unusable STJ discriminator name (empty or `constructor`) suppresses closed-family
+union lowering with **MS0073** at the root. The family keeps its abstract-class shape
+without the generated discriminant; its JSON wire name is not replaced. This reuses
+`ClosedFamilyTagSuppressed` because the diagnostic describes why a union cannot be emitted.
+Tests: `ClosedFamilyJsonDiscriminantTests` (unusable STJ names with/without configuration).
+`prototype` is allowed: it is a legal instance getter and does not collide with the
+constructor's static `prototype` used by the generated `Symbol.hasInstance` signature.
+
+`MS0073` collision checks use the resolved STJ property name rather than hard-coded `kind`;
+duplicate tags distinguish JSON strings from integers. A type-name fallback colliding
+with a registered string tag still suppresses the union. Other suppression rules are unchanged.
+
+For #862, `MS0073` also checks the root's `[ClosedFamily("name")]` option when STJ
+does not supply the name. Its message identifies that resolved member; a domain `Kind`
+no longer suppresses a family configured with another name. An external derived type
+that declares a lowered ancestor's resolved tag name reports an error at that type.
 
 | Code | Symbolic name | Severity | Meaning | Spec |
 | --- | --- | --- | --- | --- |

@@ -120,7 +120,7 @@ internal sealed class JsonPolymorphismSpecBuilder(
     /// A string tag prints as a string literal, an int tag as a number
     /// literal (FR-014: verbatim).
     /// </summary>
-    private static TsExpression TagLiteralOf(JsonTypeTag tag) =>
+    internal static TsExpression TagLiteralOf(JsonTypeTag tag) =>
         tag switch
         {
             JsonTypeTag.Text text => new TsStringLiteral(text.Value),

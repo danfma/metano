@@ -1,5 +1,6 @@
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
+using Metano.Compiler.TypeScript.Transformation.Json;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Bridge;
@@ -66,7 +67,7 @@ internal static class IrToTsClosedFamilyBridge
             var tags = plan.TagsByClosedType[type.OriginalDefinition];
 
             return new TsFieldMember(
-                ClosedFamilyLowering.KindMemberName,
+                TsPropertyName.Literal(plan.DiscriminantName),
                 TagsType(tags),
                 Readonly: true,
                 Abstract: true,
@@ -77,12 +78,12 @@ internal static class IrToTsClosedFamilyBridge
         if (families.TagOf(type) is not { } tag)
             return null;
 
-        var tagType = new TsStringLiteralType(tag);
+        var tagType = TagType(tag);
 
         return new TsGetterMember(
-            ClosedFamilyLowering.KindMemberName,
+            TsPropertyName.Literal(families.CasePlanOf(type)!.DiscriminantName),
             tagType,
-            [new TsReturnStatement(new TsStringLiteral(tag))],
+            [new TsReturnStatement(JsonPolymorphismSpecBuilder.TagLiteralOf(tag))],
             Override: true
         );
     }
@@ -151,7 +152,7 @@ internal static class IrToTsClosedFamilyBridge
         );
 
         return new TsIntersectionType([
-            new TsObjectType([new TsObjectTypeField(HasInstanceKey, hasInstance)]),
+            new TsObjectType([new TsObjectTypeField(HasInstanceKey, hasInstance, Computed: true)]),
             new TsTypeQuery(self.RuntimeClassName),
         ]);
     }
@@ -206,12 +207,20 @@ internal static class IrToTsClosedFamilyBridge
         );
     }
 
-    private static TsType TagsType(IReadOnlyList<string> tags) =>
+    private static TsType TagsType(IReadOnlyList<JsonTypeTag> tags) =>
         tags.Count switch
         {
             0 => Never,
-            1 => new TsStringLiteralType(tags[0]),
-            _ => new TsUnionType(tags.Select(tag => (TsType)new TsStringLiteralType(tag)).ToList()),
+            1 => TagType(tags[0]),
+            _ => new TsUnionType(tags.Select(TagType).ToList()),
+        };
+
+    private static TsType TagType(JsonTypeTag tag) =>
+        tag switch
+        {
+            JsonTypeTag.Text text => new TsStringLiteralType(text.Value),
+            JsonTypeTag.Number number => new TsNamedType(number.ToString()),
+            _ => throw new ArgumentOutOfRangeException(nameof(tag)),
         };
 
     private static IReadOnlyList<TsType>? TypeParameterArguments(IrClassDeclaration ir) =>

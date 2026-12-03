@@ -225,10 +225,14 @@ ClassMemberProbes.primaryConstructorChain = 1|5
 ClassMemberProbes.recordEqualityPerDeclaringClass = TT|F|1
 ClassMemberProbes.reservedWordMembers = 4|12|TF
 ClassMemberProbes.unusedIndexersLoad = 4|2
+ClosedFamilyConfigurationProbes.configuredTagKeepsDomainKind = ConfiguredRegistered|account
 ClosedFamilyUnionProbes.closedFamilyEquality = True|False|True|True|True
 ClosedFamilyUnionProbes.closedFamilyExplicitKind = ev|ev|CfClick { }
 ClosedFamilyUnionProbes.closedFamilyJson = {"Command":{"type":"seek","Position":12},"Id":7}|CfEnvelope { Command = CfPlay { Clip = intro }, Id = 2 }|True
+ClosedFamilyUnionProbes.closedFamilyJsonTagAgreement = seek|seek|{"Command":{"type":"seek","Position":12},"Id":7}
+ClosedFamilyUnionProbes.closedFamilyNumericWireDiscriminant = 7|7|{"$type":7,"Value":42}
 ClosedFamilyUnionProbes.closedFamilyToString = CfPlay { Clip = intro }|CfSeek { Position = 12 }|CfStop { }
+ClosedFamilyUnionProbes.closedFamilyWireDiscriminant = play|seek
 ClosedFamilyUnionProbes.closedFamilyWith = CfSeek { Position = 9 }|CfSeek { Position = 3 }|True
 ClosedHierarchyProbes.exhaustiveSwitch = queued|running 40|done 3|failed disk|waiting,busy,over,over
 ClosedHierarchyProbes.genericClosed = 6|3

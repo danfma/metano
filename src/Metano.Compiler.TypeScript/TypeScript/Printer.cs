@@ -763,7 +763,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         if (field.Readonly)
             _sb.Write("readonly ");
 
-        _sb.Write(field.Name);
+        _sb.Write(field.Computed ? field.Name : TsPropertyName.Literal(field.Name));
         _sb.Write(field.Optional ? "?: " : ": ");
         PrintType(field.Type);
     }
@@ -773,7 +773,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// object's prototype instead of defining a property, so it is printed computed.
     /// </summary>
     private void PrintPropertyKey(string key) =>
-        _sb.Write(key == ProtoKey ? $"[\"{ProtoKey}\"]" : key);
+        _sb.Write(key == ProtoKey ? $"[\"{ProtoKey}\"]" : TsPropertyName.Literal(key));
 
     // ─── Class ──────────────────────────────────────────────
 
