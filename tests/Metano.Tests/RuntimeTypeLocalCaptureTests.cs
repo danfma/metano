@@ -40,7 +40,7 @@ public class RuntimeTypeLocalCaptureTests
     )]
     [Arguments(
         "T? Make() => default(T);",
-        "function make(): T | null {\n      return (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n    }",
+        "function make(): T | null {\n      return null;\n    }",
         "function make(): T | null {\n      return null;\n    }"
     )]
     [Arguments(
@@ -50,12 +50,12 @@ public class RuntimeTypeLocalCaptureTests
     )]
     [Arguments(
         "System.Collections.Generic.IEnumerable<T?> Make() { yield return default(T); }",
-        "function* make(): Generator<T | null> {\n      yield (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n    }",
+        "function* make(): Generator<T | null> {\n      yield null;\n    }",
         "function* make(): Generator<T | null> {\n      yield null;\n    }"
     )]
     [Arguments(
         "object? Make() { System.Func<T?> read = static () => default(T); return read(); }",
-        "function make(): Object | null {\n      const read = () => (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n\n      return read();\n    }",
+        "function make(): Object | null {\n      const read = () => null;\n\n      return read();\n    }",
         "function make(): Object | null {\n      const read = () => null;\n\n      return read();\n    }"
     )]
     public async Task MethodAndConstructorDescriptors_DoNotCapture(
@@ -83,6 +83,89 @@ public class RuntimeTypeLocalCaptureTests
 
         await Assert.That(files["box.ts"]).Contains(constructorSnippet);
         await Assert.That(files["box.ts"]).Contains(methodSnippet);
+        await Assert.That(files["box.ts"]).DoesNotContain(".default?.()");
+    }
+
+    [Test]
+    [Arguments(
+        "T? Make() => default(T);",
+        "function make(): T | null {\n      return (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n    }",
+        "function make(): T | null {\n      return (T$type.default?.() ?? null) as T;\n    }"
+    )]
+    [Arguments(
+        "System.Collections.Generic.IEnumerable<T?> Make() { yield return default(T); }",
+        "function* make(): Generator<T | null> {\n      yield (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n    }",
+        "function* make(): Generator<T | null> {\n      yield (T$type.default?.() ?? null) as T;\n    }"
+    )]
+    [Arguments(
+        "object? Make() { System.Func<T?> read = static () => default(T); return read(); }",
+        "function make(): Object | null {\n      const read = () => (($typeArgs?.[0] ?? UnknownType).default?.() ?? null) as T;\n\n      return read();\n    }",
+        "function make(): Object | null {\n      const read = () => (T$type.default?.() ?? null) as T;\n\n      return read();\n    }"
+    )]
+    public async Task UnconstrainedDefaultDescriptors_DoNotCapture(
+        string declaration,
+        string constructorSnippet,
+        string methodSnippet
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Transpile] public class Box<T>
+            {
+                public object? Value;
+                public bool Is(object o) => o is T;
+                public Box(object o) { Value = Make(); {{declaration}} }
+                public static object? Run(object o) { return Make(); {{declaration}} }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+
+        await Assert.That(files["box.ts"]).Contains(constructorSnippet);
+        await Assert.That(files["box.ts"]).Contains(methodSnippet);
+    }
+
+    [Test]
+    [Arguments(
+        "static T? Make() => default(T);",
+        "return Make();",
+        "function make(): T | null {\n      return null;\n    }"
+    )]
+    [Arguments(
+        "T? Make() => default(T);",
+        "return Make();",
+        "function make(): T | null {\n      return null;\n    }"
+    )]
+    [Arguments(
+        "System.Collections.Generic.IEnumerable<T?> Make() { yield return default(T); }",
+        "return Make();",
+        "function* make(): Generator<T | null> {\n      yield null;\n    }"
+    )]
+    public async Task ReferenceConstrainedDefault_DoesNotCaptureOrReport(
+        string declaration,
+        string call,
+        string snippet
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Transpile] public class Box<T> where T : class
+            {
+                public bool Is(object o) => o is T;
+                public object? Run() { {{call}} {{declaration}} }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+
+        await Assert.That(files["box.ts"]).Contains(snippet);
+        await Assert.That(files["box.ts"]).DoesNotContain("const make =");
     }
 
     [Test]
@@ -128,7 +211,7 @@ public class RuntimeTypeLocalCaptureTests
         "return Check();",
         "where T : class"
     )]
-    [Arguments("static T? Make() => default(T);", "return Make();", "where T : class")]
+    [Arguments("static T? Make() => default(T);", "return Make();", "")]
     [Arguments("static Inner<T> Make() => default;", "return Make();", "")]
     [Arguments(
         "bool Check() { System.Func<bool> test = () => o is T { }; return test(); }",
@@ -136,7 +219,7 @@ public class RuntimeTypeLocalCaptureTests
         ""
     )]
     [Arguments("bool Check() => o is T { }; bool Outer() => Check();", "return Outer();", "")]
-    [Arguments("T? Make() => default(T);", "return Make();", "where T : class")]
+    [Arguments("T? Make() => default(T);", "return Make();", "")]
     [Arguments("Inner<T> Make() => default;", "return Make();", "")]
     [Arguments(
         "System.Collections.Generic.IEnumerable<bool> Check() { yield return o is T { }; }",
@@ -146,7 +229,7 @@ public class RuntimeTypeLocalCaptureTests
     [Arguments(
         "System.Collections.Generic.IEnumerable<T?> Make() { yield return default(T); }",
         "return Make();",
-        "where T : class"
+        ""
     )]
     [Arguments(
         "System.Collections.Generic.IEnumerable<Inner<T>> Make() { yield return default; }",
