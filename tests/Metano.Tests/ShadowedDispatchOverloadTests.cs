@@ -200,7 +200,7 @@ public class ShadowedDispatchOverloadTests
             console.log(`${value},${seen}`);
             """;
 
-        await Assert.That(await TreeShaking.BunTestRunner.Run(output, driver)).IsEqualTo("42,2");
+        await Assert.That(await Support.BunTestRunner.Run(output, driver)).IsEqualTo("42,2");
     }
 
     /// <summary>
@@ -382,7 +382,7 @@ public class ShadowedDispatchOverloadTests
             """;
 
         await Assert
-            .That(await TreeShaking.BunTestRunner.Run(files["probes.ts"], driver))
+            .That(await Support.BunTestRunner.Run(files["probes.ts"], driver))
             .IsEqualTo("M2,M1,N2,N1,C2,R0,R2,R3");
     }
 }

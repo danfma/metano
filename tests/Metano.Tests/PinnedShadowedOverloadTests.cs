@@ -270,7 +270,7 @@ public class PinnedShadowedOverloadTests
             """;
 
         await Assert
-            .That(await TreeShaking.BunTestRunner.Run(files["probes.ts"], driver))
+            .That(await Support.BunTestRunner.Run(files["probes.ts"], driver))
             .IsEqualTo("base:6,over:6,base:10,wide:s");
     }
 

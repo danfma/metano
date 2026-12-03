@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.TypeScript.Transformation.Json;
@@ -11,6 +12,7 @@ namespace Metano.Compiler.TypeScript.Bridge;
 internal enum ClosedFamilySuppression
 {
     None,
+    UnusableDiscriminantName,
     KindMember,
     DuplicateTag,
     NoEmitOrPlainObject,
@@ -126,6 +128,8 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     {
         var reason = plan.Suppression switch
         {
+            ClosedFamilySuppression.UnusableDiscriminantName =>
+                $"'{plan.DiscriminantName}' cannot be used as a class member discriminant",
             ClosedFamilySuppression.KindMember =>
                 $"a type of the family already emits a '{plan.DiscriminantName}' member",
             ClosedFamilySuppression.DuplicateTag =>
@@ -206,12 +210,14 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
 
         var reason = name switch
         {
-            null => "the discriminant property name is null",
-            "" => "the discriminant property name is empty",
-            "constructor" or "prototype" =>
-                $"'{name}' cannot be used as a class member discriminant",
             _ when !type.IsClosed || type.BaseType?.OriginalDefinition.IsClosed == true =>
                 "the annotation only applies to the root of a closed family",
+            _ when !IsUsableConfiguredName(name) => name switch
+            {
+                null => "the discriminant property name is null",
+                "" => "the discriminant property name is empty",
+                _ => $"'{name}' cannot be used as a class member discriminant",
+            },
             _ when polymorphism is not null && name != polymorphism.Discriminator =>
                 $"System.Text.Json selects '{polymorphism.Discriminator}' instead of '{name}'",
             _ => null,
@@ -229,7 +235,10 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     }
 
     private static string ConfiguredNameOrDefault(string? name) =>
-        name is null or "" or "constructor" or "prototype" ? KindMemberName : name;
+        IsUsableConfiguredName(name) ? name : KindMemberName;
+
+    private static bool IsUsableConfiguredName([NotNullWhen(true)] string? name) =>
+        !string.IsNullOrEmpty(name) && name != "constructor";
 
     private sealed record FamilyWalk(
         Dictionary<INamedTypeSymbol, IReadOnlyList<JsonTypeTag>> TagsByClosedType,
@@ -292,6 +301,9 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
     {
         if (walk.Members.Any(type => type.GetDiscriminatorFieldName() is not null))
             return ClosedFamilySuppression.Discriminator;
+
+        if (!IsUsableConfiguredName(name))
+            return ClosedFamilySuppression.UnusableDiscriminantName;
 
         if (HasClosedAncestor(root))
             return ClosedFamilySuppression.InsideOpenCase;

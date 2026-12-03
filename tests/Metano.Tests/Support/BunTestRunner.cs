@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Metano.Tests.TreeShaking;
+namespace Metano.Tests.Support;
 
 /// <summary>Runs generated TypeScript and a driver against the runtime sources,
 /// with a bounded process lifetime and scratch-directory cleanup.</summary>
@@ -15,7 +15,7 @@ internal static class BunTestRunner
 
         try
         {
-            StrictTypeCheck.WriteFiles(root, files);
+            TreeShaking.StrictTypeCheck.WriteFiles(root, files);
             File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
             Directory.CreateDirectory(Path.Combine(root, "node_modules"));
 

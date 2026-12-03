@@ -5,6 +5,58 @@ namespace Metano.Tests;
 public class ClosedFamilyJsonDiscriminantTests
 {
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ConstructorWireName_SuppressesUnionWithoutRenaming(bool configured)
+    {
+        var configuration = configured ? "[ClosedFamily(\"constructor\")]" : "";
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithJsonSourceGenerator(
+            $$"""
+            using Metano.Annotations.TypeScript;
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            {{configuration}}
+            [JsonPolymorphic(TypeDiscriminatorPropertyName = "constructor")]
+            [JsonDerivedType(typeof(Registered), "registered")]
+            public closed record Command;
+            public sealed record Registered(int Value) : Command;
+
+            [JsonSerializable(typeof(Command))]
+            public partial class WireContext : JsonSerializerContext;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == "MS0073");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("constructor");
+        await Assert.That(warning.Message).Contains("class member");
+
+        var location = warning.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo("Command");
+
+        await Assert.That(files["command.ts"]).Contains("export abstract class Command");
+        await Assert.That(files["command.ts"]).DoesNotContain("export type Command =");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get constructor()");
+        await Assert.That(files["registered.ts"]).DoesNotContain("get kind()");
+        await Assert.That(files["wire-context.ts"]).Contains("discriminator: \"constructor\"");
+        await Assert.That(files["wire-context.ts"]).Contains("tag: \"registered\"");
+
+        var (exitCode, errors) = await TreeShaking.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task DerivedTypeOnly_UsesDefaultWireNameAndRegisteredTag()
     {
         var files = TranspileHelper.Transpile(
@@ -171,7 +223,7 @@ public class ClosedFamilyJsonDiscriminantTests
             """ + ClosedFamilyUnionTests.ClosedPolyfill
         );
 
-        var result = await TreeShaking.BunTestRunner.Run(
+        var result = await Support.BunTestRunner.Run(
             files,
             $$"""
             import { Period } from './period.ts';

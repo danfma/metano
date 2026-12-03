@@ -6,6 +6,118 @@ namespace Metano.Tests;
 public class ClosedFamilyConfigurationTests
 {
     [Test]
+    [Arguments("\"\"", "public abstract record Command;", "Command")]
+    [Arguments("null", "public abstract record Command;", "Command")]
+    [Arguments("\"constructor\"", "public abstract record Command;", "Command")]
+    [Arguments("\"\"", "public closed record Middle : Command;", "Middle")]
+    [Arguments("null", "public closed record Middle : Command;", "Middle")]
+    [Arguments("\"constructor\"", "public closed record Middle : Command;", "Middle")]
+    [Arguments("\"\"", "public sealed record Registered : Command;", "Registered")]
+    [Arguments("null", "public sealed record Registered : Command;", "Registered")]
+    [Arguments("\"constructor\"", "public sealed record Registered : Command;", "Registered")]
+    public async Task IneffectivePosition_TakesPriorityOverInvalidName(
+        string argument,
+        string declaration,
+        string typeName
+    )
+    {
+        var prefix = typeName == "Command" ? "" : "public closed record Command;";
+
+        var suffix =
+            typeName == "Registered" ? "" : $"public sealed record Registered : {typeName};";
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using Metano.Annotations.TypeScript;
+            [assembly: TranspileAssembly]
+
+            {{prefix}}
+            [ClosedFamily({{argument}})]
+            {{declaration}}
+            {{suffix}}
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var warning = diagnostics.Single(d => d.Code == "MS0075");
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains(typeName);
+        await Assert.That(warning.Message).Contains("only applies to the root");
+
+        var location = warning.Location!;
+
+        await Assert
+            .That(location.SourceTree!.GetText().ToString(location.SourceSpan))
+            .IsEqualTo($"ClosedFamily({argument})");
+    }
+
+    [Test]
+    [Arguments("Ignore")]
+    [Arguments("Import(\"Command\", \"external-command\")")]
+    public async Task NonEmittedConfiguration_IsSilent(string annotation)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using Metano.Annotations.TypeScript;
+            [assembly: TranspileAssembly]
+
+            [{{annotation}}, ClosedFamily("constructor")]
+            public abstract record Command;
+            """
+        );
+
+        await Assert.That(files).IsEmpty();
+        await Assert.That(diagnostics.Any(d => d.Code == "MS0075")).IsFalse();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task PrototypeDiscriminant_PreservesInstanceof(bool stj)
+    {
+        var annotation = stj
+            ? "[JsonPolymorphic(TypeDiscriminatorPropertyName = \"prototype\")] [JsonDerivedType(typeof(Registered), \"registered\")]"
+            : "[ClosedFamily(\"prototype\")]";
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using Metano.Annotations.TypeScript;
+            using System.Text.Json.Serialization;
+            [assembly: TranspileAssembly]
+
+            {{annotation}}
+            public closed record Command;
+            public sealed record Registered(int Value) : Command;
+            """ + ClosedFamilyUnionTests.ClosedPolyfill
+        );
+
+        var driver = """
+            import { Command } from './command.ts';
+            import { Registered } from './registered.ts';
+
+            const value: Command = new Registered(3);
+            console.log(`${value.prototype}:${value instanceof Command}:${value instanceof Registered}:${Command[Symbol.hasInstance](value)}:${Registered[Symbol.hasInstance](value)}`);
+            """;
+
+        var (exitCode, errors) = await TreeShaking.StrictTypeCheck.Run(
+            new Dictionary<string, string>(files) { ["driver.ts"] = driver },
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(diagnostics.Any(d => d.Code is "MS0073" or "MS0075")).IsFalse();
+        await Assert.That(files["command.ts"]).Contains("abstract readonly prototype:");
+        await Assert.That(files["registered.ts"]).Contains("override get prototype()");
+
+        var tag = stj ? "registered" : "Registered";
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo($"{tag}:true:true:true:true");
+    }
+
+    [Test]
     [Arguments("\"\"", "public closed record Command;", "Command", "empty")]
     [Arguments("null", "public closed record Command;", "Command", "null")]
     [Arguments("\"tag\"", "public abstract record Command;", "Command", "root")]
@@ -140,7 +252,6 @@ public class ClosedFamilyConfigurationTests
 
     [Test]
     [Arguments("constructor")]
-    [Arguments("prototype")]
     public async Task UnusableClassMemberName_WarnsAndFallsBackToKind(string name)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
