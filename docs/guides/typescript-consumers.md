@@ -62,9 +62,10 @@ Here is the `package.json` Metano generates for an assembly marked with
   You do **not** need `tsconfig.json` `paths`, a Node resolve hook, or
   `package.json#imports` (`#...` entries are only written if the build opts
    into `--import-alias` / `MetanoImportAlias`).
-  Removing or changing the alias prunes obsolete writer-shaped entries, as does
-  removing the root barrel. Retargeted entries and consumer-added conditions are
-  preserved; cleanup only recognizes mappings matching the current source/dist layout.
+  Removing or changing the alias prunes obsolete entries recorded by the writer in
+  `metanoGeneratedImports`, as does removing the root barrel. Unmarked aliases,
+  retargeted entries and consumer-added conditions are preserved, even when another
+  alias maps to the same tree. Legacy `#`/`#/*` keys retain shape-based cleanup.
 - **`metano-runtime` as a `peerDependency`.** Generated packages declare
   `metano-runtime` as a peer dependency instead of bundling private copies. Install
   **one** shared copy in your application (matching the compiler's major version)

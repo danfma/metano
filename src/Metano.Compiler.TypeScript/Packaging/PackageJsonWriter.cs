@@ -32,6 +32,9 @@ public static class PackageJsonWriter
     /// </summary>
     private const string UnaliasedPrefix = "#";
 
+    /// <summary>Snapshots of import entries actually created by this writer.</summary>
+    private const string GeneratedImportsField = "metanoGeneratedImports";
+
     private static readonly string[] DependencySections =
     [
         "dependencies",
@@ -195,7 +198,7 @@ public static class PackageJsonWriter
         );
 
         if (imports is not null)
-            SeedOrUpgradeImports(root, imports, sourceCondition);
+            SeedAndTrackImports(root, imports, sourceCondition);
 
         // After the imports: a consumer who retargeted the compiled tree
         // (`#/*` → `./lib/*`) has the side-effect modules listed there too.
@@ -316,10 +319,9 @@ public static class PackageJsonWriter
     /// <summary>
     /// Removes keys no longer generated: a removed or renamed alias, an obsolete bare
     /// key after its root barrel disappears, and legacy <c>#</c> / <c>#/*</c> entries.
-    /// An entry that still
-    /// holds exactly the mapping this writer would have produced (shape-based ownership,
-    /// as in <see cref="HoldsTranspilerMapping"/>) and carries no condition beyond the
-    /// writer's own is removed; a retargeted, extended or host-authored one stays. An <c>imports</c> object left empty is removed too.
+    /// Only recorded entries still equal to their writer snapshot are removed.
+    /// Unmarked aliases, even identical hand-authored mappings, survive. Legacy
+    /// <c>#</c> / <c>#/*</c> entries retain their earlier shape-based cleanup rule.
     /// </summary>
     private static void PruneSupersededImports(
         JsonObject root,
@@ -333,25 +335,37 @@ public static class PackageJsonWriter
         if (root["imports"] is not JsonObject existing)
             return;
 
-        foreach (var key in existing.Select(entry => entry.Key).ToArray())
+        if (root[GeneratedImportsField] is JsonObject recorded)
         {
-            if (!key.StartsWith('#') || generatedImports?.ContainsKey(key) == true)
-                continue;
+            foreach (var (key, snapshot) in recorded.ToArray())
+            {
+                if (generatedImports?.ContainsKey(key) == true)
+                    continue;
 
-            var prefix = key.EndsWith("/*", StringComparison.Ordinal) ? key[..^2] : key;
+                if (snapshot is JsonObject && JsonNode.DeepEquals(existing[key], snapshot))
+                    existing.Remove(key);
 
-            var owned = BuildImportEntries(
-                prefix,
-                srcRelative,
-                distRelative,
-                hasRootIndex: true,
-                outputPrefix,
-                sourceCondition
-            );
+                recorded.Remove(key);
+            }
 
+            if (recorded.Count == 0)
+                root.Remove(GeneratedImportsField);
+        }
+
+        var legacy = BuildImportEntries(
+            UnaliasedPrefix,
+            srcRelative,
+            distRelative,
+            hasRootIndex: true,
+            outputPrefix,
+            sourceCondition
+        );
+
+        foreach (var (key, generated) in legacy)
+        {
             if (
                 existing[key] is JsonObject entry
-                && owned[key] is JsonObject generatedEntry
+                && generated is JsonObject generatedEntry
                 && HoldsOnlyTranspilerMapping(entry, generatedEntry, sourceCondition)
             )
                 existing.Remove(key);
@@ -359,6 +373,41 @@ public static class PackageJsonWriter
 
         if (existing.Count == 0)
             root.Remove("imports");
+    }
+
+    /// <summary>Records only newly created keys and already-owned, unmodified keys.
+    /// Merely selecting a preexisting alias must not claim the consumer's entry.</summary>
+    private static void SeedAndTrackImports(
+        JsonObject root,
+        JsonObject generated,
+        SourceCondition sourceCondition
+    )
+    {
+        var existing = root["imports"] as JsonObject;
+        var created = generated
+            .Where(entry => existing?.ContainsKey(entry.Key) != true)
+            .Select(entry => entry.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        SeedOrUpgradeImports(root, generated, sourceCondition);
+
+        var recorded = root[GeneratedImportsField] as JsonObject ?? new JsonObject();
+
+        foreach (var (key, mapping) in generated)
+        {
+            if (!created.Contains(key) && !recorded.ContainsKey(key))
+                continue;
+
+            if (JsonNode.DeepEquals(root["imports"]?[key], mapping))
+                recorded[key] = mapping?.DeepClone();
+            else
+                recorded.Remove(key);
+        }
+
+        if (recorded.Count > 0)
+            root[GeneratedImportsField] = recorded;
+        else
+            root.Remove(GeneratedImportsField);
     }
 
     /// <summary>

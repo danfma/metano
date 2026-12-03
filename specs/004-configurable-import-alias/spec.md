@@ -19,8 +19,11 @@
 
 Regeneration prunes alias keys the current configuration no longer emits, including
 removed/renamed aliases and a bare alias whose root barrel disappeared. Ownership is
-shape-based: prune only full mappings matching the current source/dist layout with
-no consumer-added conditions. Retargeted, extended and partial host mappings survive.
+recorded in `package.json#metanoGeneratedImports`: only keys actually created by the
+writer are tracked, with a snapshot of their full mapping. Prune only obsolete keys
+still equal to that snapshot, including after layout changes. Unmarked, retargeted,
+extended and partial host mappings survive; choosing a preexisting alias never claims it.
+Legacy `#`/`#/*` entries retain their earlier shape-based cleanup.
 An empty imports object is removed. Tests: `ImportAliasLifecycleTests`.
 
 The "users" of this feature are developers who run Metano to generate TypeScript

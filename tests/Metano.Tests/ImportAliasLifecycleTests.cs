@@ -6,6 +6,102 @@ namespace Metano.Tests;
 
 public class ImportAliasLifecycleTests
 {
+    [Test]
+    [Arguments("browser", "./browser/*.js")]
+    [Arguments("import", "./custom/*.js")]
+    public async Task CustomizedOwnedAlias_IsPreservedAndOwnershipReleased(
+        string condition,
+        string target
+    )
+    {
+        var root = CreateRoot();
+        var source = Path.Combine(root, "src");
+
+        PackageJsonWriter.UpdateOrCreate(root, source, [], importAlias: "app");
+
+        var manifest = ReadManifest(root);
+        manifest["imports"]!["#app/*"]![condition] = target;
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(root, source, []);
+
+        var updated = ReadManifest(root);
+
+        await Assert
+            .That(updated["imports"]?["#app/*"]?[condition]?.GetValue<string>())
+            .IsEqualTo(target);
+        await Assert.That(updated.ContainsKey("metanoGeneratedImports")).IsFalse();
+    }
+
+    [Test]
+    public async Task HandAuthoredSameTreeAlias_SurvivesReconfiguration()
+    {
+        var root = CreateRoot();
+        var source = Path.Combine(root, "src");
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            source,
+            [new TsSourceFile("index.ts", [])],
+            importAlias: "app"
+        );
+
+        var manifest = ReadManifest(root);
+        manifest["imports"]!["#lib/*"] = manifest["imports"]!["#app/*"]!.DeepClone();
+        manifest["imports"]!["#lib"] = manifest["imports"]!["#app"]!.DeepClone();
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            source,
+            [new TsSourceFile("index.ts", [])],
+            importAlias: "next"
+        );
+
+        var imports = (JsonObject)ReadManifest(root)["imports"]!;
+
+        await Assert.That(imports.ContainsKey("#app/*")).IsFalse();
+        await Assert.That(imports.ContainsKey("#lib/*")).IsTrue();
+        await Assert.That(imports.ContainsKey("#lib")).IsTrue();
+    }
+
+    [Test]
+    public async Task PreexistingAlias_IsNotClaimedEvenWhenConfigured()
+    {
+        var root = CreateRoot();
+        var source = Path.Combine(root, "src");
+
+        PackageJsonWriter.UpdateOrCreate(root, source, [], importAlias: "app");
+
+        var manifest = ReadManifest(root);
+        manifest.Remove("metanoGeneratedImports");
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        PackageJsonWriter.UpdateOrCreate(root, source, [], importAlias: "app");
+        PackageJsonWriter.UpdateOrCreate(root, source, []);
+
+        await Assert.That(ReadManifest(root)["imports"]?["#app/*"]).IsNotNull();
+    }
+
+    [Test]
+    public async Task OwnedAlias_IsPrunedAfterOutputLayoutChanges()
+    {
+        var root = CreateRoot();
+
+        PackageJsonWriter.UpdateOrCreate(root, Path.Combine(root, "src"), [], importAlias: "old");
+        PackageJsonWriter.UpdateOrCreate(
+            root,
+            Path.Combine(root, "generated"),
+            [],
+            importAlias: "next"
+        );
+
+        var imports = (JsonObject)ReadManifest(root)["imports"]!;
+
+        await Assert.That(imports.ContainsKey("#old/*")).IsFalse();
+        await Assert.That(imports.ContainsKey("#next/*")).IsTrue();
+    }
+
     private readonly List<string> _roots = [];
 
     [After(Test)]
