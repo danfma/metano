@@ -8,6 +8,91 @@ namespace Metano.Tests;
 public class TemporalPackageDependencyTests
 {
     [Test]
+    [Arguments("dependencies", "0.5.0")]
+    [Arguments("dependencies", "~0.5.0")]
+    [Arguments("dependencies", "*")]
+    [Arguments("devDependencies", "0.5.0")]
+    [Arguments("peerDependencies", "^0.5.0")]
+    [Arguments("optionalDependencies", "0.5.0")]
+    public async Task ConsumerDeclaration_Wins(string section, string version)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"metano-temporal-pin-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var manifest = new JsonObject
+        {
+            [section] = new JsonObject { [TemporalPackageDependency.PackageName] = version },
+        };
+        File.WriteAllText(Path.Combine(root, "package.json"), manifest.ToJsonString());
+
+        try
+        {
+            PackageJsonWriter.UpdateOrCreate(
+                root,
+                Path.Combine(root, "src"),
+                [],
+                crossPackageDependencies: new Dictionary<string, string>
+                {
+                    [TemporalPackageDependency.PackageName] =
+                        TemporalPackageDependency.VersionSpecifier,
+                }
+            );
+
+            var updated = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "package.json")))!;
+
+            await Assert
+                .That(updated[section]?[TemporalPackageDependency.PackageName]?.GetValue<string>())
+                .IsEqualTo(version);
+
+            if (section != "dependencies")
+                await Assert
+                    .That(updated["dependencies"]?[TemporalPackageDependency.PackageName])
+                    .IsNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task WriterCaretRange_IsRefreshed()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"metano-temporal-range-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(
+            Path.Combine(root, "package.json"),
+            """{"dependencies":{"@js-temporal/polyfill":"^0.4.0"}}"""
+        );
+
+        try
+        {
+            PackageJsonWriter.UpdateOrCreate(
+                root,
+                Path.Combine(root, "src"),
+                [],
+                crossPackageDependencies: new Dictionary<string, string>
+                {
+                    [TemporalPackageDependency.PackageName] =
+                        TemporalPackageDependency.VersionSpecifier,
+                }
+            );
+
+            var updated = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "package.json")))!;
+
+            await Assert
+                .That(
+                    updated["dependencies"]
+                        ?[TemporalPackageDependency.PackageName]?.GetValue<string>()
+                )
+                .IsEqualTo(TemporalPackageDependency.VersionSpecifier);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
     [Arguments("System.DateOnly")]
     [Arguments("System.TimeOnly")]
     [Arguments("System.DateTime")]

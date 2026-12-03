@@ -129,6 +129,9 @@ if you're sure about the shape), and cast back to plain `string` with `uuid as s
 Generated imports of `@js-temporal/polyfill`, including type-only uses, declare
 `^0.5.1` in the package's dependencies (#865), matching the runtime. Dependency
 tracking survives incremental and full cache reuse; unrelated packages gain nothing.
+Consumer declarations in any dependency section win: pins and custom ranges are
+preserved, with no duplicate added. Only a generated-shaped `^x.y.z` entry in
+`dependencies` may be refreshed to the runtime version.
 
 ### Arithmetic members (#864)
 

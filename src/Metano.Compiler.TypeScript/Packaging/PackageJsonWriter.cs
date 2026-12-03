@@ -236,9 +236,30 @@ public static class PackageJsonWriter
                     StringComparer.Ordinal
                 )
             )
-                deps[pkg] = version;
+            {
+                if (pkg == TemporalPackageDependency.PackageName)
+                {
+                    var declaredElsewhere = DependencySections
+                        .Where(section => section != "dependencies")
+                        .Any(section =>
+                            root[section] is JsonObject entries && entries.ContainsKey(pkg)
+                        );
 
-            root["dependencies"] = deps;
+                    if (
+                        declaredElsewhere
+                        || (
+                            deps.ContainsKey(pkg)
+                            && !TemporalPackageDependency.IsOwnSpecifier(StringOf(deps[pkg]))
+                        )
+                    )
+                        continue;
+                }
+
+                deps[pkg] = version;
+            }
+
+            if (deps.Count > 0)
+                root["dependencies"] = deps;
         }
 
         if (runtimePeerSpecifier is not null)

@@ -2237,6 +2237,9 @@ accepted input grammar.
   in `dependencies`, including type-only imports and cache-reused output (#865).
   Packages without that import MUST NOT gain the dependency. Discovery MUST use the
   emitted imports and the existing cross-package dependency ledger.
+  A consumer declaration in any dependency section MUST win; only a `^x.y.z` entry
+  in `dependencies` has the writer's shape and may be refreshed. Pins/custom ranges
+  and declarations in other sections MUST NOT be replaced or duplicated.
 
 Package alias lifecycle (#866, spec 004 FR-014): removing or renaming an import alias,
 or removing its root barrel, MUST prune obsolete `imports` keys only while their full
