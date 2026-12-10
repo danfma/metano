@@ -715,7 +715,7 @@ check_sdk10_consumer() {
 { "sdk": { "version": "10.0.100", "rollForward": "latestFeature", "allowPrerelease": false } }
 EOF
   local sdk_version
-  sdk_version="$(cd "$dir" && dotnet --version)"
+  sdk_version="$(cd "$dir" && dotnet --version)" || fail "the SDK 10 consumer needs a .NET 10 SDK installed"
   [[ "$sdk_version" == 10.* ]] || fail "the SDK 10 consumer resolved SDK $sdk_version"
 
   write_consumer "$dir" with-tool net10.0

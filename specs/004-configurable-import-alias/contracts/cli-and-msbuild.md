@@ -22,7 +22,7 @@ Command: `metano-typescript` (`src/Metano.Compiler.TypeScript/Commands.cs`).
 **Example**:
 
 ```sh
-dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
   -p samples/Abc.Contracts/Abc.Contracts.csproj \
   -o ../frontend/src/abc/contracts \
   --import-alias contracts --clean
