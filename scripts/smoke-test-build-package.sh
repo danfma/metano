@@ -20,7 +20,10 @@ set -euo pipefail
 #   4. builds a consumer without the tool and asserts METANOBUILD001 with the
 #      install instructions.
 #   5. builds a consumer of a bridge NuGet package (buildTransitive only), and
-#      a project-reference graph with strict static-graph isolation.
+#      a project-reference graph with strict static-graph isolation;
+#   6. checks the net10.0 + net11.0 assets of Metano, Metano.Compiler and the tool,
+#      builds a net11.0 consumer that asserts a mapped BCL call, and builds a
+#      consumer under SDK 10 so the tool's net10.0 asset runs (#872).
 #
 # The NuGet package cache, DOTNET_CLI_HOME and the tool lookup are isolated in a
 # temporary directory, so the script neither reads nor pollutes the developer's
@@ -37,6 +40,8 @@ set -euo pipefail
 #   METANO_SMOKE_DOTNET_TIMEOUT_SECONDS — per-command deadline (default: 300 seconds).
 
 readonly SMOKE_VERSION="99.0.0-smoke"
+# The target frameworks Metano, Metano.Compiler and the tool ship assets for (#872).
+readonly SUPPORTED_FRAMEWORKS=(net10.0 net11.0)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -300,11 +305,33 @@ check_package_layout() {
       grep -qx "$folder/$file" <<<"$entries" || fail "$folder/$file is missing from the package"
     done
   done
+
+  check_target_frameworks Metano lib
+  check_target_frameworks Metano.Compiler lib
+  check_target_frameworks Metano.Compiler.TypeScript tools
 }
 
-# Writes a consumer project at $1; $2 is "with-tool" or "without-tool".
+# Asserts that package $1 ships assets for every supported framework under folder $2
+# (lib or tools).
+check_target_frameworks() {
+  local package_id="$1" asset_folder="$2" framework
+  local package_path="$FEED_DIR/$package_id.$SMOKE_VERSION.nupkg"
+  [ -f "$package_path" ] || fail "$package_id was not packed"
+
+  local entries
+  entries="$(unzip -Z1 "$package_path")"
+
+  for framework in "${SUPPORTED_FRAMEWORKS[@]}"; do
+    grep -q "^$asset_folder/$framework/" <<<"$entries" ||
+      fail "$package_id has no $asset_folder/$framework assets"
+  done
+}
+
+# Writes a consumer project at $1; $2 is "with-tool" or "without-tool"; $3 is the
+# consumer's target framework (default net10.0).
 write_consumer() {
   local dir="$1"
+  local framework="${3:-net10.0}"
   mkdir -p "$dir"
 
   cat >"$dir/nuget.config" <<EOF
@@ -321,7 +348,7 @@ EOF
   cat >"$dir/Consumer.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$framework</TargetFramework>
     <Nullable>enable</Nullable>
     <MetanoOutputDir>generated/src</MetanoOutputDir>
   </PropertyGroup>
@@ -643,6 +670,67 @@ EOF
   fi
 }
 
+# Builds a net11.0 consumer against the packed packages and asserts that it transpiles,
+# including a BCL call mapped through the net11.0 reference assemblies (#872).
+check_net11_consumer() {
+  step "Building a net11.0 consumer"
+
+  local dir="$WORK_DIR/consumer-net11"
+  write_consumer "$dir" with-tool net11.0
+
+  cat >"$dir/TodoText.cs" <<'EOF'
+using Metano.Annotations;
+
+namespace Smoke;
+
+[Transpile]
+public static class TodoText
+{
+    public static string Shout(Todo todo) => todo.Title.ToUpperInvariant();
+}
+EOF
+
+  run_in_directory "$dir" restore_with_retry restore Consumer.csproj
+
+  local output
+  capture_dotnet output "$dir" build --no-restore -nologo || {
+    echo "$output"
+    fail "the net11.0 consumer build failed"
+  }
+
+  grep -q "Metano: Transpiling Consumer" <<<"$output" || fail "the net11.0 build did not transpile"
+  grep -rqs "class Todo" "$dir/generated/src" --include='*.ts' || fail "the net11.0 build emitted no Todo"
+  grep -rqs "toUpperCase()" "$dir/generated/src" --include='*.ts' ||
+    fail "the net11.0 build did not map ToUpperInvariant"
+}
+
+# Builds a net10.0 consumer whose global.json pins SDK 10, so `dotnet tool` installs and
+# runs the tool's net10.0 asset, the one .NET 10-only machines get (#872).
+check_sdk10_consumer() {
+  step "Building a consumer under SDK 10"
+
+  local dir="$WORK_DIR/consumer-sdk10"
+  mkdir -p "$dir"
+  cat >"$dir/global.json" <<'EOF'
+{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature", "allowPrerelease": false } }
+EOF
+  local sdk_version
+  sdk_version="$(cd "$dir" && dotnet --version)" || fail "the SDK 10 consumer needs a .NET 10 SDK installed"
+  [[ "$sdk_version" == 10.* ]] || fail "the SDK 10 consumer resolved SDK $sdk_version"
+
+  write_consumer "$dir" with-tool net10.0
+  run_in_directory "$dir" restore_with_retry restore Consumer.csproj
+
+  local output
+  capture_dotnet output "$dir" build --no-restore -nologo || {
+    echo "$output"
+    fail "the SDK 10 consumer build failed"
+  }
+
+  grep -q "Metano: Transpiling Consumer" <<<"$output" || fail "the SDK 10 build did not transpile"
+  grep -rqs "class Todo" "$dir/generated/src" --include='*.ts' || fail "the SDK 10 build emitted no Todo"
+}
+
 check_missing_tool() {
   step "Building a consumer without the tool"
 
@@ -677,6 +765,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   check_incremental_inputs
   check_transitive_consumer
   check_static_graph
+  check_net11_consumer
+  check_sdk10_consumer
   check_missing_tool
 
   echo

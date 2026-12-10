@@ -19,6 +19,7 @@
                          the target's language and the reference assemblies, rewritten only when
                          the set changes, so a removed or renamed input reruns the transpile.
       CompilerProject    The resolved MetanoCompilerProject (dev mode), or empty.
+      CompilerFramework  The resolved MetanoCompilerFramework (dev mode `dotnet run - -framework`), or empty.
       ToolStoreName      The tool's folder in the global tool store (lower-case package id).
       ArgumentsHash      Hash of the effective CLI argument line, composed before the key write.
       PostBuildCommand   The resolved post-build command, escaped, or empty.
@@ -206,6 +207,7 @@
     <PropertyGroup>
       <_MetanoKeyFile>%(_MetanoEnabledTarget.ToolchainKeyFile)</_MetanoKeyFile>
       <_MetanoKeyCompilerProject>%(_MetanoEnabledTarget.CompilerProject)</_MetanoKeyCompilerProject>
+      <_MetanoKeyCompilerFramework>%(_MetanoEnabledTarget.CompilerFramework)</_MetanoKeyCompilerFramework>
       <_MetanoKeyToolStoreName>%(_MetanoEnabledTarget.ToolStoreName)</_MetanoKeyToolStoreName>
     </PropertyGroup>
 
@@ -236,6 +238,10 @@
       <_MetanoToolchainLine
         Include="compilerProject=$(_MetanoKeyCompilerProject)"
         Condition="'$(_MetanoKeyCompilerProject)' != ''"
+      />
+      <_MetanoToolchainLine
+        Include="compilerFramework=$(_MetanoKeyCompilerFramework)"
+        Condition="'$(_MetanoKeyCompilerProject)' != '' and '$(_MetanoKeyCompilerFramework)' != ''"
       />
       <_MetanoToolchainLine
         Include="toolManifest=$(_MetanoToolManifest):$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('$(_MetanoToolManifest)'))))"

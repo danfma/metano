@@ -14,7 +14,7 @@
     "@typescript/native-preview": "^7.0.0-dev.20260225.1"
   },
   "scripts": {
-    "generate": "dotnet run --project ../../../src/Metano.Compiler.TypeScript/Metano.Compiler.TypeScript.csproj -- -p ../../../samples/SampleQueryableSqlite/SampleQueryableSqlite.csproj -o ./src --time",
+    "generate": "dotnet run --project ../../../src/Metano.Compiler.TypeScript/Metano.Compiler.TypeScript.csproj --framework net11.0 -- -p ../../../samples/SampleQueryableSqlite/SampleQueryableSqlite.csproj -o ./src --time",
     "build": "tsgo -b .",
     "start": "bun run src/sample-queryable-sqlite/main.ts",
     "test": "bun test"

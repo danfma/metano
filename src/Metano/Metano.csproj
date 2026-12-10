@@ -1,12 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <!--
-            Targets net10.0 only. .NET 8 and .NET 9 reach end of support on
-            2026-11-10, so they were dropped; a net10.0 library also loads in .NET 11
-            applications. net11.0 is added once the .NET 11 SDK is GA and CI builds
-            with it.
+            Targets net10.0 and net11.0 (#872). .NET 8 and .NET 9 reached end of
+            support on 2026-11-10, so they were dropped; net10.0 stays for .NET 10
+            consumers.
         -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>preview</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>

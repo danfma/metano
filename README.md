@@ -207,7 +207,7 @@ version; each language target now has its own `Metano.Build.<Target>` package
 <!-- before -->
 <PackageReference Include="Metano.Build" Version="2.*" />
 <!-- after -->
-<PackageReference Include="Metano.Build.TypeScript" Version="3.*" />
+<PackageReference Include="Metano.Build.TypeScript" Version="5.*" />
 ```
 
 Every `Metano*` property keeps its name and meaning. A project that imports

@@ -26,7 +26,7 @@ Confirmed against the real consumer (Vigiata). Regenerate and type-check:
 
 ```sh
 # from the Metano repo root
-dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
   -p ../../Vigiata/src/Vigiata.Contracts/Vigiata.Contracts.csproj \
   -o ../../Vigiata/frontend/vigiata-app/src/apis/vigiata-contracts --clean
 
@@ -56,7 +56,7 @@ dotnet build
 dotnet run --project tests/Metano.Tests/        # new NestedRecordVariant golden must pass
 
 # Regenerate Vigiata and re-type-check — must be clean now
-dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
   -p ../../Vigiata/src/Vigiata.Contracts/Vigiata.Contracts.csproj \
   -o ../../Vigiata/frontend/vigiata-app/src/apis/vigiata-contracts --clean
 cd ../../Vigiata/frontend/vigiata-app && ./node_modules/.bin/tsc --noEmit -p tsconfig.json

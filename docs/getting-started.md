@@ -83,8 +83,8 @@ Edit the generated `.csproj`:
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Metano" Version="3.*" />
-    <PackageReference Include="Metano.Build.TypeScript" Version="3.*" />
+    <PackageReference Include="Metano" Version="5.*" />
+    <PackageReference Include="Metano.Build.TypeScript" Version="5.*" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -99,6 +99,10 @@ Edit the generated `.csproj`:
   </PropertyGroup>
 </Project>
 ```
+
+The packages ship assets for `net10.0` and `net11.0`, so the domain project can target
+either. On `net11.0`, C# 15 is the default language version, so `LangVersion` can be
+dropped.
 
 **Two NuGet packages:**
 

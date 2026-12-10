@@ -105,7 +105,7 @@ define how `List<T>.Add` → `push`, etc.).
 This is the **only** assembly your user code depends on — everything else is
 build-time tooling.
 
-- Target: `net10.0` (.NET 8 and 9 are out of support; `net11.0` joins once the .NET 11 SDK is GA)
+- Targets: `net10.0` and `net11.0` (.NET 8 and 9 are out of support)
 - No dependencies beyond the .NET BCL
 - Shipped as NuGet package `Metano`
 
@@ -148,7 +148,7 @@ Key contents:
 Adding a Kotlin or Swift target means a new project that implements
 `ITranspilerTarget` and depends on `Metano.Compiler` — no changes to the core.
 
-- Target: `net10.0`
+- Targets: `net10.0` and `net11.0`
 - Depends on: `Metano`, `Microsoft.CodeAnalysis.CSharp.Workspaces`,
   `Microsoft.CodeAnalysis.Workspaces.MSBuild`
 - Shipped as NuGet package `Metano.Compiler`
@@ -159,7 +159,7 @@ The **TypeScript target**. Implements `ITranspilerTarget`, holds the TS AST
 (~65 record types), the Printer, the IR → TS bridges, and the CLI
 (`metano-typescript`, built with ConsoleAppFramework).
 
-- Target: `net10.0`, `OutputType=Exe`, `PackAsTool=true`
+- Targets: `net10.0` and `net11.0`, `OutputType=Exe`, `PackAsTool=true`, `RollForward=Major`
 - Depends on: `Metano.Compiler`
 - Shipped as NuGet package `Metano.Compiler.TypeScript` (installable as a
   dotnet tool: `dotnet tool install -g Metano.Compiler.TypeScript`)

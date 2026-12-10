@@ -120,6 +120,19 @@ public class ToolchainKeyTests
         await Assert.That(key).Contains("compilerProject=../compiler/Compiler.csproj");
         await Assert.That(key).DoesNotContain("globalTool=");
         await Assert.That(key).DoesNotContain("toolManifest=");
+        await Assert.That(key).DoesNotContain("compilerFramework=");
+    }
+
+    [Test]
+    public async Task DevMode_CompilerFramework_ChangesTheKey()
+    {
+        const string devMode = "-p:MetanoCompilerProject=../compiler/Compiler.csproj";
+
+        var net10 = await WriteKey(devMode, "-p:MetanoCompilerFramework=net10.0");
+        var net11 = await WriteKey(devMode, "-p:MetanoCompilerFramework=net11.0");
+
+        await Assert.That(net11).Contains("compilerFramework=net11.0");
+        await Assert.That(net11).IsNotEqualTo(net10);
     }
 
     [Test]

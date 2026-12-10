@@ -33,6 +33,7 @@ public partial class TypeScriptSettingsTests
         "PostBuildCommand",
         "SkipToolCheck",
         "CompilerProject",
+        "CompilerFramework",
     ];
 
     private readonly string _root = Directory
