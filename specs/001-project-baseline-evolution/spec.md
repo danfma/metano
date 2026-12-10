@@ -1396,8 +1396,9 @@ Product requirements added after the migration (normative; each one is traced by
   1. *Settings list (the contract).* `Metano.Build.TypeScript` resolves exactly `OutputDir`,
      `Enabled`, `Clean`, `ShowTimings`, `Dist`, `PackageRoot`, `SrcRoot`, `ImportAlias`,
      `SourceCondition`, `SkipPackageJson`, `NamespaceBarrels`, `StripInterfacePrefix`,
-     `FilePrefix`, `ExtraArgs`, `PostBuildCommand`, `SkipToolCheck` and `CompilerProject`, each
-     through the rule above; a test asserts that this list and the resolution lines in the
+     `FilePrefix`, `ExtraArgs`, `PostBuildCommand`, `SkipToolCheck`, `CompilerProject` and
+     `CompilerFramework` (dev mode only: the `dotnet run --framework` of a multi-targeted
+     compiler project, #872), each through the rule above; a test asserts that this list and the resolution lines in the
      `.targets` file match. TypeScript-only settings follow the same rule (no other target reads
      them). A setting cannot be cleared per target: an empty `MetanoTs<S>` falls back to the
      global value. A global `MetanoCompilerProject`, `MetanoExtraArgs` or

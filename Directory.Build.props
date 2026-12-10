@@ -9,6 +9,11 @@
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerDefaultPreReleaseIdentifiers>preview.0</MinVerDefaultPreReleaseIdentifiers>
 
+    <!-- Dev mode (samples, MetanoCompilerProject): the compiler multi-targets net10.0 and
+         net11.0, so `dotnet run` needs a framework. The samples run the net11.0 build; the
+         tests and conformance exercise net10.0. -->
+    <MetanoCompilerFramework>net11.0</MetanoCompilerFramework>
+
     <!-- NuGet metadata shared across all packages -->
     <Authors>Daniel Ferreira Monteiro Alves</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

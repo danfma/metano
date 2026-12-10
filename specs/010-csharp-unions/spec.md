@@ -37,6 +37,15 @@ Metano cannot handle this today:
 
 This feature makes unions a first-class, target-agnostic IR concept. The TypeScript target **erases** them to a plain type union, and the JSON wire format mirrors .NET 11 STJ exactly.
 
+## Amendment (#872): .NET 11 package assets
+
+*Added for #872 (maintainer request, 2026-12-10). This block is normative and overrides D6 and FR-002 as written below.*
+
+- **Host targets.** `Metano`, `Metano.Compiler` and the `Metano.Compiler.TypeScript` tool target `net10.0` **and** `net11.0`; the packages ship `lib/` (or `tools/`) assets for both. `net10.0` stays, so .NET 10 consumers are unaffected. `Metano.Build.TypeScript` stays `netstandard2.0`; `Metano.Compiler.Dart` is unpublished and stays `net10.0`.
+- **FR-002** now reads: the published CLI tool MUST target `net10.0` and `net11.0` and MUST keep `<RollForward>Major</RollForward>`, so it also starts where only a newer runtime is installed.
+- **Dev mode.** A multi-targeted compiler project needs `dotnet run --framework`; the build targets pass `MetanoCompilerFramework` (or `MetanoTsCompilerFramework`) when set. The repository sets it to `net11.0`, so the samples run the `net11.0` build while the tests and conformance run `net10.0`.
+- **Verification.** The packed-package smoke test asserts both asset folders in each package and builds a `net11.0` consumer.
+
 ## Wave 7 amendment (W7-2): GA toolchain, `closed` hierarchies, interim `union` policy
 
 *Added in wave 7 for #304 (supervisor decision W7-2, design `plans/wave-7/design/304-unions-closed.md`). This block is normative and overrides the older text it names.*
@@ -78,7 +87,7 @@ This feature makes unions a first-class, target-agnostic IR concept. The TypeScr
   - A value serializes as its bare case payload: no wrapper, no discriminator.
   - Deserialization picks the case by JSON token kind only.
   - When two or more cases share a token kind (for example two object-shaped records), the build reports a diagnostic, the analogue of STJ's SYSLIB1227, and reading such a value fails at runtime with STJ's message.
-- **D6 — Host stays net10.** The CLI tools keep `net10.0` and gain `<RollForward>Major</RollForward>`, so they also run on machines that have only .NET 11 installed. There is no multi-targeting and no `dotnet run --framework` change.
+- **D6 — Host stays net10.** *(Superseded by the #872 amendment: the packages also target `net11.0`.)* The CLI tools keep `net10.0` and gain `<RollForward>Major</RollForward>`, so they also run on machines that have only .NET 11 installed. There is no multi-targeting and no `dotnet run --framework` change.
 - **D7 — Repo SDK moves to 11 RC.** *(Superseded by the wave 7 amendment: SDK 11.0.100 GA, no prerelease.)* The repo `global.json` pins the SDK 11 RC with `allowPrerelease`. Union tests and the union sample compile against the net11 reference assemblies (`IUnion` / `UnionAttribute` live in `System.Runtime` 11). CI installs the exact SDK from `global.json` plus the 10.0.x runtime (FR-004).
 - **D8 — Roslyn 5.9.0.** *(Superseded by the wave 7 amendment: Roslyn 5.12.0, cases from `UnionCaseTypes`, no experimental API.)* `Microsoft.CodeAnalysis.*` moves from 5.3.0 to 5.9.0.
   - `ITypeSymbol.IsUnion` and `Conversion.IsUnion` are experimental (`RSEXPERIMENTAL006`).
@@ -244,7 +253,7 @@ A library author adds behaviour to a union: `public union Clip(ImageClip, Silenc
 Toolchain:
 
 - **FR-001** *(amended W7-2)*: `Microsoft.CodeAnalysis.CSharp`, `.CSharp.Workspaces` and `.Workspaces.MSBuild` MUST be upgraded to 5.12.0 through Central Package Management (`Directory.Packages.props`). Outside the union work, the existing suite and every `targets/` output MUST be unchanged by the upgrade.
-- **FR-002**: The CLI tool projects (`Metano.Compiler.TypeScript`, `Metano.Compiler.Dart`) MUST keep `net10.0` as their only target framework and MUST set `<RollForward>Major</RollForward>`, so the installed tool starts on a machine where only a newer runtime (.NET 11) is installed.
+- **FR-002** *(superseded by the #872 amendment)*: The CLI tool projects (`Metano.Compiler.TypeScript`, `Metano.Compiler.Dart`) MUST keep `net10.0` as their only target framework and MUST set `<RollForward>Major</RollForward>`, so the installed tool starts on a machine where only a newer runtime (.NET 11) is installed.
 - **FR-003** *(amended W7-2)*: The repo `global.json` MUST pin SDK `11.0.100` (GA) with `rollForward: latestMinor` and `allowPrerelease: false`. Every existing net10.0 sample, test and package MUST build and produce byte-identical `targets/` output under it.
 - **FR-004** *(amended W7-2)*: CI (`ci.yml`), release (`release.yml`) and the fixture job (`int64-reference.yml`) MUST install the SDK pinned in `global.json` (`actions/setup-dotnet` with `global-json-file: global.json`, no `dotnet-quality: preview`) plus the `10.0.x` runtime. Resolution then follows `global.json` (FR-003, `rollForward: latestMinor`): the installed `11.0.100` is the floor, and a newer 11.x SDK already on the runner image MAY win, as it did on `main` before W7-2. The version CI and the smoke script validated is `latestMinor`; tightening it to `latestPatch` is a separate, reviewed `global.json` change. The 10 runtime stays because the tests and the CSharpier local tool run on it.
   - The STJ fixture-drift check (OD-2a) MUST run as a separate job that runs only when `global.json`, the fixture generator or the fixtures change, so STJ drift never fails an unrelated PR.

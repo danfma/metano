@@ -20,7 +20,9 @@ set -euo pipefail
 #   4. builds a consumer without the tool and asserts METANOBUILD001 with the
 #      install instructions.
 #   5. builds a consumer of a bridge NuGet package (buildTransitive only), and
-#      a project-reference graph with strict static-graph isolation.
+#      a project-reference graph with strict static-graph isolation;
+#   6. checks the net10.0 + net11.0 assets of Metano, Metano.Compiler and the tool,
+#      and builds a net11.0 consumer (#872).
 #
 # The NuGet package cache, DOTNET_CLI_HOME and the tool lookup are isolated in a
 # temporary directory, so the script neither reads nor pollutes the developer's
@@ -300,11 +302,30 @@ check_package_layout() {
       grep -qx "$folder/$file" <<<"$entries" || fail "$folder/$file is missing from the package"
     done
   done
+
+  check_target_frameworks Metano lib
+  check_target_frameworks Metano.Compiler lib
+  check_target_frameworks Metano.Compiler.TypeScript tools
 }
 
-# Writes a consumer project at $1; $2 is "with-tool" or "without-tool".
+# Asserts that package $1 ships net10.0 and net11.0 assets under folder $2 (lib or tools).
+check_target_frameworks() {
+  local package="$FEED_DIR/$1.$SMOKE_VERSION.nupkg"
+  [ -f "$package" ] || fail "$1 was not packed"
+
+  local entries
+  entries="$(unzip -Z1 "$package")"
+
+  for framework in net10.0 net11.0; do
+    grep -q "^$2/$framework/" <<<"$entries" || fail "$1 has no $2/$framework assets"
+  done
+}
+
+# Writes a consumer project at $1; $2 is "with-tool" or "without-tool"; $3 is the
+# consumer's target framework (default net10.0).
 write_consumer() {
   local dir="$1"
+  local framework="${3:-net10.0}"
   mkdir -p "$dir"
 
   cat >"$dir/nuget.config" <<EOF
@@ -321,7 +342,7 @@ EOF
   cat >"$dir/Consumer.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$framework</TargetFramework>
     <Nullable>enable</Nullable>
     <MetanoOutputDir>generated/src</MetanoOutputDir>
   </PropertyGroup>
@@ -643,6 +664,23 @@ EOF
   fi
 }
 
+check_net11_consumer() {
+  step "Building a net11.0 consumer"
+
+  local dir="$WORK_DIR/consumer-net11"
+  write_consumer "$dir" with-tool net11.0
+  run_in_directory "$dir" restore_with_retry restore Consumer.csproj
+
+  local output
+  capture_dotnet output "$dir" build --no-restore -nologo || {
+    echo "$output"
+    fail "the net11.0 consumer build failed"
+  }
+
+  grep -q "Metano: Transpiling Consumer" <<<"$output" || fail "the net11.0 build did not transpile"
+  grep -rqs "class Todo" "$dir/generated/src" --include='*.ts' || fail "the net11.0 build emitted no Todo"
+}
+
 check_missing_tool() {
   step "Building a consumer without the tool"
 
@@ -677,6 +715,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   check_incremental_inputs
   check_transitive_consumer
   check_static_graph
+  check_net11_consumer
   check_missing_tool
 
   echo

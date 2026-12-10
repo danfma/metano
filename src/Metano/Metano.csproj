@@ -6,7 +6,7 @@
             applications. net11.0 is added once the .NET 11 SDK is GA and CI builds
             with it.
         -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>preview</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
