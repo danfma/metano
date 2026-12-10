@@ -42,9 +42,9 @@ This feature makes unions a first-class, target-agnostic IR concept. The TypeScr
 *Added for #872 (maintainer request, 2026-12-10). This block is normative and overrides D6 and FR-002 as written below.*
 
 - **Host targets.** `Metano`, `Metano.Compiler` and the `Metano.Compiler.TypeScript` tool target `net10.0` **and** `net11.0`; the packages ship `lib/` (or `tools/`) assets for both. `net10.0` stays, so .NET 10 consumers are unaffected. `Metano.Build.TypeScript` stays `netstandard2.0`; `Metano.Compiler.Dart` is unpublished and stays `net10.0`.
-- **FR-002** now reads: the published CLI tool MUST target `net10.0` and `net11.0` and MUST keep `<RollForward>Major</RollForward>`, so it also starts where only a newer runtime is installed.
-- **Dev mode.** A multi-targeted compiler project needs `dotnet run --framework`; the build targets pass `MetanoCompilerFramework` (or `MetanoTsCompilerFramework`) when set. The repository sets it to `net11.0`, so the samples run the `net11.0` build while the tests and conformance run `net10.0`.
-- **Verification.** The packed-package smoke test asserts both asset folders in each package and builds a `net11.0` consumer.
+- **FR-002** now reads: the published CLI tool (`Metano.Compiler.TypeScript`) MUST target `net10.0` and `net11.0`; the unpublished `Metano.Compiler.Dart` keeps `net10.0` only. Both MUST keep `<RollForward>Major</RollForward>`, so they also start where only a newer runtime is installed.
+- **Dev mode.** A multi-targeted compiler project needs `dotnet run --framework`; the build targets pass `MetanoCompilerFramework` (or the per-target `MetanoTsCompilerFramework`) when set, and the value is part of the toolchain key. The repository sets `MetanoTsCompilerFramework=net11.0`, so the samples and the `generate` scripts run the `net11.0` build while the tests and conformance run `net10.0`.
+- **Verification.** The packed-package smoke test asserts both asset folders in each package, builds a `net11.0` consumer (with the `net11.0` tool asset) and a consumer under SDK 10 (with the `net10.0` tool asset).
 
 ## Wave 7 amendment (W7-2): GA toolchain, `closed` hierarchies, interim `union` policy
 

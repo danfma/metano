@@ -28,7 +28,7 @@ Create a scratch project (outside the repo) with the `Clip` hierarchy, a
 validating `From` (see [contracts/context-codegen.md](./contracts/context-codegen.md)), then:
 
 ```bash
-dotnet run --project src/Metano.Compiler.TypeScript/ -- -p <scratch>/Scratch.csproj -o <scratch>/out --clean
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- -p <scratch>/Scratch.csproj -o <scratch>/out --clean
 ```
 
 Expected today: `clip` has no discriminator handling, `imageClip` is missing unless listed,

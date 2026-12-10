@@ -13,8 +13,8 @@
     as unset. The unprefixed name is the global setting every enabled Metano
     target reads, so a single-target project keeps using it. With several
     targets, prefer the prefixed form for MetanoCompilerProject,
-    MetanoExtraArgs and MetanoPostBuildCommand: the global value reaches every
-    enabled target. Settings are resolved when the build runs, so values set
+    MetanoCompilerFramework, MetanoExtraArgs and MetanoPostBuildCommand: the
+    global value reaches every enabled target. Settings are resolved when the build runs, so values set
     in Directory.Build.targets or by a BeforeTargets="MetanoTranspile" hook
     count.
 
@@ -50,7 +50,7 @@
       MetanoPostBuildCommand (optional)  Shell command to run after transpilation completes. Receives the consumer's choice of formatter / linter / packager. Stays empty by default so the target ships no tool dependency; consumers opt in per project when they want the post-emit pass.
       MetanoSkipToolCheck    (optional)  true to skip the pre-flight check that the `metano-typescript` .NET tool is installed (default: false). The check only runs when the transpile target is out of date and not in dev mode (MetanoCompilerProject unset); when the tool is missing the build fails with METANOBUILD001 and the install instructions instead of the generic `dotnet-metano-typescript does not exist` message.
       MetanoCompilerProject  (optional)  Dev mode: path of the compiler .csproj, run with `dotnet run - -project` instead of the installed tool (no tool probe).
-      MetanoCompilerFramework (optional) Dev mode only: target framework passed to `dotnet run - -framework`; required once the compiler project multi-targets (for example net11.0).
+      MetanoCompilerFramework (optional)  Dev mode only: target framework passed to `dotnet run - -framework`; required once the compiler project multi-targets; for example `net11.0`.
 
     Warning policy (#785): the project's own TreatWarningsAsErrors, WarningsAsErrors,
     WarningsNotAsErrors and NoWarn (and MSBuild's MSBuild* spellings) govern the Metano
@@ -237,6 +237,7 @@
         ToolchainKeyFile="$(_MetanoTsToolchainKeyFile)"
         InputListFile="$(_MetanoTsInputListFile)"
         CompilerProject="$(_MetanoTsCompilerProject)"
+        CompilerFramework="$(_MetanoTsCompilerFramework)"
         ToolStoreName="metano.compiler.typescript"
         PostBuildCommand="$([MSBuild]::Escape('$(_MetanoTsPostBuildCommand)'))"
       />
@@ -257,13 +258,13 @@
     <PropertyGroup>
       <!-- Two modes:
            1. Installed tool (default): `dotnet metano-typescript`
-           2. Local project (for development): `dotnet run - -project <path> - -` -->
+           2. Local project (for development): `dotnet run - -project <path> [- -framework <tfm>] - -` -->
       <_MetanoTsCommand Condition="'$(_MetanoTsCompilerProject)' == ''"
         >dotnet metano-typescript</_MetanoTsCommand>
-      <_MetanoTsCommand Condition="'$(_MetanoTsCompilerProject)' != '' and '$(_MetanoTsCompilerFramework)' == ''"
-        >dotnet run --project "$(_MetanoTsCompilerProject)" --</_MetanoTsCommand>
-      <_MetanoTsCommand Condition="'$(_MetanoTsCompilerProject)' != '' and '$(_MetanoTsCompilerFramework)' != ''"
-        >dotnet run --project "$(_MetanoTsCompilerProject)" --framework "$(_MetanoTsCompilerFramework)" --</_MetanoTsCommand>
+      <_MetanoTsFrameworkArgument Condition="'$(_MetanoTsCompilerFramework)' != ''"
+        > --framework "$(_MetanoTsCompilerFramework)"</_MetanoTsFrameworkArgument>
+      <_MetanoTsCommand Condition="'$(_MetanoTsCompilerProject)' != ''"
+        >dotnet run --project "$(_MetanoTsCompilerProject)"$(_MetanoTsFrameworkArgument) --</_MetanoTsCommand>
       <_MetanoTsProbeTool
         Condition="'$(_MetanoTsCompilerProject)' == '' and '$(_MetanoTsSkipToolCheck)' != 'true'"
         >true</_MetanoTsProbeTool>

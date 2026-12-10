@@ -36,7 +36,7 @@ var t = xs.GetType();                           // emitted as an ordinary call; 
 ```
 
 ```bash
-dotnet run --project src/Metano.Compiler.TypeScript/ -- -p ../scratch/Scratch.csproj -o ../scratch/out --clean
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- -p ../scratch/Scratch.csproj -o ../scratch/out --clean
 ```
 
 Inspect `../scratch/out` and the MS0001 lines in the console.
@@ -84,11 +84,11 @@ The harness runs every case in a fresh process in the hot-helper shape (research
 ## Verify the zero-cost invariant (stages 011b / 011d)
 
 ```bash
-dotnet run --project src/Metano.Compiler.TypeScript/ -- -p samples/SampleTodo/SampleTodo.csproj -o /tmp/before --clean
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- -p samples/SampleTodo/SampleTodo.csproj -o /tmp/before --clean
 ```
 
 ```bash
-git checkout <011d-commit> && dotnet run --project src/Metano.Compiler.TypeScript/ -- -p samples/SampleTodo/SampleTodo.csproj -o /tmp/after --clean && diff -r /tmp/before /tmp/after
+git checkout <011d-commit> && dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- -p samples/SampleTodo/SampleTodo.csproj -o /tmp/after --clean && diff -r /tmp/before /tmp/after
 ```
 
 For the pinned fixture `tests/Metano.Tests/Fixtures/NoRuntimeQuestions/` the diff must be empty; for `SampleTodo` every hunk must be one of the NFR-010 allowed shapes (collection members, exception modules, enum shape, `sideEffects`). Then bundle each `/tmp/after` entry with `bun build --minify` and `grep -c reflection` the output: 0 is the NFR-010 gate.

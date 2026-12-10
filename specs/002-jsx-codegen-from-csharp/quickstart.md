@@ -52,7 +52,7 @@ dotnet build samples/SampleSolidUi/            # auto-runs MetanoTranspile After
 
 Manual CLI form (equivalent):
 ```sh
-dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
   -p samples/SampleSolidUi/SampleSolidUi.csproj \
   -o targets/js/sample-solid-ui/src --clean
 ```

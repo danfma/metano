@@ -12,7 +12,7 @@ dotnet build
 
 1. Single type in a sub-namespace:
    ```sh
-   dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+   dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
      -p <project-with-only Vigiata.Contracts.Profiles.UserProfileDto>.csproj \
      -o /tmp/out --import-alias web-server-contracts --skip-package-json --dry-run
    ```

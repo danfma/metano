@@ -1398,11 +1398,11 @@ Product requirements added after the migration (normative; each one is traced by
      `SourceCondition`, `SkipPackageJson`, `NamespaceBarrels`, `StripInterfacePrefix`,
      `FilePrefix`, `ExtraArgs`, `PostBuildCommand`, `SkipToolCheck`, `CompilerProject` and
      `CompilerFramework` (dev mode only: the `dotnet run --framework` of a multi-targeted
-     compiler project, #872), each through the rule above; a test asserts that this list and the resolution lines in the
-     `.targets` file match. TypeScript-only settings follow the same rule (no other target reads
+     compiler project, #872), each through the rule above; a test asserts that this list and
+     the resolution lines in the `.targets` file match. TypeScript-only settings follow the same rule (no other target reads
      them). A setting cannot be cleared per target: an empty `MetanoTs<S>` falls back to the
-     global value. A global `MetanoCompilerProject`, `MetanoExtraArgs` or
-     `MetanoPostBuildCommand` reaches every enabled target, so a project with more than one
+     global value. A global `MetanoCompilerProject`, `MetanoCompilerFramework`, `MetanoExtraArgs`
+     or `MetanoPostBuildCommand` reaches every enabled target, so a project with more than one
      target should set the prefixed form (documentation only, no warning).
   2. *Enablement.* A target is enabled when its resolved `OutputDir` is non-empty and its
      resolved `Enabled` is `true` (its default); referencing a build package without configuring it stays

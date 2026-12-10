@@ -29,7 +29,7 @@ dotnet build Metano.slnx -maxcpucount:1
 Union tests compile against the net11 reference pack resolved from `global.json` (FR-036). If the pack is missing, the test run fails with a message naming the expected `packs/Microsoft.NETCore.App.Ref/<version>/ref/net11.0` path; install the pinned SDK to fix it.
 
 ```sh
-dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
   -p samples/SampleUnions/SampleUnions.csproj -o targets/js/sample-unions/src --clean
 ```
 
