@@ -37,6 +37,16 @@ public sealed record IrConstantPattern(IrExpression Value) : IrPattern
     public IrTypeRef? ConstantType { get; init; }
 
     /// <summary>
+    /// Whether the pattern compares <c>decimal</c> values by value (#875). Set
+    /// only for a target whose <c>decimal</c> is a runtime value with comparison
+    /// methods (<c>NumericLoweringRules.ComputesDecimalByMethods</c>), which then
+    /// calls them instead of its native operators. Extraction puts the
+    /// <c>not null</c> or <c>decimal</c> type test the input needs in front, except
+    /// when the input type is unknown.
+    /// </summary>
+    public bool ComparesDecimal { get; init; }
+
+    /// <summary>
     /// Whether the constant's value is a floating-point NaN, however the source
     /// spells it (<c>double.NaN</c>, <c>0.0 / 0.0</c>, a <c>const</c> holding NaN).
     /// NaN never equals itself under IEEE comparison, while C# matches it.
@@ -137,7 +147,11 @@ public sealed record IrPropertySubpattern(
 /// <summary>
 /// Relational pattern: <c>x is &gt; 0</c>, <c>x is &lt;= 10</c>, etc.
 /// </summary>
-public sealed record IrRelationalPattern(IrRelationalOp Operator, IrExpression Value) : IrPattern;
+public sealed record IrRelationalPattern(IrRelationalOp Operator, IrExpression Value) : IrPattern
+{
+    /// <summary>See <see cref="IrConstantPattern.ComparesDecimal"/>.</summary>
+    public bool ComparesDecimal { get; init; }
+}
 
 /// <summary>Operators usable in a relational pattern.</summary>
 public enum IrRelationalOp
