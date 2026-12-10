@@ -17,7 +17,7 @@ dotnet run --project tests/Metano.Tests/ -- \
   --coverage --coverage-output-format cobertura \
   --coverage-output coverage.cobertura.xml \
   --results-directory TestResults                     # run tests with code coverage
-dotnet run --project src/Metano.Compiler.TypeScript/ -- \
+dotnet run --project src/Metano.Compiler.TypeScript/ --framework net11.0 -- \
   -p samples/SampleTodo/SampleTodo.csproj \
   -o targets/js/sample-todo/src --clean               # transpile SampleTodo to TypeScript
 dotnet run --project src/Metano.Compiler.Dart/ -- \
