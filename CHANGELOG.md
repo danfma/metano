@@ -4,6 +4,20 @@ All notable changes to Metano are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 5.1.0
+
+_2026-12-10_
+
+
+### ✨ Features
+
+* target .NET 11 in the Metano packages alongside .NET 10 ([#872](https://github.com/danfma/metano/issues/872)) ([5d1c87a](https://github.com/danfma/metano/commit/5d1c87a61d9bdc1837ef420d6b50e54c8124cfb8))
+
+### 🐛 Bug Fixes
+
+* compare decimal patterns by value ([#875](https://github.com/danfma/metano/issues/875)) ([8924405](https://github.com/danfma/metano/commit/892440515f1acc9fe3e71eb713530e39dfee8d48))
+* **runtime:** drop the unused import that breaks source-condition consumers ([#871](https://github.com/danfma/metano/issues/871)) ([df84f59](https://github.com/danfma/metano/commit/df84f59524d8867a5b640fd4cfb087f725dbd038))
+
 ## 5.0.0
 
 _2026-12-03_
