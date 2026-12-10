@@ -949,13 +949,7 @@ public sealed partial class IrExpressionExtractor
         {
             ConstantPatternSyntax constant when NamedPatternType(constant.Expression) is { } type =>
                 ExtractTypePattern(constant, type),
-            ConstantPatternSyntax constant => WithConstantFacts(
-                new IrConstantPattern(Extract(constant.Expression)),
-                constant.Expression,
-                _semantic.GetOperation(constant) is IPatternOperation { InputType: var input }
-                    ? input
-                    : null
-            ),
+            ConstantPatternSyntax constant => ExtractConstantPattern(constant),
             DeclarationPatternSyntax decl => ExtractTypePattern(
                 decl,
                 ResolvePatternType(decl.Type),
@@ -1135,7 +1129,10 @@ public sealed partial class IrExpressionExtractor
             _ => IrRelationalOp.LessThan,
         };
 
-        var relational = new IrRelationalPattern(op, Extract(rel.Expression));
+        var relational = new IrRelationalPattern(op, Extract(rel.Expression))
+        {
+            ComparesDecimal = ComparesDecimal(rel.Expression),
+        };
 
         if (RelationalTypeTest(rel) is { } typeTest)
             return new IrLogicalPattern(IrLogicalOp.And, typeTest, relational);
@@ -2127,8 +2124,12 @@ public sealed partial class IrExpressionExtractor
         )
             return new IrIsPatternExpression(
                 Extract(bin.Left),
-                WithConstantFacts(
-                    new IrConstantPattern(ExtractConstantName(bin.Right)),
+                GuardDecimalConstant(
+                    WithConstantFacts(
+                        new IrConstantPattern(ExtractConstantName(bin.Right)),
+                        bin.Right,
+                        pattern.InputType
+                    ),
                     bin.Right,
                     pattern.InputType
                 )

@@ -85,6 +85,7 @@ public static partial class IrToTsExpressionBridge
                         BinaryOperatorToken(IrBinaryOp.Equal, node.Expression, constant.Value),
                         constant.Value,
                         constant.IsNaN,
+                        constant.ComparesDecimal,
                         context
                     );
             case IrTypePattern typePat:
@@ -107,23 +108,32 @@ public static partial class IrToTsExpressionBridge
     }
 
     /// <summary>
-    /// Lowers a constant pattern to an equality test. A NaN constant is the one
+    /// Lowers a constant pattern to an equality test. A NaN constant is one
     /// exception: C# <c>x is double.NaN</c> matches NaN, but <c>x === NaN</c> is
-    /// always false in JavaScript, so it lowers to <c>Number.isNaN(x)</c>.
+    /// always false in JavaScript, so it lowers to <c>Number.isNaN(x)</c>. A
+    /// <c>decimal</c> constant is the other: it compares by value (#875).
     /// </summary>
     private static TsExpression BuildConstantPatternTest(
         TsExpression value,
         string equalityOperator,
         IrExpression constantValue,
         bool isNaN,
+        bool comparesDecimal,
         IrToTsBridgeContext context
-    ) =>
-        isNaN
-            ? new TsCallExpression(
+    )
+    {
+        if (isNaN)
+            return new TsCallExpression(
                 new TsPropertyAccess(new TsIdentifier("Number"), "isNaN"),
                 [value]
-            )
-            : new TsBinaryExpression(value, equalityOperator, Map(constantValue, context));
+            );
+
+        var constant = Map(constantValue, context);
+
+        return comparesDecimal
+            ? DecimalComparison(value, "eq", constant)
+            : new TsBinaryExpression(value, equalityOperator, constant);
+    }
 
     /// <summary>
     /// Lowers one <c>case</c> label of a switch statement that was rewritten to
@@ -141,6 +151,7 @@ public static partial class IrToTsExpressionBridge
             BinaryOperatorToken(IrBinaryOp.Equal, right: label.Value),
             label.Value,
             label.IsNaN,
+            label.ComparesDecimal,
             context
         );
 
@@ -212,17 +223,14 @@ public static partial class IrToTsExpressionBridge
                     BinaryOperatorToken(IrBinaryOp.Equal, right: constant.Value),
                     constant.Value,
                     constant.IsNaN,
+                    constant.ComparesDecimal,
                     context
                 ),
             IrTypePattern typePat => TypePatternTest(value, typePat, context),
             IrDiscardPattern => new TsLiteral("true"),
             IrVarPattern => new TsLiteral("true"),
             IrPropertyPattern prop => BuildPropertyPatternTest(value, prop, context),
-            IrRelationalPattern rel => new TsBinaryExpression(
-                value,
-                RelationalOpToken(rel.Operator),
-                Map(rel.Value, context)
-            ),
+            IrRelationalPattern rel => RelationalPatternTest(value, rel, context),
             IrLogicalPattern { Operator: IrLogicalOp.Not } notPat => NegatedTest(
                 BuildPatternTest(value, notPat.Left, context)
             ),

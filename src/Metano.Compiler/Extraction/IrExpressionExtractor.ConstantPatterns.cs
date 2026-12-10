@@ -6,7 +6,8 @@ namespace Metano.Compiler.Extraction;
 
 /// <summary>
 /// The value facts of a constant pattern or <c>case</c> label: the boxing facts
-/// of spec 011 FR-050 and whether the constant's value is a floating-point NaN,
+/// of spec 011 FR-050, whether it compares <c>decimal</c> values (#875) and
+/// whether the constant's value is a floating-point NaN,
 /// read from the semantic model so every spelling of the constant agrees.
 /// </summary>
 public sealed partial class IrExpressionExtractor
@@ -15,12 +16,22 @@ public sealed partial class IrExpressionExtractor
         IrConstantPattern pattern,
         ExpressionSyntax constant,
         ITypeSymbol? inputType
-    ) => WithBoxedConstantFacts(pattern with { IsNaN = HoldsNaN(constant) }, constant, inputType);
+    ) =>
+        WithBoxedConstantFacts(
+            pattern with
+            {
+                IsNaN = HoldsNaN(constant),
+                ComparesDecimal = ComparesDecimal(constant),
+            },
+            constant,
+            inputType
+        );
 
     private IrConstantCaseLabel WithConstantFacts(CaseSwitchLabelSyntax label) =>
         WithBoxedConstantFacts(label) with
         {
             IsNaN = HoldsNaN(label.Value),
+            ComparesDecimal = ComparesDecimal(label.Value),
         };
 
     private bool HoldsNaN(ExpressionSyntax constant) =>

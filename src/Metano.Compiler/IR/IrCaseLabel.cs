@@ -21,6 +21,13 @@ public abstract record IrCaseLabel
 public sealed record IrConstantCaseLabel(IrExpression Value) : IrCaseLabel
 {
     /// <summary>
+    /// Whether the label compares <c>decimal</c> values (#875); see
+    /// <see cref="IrConstantPattern.ComparesDecimal"/>. Set only when the subject is
+    /// a non-nullable <c>decimal</c>: other subjects get a guarded pattern label.
+    /// </summary>
+    public bool ComparesDecimal { get; init; }
+
+    /// <summary>
     /// The static type of the tested value, when it may hold the constant only
     /// as a boxed enum (<c>object</c>, <c>ValueType</c>, <c>Enum</c>, an
     /// interface; spec 011 FR-050); <c>null</c> otherwise.

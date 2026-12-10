@@ -156,6 +156,8 @@ internal static class IrToTsSwitchStatementBridge
             IrPatternCaseLabel => true,
             // A boxed enum constant compares through the box (spec 011 FR-050).
             IrConstantCaseLabel { InputType: not null } => true,
+            // A decimal constant compares by value, never by `===` (#875).
+            IrConstantCaseLabel { ComparesDecimal: true } => true,
             IrConstantCaseLabel constant => DefeatsStrictEquality(constant),
             _ => false,
         };
