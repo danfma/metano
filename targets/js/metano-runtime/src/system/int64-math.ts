@@ -5,7 +5,7 @@
  * and its siblings throw a `TypeError` for a `bigint`, so the compiler routes
  * every 64-bit overload here.
  */
-import { ArgumentException, OverflowException } from "./exceptions/index.ts";
+import { OverflowException } from "./exceptions/index.ts";
 import { throwMinGreaterThanMax } from "./min-max.ts";
 import { divInt64, divUInt64, INT64_MIN, remInt64, remUInt64 } from "./int64.ts";
 
