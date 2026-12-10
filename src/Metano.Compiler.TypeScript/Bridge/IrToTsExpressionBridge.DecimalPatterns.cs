@@ -19,6 +19,11 @@ public static partial class IrToTsExpressionBridge
         TsExpression constant
     ) => new TsCallExpression(new TsPropertyAccess(value, method), [constant]);
 
+    /// <summary>
+    /// The <c>Decimal</c> method of a relational pattern. The binary operators
+    /// use the same names (<c>MapDecimalBinaryMethod</c> in the core); keep the
+    /// two in step.
+    /// </summary>
     private static string DecimalComparisonMethod(IrRelationalOp op) =>
         op switch
         {
@@ -28,17 +33,4 @@ public static partial class IrToTsExpressionBridge
             IrRelationalOp.GreaterThanOrEqual => "gte",
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, null),
         };
-
-    private static TsExpression RelationalPatternTest(
-        TsExpression value,
-        IrRelationalPattern pattern,
-        IrToTsBridgeContext context
-    )
-    {
-        var constant = Map(pattern.Value, context);
-
-        return pattern.ComparesDecimal
-            ? DecimalComparison(value, DecimalComparisonMethod(pattern.Operator), constant)
-            : new TsBinaryExpression(value, RelationalOpToken(pattern.Operator), constant);
-    }
 }

@@ -21,7 +21,7 @@ public sealed partial class IrExpressionExtractor
             pattern with
             {
                 IsNaN = HoldsNaN(constant),
-                ComparesDecimal = ComparesDecimal(constant),
+                ComparesDecimal = IsDecimalComparand(constant),
             },
             constant,
             inputType
@@ -31,7 +31,7 @@ public sealed partial class IrExpressionExtractor
         WithBoxedConstantFacts(label) with
         {
             IsNaN = HoldsNaN(label.Value),
-            ComparesDecimal = ComparesDecimal(label.Value),
+            ComparesDecimal = IsDecimalComparand(label.Value),
         };
 
     private bool HoldsNaN(ExpressionSyntax constant) =>

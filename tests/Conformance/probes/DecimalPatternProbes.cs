@@ -116,4 +116,79 @@ public static class DecimalPatternProbes
 
     public static string PropertyPattern() =>
         string.Join("", Values.Select(v => B(new Amount(v) is { Value: 0m or > 100m })));
+
+    const decimal Limit = 100m;
+
+    public static string NamedConstant()
+    {
+        object?[] objects = [100m, 100.00m, 100, null];
+        return Each(v => v is Limit) + "|" + string.Join("", objects.Select(o => B(o is Limit)));
+    }
+
+    static string IntCase(decimal v)
+    {
+        switch (v)
+        {
+            case 5:
+                return "five";
+            default:
+                return "other";
+        }
+    }
+
+    public static string IntLiteralConstants() =>
+        Each(v => v is 0)
+        + "|"
+        + Each(v => v is > 5)
+        + "|"
+        + string.Join(",", Values.Select(IntCase));
+
+    public static string ListAndPositional()
+    {
+        decimal[][] lists =
+        [
+            [0m, 2m],
+            [0.0m, 1m],
+            [1m, 2m],
+            [0m],
+        ];
+        (decimal, int)[] pairs = [(0m, 1), (0.00m, 2), (3m, 3)];
+        return string.Join("", lists.Select(l => B(l is [0m, > 1m])))
+            + "|"
+            + string.Join("", pairs.Select(p => B(p is (0m, _))));
+    }
+
+    static string Guarded(decimal v, bool flag)
+    {
+        switch (v)
+        {
+            case 0m when flag:
+                return "zero-flag";
+            case 0m:
+                return "zero";
+            default:
+                return "other";
+        }
+    }
+
+    public static string WhenGuard() =>
+        Guarded(0m, true) + "," + Guarded(0.0m, false) + "," + Guarded(1m, true);
+
+    static int reads;
+
+    static object Next() => ++reads % 2 == 0 ? 1m : (object)0m;
+
+    public static string NonRepeatableSubject()
+    {
+        reads = 0;
+        var first = Next() is 0m or 1m;
+        var second = Next() is 0m or 1m;
+        return B(first) + B(second) + reads;
+    }
+
+    static bool IsZero<T>(T value)
+        where T : struct => value is 0m;
+
+    public static string StructTypeParameter() =>
+        B(IsZero(0m)) + B(IsZero(0.00m)) + B(IsZero(5m)) + B(IsZero(0)) + B(IsZero(0.0));
 }

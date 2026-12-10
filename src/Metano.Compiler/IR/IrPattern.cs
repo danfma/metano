@@ -37,10 +37,12 @@ public sealed record IrConstantPattern(IrExpression Value) : IrPattern
     public IrTypeRef? ConstantType { get; init; }
 
     /// <summary>
-    /// Whether the pattern compares <c>decimal</c> values (#875), so a target
-    /// whose <c>decimal</c> is a runtime object compares by value instead of
-    /// with its native operators. Extraction already guards the comparison
-    /// against <c>null</c> and non-<c>decimal</c> inputs.
+    /// Whether the pattern compares <c>decimal</c> values by value (#875). Set
+    /// only for a target whose <c>decimal</c> is a runtime value with comparison
+    /// methods (<c>NumericLoweringRules.ComputesDecimalByMethods</c>), which then
+    /// calls them instead of its native operators. Extraction puts the
+    /// <c>not null</c> or <c>decimal</c> type test the input needs in front, except
+    /// when the input type is unknown.
     /// </summary>
     public bool ComparesDecimal { get; init; }
 
@@ -147,12 +149,7 @@ public sealed record IrPropertySubpattern(
 /// </summary>
 public sealed record IrRelationalPattern(IrRelationalOp Operator, IrExpression Value) : IrPattern
 {
-    /// <summary>
-    /// Whether the pattern compares <c>decimal</c> values (#875), so a target
-    /// whose <c>decimal</c> is a runtime object compares by value instead of
-    /// with its native operators. Extraction already guards the comparison
-    /// against <c>null</c> and non-<c>decimal</c> inputs.
-    /// </summary>
+    /// <summary>See <see cref="IrConstantPattern.ComparesDecimal"/>.</summary>
     public bool ComparesDecimal { get; init; }
 }
 

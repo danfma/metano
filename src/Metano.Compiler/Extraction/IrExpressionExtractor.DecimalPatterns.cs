@@ -1,70 +1,88 @@
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
 /// <summary>
-/// Constant and relational patterns over <c>decimal</c> (#875). The pattern
-/// records that it compares <c>decimal</c> values, so a target whose
-/// <c>decimal</c> is a runtime object compares by value. A constant pattern
-/// over a <c>decimal?</c> input is guarded by <c>not null</c>, and one over a
-/// reference input by a <c>decimal</c> type test, as a relational pattern
-/// already is: the by-value comparison is a method of the tested value.
+/// Constant and relational patterns over <c>decimal</c> (#875). On a target
+/// whose <c>decimal</c> is a runtime value with comparison methods
+/// (<see cref="NumericLoweringRules.ComputesDecimalByMethods"/>), the pattern
+/// records that it compares <c>decimal</c> values, and its input is guarded so
+/// the method only ever runs on a <c>decimal</c>: <c>not null</c> for a
+/// <c>decimal?</c> input, a <c>decimal</c> type test for any other input that is
+/// not a <c>decimal</c> (<c>object</c>, an interface, a type parameter).
 /// </summary>
 public sealed partial class IrExpressionExtractor
 {
-    /// <summary>
-    /// A constant pattern with its value facts, guarded for a by-value
-    /// <c>decimal</c> comparison.
-    /// </summary>
+    /// <summary>A constant pattern with its value facts and its <c>decimal</c> guard.</summary>
     private IrPattern ExtractConstantPattern(ConstantPatternSyntax constant)
     {
-        var input = _semantic.GetOperation(constant) is IPatternOperation { InputType: var type }
-            ? type
-            : null;
-
-        var pattern = WithConstantFacts(
-            new IrConstantPattern(Extract(constant.Expression)),
+        return GuardedConstantPattern(
+            Extract(constant.Expression),
             constant.Expression,
-            input
+            constant,
+            PatternInputSymbol(constant)
         );
-
-        return GuardDecimalConstant(pattern, constant, input);
     }
 
-    /// <summary>Whether <paramref name="constant"/> is compared as a <c>decimal</c>.</summary>
-    private bool ComparesDecimal(ExpressionSyntax constant)
+    /// <summary>
+    /// The constant pattern for <paramref name="value"/>, with its value facts
+    /// read from <paramref name="constant"/> and, when it compares <c>decimal</c>
+    /// values, the guard <paramref name="input"/> needs.
+    /// </summary>
+    private IrPattern GuardedConstantPattern(
+        IrExpression value,
+        ExpressionSyntax constant,
+        SyntaxNode pattern,
+        ITypeSymbol? input
+    )
     {
+        var constantPattern = WithConstantFacts(new IrConstantPattern(value), constant, input);
+
+        return constantPattern.ComparesDecimal
+            ? GuardDecimalComparison(constantPattern, pattern, input)
+            : constantPattern;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="constant"/> is compared as a <c>decimal</c> by a
+    /// target that compares <c>decimal</c> values by method. Both types count:
+    /// the converted type catches <c>v is 0</c> on a <c>decimal</c> input, the
+    /// natural type catches <c>o is 0m</c> on an <c>object</c> input (whose
+    /// constant converts to nothing <c>decimal</c>).
+    /// </summary>
+    private bool IsDecimalComparand(ExpressionSyntax constant)
+    {
+        if (!_context.NumericLowering.ComputesDecimalByMethods)
+            return false;
+
         var info = _semantic.GetTypeInfo(constant);
 
         return IsDecimal(info.Type) || IsDecimal(info.ConvertedType);
     }
 
     /// <summary>
-    /// <paramref name="pattern"/> behind the guard its input needs before a
-    /// by-value <c>decimal</c> comparison; unchanged when it compares no
-    /// <c>decimal</c> or the input is a non-nullable <c>decimal</c>.
+    /// <paramref name="pattern"/>, a <c>decimal</c> comparison, behind the guard
+    /// its input needs: none for a <c>decimal</c> input or an unknown one,
+    /// <c>not null</c> for a <c>decimal?</c> input, and a <c>decimal</c> type test
+    /// for any other input.
     /// </summary>
-    private IrPattern GuardDecimalConstant(
-        IrConstantPattern pattern,
-        SyntaxNode constant,
+    private IrPattern GuardDecimalComparison(
+        IrPattern pattern,
+        SyntaxNode syntax,
         ITypeSymbol? input
     )
     {
-        if (!pattern.ComparesDecimal || input is null)
+        if (input is null || IsDecimal(input))
             return pattern;
 
-        if (input.IsNullableValueType())
+        if (input.IsNullableValueType() && IsDecimal(input.UnderlyingValueType()))
             return new IrLogicalPattern(IrLogicalOp.And, NotNullPattern, pattern);
-
-        if (input.IsValueType)
-            return pattern;
 
         return new IrLogicalPattern(
             IrLogicalOp.And,
-            ExtractTypePattern(constant, DecimalTypeRef()),
+            ExtractTypePattern(syntax, DecimalTypeRef()),
             pattern
         );
     }
@@ -78,19 +96,22 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// A constant <c>case</c> label, which becomes a guarded pattern label
-    /// when it compares a <c>decimal</c> with a <c>decimal?</c> or reference
-    /// subject.
+    /// when it compares <c>decimal</c> values with a subject that is not a
+    /// <c>decimal</c>.
     /// </summary>
     private IrCaseLabel ExtractConstantCaseLabel(CaseSwitchLabelSyntax label)
     {
         var constant = WithConstantFacts(label);
         var subject = SwitchSubjectType(label);
 
-        if (!constant.ComparesDecimal || subject is null || IsDecimal(subject))
+        if (!NeedsDecimalCaseGuard(constant, subject))
             return constant;
 
         var pattern = new IrConstantPattern(constant.Value) { ComparesDecimal = true };
 
-        return new IrPatternCaseLabel(GuardDecimalConstant(pattern, label.Value, subject));
+        return new IrPatternCaseLabel(GuardDecimalComparison(pattern, label.Value, subject));
     }
+
+    private static bool NeedsDecimalCaseGuard(IrConstantCaseLabel label, ITypeSymbol? subject) =>
+        label.ComparesDecimal && subject is not null && !IsDecimal(subject);
 }

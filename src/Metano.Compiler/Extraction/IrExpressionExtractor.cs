@@ -1131,8 +1131,11 @@ public sealed partial class IrExpressionExtractor
 
         var relational = new IrRelationalPattern(op, Extract(rel.Expression))
         {
-            ComparesDecimal = ComparesDecimal(rel.Expression),
+            ComparesDecimal = IsDecimalComparand(rel.Expression),
         };
+
+        if (relational.ComparesDecimal)
+            return GuardDecimalComparison(relational, rel, PatternInputSymbol(rel));
 
         if (RelationalTypeTest(rel) is { } typeTest)
             return new IrLogicalPattern(IrLogicalOp.And, typeTest, relational);
@@ -1157,6 +1160,11 @@ public sealed partial class IrExpressionExtractor
                 NarrowedType: var narrowed
             }
             ? ExtractTypePattern(rel, IrTypeRefMapper.Map(narrowed, _originResolver, _target))
+            : null;
+
+    private ITypeSymbol? PatternInputSymbol(PatternSyntax pattern) =>
+        _semantic.GetOperation(pattern) is IPatternOperation { InputType: var input }
+            ? input
             : null;
 
     private bool MatchesNullableValue(PatternSyntax pattern) =>
@@ -2124,12 +2132,9 @@ public sealed partial class IrExpressionExtractor
         )
             return new IrIsPatternExpression(
                 Extract(bin.Left),
-                GuardDecimalConstant(
-                    WithConstantFacts(
-                        new IrConstantPattern(ExtractConstantName(bin.Right)),
-                        bin.Right,
-                        pattern.InputType
-                    ),
+                GuardedConstantPattern(
+                    ExtractConstantName(bin.Right),
+                    bin.Right,
                     bin.Right,
                     pattern.InputType
                 )

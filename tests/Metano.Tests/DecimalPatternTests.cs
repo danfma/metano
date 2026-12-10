@@ -22,7 +22,7 @@ public class DecimalPatternTests
 
         await Assert.That(output).Contains("return v.eq(new Decimal(\"0\"));");
         await Assert.That(output).Contains("return !v.eq(new Decimal(\"0\"));");
-        await Assert.That(output).DoesNotContain("=== new Decimal");
+        await Assert.That(output).DoesNotContain("v === new Decimal(\"0\")");
     }
 
     [Test]
@@ -116,6 +116,55 @@ public class DecimalPatternTests
 
         await Assert.That(output).Contains("return isDecimal(o) && o.eq(new Decimal(\"0\"));");
         await Assert.That(output).Contains("case isDecimal(o) && o.eq(new Decimal(\"0\")):");
+    }
+
+    [Test]
+    public async Task NamedConstant_ComparesByValue()
+    {
+        var output = TranspilePrices(
+            """
+            public const decimal Limit = 100m;
+            public static bool AtLimit(decimal v) => v is Limit;
+            public static bool ObjectAtLimit(object o) => o is Limit;
+            """
+        );
+
+        await Assert.That(output).Contains("return v.eq(");
+        await Assert.That(output).Contains("return isDecimal(o) && o.eq(");
+        await Assert.That(output).DoesNotContain("v === ");
+    }
+
+    [Test]
+    public async Task StructConstrainedTypeParameter_TestsForDecimalFirst()
+    {
+        var output = TranspilePrices(
+            """
+            public static bool Zero<T>(T t) where T : struct => t is 0m;
+            public static bool Big<T>(T t) where T : struct => t is > 100m;
+            """
+        );
+
+        await Assert.That(output).Contains("return isDecimal(t) && t.eq(new Decimal(\"0\"));");
+        await Assert.That(output).Contains("return isDecimal(t) && t.gt(new Decimal(\"100\"));");
+    }
+
+    [Test]
+    public async Task Dart_KeepsTheNativeComparison()
+    {
+        var (files, _) = DartTranspileHelper.Transpile(
+            """
+            [Transpile]
+            public static class Prices
+            {
+                public static bool Zero(decimal? v) => v is 0m;
+            }
+            """
+        );
+
+        var dart = files["prices.dart"];
+
+        await Assert.That(dart).DoesNotContain(".eq(");
+        await Assert.That(dart).DoesNotContain("Decimal()");
     }
 
     [Test]

@@ -22,8 +22,9 @@ public sealed record IrConstantCaseLabel(IrExpression Value) : IrCaseLabel
 {
     /// <summary>
     /// Whether the label compares <c>decimal</c> values (#875); see
-    /// <see cref="IrConstantPattern.ComparesDecimal"/>. Set only when the subject is
-    /// a non-nullable <c>decimal</c>: other subjects get a guarded pattern label.
+    /// <see cref="IrConstantPattern.ComparesDecimal"/>. The label stays a constant
+    /// label only for a <c>decimal</c> subject or one of unknown type; any other
+    /// subject gets a guarded pattern label instead.
     /// </summary>
     public bool ComparesDecimal { get; init; }
 
