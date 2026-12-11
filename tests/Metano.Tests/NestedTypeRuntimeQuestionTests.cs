@@ -134,7 +134,8 @@ public class NestedTypeRuntimeQuestionTests
     /// <summary>
     /// The targets emit both accessors of a public extension-block property or
     /// indexer, a narrower accessor included, so the type tests in those accessors
-    /// reach their descriptors.
+    /// reach their descriptors: a setter's type test the scan missed would fail the
+    /// compile with the scan/bridge agreement error (spec 011 D29).
     /// </summary>
     [Test]
     public async Task NarrowerAccessorOfExtensionBlockProperty_ReachesItsDescriptors()
@@ -268,6 +269,42 @@ public class NestedTypeRuntimeQuestionTests
 
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
-            .IsNotEmpty();
+            .Contains(d => d.Message.Contains("extension operator"));
+    }
+
+    /// <summary>
+    /// The targets build no overload dispatcher for an extension block, so the
+    /// overloads of its private members test none of their parameters: their
+    /// overlapping <c>[PlainObject]</c> shapes report no <c>MS0047</c>.
+    /// </summary>
+    [Test]
+    public async Task ExtensionBlockOverloads_ReportNoShapeOverlap()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile, PlainObject]
+            public record PA(int X);
+
+            [Transpile, PlainObject]
+            public record PB(int X, int Y);
+
+            [Transpile]
+            public static class Ext
+            {
+                extension(object o)
+                {
+                    private int Pick(PA a) => a.X;
+
+                    private int Pick(PB b) => b.Y;
+
+                    public int Count => 1;
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.PlainObjectShapeOverlap))
+            .IsEmpty();
     }
 }

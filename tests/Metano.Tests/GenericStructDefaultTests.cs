@@ -1202,6 +1202,7 @@ public class GenericStructDefaultTests
             console.log(Use.run());
             """;
 
+        // In Use.Run's order: only NC.Point.Origin.X, a non-generic int field, reads 0.
         await Assert
             .That(await Support.BunTestRunner.Run(files, driver))
             .IsEqualTo("null|null|null|0|null|null|null|null|null");

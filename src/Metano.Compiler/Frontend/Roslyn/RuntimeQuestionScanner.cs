@@ -106,17 +106,8 @@ internal sealed class RuntimeQuestionScanner
         && !_generatedSources.DeclaresOnlyGeneratedCode(type);
 
     /// <summary>
-    /// A nested type of a scanned type that the targets emit: a scanned type, or a
-    /// C# 14 <c>extension(R r) { … }</c> block, an unnamed nested type that no
-    /// <c>[Transpile]</c> can mark and whose members the targets emit with their
-    /// static class.
-    /// </summary>
-    private bool IsScannedNestedType(INamedTypeSymbol nested) =>
-        IsScannedType(nested) || nested.IsExtension;
-
-    /// <summary>
-    /// A member of a scanned type that the targets emit: not ignored for this
-    /// target, not generated, and emitted when it sits in an extension block.
+    /// A member of a scanned type that is not ignored for this target and not
+    /// generated, and that the targets emit when it sits in an extension block.
     /// </summary>
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
@@ -124,16 +115,17 @@ internal sealed class RuntimeQuestionScanner
         && (!member.IsExtensionBlockMember() || IsEmittedExtensionBlockMember(member));
 
     /// <summary>
-    /// An extension-block member the targets emit: a public one, judged for an
-    /// accessor by its property or indexer, since the targets emit both accessors
-    /// of a public one, and for an operator one that
+    /// An extension-block member the targets emit, as
+    /// <see cref="IrModuleFunctionExtractor"/> decides it. It is public, judged by
+    /// the property or indexer for an accessor, since the targets emit both
+    /// accessors of a public one. An operator must also be one
     /// <see cref="ExtensionOperators"/> lowers.
     /// </summary>
     private bool IsEmittedExtensionBlockMember(ISymbol member)
     {
-        var owner = (member as IMethodSymbol)?.AssociatedSymbol ?? member;
+        var accessibilitySource = (member as IMethodSymbol)?.AssociatedSymbol ?? member;
 
-        if (owner.DeclaredAccessibility != Accessibility.Public)
+        if (accessibilitySource.DeclaredAccessibility != Accessibility.Public)
             return false;
 
         return member is not IMethodSymbol method
@@ -151,17 +143,30 @@ internal sealed class RuntimeQuestionScanner
                 RecordCollectionBase(type.BaseType, location);
         }
 
-        foreach (var member in type.GetMembers().Where(IsScannedMember))
-            ScanMember(member);
-
+        ScanMembers(type);
         RecordOverloadParameters(type);
         RecordRecordMemberText(type);
 
         foreach (var nested in type.GetTypeMembers())
         {
-            if (IsScannedNestedType(nested))
+            if (nested.IsExtension)
+                ScanMembers(nested);
+            else if (IsScannedType(nested))
                 ScanType(nested);
         }
+    }
+
+    /// <summary>
+    /// Scans the code of <paramref name="type"/>'s emitted members. For a C# 14
+    /// <c>extension(R r) { … }</c> block, an unnamed nested type that no
+    /// <c>[Transpile]</c> can mark, this is all the scan covers: the targets emit
+    /// its members as module functions of its static class, with no base type, no
+    /// overload dispatcher and no record text of its own.
+    /// </summary>
+    private void ScanMembers(INamedTypeSymbol type)
+    {
+        foreach (var member in type.GetMembers().Where(IsScannedMember))
+            ScanMember(member);
     }
 
     private void ScanMember(ISymbol member)
