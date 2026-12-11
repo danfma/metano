@@ -2,13 +2,18 @@ using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.Analysis;
 
-/// <summary>A runtime question over a type parameter (<c>is T</c>, <c>new T()</c>, …).</summary>
+/// <summary>
+/// A runtime question over a type parameter (<c>is T</c>, <c>new T()</c>, …). A
+/// zero value's type argument (<see cref="IsZeroValue"/>, #851) is an optional one: an
+/// owner that cannot take a hidden parameter drops it instead of reporting MS0054.
+/// </summary>
 internal sealed record TriggerSite(
     ISymbol? Owner,
     ITypeParameterSymbol TypeParameter,
     ISymbol EnclosingMember,
     Location Location,
-    bool IsNewConstraint
+    bool IsNewConstraint,
+    bool IsZeroValue = false
 );
 
 /// <summary>A call, or a method-group conversion, from <see cref="Caller"/>.</summary>

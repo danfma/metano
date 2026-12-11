@@ -268,18 +268,7 @@ internal sealed class RuntimeQuestionScanner
                 RecordArrayConversion(arrayConversion);
                 break;
             case IObjectCreationOperation objCreation:
-                RecordCollectionConstruction(operation.Type, operation.Syntax);
-                if (objCreation.Type is INamedTypeSymbol createdNamed)
-                    RecordReifiedNewArguments(createdNamed, objCreation.Syntax);
-                if (
-                    objCreation.Syntax is BaseObjectCreationExpressionSyntax creationSyntax
-                    && ReifiedSymbols.ZeroValueConstructionOf(
-                        creationSyntax,
-                        objCreation.Constructor
-                    )
-                        is { } zeroValued
-                )
-                    RecordStructDefault(zeroValued, objCreation.Syntax);
+                RecordObjectCreation(objCreation);
                 break;
             case ICollectionExpressionOperation:
                 RecordCollectionConstruction(operation.Type, operation.Syntax);
@@ -313,58 +302,50 @@ internal sealed class RuntimeQuestionScanner
     }
 
     /// <summary>
-    /// <c>default(S)</c> of a struct of this compilation: a struct that declares a
-    /// constructor, or whose zero value reads a type argument's default (#851),
-    /// spells it through its <c>$default</c> factory, which then reads the
-    /// descriptor of every argument it takes.
+    /// Records what <paramref name="creation"/> needs at runtime: the collection it
+    /// builds, the descriptors a reified type's construction takes, and, for a
+    /// generic struct's zero value, its <c>$default</c> factory.
+    /// </summary>
+    private void RecordObjectCreation(IObjectCreationOperation creation)
+    {
+        RecordCollectionConstruction(creation.Type, creation.Syntax);
+
+        if (creation.Type is INamedTypeSymbol createdNamed)
+            RecordReifiedNewArguments(createdNamed, creation.Syntax);
+
+        // `new S<T>()` through the implicit parameterless constructor is the struct's
+        // zero value (#851).
+        if (
+            creation.Syntax is BaseObjectCreationExpressionSyntax creationSyntax
+            && ReifiedSymbols.ImplicitZeroValueStructOf(creationSyntax, creation.Constructor)
+                is { } zeroValued
+        )
+            RecordStructDefault(zeroValued, creation.Syntax);
+    }
+
+    /// <summary>
+    /// <c>default(S)</c> of a struct of this compilation: a struct that builds its
+    /// zero value through its <c>$default</c> factory
+    /// (<see cref="ReifiedTypeAnalysisResult.BuildsZeroValueThroughFactory"/>) needs
+    /// it, and the factory reads the descriptor of every argument it takes.
     /// </summary>
     private void RecordStructDefault(INamedTypeSymbol defaultedStruct, SyntaxNode syntax)
     {
-        var zeroValueArguments = ZeroValueArgumentsOf(defaultedStruct);
-
-        if (
-            IrTypeRefMapper.HasZeroValueFactory(defaultedStruct, _target)
-            || _reifiedTypeAnalysis.ZeroValueTypeParametersOf(defaultedStruct).Count > 0
-        )
+        if (_reifiedTypeAnalysis.BuildsZeroValueThroughFactory(defaultedStruct, _target))
             Record(IrRuntimeQuestionKind.StructDefault, defaultedStruct, syntax);
 
-        foreach (var argument in zeroValueArguments)
+        if (!_reifiedTypeAnalysis.IsEnabled)
+            return;
+
+        foreach (var argument in _reifiedTypeAnalysis.ZeroValueArgumentsOf(defaultedStruct))
             Record(IrRuntimeQuestionKind.TypeOf, argument, syntax);
     }
 
     /// <summary>
-    /// The type arguments <c>$default</c> of <paramref name="defaultedStruct"/>
-    /// describes: all of them when the struct is reified, as its construction
-    /// does; otherwise the value-type arguments at the positions its zero value
-    /// reads.
-    /// </summary>
-    private IReadOnlyList<ITypeSymbol> ZeroValueArgumentsOf(INamedTypeSymbol defaultedStruct)
-    {
-        if (!_reifiedTypeAnalysis.IsEnabled || !defaultedStruct.IsGenericType)
-            return [];
-
-        if (_reifiedTypeAnalysis.ReifiedParametersOf(defaultedStruct).Count > 0)
-            return defaultedStruct.TypeArguments;
-
-        var needed = _reifiedTypeAnalysis.ZeroValueTypeParametersOf(defaultedStruct);
-
-        return
-        [
-            .. defaultedStruct
-                .OriginalDefinition.TypeParameters.Zip(defaultedStruct.TypeArguments)
-                .Where(pair =>
-                    needed.Contains(pair.First, SymbolEqualityComparer.Default)
-                    && !pair.Second.IsReferenceType
-                )
-                .Select(pair => pair.Second),
-        ];
-    }
-
-    /// <summary>
     /// An instance field or auto-property without an initializer starts at its
-    /// type's <c>default</c>, which for a struct of this compilation that
-    /// declares a constructor is the struct's own zero value: the same
-    /// question as a <c>default(S)</c> expression (W10-10).
+    /// type's <c>default</c>, which for a struct of this compilation that builds
+    /// it through its <c>$default</c> factory is the struct's own zero value: the
+    /// same question as a <c>default(S)</c> expression (W10-10, #851).
     /// </summary>
     private void RecordUninitializedStructStorage(ISymbol member)
     {
@@ -375,12 +356,11 @@ internal sealed class RuntimeQuestionScanner
                 named.ContainingAssembly,
                 _compilation.Assembly
             )
-            || !IrTypeRefMapper.HasZeroValueFactory(named, _target)
             || member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is not { } site
         )
             return;
 
-        Record(IrRuntimeQuestionKind.StructDefault, named, site);
+        RecordStructDefault(named, site);
     }
 
     private static ITypeSymbol? UninitializedStorageType(ISymbol member) =>

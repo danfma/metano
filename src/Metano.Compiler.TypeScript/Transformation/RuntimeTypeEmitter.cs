@@ -363,7 +363,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ),
             new TsObjectProperty("isAbstract", BooleanLiteral(type.IsAbstract)),
             new TsObjectProperty("isValueType", BooleanLiteral(type.IsValueType)),
-            .. Default(type, self, slot),
+            .. Default(type, self),
             .. Create(type, self, slot),
             new TsObjectProperty(
                 "test",
@@ -437,31 +437,31 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return hasZeroMember ? zero : new TsCastExpression(zero, enumType);
     }
 
-    private IEnumerable<TsObjectProperty> Default(
+    private IEnumerable<TsObjectProperty> Default(INamedTypeSymbol type, TsExpression self) =>
+        type.IsValueType ? [StructZeroValueProperty("default", type, self)] : [];
+
+    /// <summary>
+    /// The descriptor's <paramref name="name"/> property for a struct: its
+    /// <c>$default</c> factory, which takes the descriptor's type arguments when the
+    /// struct's zero value reads them or the struct is slot-reified (#851).
+    /// </summary>
+    private TsObjectProperty StructZeroValueProperty(
+        string name,
         INamedTypeSymbol type,
-        TsExpression self,
-        string? slot
-    )
-    {
-        if (!type.IsValueType)
-            return [];
-
-        if (!_context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type))
-            return
-            [
-                new TsObjectProperty(
-                    "default",
-                    Thunk(new TsCallExpression(new TsPropertyAccess(self, "$default"), []))
-                ),
-            ];
-
-        return [new TsObjectProperty("default", StructSlotFactoryLambda(type, self))];
-    }
+        TsExpression self
+    ) =>
+        _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type)
+            ? new TsObjectProperty(name, StructZeroValueFactoryLambda(type, self))
+            : new TsObjectProperty(
+                name,
+                Thunk(new TsCallExpression(new TsPropertyAccess(self, "$default"), []))
+            );
 
     /// <summary>
     /// <c>create: () =&gt; new X()</c> (or <c>(typeArguments) =&gt; new X(typeArguments as ...)</c>
     /// when <paramref name="slot"/> is present) for a concrete class with a public
-    /// parameterless constructor (declared or implicit), and the zero factory for a struct.
+    /// parameterless constructor (declared or implicit), and the zero-value factory for
+    /// a struct (<see cref="StructZeroValueProperty"/>).
     /// </summary>
     private IEnumerable<TsObjectProperty> Create(
         INamedTypeSymbol type,
@@ -479,18 +479,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         );
 
         if (type.IsValueType && !hasExplicitPublicParameterlessCtor)
-        {
-            if (!_context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type))
-                return
-                [
-                    new TsObjectProperty(
-                        "create",
-                        Thunk(new TsCallExpression(new TsPropertyAccess(self, "$default"), []))
-                    ),
-                ];
-
-            return [new TsObjectProperty("create", StructSlotFactoryLambda(type, self))];
-        }
+            return [StructZeroValueProperty("create", type, self)];
 
         var creatable =
             type.TypeParameters.Length > 0
@@ -548,7 +537,10 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return null;
     }
 
-    private TsArrowFunction StructSlotFactoryLambda(INamedTypeSymbol type, TsExpression self) =>
+    private TsArrowFunction StructZeroValueFactoryLambda(
+        INamedTypeSymbol type,
+        TsExpression self
+    ) =>
         new(
             [new TsParameter("typeArguments", null)],
             [

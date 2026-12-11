@@ -307,7 +307,6 @@ internal static class IrToTsRuntimeTypeReferences
     ) =>
         type switch
         {
-            IrUnknownTypeRef => Wildcard(),
             IrArrayTypeRef or IrFunctionTypeRef => Unsupported(type),
             IrNamedTypeRef { Semantics.Kind: IrNamedTypeKind.Delegate } => Unsupported(type),
             IrPrimitiveTypeRef { Primitive: IrPrimitive.Decimal } => new TsRuntimeHelperReference(

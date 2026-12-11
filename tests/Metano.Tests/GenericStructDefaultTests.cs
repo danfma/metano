@@ -194,9 +194,11 @@ public class GenericStructDefaultTests
         var statics = files["statics.ts"];
 
         await Assert.That(statics).Contains("return Opt.$default<T>();");
+
         await Assert
             .That(statics)
             .Contains("static readonly empty = /* @__PURE__ */ Opt.$default<T>()");
+
         await Assert.That(statics).Contains("static empty = /* @__PURE__ */ Opt.$default<T>()");
         await Assert.That(statics).DoesNotContain("([($typeArgs");
 
@@ -274,7 +276,9 @@ public class GenericStructDefaultTests
     /// The other sites of a zero value: <c>new S&lt;int&gt;()</c> through the
     /// implicit constructor of a struct that declares one, a parameter's
     /// <c>= default</c>, a nested struct that declares a constructor, a reference
-    /// type argument, and a struct argument reached only through the default.
+    /// type argument, and a struct argument reached only through the default. A
+    /// non-generic struct's constructor stores no default for a generic struct
+    /// field, so <c>default(Holder)</c> still reports <c>P</c>.
     /// </summary>
     [Test]
     public async Task ZeroValueSites_PassTheArgumentsTheZeroValueReads()
@@ -400,5 +404,444 @@ public class GenericStructDefaultTests
                     .Select(d => d.Message)
             )
             .IsEquivalentTo(["'default(Prop<int>)' has no target default for field '_value'."]);
+    }
+
+    private const string UndescribedSites = """
+        [Transpile]
+        public struct Prop<T>
+        {
+            private T _value;
+
+            public Prop(T value)
+            {
+                _value = value;
+            }
+
+            public T Value => _value;
+        }
+
+        [Transpile]
+        public struct Opt<T>
+        {
+            private T _v;
+
+            public Opt(T v)
+            {
+                _v = v;
+            }
+
+            public T V => _v;
+
+            public static Opt<T> operator +(Opt<T> a, Opt<T> b) => default;
+
+            public static explicit operator Opt<T>(int x) => default;
+
+            public Opt<T> Reset() => default;
+        }
+
+        [Transpile]
+        public class Cache<T>
+            where T : struct
+        {
+            public static Prop<T> Seed;
+
+            static Cache()
+            {
+                Seed = default;
+            }
+        }
+
+        [Transpile]
+        public class Matcher<T>
+            where T : struct
+        {
+            public bool Matches(object value) => value is T;
+
+            public Prop<T> Own() => default;
+
+            [Transpile]
+            public class Inner
+            {
+                public Prop<T> Read() => default;
+            }
+        }
+
+        [Transpile, PlainObject]
+        public record Dto<T>(int N)
+            where T : struct
+        {
+            public Prop<T> Read() => default;
+        }
+
+        [Transpile]
+        public static class Sites
+        {
+            public static int Param<U>(Prop<U> p = default)
+                where U : struct => 1;
+
+            public static (int, int) Tuple() => default(Prop<(int, int)>).Value;
+        }
+        """;
+
+    /// <summary>
+    /// Sites no descriptor of the zero value's type argument reaches: an operator,
+    /// a conversion and a static constructor take no hidden parameter; a type
+    /// parameter owned by a type gains no slot for a zero value alone (the struct's
+    /// own member, a <c>[PlainObject]</c> member); a nested class holds no slot of
+    /// its outer class; a parameter default runs before the descriptors are bound;
+    /// and a value tuple has no descriptor with a default. Each reads none and
+    /// reports the field it leaves unset; only a class reified for its own runtime
+    /// question passes its slot.
+    /// </summary>
+    [Test]
+    public async Task UndescribedSites_ReportTheUnsetFieldWithoutReifying()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(UndescribedSites);
+
+        var opt = files["opt.ts"];
+
+        await Assert.That(opt).Contains("static __add<T>(a: Opt<T>, b: Opt<T>): Opt<T> {");
+        await Assert.That(opt).Contains("reset(): Opt<T> {\n    return Opt.$default<T>();");
+        await Assert.That(opt).DoesNotContain("$typeArguments$Opt");
+        await Assert.That(opt).DoesNotContain("T$type");
+
+        await Assert.That(files["cache.ts"]).Contains("Cache.seed = Prop.$default<T>();");
+
+        var matcher = files["matcher.ts"];
+
+        await Assert
+            .That(matcher)
+            .Contains("return Prop.$default<T>([this.$typeArguments$Matcher[0]]);");
+
+        await Assert.That(matcher).Contains("read(): Prop<T> {\n    return Prop.$default<T>();");
+
+        await Assert.That(files["dto.ts"]).Contains("return Prop.$default<T>();");
+
+        var sites = files["sites.ts"];
+
+        await Assert
+            .That(sites)
+            .Contains("static param<U>(p: Prop<U> = Prop.$default<U>()): number {");
+
+        await Assert.That(sites).Contains("return Prop.$default<[number, number]>().value;");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        await Assert
+            .That(
+                diagnostics.Where(d =>
+                    d.Code == DiagnosticCodes.ReifiedParameterOnInteropSurface
+                    && !d.Message.Contains("'Matcher'")
+                )
+            )
+            .IsEmpty();
+
+        await Assert
+            .That(
+                diagnostics
+                    .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+                    .Select(d => d.Message)
+                    .Distinct()
+            )
+            .IsEquivalentTo([
+                "'default(Opt<T>)' has no target default for field '_v'.",
+                "'default(Prop<T>)' has no target default for field '_value'.",
+                "'default(Prop<U>)' has no target default for field '_value'.",
+                "'default(Prop<(int, int)>)' has no target default for field '_value'.",
+            ]);
+    }
+
+    /// <summary>
+    /// A nested generic struct field whose argument is built from the enclosing
+    /// struct's type parameter (<c>Prop&lt;Box&lt;T&gt;&gt;</c>) reads that parameter
+    /// through the argument's descriptor.
+    /// </summary>
+    [Test]
+    public async Task NestedCompositeArgument_ReadsTheEnclosingTypeArgument()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile, EmitInFile("wraps")]
+            public struct Box<T>
+            {
+                public T V;
+            }
+
+            [Transpile, EmitInFile("wraps")]
+            public struct Prop<T>
+            {
+                private T _value;
+
+                public T Value => _value;
+            }
+
+            [Transpile, EmitInFile("wraps")]
+            public struct Wrap<T>
+            {
+                public Prop<Box<T>> Inner;
+            }
+
+            [Transpile, EmitInFile("wraps")]
+            public static class Use
+            {
+                public static string Run() => $"{default(Wrap<int>).Inner.Value.V}";
+            }
+            """
+        );
+
+        await Assert.That(files["wraps.ts"]).Contains("Wrap.$default<number>([Int32Type])");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+
+        var driver = """
+            import { Use } from './wraps.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("0");
+    }
+
+    /// <summary>
+    /// A struct of a referenced assembly reads no zero-value arguments in this
+    /// compilation, so a generic method spelling its default gains no hidden
+    /// parameter and reports the field it leaves unset.
+    /// </summary>
+    [Test]
+    public async Task ReferencedStruct_TakesNoZeroValueArguments()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("lib")]
+
+            public struct Prop<T>
+            {
+                private T _value;
+
+                public Prop(T value)
+                {
+                    _value = value;
+                }
+
+                public T Value => _value;
+            }
+            """,
+            """
+            [Transpile]
+            public static class Uses
+            {
+                public static Prop<U> Make<U>()
+                    where U : struct => default;
+            }
+            """
+        );
+
+        await Assert.That(files["uses.ts"]).Contains("static make<U>(): Prop<U> {");
+        await Assert.That(files["uses.ts"]).Contains("return Prop.$default<U>();");
+
+        await Assert
+            .That(diagnostics.Select(d => d.Message))
+            .Contains("'default(Prop<U>)' has no target default for field '_value'.");
+    }
+
+    /// <summary>
+    /// An <c>[EmitPackage]</c> library's exported method, and a method implementing a
+    /// generic method of an exported interface (even from an internal class), take no
+    /// hidden parameter for a zero value: the
+    /// zero value reads <c>UnknownType</c> and reports MS0001, and an exported caller
+    /// of a helper that does take one passes <c>UnknownType</c> on (MS0001, not
+    /// MS0054).
+    /// </summary>
+    [Test]
+    public async Task ClosedMethods_ReportTheZeroValueInsteadOfAnUnreifiableParameter()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("lib")]
+
+            public struct Prop<T>
+            {
+                private T _value;
+
+                public T Value => _value;
+            }
+
+            public interface IFactory
+            {
+                object Zero<U>()
+                    where U : struct;
+            }
+
+            public static class Make
+            {
+                public static Prop<U> Zero<U>()
+                    where U : struct => default;
+
+                internal static Prop<U> Inner<U>()
+                    where U : struct => default;
+
+                public static Prop<U> Outer<U>()
+                    where U : struct => Inner<U>();
+            }
+
+            public sealed class Factory : IFactory
+            {
+                public object Zero<U>()
+                    where U : struct => default(Prop<U>);
+            }
+
+            [Transpile]
+            internal sealed class HiddenFactory : IFactory
+            {
+                public object Zero<U>()
+                    where U : struct => default(Prop<U>);
+            }
+            """
+        );
+
+        var make = files["make.ts"];
+
+        await Assert.That(make).Contains("static zero<U>(): Prop<U> {");
+        await Assert.That(make).Contains("static inner<U>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert.That(make).Contains("static outer<U>(): Prop<U> {");
+        await Assert.That(files["factory.ts"]).Contains("zero<U>(): Object {");
+        await Assert.That(files["hidden-factory.ts"]).Contains("zero<U>(): Object {");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var messages = diagnostics.Select(d => d.Message).ToList();
+
+        await Assert
+            .That(messages)
+            .Contains("'default(Prop<U>)' has no target default for field '_value'.");
+
+        await Assert
+            .That(messages)
+            .Contains(
+                "'Make.Outer' cannot take hidden type-argument descriptors, so the zero "
+                    + "values it reaches leave the fields typed by those arguments null."
+            );
+    }
+
+    /// <summary>
+    /// A nullable value type argument's default is <c>null</c>, which a zero value
+    /// gives without its descriptor; a value tuple or <c>KeyValuePair</c> argument
+    /// has no descriptor with a zero value, so a nested field built from one reads
+    /// <c>UnknownType</c> and reports MS0001.
+    /// </summary>
+    [Test]
+    public async Task NullableAndTupleArguments_ReadNoDescriptorOfTheirDefault()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Collections.Generic;
+
+            [Transpile, EmitInFile("probes")]
+            public struct Prop<T>
+            {
+                private T _value;
+
+                public T Value => _value;
+            }
+
+            [Transpile, EmitInFile("probes")]
+            public struct Wrap<T>
+                where T : struct
+            {
+                public T Tag;
+                public Prop<T?> Inner;
+                public Prop<(T, int)> Pair;
+                public Prop<KeyValuePair<T, int>> Entry;
+            }
+
+            [Transpile, EmitInFile("probes")]
+            public static class Use
+            {
+                static string Of<U>()
+                    where U : struct => default(Prop<U?>).Value is null ? "null" : "set";
+
+                public static string Run() =>
+                    $"{Of<int>()} {(default(Wrap<int>).Inner.Value is null ? "null" : "set")} {default(Wrap<int>).Tag}";
+            }
+            """
+        );
+
+        var probes = files["probes.ts"];
+
+        await Assert.That(probes).Contains("static of<U>(): string {");
+        await Assert.That(probes).Contains("pair: Prop.$default<[T, number]>([UnknownType]),");
+        await Assert
+            .That(probes)
+            .Contains("entry: Prop.$default<readonly [T, number]>([UnknownType]),");
+
+        await Assert
+            .That(
+                diagnostics
+                    .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+                    .Select(d => d.Message)
+                    .Distinct()
+            )
+            .IsEquivalentTo([
+                "'default(Wrap<int>)' has no target default for fields 'Pair', 'Entry'.",
+            ]);
+
+        var driver = """
+            import { Use } from './probes.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("null null 0");
+    }
+
+    /// <summary>
+    /// A slot-reified struct's zero value stores its slot even where no argument is
+    /// described, so a runtime question over the type parameter reads
+    /// <c>UnknownType</c> instead of failing on a missing slot.
+    /// </summary>
+    [Test]
+    public async Task SlotReifiedStruct_StoresItsSlotWhenNoArgumentIsDescribed()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile, EmitInFile("slots")]
+            public struct Slot<T>
+            {
+                private T _value;
+
+                public bool Holds(object o) => o is T;
+            }
+
+            [Transpile, EmitInFile("slots")]
+            public static class Use
+            {
+                static bool Check<U>(object o, Slot<U> s = default) => s.Holds(o);
+
+                public static string Run() => $"{Check<int>(1)}";
+            }
+            """
+        );
+
+        await Assert.That(files["slots.ts"]).Contains("Slot.$default<U>([UnknownType])");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var driver = """
+            import { Use } from './slots.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True");
     }
 }

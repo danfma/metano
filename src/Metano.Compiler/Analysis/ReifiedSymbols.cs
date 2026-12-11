@@ -3,7 +3,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Metano.Compiler.Analysis;
 
-/// <summary>Symbol facts the reified type parameter analysis and its classifiers share.</summary>
+/// <summary>
+/// Symbol and syntax facts the reified type parameter analysis, the runtime question
+/// scanner and the extractor share.
+/// </summary>
 internal static class ReifiedSymbols
 {
     /// <summary>
@@ -18,9 +21,11 @@ internal static class ReifiedSymbols
     /// <summary>
     /// The generic struct <paramref name="creation"/> builds through C#'s implicit
     /// parameterless constructor, with no initializer: a construction whose value
-    /// is the struct's zero value. <c>null</c> for any other construction.
+    /// is the struct's zero value. <c>null</c> for any other construction; a
+    /// non-generic struct's constructor takes the implicit parameterless overload as
+    /// a branch of its own.
     /// </summary>
-    public static INamedTypeSymbol? ZeroValueConstructionOf(
+    public static INamedTypeSymbol? ImplicitZeroValueStructOf(
         BaseObjectCreationExpressionSyntax creation,
         IMethodSymbol? constructor
     ) =>
@@ -33,6 +38,25 @@ internal static class ReifiedSymbols
             }
             ? structType
             : null;
+
+    /// <summary>
+    /// Whether a struct's zero value reads the descriptor of
+    /// <paramref name="argument"/>, bound to <paramref name="parameter"/> (#851): the
+    /// parameter is one the zero value stores a default of
+    /// (<paramref name="readParameters"/>), and the argument is not a reference
+    /// type or a nullable value type, whose default is <c>null</c> either way, nor
+    /// one whose descriptor gives no zero value
+    /// (<see cref="RoslynTypeQueries.LacksZeroValueDescriptor"/>).
+    /// </summary>
+    public static bool IsReadByZeroValue(
+        ITypeParameterSymbol parameter,
+        ITypeSymbol argument,
+        IReadOnlyCollection<ITypeParameterSymbol> readParameters
+    ) =>
+        !argument.IsReferenceType
+        && !argument.IsNullableValueType()
+        && !argument.LacksZeroValueDescriptor()
+        && readParameters.Contains(parameter, SymbolEqualityComparer.Default);
 
     /// <summary>The type parameters <paramref name="type"/> is, or is built from.</summary>
     public static IEnumerable<ITypeParameterSymbol> CollectTypeParameters(ITypeSymbol type)

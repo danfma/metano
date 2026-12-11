@@ -124,6 +124,27 @@ public static class RoslynTypeQueries
         return version is not null;
     }
 
+    /// <summary>
+    /// Whether <paramref name="type"/> is, or is built from, a value type whose
+    /// runtime descriptor gives no zero value: a value tuple or a
+    /// <c>KeyValuePair</c>. A generic struct's zero value cannot read such a type
+    /// argument's default (#851).
+    /// </summary>
+    public static bool LacksZeroValueDescriptor(this ITypeSymbol type) =>
+        type switch
+        {
+            INamedTypeSymbol { IsTupleType: true } => true,
+            INamedTypeSymbol named when named.IsKeyValuePair() => true,
+            INamedTypeSymbol named => named.TypeArguments.Any(LacksZeroValueDescriptor),
+            IArrayTypeSymbol array => array.ElementType.LacksZeroValueDescriptor(),
+            _ => false,
+        };
+
+    /// <summary>Whether <paramref name="type"/> is <c>KeyValuePair&lt;TKey, TValue&gt;</c>.</summary>
+    public static bool IsKeyValuePair(this INamedTypeSymbol type) =>
+        type.OriginalDefinition.ToDisplayString()
+        == "System.Collections.Generic.KeyValuePair<TKey, TValue>";
+
     /// <summary>Whether <paramref name="type"/> is <c>Nullable&lt;T&gt;</c> (<c>int?</c>, <c>DateOnly?</c>).</summary>
     public static bool IsNullableValueType(this ITypeSymbol? type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };

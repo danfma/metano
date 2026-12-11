@@ -50,17 +50,21 @@ internal static class DefaultValuePolicy
 
     /// <summary>
     /// The fields of <paramref name="structType"/> whose value <c>default(S)</c>
-    /// does not give: the struct's declaration gives the field no default
+    /// does not give. A field the struct's declaration gives no default
     /// (<see cref="IrDefaultValueKind.None"/>: a type parameter, a <c>DateTime</c>, a
-    /// tuple) while the field's type in <paramref name="structType"/> is a value
-    /// type, whose C# default is not <c>null</c>. A field of a reference type
-    /// (<c>ZBoxed&lt;string&gt;.Value</c>) has the <c>null</c> default either way; a
-    /// field typed by one of <paramref name="describedParameters"/> takes its
-    /// default from the type argument's descriptor (#851); and a field of a struct
-    /// with its own zero value is set when that struct's fields are, provided the
-    /// value is built by <paramref name="structType"/>'s zero-value factory
-    /// (<paramref name="viaZeroValueFactory"/>) or the field's struct is not
-    /// generic: a constructor stores no default for a generic struct field.
+    /// tuple) is unset when its type in <paramref name="structType"/> is a value
+    /// type, whose C# default is not <c>null</c>, except:
+    /// <list type="bullet">
+    /// <item>a field typed by one of <paramref name="describedParameters"/>, which
+    /// takes its default from the type argument's descriptor (#851);</item>
+    /// <item>a field of a struct with its own zero value, set when that struct's
+    /// fields are, provided the value is built by <paramref name="structType"/>'s
+    /// zero-value factory (<paramref name="viaZeroValueFactory"/>) or the field's
+    /// struct is not generic: a constructor stores no default for a generic struct
+    /// field.</item>
+    /// </list>
+    /// A field of a reference type (<c>ZBoxed&lt;string&gt;.Value</c>) or a nullable
+    /// value type has the <c>null</c> default either way.
     /// </summary>
     public static IReadOnlyList<string> UnsetFieldsOf(
         ITypeSymbol structType,
@@ -73,7 +77,7 @@ internal static class DefaultValuePolicy
                 .GetMembers()
                 .OfType<IFieldSymbol>()
                 .Where(field => !field.IsStatic && !field.IsConst)
-                .Where(field => HoldsAValue(field.Type))
+                .Where(field => HasNonNullDefault(field.Type))
                 .Where(field =>
                     !IsSetByZeroValue(field, mapType, describedParameters, viaZeroValueFactory)
                 )
@@ -92,45 +96,92 @@ internal static class DefaultValuePolicy
         if (declaredType is ITypeParameterSymbol held)
             return describedParameters?.Contains(held) == true;
 
-        return mapType(declaredType) switch
-        {
-            IrNamedTypeRef { Semantics.HasZeroValueFactory: true }
-                when field.Type is INamedTypeSymbol nested
-                    && (viaZeroValueFactory || !nested.IsGenericType) => UnsetFieldsOf(
-                nested,
-                mapType,
-                DescribedParametersOf(nested, declaredType, describedParameters),
-                viaZeroValueFactory: true
-            ).Count == 0,
-            var mapped => IrDefaultValues.KindOf(mapped) is not IrDefaultValueKind.None,
-        };
+        var mapped = mapType(declaredType);
+
+        if (field.Type is not INamedTypeSymbol nested)
+            return HasTargetDefault(mapped);
+
+        if (declaredType is not INamedTypeSymbol declaredNested)
+            return HasTargetDefault(mapped);
+
+        if (!BuildsNestedZeroValue(mapped, nested, viaZeroValueFactory))
+            return HasTargetDefault(mapped);
+
+        return IsNestedZeroValueSet(nested, declaredNested, mapType, describedParameters);
+    }
+
+    private static bool HasTargetDefault(IrTypeRef mapped) =>
+        IrDefaultValues.KindOf(mapped) is not IrDefaultValueKind.None;
+
+    /// <summary>
+    /// Whether the enclosing zero value builds the nested struct field
+    /// <paramref name="nested"/> from that struct's own zero value: a struct with a
+    /// zero-value factory, or, through the enclosing struct's zero-value factory
+    /// (<paramref name="viaZeroValueFactory"/>), any generic struct with a runtime
+    /// class, whose zero value may read its type arguments' defaults.
+    /// </summary>
+    private static bool BuildsNestedZeroValue(
+        IrTypeRef mapped,
+        INamedTypeSymbol nested,
+        bool viaZeroValueFactory
+    )
+    {
+        if (mapped is not IrNamedTypeRef { Semantics: { } semantics })
+            return false;
+
+        if (!nested.IsGenericType)
+            return semantics.HasZeroValueFactory;
+
+        return viaZeroValueFactory
+            && (semantics.HasZeroValueFactory || semantics.IsDefaultConstructible);
     }
 
     /// <summary>
-    /// The type parameters of a nested struct whose argument, as the enclosing
-    /// struct declares it, is concrete or built only from the enclosing struct's
-    /// <paramref name="describedParameters"/>.
+    /// Whether the zero value of the nested struct field <paramref name="nested"/>
+    /// (declared as <paramref name="declaredNested"/>) sets every one of its fields.
     /// </summary>
-    private static IReadOnlySet<ITypeParameterSymbol> DescribedParametersOf(
+    private static bool IsNestedZeroValueSet(
         INamedTypeSymbol nested,
-        ITypeSymbol declaredType,
+        INamedTypeSymbol declaredNested,
+        Func<ITypeSymbol, IrTypeRef> mapType,
         IReadOnlySet<ITypeParameterSymbol>? describedParameters
-    )
-    {
-        var declaredArguments = ((INamedTypeSymbol)declaredType).TypeArguments;
+    ) =>
+        UnsetFieldsOf(
+            nested,
+            mapType,
+            NestedDescribedParametersOf(nested, declaredNested, describedParameters),
+            viaZeroValueFactory: true
+        ).Count == 0;
 
-        return nested
+    /// <summary>
+    /// The type parameters of a nested struct whose argument, as the enclosing
+    /// struct declares it (<paramref name="declaredNested"/>), is concrete or built
+    /// only from the enclosing struct's <paramref name="describedParameters"/>, and
+    /// has a descriptor that gives a zero value
+    /// (<see cref="RoslynTypeQueries.LacksZeroValueDescriptor"/>).
+    /// </summary>
+    private static IReadOnlySet<ITypeParameterSymbol> NestedDescribedParametersOf(
+        INamedTypeSymbol nested,
+        INamedTypeSymbol declaredNested,
+        IReadOnlySet<ITypeParameterSymbol>? describedParameters
+    ) =>
+        nested
             .OriginalDefinition.TypeParameters.Where(
                 (_, i) =>
-                    ReifiedSymbols
-                        .CollectTypeParameters(declaredArguments[i])
+                    !nested.TypeArguments[i].LacksZeroValueDescriptor()
+                    && ReifiedSymbols
+                        .CollectTypeParameters(declaredNested.TypeArguments[i])
                         .All(tp => describedParameters?.Contains(tp) == true)
             )
             .ToHashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
-    }
 
-    private static bool HoldsAValue(ITypeSymbol type) =>
-        type.IsValueType || type is ITypeParameterSymbol { IsReferenceType: false };
+    private static bool HasNonNullDefault(ITypeSymbol type)
+    {
+        if (type.IsNullableValueType())
+            return false;
+
+        return type.IsValueType || type is ITypeParameterSymbol { IsReferenceType: false };
+    }
 
     public static void ReportUnrepresentable(
         SyntaxNode call,

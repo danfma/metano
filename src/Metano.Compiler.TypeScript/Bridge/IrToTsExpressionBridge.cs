@@ -2774,7 +2774,7 @@ public static partial class IrToTsExpressionBridge
         {
             IReadOnlyList<TsExpression> defaultArgs = ne.ReifiedTypeArguments
                 is { Count: > 0 } reified
-                ? [BuildTypeArgsTuple(reified, context)]
+                ? [BuildZeroValueTypeArgsTuple(reified, context)]
                 : [];
 
             return new TsCallExpression(
