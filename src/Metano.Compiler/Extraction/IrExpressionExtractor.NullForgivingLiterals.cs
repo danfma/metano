@@ -28,7 +28,49 @@ public sealed partial class IrExpressionExtractor
     }
 
     private bool DestinationAcceptsNull(PostfixUnaryExpressionSyntax suppress) =>
-        DestinationTypeOf(suppress)?.NullableAnnotation == NullableAnnotation.Annotated;
+        DestinationTypeOf(suppress)?.NullableAnnotation == NullableAnnotation.Annotated
+        && !IsStoreTargetUsedAsNonNull(suppress);
+
+    /// <summary>
+    /// Whether the local, parameter, field or property <paramref name="value"/> is
+    /// stored into is used as non-null (<c>x.Member</c>, <c>x[i]</c>, an argument
+    /// to a non-nullable parameter) anywhere in the body that holds the store
+    /// (#814). C# treats the variable as not null after <c>x = null!</c>, where a
+    /// static checker narrows it to <c>null</c> on a bare <c>null</c> store and
+    /// rejects that use, as a loop incrementor's <c>cur = cur.Next</c> after
+    /// <c>cur = null!</c> in the body. The asserted store narrows it to
+    /// <c>never</c> instead, which drops out where that flow joins the others, as
+    /// at the loop's back edge. The scan ignores order, so a use before the store
+    /// keeps a redundant, harmless assertion.
+    /// </summary>
+    private bool IsStoreTargetUsedAsNonNull(ExpressionSyntax value) =>
+        StoreTargetOf(value) is { } target
+        && NarrowingScopeOf(value) is { } body
+        && body.DescendantNodes()
+            .OfType<SimpleNameSyntax>()
+            .Where(name => name.Identifier.ValueText == target.Name)
+            .Select(QualifiedReadOf)
+            .Any(read => IsNonNullUseOf(read, target));
+
+    private bool IsNonNullUseOf(ExpressionSyntax read, ISymbol target) =>
+        ForgivenNullStateReads.UsedAsNonNull(_semantic, read)
+        && SymbolEqualityComparer.Default.Equals(_semantic.GetSymbolInfo(read).Symbol, target);
+
+    /// <summary>
+    /// The local, field, property or parameter a store of <paramref name="value"/>
+    /// writes: the left side of an assignment or the variable it initializes.
+    /// </summary>
+    private ISymbol? StoreTargetOf(ExpressionSyntax value) =>
+        value.Parent switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => StoreTargetOf(parenthesized),
+            AssignmentExpressionSyntax assignment when assignment.Right == value => _semantic
+                .GetSymbolInfo(assignment.Left)
+                .Symbol,
+            EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variable } =>
+                _semantic.GetDeclaredSymbol(variable),
+            _ => null,
+        };
 
     /// <summary>
     /// The type the value of <paramref name="value"/> flows into, as C# declared
@@ -135,4 +177,25 @@ public sealed partial class IrExpressionExtractor
             IParameterSymbol parameter => parameter.Type,
             _ => null,
         };
+
+    /// <summary>
+    /// The body a checker narrows a store in: the enclosing member, accessor,
+    /// local function or lambda. A field initializer has none, and a checker
+    /// never narrows a field from it.
+    /// </summary>
+    private static SyntaxNode? NarrowingScopeOf(SyntaxNode node) =>
+        node.Ancestors()
+            .FirstOrDefault(ancestor =>
+                ancestor
+                    is BaseMethodDeclarationSyntax
+                        or AccessorDeclarationSyntax
+                        or LocalFunctionStatementSyntax
+                        or LambdaExpressionSyntax
+                        or AnonymousMethodExpressionSyntax
+                        or ArrowExpressionClauseSyntax
+            );
+
+    /// <summary>A name read with its receiver: <c>this.Next</c> rather than <c>Next</c>.</summary>
+    private static ExpressionSyntax QualifiedReadOf(SimpleNameSyntax name) =>
+        name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name;
 }

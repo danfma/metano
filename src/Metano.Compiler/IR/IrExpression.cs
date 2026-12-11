@@ -154,7 +154,7 @@ public sealed record IrBaseExpression() : IrExpression;
 /// <param name="CompanionOwner">For a <c>[PlainObject]</c> instance method (<see cref="IsPlainObjectInstanceMethod"/>), the declaring type as a value reference, with its cross-package origin: the method lowers to a standalone helper exported from that type's module, so a backend can import the helper from there. <c>null</c> for other members.</param>
 /// <param name="IsInitializerWrite">The access is the target of a member initializer a backend moved into the constructor body (<c>int P { get; set; } = x;</c>). C# runs it as a store to the member's own backing storage, never through a (possibly overridden) accessor, so a backend that keeps storage apart from an accessor writes the storage.</param>
 /// <param name="IsForeignMember">The member comes from a referenced .NET assembly (the BCL or a third-party library) that the toolchain neither transpiles nor binds — no <c>[External]</c>, <c>[Import]</c>, <c>[Emit]</c> or <c>[Name]</c> binding on the member, no <c>[External]</c>, <c>[Import]</c>, <c>[NoContainer]</c> or <c>[ExportFromBcl]</c> binding for its type: the target has no declaration of it, so a backend can lower it only through a declarative mapping.</param>
-/// <param name="IsDeclaringTypeExtensionContainer">The member is a static method of a static class that declares extension members (classic or in a C# 14 block) and is not containerless. A backend that emits such a class as a module of functions (TypeScript) flattens the call like a <c>[NoContainer]</c> one; a backend that keeps the class (Dart) ignores the flag.</param>
+/// <param name="IsDeclaringTypeExtensionContainer">The member is a static method, or a static field or property that is module state, of a static class that declares extension members (classic or in a C# 14 block) and is not containerless. A backend that emits such a class as a module (TypeScript) flattens the call or the module-variable access like a <c>[NoContainer]</c> one; a backend that keeps the class (Dart) ignores the flag.</param>
 /// <param name="IsCompileTimeConstant">The member is a field declared with the C# <c>const</c> modifier — its value is a compile-time constant (see <see cref="IrFieldDeclaration.IsCompileTimeConstant"/>). A backend that keeps a module-scope constant's source name (#390) reads this flag instead of re-reading Roslyn; distinct from locals' <c>IrVariableDeclaration.IsConst</c>, which only means "never reassigned".</param>
 public sealed record IrMemberOrigin(
     string DeclaringTypeFullName,
@@ -195,17 +195,20 @@ public sealed record IrMemberOrigin(
 
     /// <summary>
     /// The access reads a module variable the toolchain declares: a static
-    /// field or property of a containerless static class. That read lowers to
-    /// a bare identifier (or an import of one), so it names what the module
-    /// declared (see #390); a member of a foreign or non-containerless
-    /// declaring type is an ordinary member read.
+    /// field or property of a containerless static class, or of an extension
+    /// container for a backend that emits it as a module (#859). That read
+    /// lowers to a bare identifier (or an import of one), so it names what the
+    /// module declared (see #390); a member of a foreign declaring type, or of
+    /// one emitted with its container, is an ordinary member read.
     /// </summary>
     public bool IsModuleVariable =>
-        IsStatic && IsDeclaringTypeNoContainer && IsTranspiledDataMember;
+        IsStatic
+        && IsTranspiledDataMember
+        && (IsDeclaringTypeNoContainer || IsDeclaringTypeExtensionContainer);
 
     /// <summary>
     /// The access reads a module variable that is a compile-time constant: a
-    /// C# <c>const</c> field of a containerless static class whose declaration
+    /// C# <c>const</c> field of a module-shaped static class whose declaration
     /// the toolchain emits. That is the one read the module-constant naming
     /// rule (kept C# name, see #390) applies to.
     /// </summary>

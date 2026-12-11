@@ -100,7 +100,7 @@ public class FinalFixBaselineTests
             _ => "",
         };
 
-        var (files, _) = TranspileHelper.TranspileWithDiagnostics(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
             using Metano.Annotations.TypeScript;
             [Transpile{{(attribute == "" ? "" : ", " + attribute)}}]
@@ -127,11 +127,18 @@ public class FinalFixBaselineTests
                     : new[] { "calls.ts", "host.ts", "index.ts" }
             );
 
+        // An emitted host declares `Value` as a module variable (#859), and its
+        // static constructor has no module form, so it reports MS0001: the
+        // snapshot below is produced under that error.
+        await Assert
+            .That(diagnostics.Any(d => d.Message.Contains("static constructor")))
+            .IsEqualTo(!imported);
+
         foreach (var file in files)
         {
-            // Main's emitted host namespace retains module-load code (and its
-            // consumer references a missing static field). Preserve these
-            // baseline bytes as a snapshot, not an executable tree-shaking golden.
+            // Main's emitted host namespace retains module-load code. Preserve
+            // these baseline bytes as a snapshot, not an executable tree-shaking
+            // golden.
             var filename = !imported && file.Key == "host.ts" ? "host.txt" : file.Key;
 
             await TranspileHelper.AssertGolden(

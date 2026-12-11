@@ -771,11 +771,13 @@ Product requirements added after the migration (normative; each one is traced by
     clause before the base class exists (`ReferenceError`). Workaround: `[EmitInFile]` or the
     barrel. The same holds when the two modules are re-exported by different barrels. Automatic
     co-location of cycle members is a follow-up.
-  - The static constructor body is dropped with no diagnostic in a static class with extension
-    members (module-shaped), in a `[Branded]` struct and in an interface. `MS0001` is not extended
-    here.
+  - The static constructor body is dropped with no diagnostic in a `[Branded]` struct and in an
+    interface. `MS0001` is not extended there.
   - A containerless (`[NoContainer]` / `[ExportedAsModule]`) class keeps its `MS0001` error: an ES
-    module variable cannot run code when it is read.
+    module variable cannot run code when it is read. Since #859, a static class with extension
+    members (an extension host, emitted as a module on TypeScript) reports the same error, because
+    its static fields and auto-properties are module variables too; its static constructor was
+    dropped silently before. The lazy semantics above therefore do not apply to extension hosts.
   - `[PlainObject]` emits no class; its static members, the static constructor included, are
     dropped (existing).
   - Dart reports `MS0001` (the body is dropped).

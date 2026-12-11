@@ -139,6 +139,7 @@ public abstract record IrRuntimeTypeTest
                 OfPrimitive(primitive, staticPrimitive),
                 primitiveType.ExactKind
             ),
+            IrNamedTypeRef named when BclComparerTypes.IsAbstractComparerClass(named) => new None(),
             IrNamedTypeRef { Semantics: var semantics } => OfNamed(semantics, staticPrimitive),
             IrCollectionTypeRef collection => OfType(collection.LegacyForm, staticPrimitive),
             IrArrayTypeRef => new Array(),
