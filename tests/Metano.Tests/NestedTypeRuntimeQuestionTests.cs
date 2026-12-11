@@ -4,8 +4,8 @@ namespace Metano.Tests;
 
 /// <summary>
 /// The runtime-question scan covers the code of every nested type the targets emit
-/// (#914). Before the fix, a type test in such code failed the compile with the
-/// internal error that the scan and the bridge disagree (spec 011 D29).
+/// (#914), so a type test there reaches its descriptor instead of failing the check
+/// that the scan and the bridge agree (spec 011 D29).
 /// </summary>
 public class NestedTypeRuntimeQuestionTests
 {
@@ -132,13 +132,76 @@ public class NestedTypeRuntimeQuestionTests
     }
 
     /// <summary>
-    /// The targets emit only an extension block's public members, so reflection no
-    /// descriptor answers in a private or internal one reports nothing.
+    /// The targets emit both accessors of a public extension-block property or
+    /// indexer, a narrower accessor included, so the type tests in those accessors
+    /// reach their descriptors.
     /// </summary>
     [Test]
-    public async Task NonPublicExtensionBlockMember_IsNotScanned()
+    public async Task NarrowerAccessorOfExtensionBlockProperty_ReachesItsDescriptors()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public interface IShape { }
+
+            [Transpile]
+            public class Square : IShape { }
+
+            [Transpile]
+            public static class Ext
+            {
+                extension(object o)
+                {
+                    public bool Settable
+                    {
+                        get => true;
+                        private set { _ = o is IShape; }
+                    }
+
+                    public bool this[int i]
+                    {
+                        get => i > 0;
+                        private set { _ = o is IShape; }
+                    }
+
+                    public bool Readable
+                    {
+                        private get => o is IShape;
+                        set { }
+                    }
+                }
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static string Run() => $"{new Square().Settable}";
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var driver = """
+            import { Use } from './use.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True");
+    }
+
+    /// <summary>
+    /// The targets emit only an extension block's public members, so unsupported
+    /// reflection in a private or internal one reports no <c>MS0049</c>, while the
+    /// public one beside them still does.
+    /// </summary>
+    [Test]
+    public async Task NonPublicExtensionBlockMember_ReportsNoUnsupportedReflection()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             using System;
             using System.Collections.Generic;
@@ -148,18 +211,53 @@ public class NestedTypeRuntimeQuestionTests
             {
                 extension(object o)
                 {
-                    private Type Hidden => typeof(List<>);
+                    private Type Hidden => typeof(Dictionary<,>);
 
-                    internal Type Internal => typeof(Dictionary<,>);
+                    internal Type Internal => typeof(HashSet<>);
 
-                    public bool IsText => o is string;
+                    public Type Shown => typeof(List<>);
                 }
+            }
+            """
+        );
+
+        var unsupported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedReflection)
+            .ToList();
+
+        await Assert.That(unsupported).Count().IsEqualTo(1);
+        await Assert.That(unsupported[0].Message).Contains("List");
+    }
+
+    /// <summary>
+    /// An extension operator <c>ExtensionOperators</c> does not lower is not emitted
+    /// (it reports <c>MS0001</c>), so unsupported reflection in its body reports no
+    /// <c>MS0049</c>.
+    /// </summary>
+    [Test]
+    public async Task UnloweredExtensionOperator_ReportsNoUnsupportedReflection()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using System.Collections.Generic;
+
+            [Transpile]
+            public class Box
+            {
+                public int Count;
             }
 
             [Transpile]
-            public static class Use
+            public static class Ext
             {
-                public static string Run() => $"{"x".IsText}|{1.IsText}";
+                extension(Box b)
+                {
+                    public void operator +=(int i)
+                    {
+                        var t = typeof(List<>);
+                    }
+                }
             }
             """
         );
@@ -168,12 +266,8 @@ public class NestedTypeRuntimeQuestionTests
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedReflection))
             .IsEmpty();
 
-        var driver = """
-            import { Use } from './use.ts';
-
-            console.log(Use.run());
-            """;
-
-        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True|False");
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsNotEmpty();
     }
 }

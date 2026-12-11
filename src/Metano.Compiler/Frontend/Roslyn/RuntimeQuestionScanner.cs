@@ -116,13 +116,30 @@ internal sealed class RuntimeQuestionScanner
 
     /// <summary>
     /// A member of a scanned type that the targets emit: not ignored for this
-    /// target, not generated, and public when it sits in an extension block, since
-    /// the targets emit only an extension block's public members.
+    /// target, not generated, and emitted when it sits in an extension block.
     /// </summary>
-    private bool IsScannedMember(INamedTypeSymbol type, ISymbol member) =>
+    private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(member)
-        && (!type.IsExtension || member.DeclaredAccessibility == Accessibility.Public);
+        && (!member.IsExtensionBlockMember() || IsEmittedExtensionBlockMember(member));
+
+    /// <summary>
+    /// An extension-block member the targets emit: a public one, judged for an
+    /// accessor by its property or indexer, since the targets emit both accessors
+    /// of a public one, and for an operator one that
+    /// <see cref="ExtensionOperators"/> lowers.
+    /// </summary>
+    private bool IsEmittedExtensionBlockMember(ISymbol member)
+    {
+        var owner = (member as IMethodSymbol)?.AssociatedSymbol ?? member;
+
+        if (owner.DeclaredAccessibility != Accessibility.Public)
+            return false;
+
+        return member is not IMethodSymbol method
+            || ExtensionOperators.ContainerOf(method) is not { } container
+            || ExtensionOperators.UnsupportedReasonOf(method, container, _target) is null;
+    }
 
     private void ScanType(INamedTypeSymbol type)
     {
@@ -134,7 +151,7 @@ internal sealed class RuntimeQuestionScanner
                 RecordCollectionBase(type.BaseType, location);
         }
 
-        foreach (var member in type.GetMembers().Where(member => IsScannedMember(type, member)))
+        foreach (var member in type.GetMembers().Where(IsScannedMember))
             ScanMember(member);
 
         RecordOverloadParameters(type);
