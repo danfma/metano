@@ -167,15 +167,14 @@ public class DefaultLiteralTests
     }
 
     /// <summary>
-    /// A struct that stores a type parameter in a field reifies it (#851), so
-    /// its default literal builds the zero value through <c>$default</c> with
-    /// the type arguments (the field takes the argument's own default, or
-    /// <c>null</c> for a reference type such as <c>ZBoxed&lt;string?&gt;</c>)
-    /// and reports nothing; a struct without one still stands for
-    /// <c>new S()</c>.
+    /// A struct that stores a type parameter in a field (#851) builds its default
+    /// literal's zero value through <c>$default</c> with the value-type arguments
+    /// (the field takes the argument's own default, or <c>null</c> for a reference
+    /// type such as <c>ZBoxed&lt;string?&gt;</c>, which needs no argument) and
+    /// reports nothing; a struct without one still stands for <c>new S()</c>.
     /// </summary>
     [Test]
-    public async Task StructDefaultWithATypeParameterField_ReifiesItsTypeArguments()
+    public async Task StructDefaultWithATypeParameterField_PassesItsValueTypeArguments()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Types
@@ -204,9 +203,7 @@ public class DefaultLiteralTests
 
         await Assert.That(holder).Contains("const a = ZGen.$default<number>([Int32Type]);");
 
-        await Assert
-            .That(holder)
-            .Contains("const b = ZBoxed.$default<string | null>([StringType]);");
+        await Assert.That(holder).Contains("const b = ZBoxed.$default<string | null>();");
 
         await Assert.That(holder).Contains("const z = new ZOdd();");
         await Assert.That(files["z-odd.ts"]).Contains("this.id = UUID.empty;");

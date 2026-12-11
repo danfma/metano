@@ -1437,7 +1437,14 @@ internal sealed class IrToTsClassEmitter(
         );
 
         var hasSlot = ir.TypeArgumentSlot is not null && ir.TypeParameters is { Count: > 0 };
-        var parameters = hasSlot
+
+        // A struct whose zero value reads a type argument's default (#851) takes the
+        // arguments here only: its construction stays unreified.
+        var takesTypeArguments =
+            ir.TypeParameters is { Count: > 0 }
+            && _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type);
+
+        var parameters = takesTypeArguments
             ? new List<TsParameter>
             {
                 new(
@@ -1452,7 +1459,7 @@ internal sealed class IrToTsClassEmitter(
             type,
             ir,
             IrToTsExpressionBridge.TypeValueReference(typeName, origin: null),
-            ir.TypeArgumentSlot is not null ? ir.TypeParameters : null
+            takesTypeArguments ? ir.TypeParameters : null
         );
 
         List<TsStatement> body;
@@ -1681,34 +1688,17 @@ internal sealed class IrToTsClassEmitter(
                 var nestedRef = IrToTsRuntimeTypeReferences.ClassReference(named);
 
                 if (
-                    named.TypeArguments is { Count: > 0 } typeArgs
-                    && _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(
-                        nestedStruct.OriginalDefinition
-                    )
-                        is not null
+                    NestedZeroValueTypeArguments(named, nestedStruct, slotTypeParameters) is
+                    { } args
                 )
                 {
-                    var scope = slotTypeParameters is not null
-                        ? TsTypeParameterScope.ForCtorParam([
-                            .. slotTypeParameters.Select(tp => tp.Name),
-                        ])
-                        : null;
-
-                    var resolvedArgs = typeArgs
-                        .Select(arg =>
-                            IrToTsRuntimeTypeReferences.ReifiedArgumentOf(
-                                arg,
-                                "struct zero factory",
-                                _context.RuntimeTypes,
-                                scope
-                            )
-                        )
-                        .ToList();
-
                     return new TsCallExpression(
                         new TsPropertyAccess(nestedRef, "$default"),
-                        [new TsArrayLiteral(resolvedArgs)],
-                        TypeArguments: typeArgs.Select(a => IrToTsTypeMapper.Map(a)).ToList()
+                        [new TsArrayLiteral(args)],
+                        TypeArguments:
+                        [
+                            .. named.TypeArguments!.Select(a => IrToTsTypeMapper.Map(a)),
+                        ]
                     );
                 }
 
@@ -1718,6 +1708,55 @@ internal sealed class IrToTsClassEmitter(
         }
 
         return new TsLiteral("null");
+    }
+
+    /// <summary>
+    /// The type-argument descriptors a nested generic struct field's
+    /// <c>$default</c> takes, or <c>null</c> when it takes none: every argument of a
+    /// slot-reified struct, otherwise the arguments at the positions its zero value
+    /// reads (#851), the rest reading <c>UnknownType</c>. The enclosing struct's own
+    /// type parameters resolve to its <c>$typeArgs</c>.
+    /// </summary>
+    private IReadOnlyList<TsExpression>? NestedZeroValueTypeArguments(
+        IrNamedTypeRef nested,
+        INamedTypeSymbol nestedStruct,
+        IReadOnlyList<IrTypeParameter>? enclosingTypeParameters
+    )
+    {
+        if (nested.TypeArguments is not { Count: > 0 } typeArgs)
+            return null;
+
+        var analysis = _context.ReifiedTypeAnalysis;
+        var slotted = analysis.TypeArgumentSlotOf(nestedStruct.OriginalDefinition) is not null;
+        var needed = analysis.ZeroValueTypeParametersOf(nestedStruct);
+
+        if (!slotted && needed.Count == 0)
+            return null;
+
+        var scope = enclosingTypeParameters is not null
+            ? TsTypeParameterScope.ForCtorParam([.. enclosingTypeParameters.Select(tp => tp.Name)])
+            : null;
+
+        var parameters = nestedStruct.OriginalDefinition.TypeParameters;
+
+        return
+        [
+            .. typeArgs.Select(
+                (arg, i) =>
+                    slotted
+                    || (
+                        needed.Contains(parameters[i], SymbolEqualityComparer.Default)
+                        && !nestedStruct.TypeArguments[i].IsReferenceType
+                    )
+                        ? IrToTsRuntimeTypeReferences.ReifiedArgumentOf(
+                            arg,
+                            "struct zero factory",
+                            _context.RuntimeTypes,
+                            scope
+                        )
+                        : IrToTsRuntimeTypeReferences.Wildcard()
+            ),
+        ];
     }
 
     /// <summary>

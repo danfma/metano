@@ -1,3 +1,4 @@
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
@@ -35,55 +36,11 @@ public sealed partial class IrExpressionExtractor
 
         var value = DefaultOf(type);
 
-        if (value is IrNewExpression structDefaultNew)
-        {
-            ReportUnsetStructFields(syntax, type);
-
-            if (type is INamedTypeSymbol namedStruct)
-            {
-                var reifiedArgs = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForNew(
-                    namedStruct,
-                    t => MapTypeWithReifiedScope(t, syntax)
-                );
-
-                if (reifiedArgs is { Count: > 0 })
-                {
-                    return structDefaultNew with
-                    {
-                        ReifiedTypeArguments = reifiedArgs,
-                        IsStructDefault = true,
-                    };
-                }
-            }
-
-            return structDefaultNew;
-        }
+        if (value is IrNewExpression construction && type is INamedTypeSymbol constructed)
+            return AsStructZeroValue(syntax, constructed, construction);
 
         if (value is not null)
             return value;
-
-        if (
-            type is INamedTypeSymbol { IsValueType: true } genericStruct
-            && _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(genericStruct) is not null
-        )
-        {
-            var reifiedArgs = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForNew(
-                genericStruct,
-                t => MapTypeWithReifiedScope(t, syntax)
-            );
-
-            if (reifiedArgs is { Count: > 0 })
-            {
-                return new IrNewExpression(
-                    IrTypeRefMapper.Map(genericStruct, _originResolver, _target),
-                    []
-                )
-                {
-                    ReifiedTypeArguments = reifiedArgs,
-                    IsStructDefault = true,
-                };
-            }
-        }
 
         if (StructZeroValueOf(syntax, type) is { } zeroValue)
             return zeroValue;
@@ -108,9 +65,7 @@ public sealed partial class IrExpressionExtractor
         )
             return null;
 
-        ReportUnsetStructFields(syntax, type);
-
-        return new IrNewExpression(
+        var zeroValue = new IrNewExpression(
             IrTypeRefMapper.Map(named, _originResolver, _target),
             [],
             TypeArguments: named.TypeArguments.Length > 0
@@ -120,7 +75,124 @@ public sealed partial class IrExpressionExtractor
         {
             IsStructDefault = true,
         };
+
+        return AsStructZeroValue(syntax, named, zeroValue);
     }
+
+    /// <summary>
+    /// The zero value of <paramref name="structType"/>, spelled by
+    /// <paramref name="zeroValue"/>: the struct's <c>$default</c> factory with the
+    /// type arguments it reads (#851) when it takes any, and a report of the
+    /// fields it leaves unset.
+    /// </summary>
+    private IrNewExpression AsStructZeroValue(
+        SyntaxNode syntax,
+        INamedTypeSymbol structType,
+        IrNewExpression zeroValue
+    )
+    {
+        var typeArguments = _context.EmitsStructZeroValue
+            ? _context.ReifiedTypeAnalysis.TypeArgumentsForZeroValue(
+                structType,
+                argument => DescribableTypeArgumentOf(argument, syntax),
+                UndescribedTypeArgument
+            )
+            : null;
+
+        // A struct whose zero value reads type arguments builds it with its
+        // `$default` factory even when none is known: its constructor would leave
+        // those fields, and the nested structs built from them, unset.
+        var viaFactory =
+            zeroValue.IsStructDefault
+            || typeArguments is not null
+            || (
+                _context.EmitsStructZeroValue
+                && _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(structType)
+            );
+
+        var result = zeroValue with
+        {
+            ReifiedTypeArguments = typeArguments ?? zeroValue.ReifiedTypeArguments,
+            IsStructDefault = viaFactory,
+        };
+
+        ReportUnsetStructFields(
+            syntax,
+            structType,
+            DescribedParametersOf(structType, typeArguments),
+            viaZeroValueFactory: result.IsStructDefault
+        );
+
+        return result;
+    }
+
+    private static readonly IrUnknownTypeRef UndescribedTypeArgument = new();
+
+    /// <summary>
+    /// <c>new S&lt;T&gt;()</c> through C#'s implicit parameterless constructor, as
+    /// the struct's zero value when the struct declares a constructor or its zero
+    /// value reads a type argument's default (#851): the emitted constructor would
+    /// take the type arguments as its first parameter, or leave such a field
+    /// unset. <c>null</c> for any other construction, which keeps its own lowering.
+    /// </summary>
+    private IrExpression? ZeroValueConstructionOf(
+        BaseObjectCreationExpressionSyntax creation,
+        IMethodSymbol? constructor
+    )
+    {
+        if (
+            !_context.EmitsStructZeroValue
+            || ReifiedSymbols.ZeroValueConstructionOf(creation, constructor) is not { } structType
+            || !(
+                IrTypeRefMapper.HasZeroValueFactory(structType, _target)
+                || _context.ReifiedTypeAnalysis.ZeroValueTypeParametersOf(structType).Count > 0
+            )
+        )
+            return null;
+
+        return DefaultValueOf(creation, structType);
+    }
+
+    /// <summary>
+    /// <paramref name="argument"/> with its reified scope, or
+    /// <see cref="UndescribedTypeArgument"/> when it reads a type parameter no
+    /// descriptor reaches at <paramref name="site"/>: a static property or field
+    /// of a generic type reading its own type parameter, or a parameter's default
+    /// value, which runs before the trailing descriptor parameters are bound.
+    /// </summary>
+    private IrTypeRef DescribableTypeArgumentOf(ITypeSymbol argument, SyntaxNode site)
+    {
+        var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
+        var inParameterDefault = ReifiedSymbols.IsInParameterDefault(site);
+
+        var describable = ReifiedSymbols
+            .CollectTypeParameters(argument)
+            .All(tp =>
+                !inParameterDefault
+                && _context
+                    .ReifiedTypeAnalysis.ResolveScope(tp, enclosing, enclosing?.ContainingType)
+                    .Scope
+                    is not IrTypeParameterScope.None
+            );
+
+        return describable ? MapTypeWithReifiedScope(argument, site) : UndescribedTypeArgument;
+    }
+
+    /// <summary>
+    /// The type parameters of <paramref name="structType"/> whose argument has a
+    /// descriptor in <paramref name="typeArguments"/>.
+    /// </summary>
+    private static IReadOnlySet<ITypeParameterSymbol> DescribedParametersOf(
+        INamedTypeSymbol structType,
+        IReadOnlyList<IrTypeRef>? typeArguments
+    ) =>
+        typeArguments is null
+            ? new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default)
+            : structType
+                .OriginalDefinition.TypeParameters.Where(
+                    (_, i) => typeArguments[i] is not IrUnknownTypeRef
+                )
+                .ToHashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
 
     /// <summary>
     /// <c>default(T)</c> of <paramref name="type"/> as IR through the core's
@@ -145,12 +217,18 @@ public sealed partial class IrExpressionExtractor
     /// (<see cref="DefaultValuePolicy.UnsetFieldsOf"/>), so <c>default(S)</c> does
     /// not give it its C# value.
     /// </summary>
-    private void ReportUnsetStructFields(SyntaxNode syntax, ITypeSymbol type)
+    private void ReportUnsetStructFields(
+        SyntaxNode syntax,
+        ITypeSymbol type,
+        IReadOnlySet<ITypeParameterSymbol> describedParameters,
+        bool viaZeroValueFactory
+    )
     {
         var unset = DefaultValuePolicy.UnsetFieldsOf(
             type,
             MapElementType,
-            ReifiedTypeParameterNamesOf(type)
+            describedParameters,
+            viaZeroValueFactory
         );
 
         if (unset.Count == 0)
@@ -167,17 +245,6 @@ public sealed partial class IrExpressionExtractor
             )
         );
     }
-
-    /// <summary>
-    /// The type parameters <paramref name="type"/> reifies, or <c>null</c> when it
-    /// reifies none: its zero value fills fields of these types from the reified
-    /// arguments (#851).
-    /// </summary>
-    private IReadOnlySet<string>? ReifiedTypeParameterNamesOf(ITypeSymbol type) =>
-        type is INamedTypeSymbol named
-        && _context.ReifiedTypeAnalysis.ReifiedParametersOf(named) is { Count: > 0 } reified
-            ? reified.Select(parameter => parameter.Name).ToHashSet()
-            : null;
 
     private static void ReportUnrepresentableDefaultLiteral(SyntaxNode syntax, ITypeSymbol type) =>
         ExtractionDiagnostics.Report(

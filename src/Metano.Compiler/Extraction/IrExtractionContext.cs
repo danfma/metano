@@ -304,10 +304,16 @@ public sealed record IrExtractionContext(
     /// construction or type test, and a C# default value is a constant,
     /// <c>default</c> or a parameterless struct construction, which holds
     /// none of them. <see cref="EmitsStructZeroValue"/> is kept: a <c>default</c>
-    /// parameter value of a struct is exactly the zero value it answers for.
+    /// parameter value of a struct is exactly the zero value it answers for, and
+    /// so is <see cref="ReifiedTypeAnalysis"/>, which says which type arguments that
+    /// zero value reads (#851).
     /// </summary>
     public IrExtractionContext ForConstantDefault() =>
-        new(OriginResolver) { EmitsStructZeroValue = EmitsStructZeroValue };
+        new(OriginResolver)
+        {
+            EmitsStructZeroValue = EmitsStructZeroValue,
+            ReifiedTypeAnalysis = ReifiedTypeAnalysis,
+        };
 
     /// <summary>Shape-only extraction: no resolver, compilation or target.</summary>
     public static IrExtractionContext Empty { get; } = new();

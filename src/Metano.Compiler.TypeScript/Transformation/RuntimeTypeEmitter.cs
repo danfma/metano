@@ -446,7 +446,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         if (!type.IsValueType)
             return [];
 
-        if (slot is null)
+        if (!_context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type))
             return
             [
                 new TsObjectProperty(
@@ -480,7 +480,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
 
         if (type.IsValueType && !hasExplicitPublicParameterlessCtor)
         {
-            if (slot is null)
+            if (!_context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type))
                 return
                 [
                     new TsObjectProperty(

@@ -270,7 +270,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     }
 
                     case RecursivePatternSyntax { Type: { } patternType }
-                        when node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any():
+                        when IsInsideLocalFunction(node):
                     {
                         RecordTypeTrigger(
                             model.GetTypeInfo(patternType).Type,
@@ -285,45 +285,8 @@ public sealed class ReifiedTypeParameterAnalysis
                     case DefaultExpressionSyntax:
                     case LiteralExpressionSyntax literal
                         when literal.IsKind(SyntaxKind.DefaultLiteralExpression):
-                    {
-                        var typeInfo = model.GetTypeInfo(node);
-
-                        var defaultType =
-                            node is DefaultExpressionSyntax
-                                ? typeInfo.Type
-                                : typeInfo.ConvertedType;
-
-                        if (defaultType is INamedTypeSymbol { IsValueType: true } namedDefault)
-                        {
-                            // A struct's zero value fills its type-parameter fields from
-                            // the reified arguments (#851), as `new` does.
-                            RecordZeroValueTriggers(namedDefault);
-
-                            if (namedDefault.IsGenericType)
-                            {
-                                _newEdges.Add(
-                                    new NewEdge(currentOwner, namedDefault, node.GetLocation())
-                                );
-                            }
-                        }
-                        // Local-function lowering must describe the runtime default, not
-                        // merely its erased return type. Leave lambda-only legacy shapes
-                        // alone.
-                        else if (
-                            defaultType is ITypeParameterSymbol { IsReferenceType: false }
-                            && IsInsideLocalFunction(node)
-                        )
-                        {
-                            RecordTypeTrigger(
-                                defaultType,
-                                currentOwner,
-                                node.GetLocation(),
-                                isNewConstraint: false
-                            );
-                        }
-
+                        ScanDefaultValue(node, model, currentOwner);
                         break;
-                    }
 
                     case DeclarationPatternSyntax declPattern:
                     {
@@ -388,6 +351,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         else if (createdType is INamedTypeSymbol { IsGenericType: true } named)
                         {
                             _newEdges.Add(new NewEdge(currentOwner, named, creation.GetLocation()));
+                            ScanZeroValueConstruction(creation, model, currentOwner);
                         }
 
                         break;
@@ -429,6 +393,7 @@ public sealed class ReifiedTypeParameterAnalysis
                             _newEdges.Add(
                                 new NewEdge(currentOwner, named, implicitCreation.GetLocation())
                             );
+                            ScanZeroValueConstruction(implicitCreation, model, currentOwner);
                         }
 
                         break;
@@ -510,18 +475,112 @@ public sealed class ReifiedTypeParameterAnalysis
             return fallback;
         }
 
+        /// <summary>
+        /// A <c>default</c> literal or <c>default(T)</c>. The zero value of a struct of
+        /// this compilation fills each field typed by a type parameter from that type
+        /// argument's descriptor (#851), so every argument at such a position needs
+        /// its descriptor where the site can carry it; the struct itself is not
+        /// reified, so its construction stays untouched. A struct that is reified
+        /// for another runtime question takes all its arguments, as <c>new</c> does.
+        /// </summary>
+        private void ScanDefaultValue(SyntaxNode node, SemanticModel model, ISymbol owner)
+        {
+            var typeInfo = model.GetTypeInfo(node);
+            var defaultType =
+                node is DefaultExpressionSyntax ? typeInfo.Type : typeInfo.ConvertedType;
+
+            if (defaultType is INamedTypeSymbol { IsValueType: true } defaultedStruct)
+            {
+                // A parameter's default value runs before the trailing descriptor
+                // parameters are bound, so it reads none.
+                if (!ReifiedSymbols.IsInParameterDefault(node))
+                    RecordZeroValueArgumentTriggers(defaultedStruct, owner, node.GetLocation());
+
+                if (defaultedStruct.IsGenericType)
+                    _newEdges.Add(new NewEdge(owner, defaultedStruct, node.GetLocation()));
+
+                return;
+            }
+
+            // Local-function lowering must describe the runtime default, not merely its
+            // erased return type. Leave lambda-only legacy shapes alone.
+            if (
+                defaultType is ITypeParameterSymbol { IsReferenceType: false }
+                && IsInsideLocalFunction(node)
+            )
+                RecordTypeTrigger(defaultType, owner, node.GetLocation(), isNewConstraint: false);
+        }
+
+        /// <summary>
+        /// <c>new S&lt;T&gt;()</c> through C#'s implicit parameterless constructor is
+        /// the struct's zero value, so it reads the same type arguments
+        /// <c>default(S&lt;T&gt;)</c> does (#851).
+        /// </summary>
+        private void ScanZeroValueConstruction(
+            BaseObjectCreationExpressionSyntax creation,
+            SemanticModel model,
+            ISymbol owner
+        )
+        {
+            var constructor = model.GetSymbolInfo(creation).Symbol as IMethodSymbol;
+
+            if (
+                ReifiedSymbols.ZeroValueConstructionOf(creation, constructor) is { } structType
+                && !ReifiedSymbols.IsInParameterDefault(creation)
+            )
+                RecordZeroValueArgumentTriggers(structType, owner, creation.GetLocation());
+        }
+
+        /// <summary>
+        /// Reifies, in <paramref name="owner"/>, the open type parameters of the type
+        /// arguments <paramref name="defaultedStruct"/>'s zero value reads. A site whose
+        /// owner cannot take a hidden parameter (a static property or field reading
+        /// its type's own parameter) records nothing: its zero value falls back to
+        /// <c>UnknownType</c> and reports the fields it leaves unset.
+        /// </summary>
+        private void RecordZeroValueArgumentTriggers(
+            INamedTypeSymbol defaultedStruct,
+            ISymbol owner,
+            Location location
+        )
+        {
+            foreach (var argument in ZeroValueArgumentsOf(defaultedStruct))
+            {
+                if (ReifiedSymbols.CollectTypeParameters(argument).All(tp => CanCarry(tp, owner)))
+                    RecordTypeTrigger(argument, owner, location, isNewConstraint: false);
+            }
+        }
+
+        private static bool CanCarry(ITypeParameterSymbol parameter, ISymbol owner) =>
+            ResolveTypeParameterOwner(parameter, owner) is IMethodSymbol or INamedTypeSymbol;
+
+        /// <summary>
+        /// The type arguments of <paramref name="defaultedStruct"/> at the positions
+        /// its zero value reads a descriptor from: value-type arguments only, as a
+        /// reference-type field's default is <c>null</c> either way.
+        /// </summary>
+        private IEnumerable<ITypeSymbol> ZeroValueArgumentsOf(INamedTypeSymbol defaultedStruct)
+        {
+            var needed = ZeroValueParametersOf(defaultedStruct);
+
+            return defaultedStruct
+                .OriginalDefinition.TypeParameters.Zip(defaultedStruct.TypeArguments)
+                .Where(pair => needed.Contains(pair.First) && !pair.Second.IsReferenceType)
+                .Select(pair => pair.Second);
+        }
+
         private static bool IsInsideLocalFunction(SyntaxNode node) =>
             node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any();
 
         /// <summary>
-        /// Reifies the type parameters whose C# default a struct's zero value needs
-        /// (#851): those it stores in an instance field (auto-property backing
-        /// fields included) and those it passes to a nested struct field that needs
-        /// them in turn. Returns that set, memoized per struct definition; a struct
-        /// with no runtime class (<c>[PlainObject]</c>, <c>[JsTuple]</c>, ambient or
-        /// imported) or from another assembly needs none.
+        /// The type parameters whose C# default a struct's zero value needs (#851):
+        /// those it stores in an instance field (auto-property backing fields
+        /// included) and those it passes to a nested struct field that needs them in
+        /// turn. Memoized per struct definition; a struct with no runtime class
+        /// (<c>[PlainObject]</c>, <c>[JsTuple]</c>, ambient or imported) or from
+        /// another assembly needs none.
         /// </summary>
-        private IReadOnlySet<ITypeParameterSymbol> RecordZeroValueTriggers(
+        private IReadOnlySet<ITypeParameterSymbol> ZeroValueParametersOf(
             INamedTypeSymbol structType
         )
         {
@@ -533,25 +592,36 @@ public sealed class ReifiedTypeParameterAnalysis
             var needed = new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
             _zeroValueParameters[definition] = needed;
 
-            if (!HasZeroValueFactory(definition))
+            if (!IsOwnStructWithRuntimeClass(definition))
                 return needed;
 
             foreach (var field in InstanceFieldsOf(definition))
-            {
-                foreach (var parameter in ZeroValueParametersOf(field.Type, definition))
-                {
-                    if (!needed.Add(parameter))
-                        continue;
-
-                    var declaration = DeclarationOf(field);
-                    RecordTypeTrigger(parameter, field, declaration, isNewConstraint: false);
-                }
-            }
+                needed.UnionWith(FieldZeroValueParametersOf(field.Type, definition));
 
             return needed;
         }
 
-        private bool HasZeroValueFactory(INamedTypeSymbol definition) =>
+        private Dictionary<
+            INamedTypeSymbol,
+            IReadOnlyList<ITypeParameterSymbol>
+        > ZeroValueParametersOfGenericStructs()
+        {
+            var result = new Dictionary<INamedTypeSymbol, IReadOnlyList<ITypeParameterSymbol>>(
+                SymbolEqualityComparer.Default
+            );
+
+            foreach (var type in _allGenericTypes.Where(type => type.IsValueType))
+            {
+                var needed = ZeroValueParametersOf(type);
+
+                if (needed.Count > 0)
+                    result[type.OriginalDefinition] = [.. needed.OrderBy(tp => tp.Ordinal)];
+            }
+
+            return result;
+        }
+
+        private bool IsOwnStructWithRuntimeClass(INamedTypeSymbol definition) =>
             !definition.DeclaringSyntaxReferences.IsEmpty
             && IrTypeRefMapper.IsStructWithRuntimeClass(definition, _target);
 
@@ -561,15 +631,12 @@ public sealed class ReifiedTypeParameterAnalysis
                 .OfType<IFieldSymbol>()
                 .Where(field => field is { IsStatic: false, IsConst: false });
 
-        private static Location DeclarationOf(IFieldSymbol field) =>
-            (field.AssociatedSymbol ?? field).Locations.FirstOrDefault() ?? Location.None;
-
         /// <summary>
         /// The type parameters of <paramref name="owner"/> whose default a field of
         /// <paramref name="fieldType"/> needs: the parameter itself, or the ones a
-        /// nested generic struct field receives at positions it reifies.
+        /// nested generic struct field receives at positions it reads.
         /// </summary>
-        private IEnumerable<ITypeParameterSymbol> ZeroValueParametersOf(
+        private IEnumerable<ITypeParameterSymbol> FieldZeroValueParametersOf(
             ITypeSymbol fieldType,
             INamedTypeSymbol owner
         )
@@ -580,12 +647,7 @@ public sealed class ReifiedTypeParameterAnalysis
             if (fieldType is not INamedTypeSymbol { IsValueType: true, IsGenericType: true } nested)
                 return [];
 
-            var nestedNeeded = RecordZeroValueTriggers(nested);
-
-            return nested
-                .OriginalDefinition.TypeParameters.Zip(nested.TypeArguments)
-                .Where(pair => nestedNeeded.Contains(pair.First))
-                .Select(pair => pair.Second)
+            return ZeroValueArgumentsOf(nested)
                 .OfType<ITypeParameterSymbol>()
                 .Where(argument => IsOwnValueParameter(argument, owner));
         }
@@ -1133,6 +1195,7 @@ public sealed class ReifiedTypeParameterAnalysis
             )
             {
                 UndescribableArguments = _undescribableArguments,
+                ZeroValueParameters = ZeroValueParametersOfGenericStructs(),
                 SelfTyped = new SelfTypedMembers(
                     selfTyped,
                     forwarders,
@@ -1669,8 +1732,67 @@ public sealed class ReifiedTypeAnalysisResult
     public UndescribableArgumentReports UndescribableArguments { get; init; } =
         UndescribableArgumentReports.None;
 
+    /// <summary>
+    /// The type parameters each generic struct of this compilation reads a default
+    /// from in its zero value (#851), in declaration order. Only <c>$default</c>
+    /// takes them; the struct's construction does not.
+    /// </summary>
+    public IReadOnlyDictionary<
+        INamedTypeSymbol,
+        IReadOnlyList<ITypeParameterSymbol>
+    > ZeroValueParameters { get; init; } =
+        new Dictionary<INamedTypeSymbol, IReadOnlyList<ITypeParameterSymbol>>(
+            SymbolEqualityComparer.Default
+        );
+
     /// <summary>The self-typed static members of the compilation (FR-113).</summary>
     public SelfTypedMembers SelfTyped { get; init; } = SelfTypedMembers.None;
+
+    public IReadOnlyList<ITypeParameterSymbol> ZeroValueTypeParametersOf(INamedTypeSymbol type) =>
+        ZeroValueParameters.TryGetValue(type.OriginalDefinition, out var list) ? list : [];
+
+    /// <summary>
+    /// Whether the struct's <c>$default</c> takes its type arguments: a reified
+    /// struct always does, and so does one whose zero value reads a type
+    /// argument's default (#851).
+    /// </summary>
+    public bool ZeroValueTakesTypeArguments(INamedTypeSymbol structType) =>
+        TypeArgumentSlotOf(structType) is not null
+        || ZeroValueTypeParametersOf(structType).Count > 0;
+
+    /// <summary>
+    /// The type arguments <c>$default</c> of <paramref name="structType"/> takes, one per
+    /// type parameter: the slot-reified struct takes all of them, as <c>new</c> does;
+    /// otherwise a value-type argument at a position its zero value reads is mapped
+    /// and every other position is <paramref name="unknown"/>. <c>null</c> when it
+    /// takes none, or every argument would be unknown.
+    /// </summary>
+    public IReadOnlyList<IrTypeRef>? TypeArgumentsForZeroValue(
+        INamedTypeSymbol structType,
+        Func<ITypeSymbol, IrTypeRef> mapType,
+        IrTypeRef unknown
+    )
+    {
+        if (ReifiedTypeArgumentsForNew(structType, mapType) is { } all)
+            return all;
+
+        var needed = ZeroValueTypeParametersOf(structType);
+
+        if (needed.Count == 0)
+            return null;
+
+        var args = structType
+            .OriginalDefinition.TypeParameters.Zip(structType.TypeArguments)
+            .Select(pair =>
+                needed.Contains(pair.First, SymbolEqualityComparer.Default)
+                && !pair.Second.IsReferenceType
+                    ? mapType(pair.Second)
+                    : unknown
+            )
+            .ToList();
+
+        return args.Any(arg => !ReferenceEquals(arg, unknown)) ? args : null;
+    }
 
     public bool IsUnreifiable(ISymbol member) =>
         _unreifiableMembers.Contains(member.OriginalDefinition);

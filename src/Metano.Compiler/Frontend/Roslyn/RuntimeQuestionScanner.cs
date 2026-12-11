@@ -1,4 +1,5 @@
 using Metano.Annotations;
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
@@ -270,20 +271,24 @@ internal sealed class RuntimeQuestionScanner
                 RecordCollectionConstruction(operation.Type, operation.Syntax);
                 if (objCreation.Type is INamedTypeSymbol createdNamed)
                     RecordReifiedNewArguments(createdNamed, objCreation.Syntax);
+                if (
+                    objCreation.Syntax is BaseObjectCreationExpressionSyntax creationSyntax
+                    && ReifiedSymbols.ZeroValueConstructionOf(
+                        creationSyntax,
+                        objCreation.Constructor
+                    )
+                        is { } zeroValued
+                )
+                    RecordStructDefault(zeroValued, objCreation.Syntax);
                 break;
             case ICollectionExpressionOperation:
                 RecordCollectionConstruction(operation.Type, operation.Syntax);
-                break;
-            case IDefaultValueOperation defaultValue when HasZeroValueFactory(defaultValue):
-                Record(IrRuntimeQuestionKind.StructDefault, defaultValue.Type, operation.Syntax);
                 break;
             case IDefaultValueOperation
             {
                 Type: INamedTypeSymbol { IsValueType: true } defaultedStruct
             }:
-                // A reified generic struct's zero value reads each argument's
-                // descriptor default, as its construction does (#851).
-                RecordReifiedNewArguments(defaultedStruct, operation.Syntax);
+                RecordStructDefault(defaultedStruct, operation.Syntax);
                 break;
             case IInvocationOperation invocation:
                 InspectInvocation(invocation);
@@ -307,9 +312,53 @@ internal sealed class RuntimeQuestionScanner
         }
     }
 
-    private bool HasZeroValueFactory(IDefaultValueOperation defaultValue) =>
-        defaultValue.Type is INamedTypeSymbol named
-        && IrTypeRefMapper.HasZeroValueFactory(named, _target);
+    /// <summary>
+    /// <c>default(S)</c> of a struct of this compilation: a struct that declares a
+    /// constructor, or whose zero value reads a type argument's default (#851),
+    /// spells it through its <c>$default</c> factory, which then reads the
+    /// descriptor of every argument it takes.
+    /// </summary>
+    private void RecordStructDefault(INamedTypeSymbol defaultedStruct, SyntaxNode syntax)
+    {
+        var zeroValueArguments = ZeroValueArgumentsOf(defaultedStruct);
+
+        if (
+            IrTypeRefMapper.HasZeroValueFactory(defaultedStruct, _target)
+            || _reifiedTypeAnalysis.ZeroValueTypeParametersOf(defaultedStruct).Count > 0
+        )
+            Record(IrRuntimeQuestionKind.StructDefault, defaultedStruct, syntax);
+
+        foreach (var argument in zeroValueArguments)
+            Record(IrRuntimeQuestionKind.TypeOf, argument, syntax);
+    }
+
+    /// <summary>
+    /// The type arguments <c>$default</c> of <paramref name="defaultedStruct"/>
+    /// describes: all of them when the struct is reified, as its construction
+    /// does; otherwise the value-type arguments at the positions its zero value
+    /// reads.
+    /// </summary>
+    private IReadOnlyList<ITypeSymbol> ZeroValueArgumentsOf(INamedTypeSymbol defaultedStruct)
+    {
+        if (!_reifiedTypeAnalysis.IsEnabled || !defaultedStruct.IsGenericType)
+            return [];
+
+        if (_reifiedTypeAnalysis.ReifiedParametersOf(defaultedStruct).Count > 0)
+            return defaultedStruct.TypeArguments;
+
+        var needed = _reifiedTypeAnalysis.ZeroValueTypeParametersOf(defaultedStruct);
+
+        return
+        [
+            .. defaultedStruct
+                .OriginalDefinition.TypeParameters.Zip(defaultedStruct.TypeArguments)
+                .Where(pair =>
+                    needed.Contains(pair.First, SymbolEqualityComparer.Default)
+                    && !pair.Second.IsReferenceType
+                )
+                .Select(pair => pair.Second),
+        ];
+    }
 
     /// <summary>
     /// An instance field or auto-property without an initializer starts at its
