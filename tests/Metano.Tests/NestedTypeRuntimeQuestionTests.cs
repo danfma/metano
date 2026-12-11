@@ -274,14 +274,51 @@ public class NestedTypeRuntimeQuestionTests
 
     /// <summary>
     /// The targets build no overload dispatcher for an extension block, so the
-    /// overloads of its private members test none of their parameters: their
-    /// overlapping <c>[PlainObject]</c> shapes report no <c>MS0047</c>.
+    /// overloads of its members test none of their parameters: their
+    /// overlapping <c>[PlainObject]</c> shapes report no <c>MS0047</c>, while the
+    /// same overloads on the static class itself, whose dispatcher tests them, still do.
     /// </summary>
     [Test]
     public async Task ExtensionBlockOverloads_ReportNoShapeOverlap()
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
-            """
+        var (_, blockDiagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            OverlappingOverloads(
+                """
+                extension(object o)
+                {
+                    public int Pick(PA a) => a.X;
+
+                    public int Pick(PB b) => b.Y;
+                }
+                """
+            )
+        );
+
+        await Assert
+            .That(blockDiagnostics.Where(d => d.Code == DiagnosticCodes.PlainObjectShapeOverlap))
+            .IsEmpty();
+
+        var (_, classDiagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            OverlappingOverloads(
+                """
+                public static int Pick(PA a) => a.X;
+
+                public static int Pick(PB b) => b.Y;
+                """
+            )
+        );
+
+        await Assert
+            .That(classDiagnostics.Where(d => d.Code == DiagnosticCodes.PlainObjectShapeOverlap))
+            .IsNotEmpty();
+    }
+
+    /// <summary>
+    /// A static class whose <paramref name="members"/> take the overlapping
+    /// <c>[PlainObject]</c> shapes <c>PA</c> and <c>PB</c>.
+    /// </summary>
+    private static string OverlappingOverloads(string members) =>
+        $$"""
             [Transpile, PlainObject]
             public record PA(int X);
 
@@ -291,20 +328,7 @@ public class NestedTypeRuntimeQuestionTests
             [Transpile]
             public static class Ext
             {
-                extension(object o)
-                {
-                    private int Pick(PA a) => a.X;
-
-                    private int Pick(PB b) => b.Y;
-
-                    public int Count => 1;
-                }
+            {{members}}
             }
-            """
-        );
-
-        await Assert
-            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.PlainObjectShapeOverlap))
-            .IsEmpty();
-    }
+            """;
 }

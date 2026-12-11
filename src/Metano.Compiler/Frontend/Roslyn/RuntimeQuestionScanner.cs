@@ -106,8 +106,9 @@ internal sealed class RuntimeQuestionScanner
         && !_generatedSources.DeclaresOnlyGeneratedCode(type);
 
     /// <summary>
-    /// A member of a scanned type that is not ignored for this target and not
-    /// generated, and that the targets emit when it sits in an extension block.
+    /// A member of a scanned type, or of one of its extension blocks, that is not
+    /// ignored for this target and not generated, and that the targets emit when it
+    /// sits in an extension block.
     /// </summary>
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
@@ -128,10 +129,16 @@ internal sealed class RuntimeQuestionScanner
         if (accessibilitySource.DeclaredAccessibility != Accessibility.Public)
             return false;
 
-        return member is not IMethodSymbol method
-            || ExtensionOperators.ContainerOf(method) is not { } container
-            || ExtensionOperators.UnsupportedReasonOf(method, container, _target) is null;
+        return member is not IMethodSymbol method || IsLoweredUnlessOperator(method);
     }
+
+    /// <summary>
+    /// An extension-block method that is not an operator, or an operator
+    /// <see cref="ExtensionOperators"/> lowers.
+    /// </summary>
+    private bool IsLoweredUnlessOperator(IMethodSymbol method) =>
+        ExtensionOperators.ContainerOf(method) is not { } container
+        || ExtensionOperators.UnsupportedReasonOf(method, container, _target) is null;
 
     private void ScanType(INamedTypeSymbol type)
     {
