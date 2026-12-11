@@ -90,7 +90,6 @@ ParseProbes.doubleOk                  none  double.Parse of an invalid text retu
 Round2Probes.exCtorArgs               #651  BCL exception identity and messages
 Round3Probes.mathCalls                #686  Math.PI is unmapped
 Round3Probes.timeProps                #686  TimeSpan members are unmapped
-StringProbes.chars                    #686  string.Concat over chars is unmapped
 StringProbes.formatting               #686  string.Format is unmapped (composite formatting: #662)
 StringProbes.cases                    none  ToUpperInvariant("ß") gives SS in JavaScript
 StringProbes.emptyAndNullArgs         none  "abc".Contains(null) does not throw ArgumentNullException

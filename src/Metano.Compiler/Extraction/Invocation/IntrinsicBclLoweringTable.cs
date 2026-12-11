@@ -86,6 +86,7 @@ public sealed partial class IntrinsicBclLoweringTable : IInvocationRewriter
         SeedGetValueOrDefault(compilation);
         SeedListFind(compilation);
         SeedStringJoin(compilation);
+        SeedStringConcat(compilation);
         SeedHashCode(compilation);
         SeedTupleEquality(compilation);
         SeedImmutableFactories(compilation);

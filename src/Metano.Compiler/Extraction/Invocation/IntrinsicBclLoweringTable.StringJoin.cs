@@ -39,23 +39,46 @@ public sealed partial class IntrinsicBclLoweringTable
     {
         var arguments = ArgumentsInParameterOrder(BoundInvocation(ctx));
         var separator = ctx.Recurse((ExpressionSyntax)arguments[0].Value.Syntax);
-        var values = WithDefaultText(ctx, JoinValuesArray(ctx, arguments[1]));
+        var values = GatherValuesArray(ctx, arguments[1], leadingArguments: 1);
 
-        return new IrCallExpression(
-            new IrMemberAccess(new IrTypeReference("String"), ctx.Symbol!.Name),
-            [new IrArgument(separator), new IrArgument(values)],
-            Origin: _helpers.BuildOrigin(ctx.Symbol)
+        return StringJoinCall(
+            separator,
+            values,
+            ctx.Symbol!.Name,
+            _helpers.BuildOrigin(ctx.Symbol)
         );
     }
 
-    private IrExpression JoinValuesArray(InvocationRewriteContext ctx, IArgumentOperation values)
+    private static IrCallExpression StringJoinCall(
+        IrExpression separator,
+        IrExpression values,
+        string memberName,
+        IrMemberOrigin? origin
+    ) =>
+        new(
+            new IrMemberAccess(new IrTypeReference("String"), memberName),
+            [new IrArgument(separator), new IrArgument(values)],
+            Origin: origin
+        );
+
+    /// <summary>
+    /// The values of a <c>string.Join</c> / <c>string.Concat</c> call as one array, each
+    /// printed as .NET prints it: expanded <c>params</c> elements (every source argument
+    /// after the <paramref name="leadingArguments"/>, since <c>params</c> elements are
+    /// always positional and last) become an array literal of converted elements; a
+    /// collection argument that already lowers to an array passes through, any other is
+    /// spread into an array literal, and both map each element to its text.
+    /// </summary>
+    private IrExpression GatherValuesArray(
+        InvocationRewriteContext ctx,
+        IArgumentOperation values,
+        int leadingArguments
+    )
     {
-        // Expanded `params` elements: every source argument after the
-        // separator, since `params` elements are always positional and last.
         if (values.ArgumentKind != ArgumentKind.Explicit)
         {
             return new IrArrayLiteral(
-                ctx.Invocation.ArgumentList.Arguments.Skip(1)
+                ctx.Invocation.ArgumentList.Arguments.Skip(leadingArguments)
                     .Select(a => ExpandedElement(ctx, a.Expression))
                     .ToList()
             );
@@ -64,9 +87,12 @@ public sealed partial class IntrinsicBclLoweringTable
         var value = ctx.Recurse((ExpressionSyntax)values.Value.Syntax);
         var valueType = UnconvertedType(values.Value);
 
-        return valueType is not null && LowersToArray(valueType)
-            ? value
-            : new IrArrayLiteral([new IrSpreadExpression(value)]);
+        return WithDefaultText(
+            ctx,
+            valueType is not null && LowersToArray(valueType)
+                ? value
+                : new IrArrayLiteral([new IrSpreadExpression(value)])
+        );
     }
 
     /// <summary>
@@ -75,7 +101,7 @@ public sealed partial class IntrinsicBclLoweringTable
     /// </summary>
     private IrExpression ExpandedElement(InvocationRewriteContext ctx, ExpressionSyntax element)
     {
-        var value = ctx.Recurse(element);
+        var value = UnwrapTextSlot(ctx.Recurse(element));
         var type = ctx.SemanticModel.GetTypeInfo(element).Type;
 
         return
@@ -89,6 +115,17 @@ public sealed partial class IntrinsicBclLoweringTable
     }
 
     /// <summary>
+    /// The value an argument in a formatting slot (<see cref="BoxingSlot.Text"/>, such as
+    /// a <c>string.Concat</c> <c>object</c> operand) wraps. The slot's own
+    /// <c>String(value)</c> would print a raw <c>bool</c> as <c>"true"</c> and a
+    /// <c>null</c> as <c>"null"</c>; inside the joined array, the element's text
+    /// conversion or <c>join</c> itself (a box through its <c>toString()</c>, a
+    /// <c>null</c> as <c>""</c>) prints it as .NET does.
+    /// </summary>
+    private static IrExpression UnwrapTextSlot(IrExpression value) =>
+        value is IrTextValue text ? text.Value : value;
+
+    /// <summary>
     /// <c>values.map(item =&gt; item.ToString())</c> for a <c>Join&lt;T&gt;</c> over
     /// <c>bool</c>, <c>double</c> or <c>float</c> values when the target maps their
     /// <c>ToString()</c> (<see cref="DefaultTextConversion"/>, #308): the target's own join
@@ -99,7 +136,7 @@ public sealed partial class IntrinsicBclLoweringTable
     {
         var element = ctx.Symbol is { IsGenericMethod: true, TypeArguments: [var argument] }
             ? argument
-            : (ctx.Symbol?.Parameters.LastOrDefault()?.Type as IArrayTypeSymbol)?.ElementType;
+            : CollectionElementType(ctx.Symbol?.Parameters.LastOrDefault()?.Type);
 
         if (element is null)
             return values;
@@ -125,6 +162,18 @@ public sealed partial class IntrinsicBclLoweringTable
 
         return new IrCallExpression(new IrMemberAccess(values, "map"), [new IrArgument(convert)]);
     }
+
+    /// <summary>The element type of an array or a span parameter.</summary>
+    private static ITypeSymbol? CollectionElementType(ITypeSymbol? collection) =>
+        collection switch
+        {
+            IArrayTypeSymbol array => array.ElementType,
+            INamedTypeSymbol { TypeArguments: [var element] } span when IsSpan(span) => element,
+            _ => null,
+        };
+
+    private static bool IsSpan(ITypeSymbol type) =>
+        type.GetStableFullName() is "System.ReadOnlySpan<T>" or "System.Span<T>";
 
     private IrCallExpression JoinTextCall(
         IrExpression value,
