@@ -131,7 +131,10 @@ public sealed partial class ImportCollector(
     /// The module's import lines plus the <c>metano-runtime</c> helper aliases
     /// the file must print its helper calls through (empty when no helper name
     /// collides with a user binding or import — see
-    /// <see cref="AliasCollidingRuntimeHelpers"/>).
+    /// <see cref="AliasCollidingRuntimeHelpers"/>). Also inserts into
+    /// <paramref name="statements"/> the module constants that bind a shadowed
+    /// name this module declares under its alias
+    /// (<see cref="BindModuleDeclaredAliases"/>).
     /// </summary>
     internal CollectedImports Collect(
         INamedTypeSymbol currentType,
@@ -870,10 +873,10 @@ public sealed partial class ImportCollector(
             sink
         );
 
+        BindModuleDeclaredAliases(stampedImports, sink.ReferenceAliases, statements);
+
         return new CollectedImports(
-            MergeImportsByPath(
-                WithReferenceAliases(stampedImports, sink.ReferenceAliases, statements)
-            ),
+            MergeImportsByPath(WithReferenceAliases(stampedImports, sink.ReferenceAliases)),
             helperAliases
         );
     }
