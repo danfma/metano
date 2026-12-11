@@ -229,6 +229,16 @@ internal sealed class RuntimeQuestionScanner
                 );
 
                 break;
+            case IRelationalPatternOperation { InputType.IsValueType: false } relational
+                when relational.NarrowedType is { TypeKind: TypeKind.Enum } relationalType:
+                Record(
+                    IrRuntimeQuestionKind.Test,
+                    relationalType,
+                    relational.Syntax,
+                    relational.InputType
+                );
+
+                break;
             case ISingleValueCaseClauseOperation
             {
                 Parent: ISwitchCaseOperation { Parent: ISwitchOperation { Value: var subject } },
