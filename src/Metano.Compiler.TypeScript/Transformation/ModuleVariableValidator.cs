@@ -10,7 +10,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Metano.Compiler.TypeScript.Transformation;
 
 /// <summary>
-/// Rejects the uses of a containerless static class's module state (#314) whose
+/// Rejects the uses of the module state of a static class emitted as a module (a
+/// containerless class, #314, or an extension container, #859) whose
 /// C# meaning the emitted ES module cannot keep. Each one reports MS0001 at the
 /// offending C# syntax instead of emitting code that computes another value or
 /// does not compile:
@@ -24,13 +25,13 @@ namespace Metano.Compiler.TypeScript.Transformation;
 ///     range variable or local function of the same TypeScript name.</item>
 ///   <item>A write from a file other than the declaring one: an ES import binding
 ///     is read-only (TS2632).</item>
-///   <item>An exported module variable whose name another containerless class of
+///   <item>An exported module variable whose name another module-shaped class of
 ///     the same namespace already exports, as a variable or a function: the barrel
 ///     would re-export the name twice (TS2308, #401). This one reports MS0020, the
 ///     code of the same clash between two functions.</item>
 /// </list>
 /// Limitation: a module function called from an initializer that reads a later
-/// variable, and an import cycle between two containerless classes' initializers,
+/// variable, and an import cycle between two module-shaped classes' initializers,
 /// still hit the TDZ at load time; neither is detected.
 /// </summary>
 public sealed class ModuleVariableValidator(
@@ -48,7 +49,7 @@ public sealed class ModuleVariableValidator(
 
         foreach (var type in transpilableTypes)
         {
-            if (type.IsContainerless())
+            if (type.DeclaresModuleVariables(TargetLanguage.TypeScript))
             {
                 RejectStaticConstructors(type);
                 RejectForwardReferences(type);
@@ -62,17 +63,19 @@ public sealed class ModuleVariableValidator(
     }
 
     /// <summary>
-    /// Reports the second containerless class of a namespace that exports a module
+    /// Reports the second module-shaped class of a namespace that exports a module
     /// variable under a name the barrel already re-exports from another one. The
     /// functions are registered first and never reported here: a clash between two
     /// functions is the export registry's MS0020.
     /// </summary>
     private void RejectBarrelClashes()
     {
-        var containerless = transpilableTypes.Where(type => type.IsContainerless()).ToList();
+        var moduleShapedTypes = transpilableTypes
+            .Where(type => type.DeclaresModuleVariables(TargetLanguage.TypeScript))
+            .ToList();
         var exporters = new Dictionary<(string Namespace, string Name), INamedTypeSymbol>();
 
-        foreach (var type in containerless)
+        foreach (var type in moduleShapedTypes)
         {
             var functions = type.GetMembers()
                 .OfType<IMethodSymbol>()
@@ -87,7 +90,7 @@ public sealed class ModuleVariableValidator(
             }
         }
 
-        foreach (var type in containerless)
+        foreach (var type in moduleShapedTypes)
         {
             var variables = type.GetMembers()
                 .Where(IsModuleState)
@@ -140,8 +143,8 @@ public sealed class ModuleVariableValidator(
             }
 
             Report(
-                $"Containerless static class '{type.Name}' declares a static constructor, "
-                    + "which has no module form: the module variables it assigns would keep "
+                $"Static class '{type.Name}', emitted as a module, declares a static "
+                    + "constructor, which has no module form: the module variables it assigns would keep "
                     + "their defaults. Use field or property initializers instead.",
                 constructor.Locations.FirstOrDefault()
             );
@@ -272,7 +275,7 @@ public sealed class ModuleVariableValidator(
         Report(
             $"Module variable '{emittedName}' of '{symbol.ContainingType.Name}' is assigned "
                 + "outside the file it is declared in. A static field or property of a "
-                + "containerless static class becomes a module variable, and an imported "
+                + "static class emitted as a module becomes a module variable, and an imported "
                 + "binding is read-only in TypeScript. Assign it through a method of the "
                 + "declaring class instead.",
             identifier.GetLocation()
@@ -290,7 +293,7 @@ public sealed class ModuleVariableValidator(
     private bool IsModuleVariable(ISymbol symbol) =>
         symbol is IFieldSymbol or IPropertySymbol
         && symbol.ContainingType is { } owner
-        && owner.IsContainerless()
+        && owner.DeclaresModuleVariables(TargetLanguage.TypeScript)
         && SymbolHelper.IsToolchainDeclared(owner, compilation.Assembly)
         && IsModuleState(symbol.OriginalDefinition);
 
