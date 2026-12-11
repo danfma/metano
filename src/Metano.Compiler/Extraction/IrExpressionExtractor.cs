@@ -1120,16 +1120,10 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrPattern ExtractRelationalPattern(RelationalPatternSyntax rel)
     {
-        var op = rel.OperatorToken.Text switch
-        {
-            "<" => IrRelationalOp.LessThan,
-            "<=" => IrRelationalOp.LessThanOrEqual,
-            ">" => IrRelationalOp.GreaterThan,
-            ">=" => IrRelationalOp.GreaterThanOrEqual,
-            _ => IrRelationalOp.LessThan,
-        };
+        if (StringEnumRelationalPattern(rel) is { } membership)
+            return membership;
 
-        var relational = new IrRelationalPattern(op, Extract(rel.Expression))
+        var relational = new IrRelationalPattern(RelationalOpOf(rel), Extract(rel.Expression))
         {
             ComparesDecimal = IsDecimalComparand(rel.Expression),
         };
@@ -1162,6 +1156,18 @@ public sealed partial class IrExpressionExtractor
             ? ExtractTypePattern(rel, IrTypeRefMapper.Map(narrowed, _originResolver, _target))
             : null;
 
+    private static IrRelationalOp RelationalOpOf(RelationalPatternSyntax rel) =>
+        rel.OperatorToken.Kind() switch
+        {
+            SyntaxKind.LessThanToken => IrRelationalOp.LessThan,
+            SyntaxKind.LessThanEqualsToken => IrRelationalOp.LessThanOrEqual,
+            SyntaxKind.GreaterThanToken => IrRelationalOp.GreaterThan,
+            SyntaxKind.GreaterThanEqualsToken => IrRelationalOp.GreaterThanOrEqual,
+            _ => throw new InvalidOperationException(
+                $"Unexpected relational pattern operator '{rel.OperatorToken.Text}'."
+            ),
+        };
+
     private ITypeSymbol? PatternInputSymbol(PatternSyntax pattern) =>
         _semantic.GetOperation(pattern) is IPatternOperation { InputType: var input }
             ? input
@@ -1171,14 +1177,18 @@ public sealed partial class IrExpressionExtractor
         _semantic.GetOperation(pattern) is IPatternOperation { InputType: var input }
         && input.IsNullableValueType();
 
-    private IrLogicalPattern ExtractBinaryLogicalPattern(BinaryPatternSyntax bin)
+    private IrPattern ExtractBinaryLogicalPattern(BinaryPatternSyntax bin)
     {
+        if (StringEnumCombinedPattern(bin) is { } membership)
+            return membership;
+
         var op = bin.OperatorToken.Text switch
         {
             "and" => IrLogicalOp.And,
             "or" => IrLogicalOp.Or,
             _ => IrLogicalOp.And,
         };
+
         return new IrLogicalPattern(op, ExtractPattern(bin.Left), ExtractPattern(bin.Right));
     }
 
@@ -5365,31 +5375,7 @@ public sealed partial class IrExpressionExtractor
             ? IrTypeRefMapper.Map(typeSymbol, _originResolver, _target)
             : new IrUnknownTypeRef();
 
-        var built = BuildNewExpression(type, args, typeSymbol, creation, bound?.Overload);
-
-        if (
-            built is IrNewExpression newExpr
-            && typeSymbol is INamedTypeSymbol namedTarget
-            && _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForNew(namedTarget, t =>
-                MapTypeWithReifiedScope(t, creation)
-            )
-                is { } reifiedNewArgs
-        )
-        {
-            return newExpr with
-            {
-                ReifiedTypeArguments = reifiedNewArgs,
-                ReifiedArgumentPosition = ctorSymbol is not null
-                    ? (
-                        ctorSymbol.Parameters is [.., { IsParams: true }]
-                            ? ctorSymbol.Parameters.Length - 1
-                            : ctorSymbol.Parameters.Length
-                    )
-                    : 0,
-            };
-        }
-
-        return built;
+        return BuildNewExpression(type, args, typeSymbol, creation, bound?.Overload);
     }
 
     private static int? ExpandedParamsIndexOf(
@@ -5522,7 +5508,13 @@ public sealed partial class IrExpressionExtractor
                 ),
             };
 
-            return ApplyInitializer(objectArgsCreation, typeSymbol, initializer);
+            // The TypeScript `create` factory of an [ObjectArgs] constructor does
+            // not forward these arguments yet, so they are inert on this path.
+            return ApplyInitializer(
+                WithReifiedTypeArguments(objectArgsCreation, typeSymbol, ctor, creationSyntax),
+                typeSymbol,
+                initializer
+            );
         }
 
         var keepsInitializer = RendersInitializerAsJsx(type, initializer);
@@ -5531,29 +5523,36 @@ public sealed partial class IrExpressionExtractor
 
         var exception = ExtractExceptionConstruction(ctor, args, creationSyntax);
 
-        var creation = new IrNewExpression(
-            type,
-            args,
-            isPlainObject,
-            parameterNames,
-            IsJsTuple: isJsTuple,
-            Initializers: initializers,
-            ExternalImports: BuildImportedRenderableImports(typeSymbol),
-            ExceptionConstruction: exception,
-            Origin: BuildOrigin(ctor),
-            TypeArguments: ConstructedTypeArguments(typeSymbol),
-            Overload: overload
-        )
-        {
-            EvaluationOrder = overload is null
-                ? ChainedOrNot(
-                    chain,
-                    ReportedConstructionOrderOf(creationSyntax, sourceArgs, exception)
-                )
-                : null,
-            ExpandedParamsIndex = overload is null ? ExpandedParamsIndexOf(ctor, args) : null,
-            HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(ctor),
-        };
+        var creation = WithReifiedTypeArguments(
+            new IrNewExpression(
+                type,
+                args,
+                isPlainObject,
+                parameterNames,
+                IsJsTuple: isJsTuple,
+                Initializers: initializers,
+                ExternalImports: BuildImportedRenderableImports(typeSymbol),
+                ExceptionConstruction: exception,
+                Origin: BuildOrigin(ctor),
+                TypeArguments: ConstructedTypeArguments(typeSymbol),
+                Overload: overload
+            )
+            {
+                EvaluationOrder = overload is null
+                    ? ChainedOrNot(
+                        chain,
+                        ReportedConstructionOrderOf(creationSyntax, sourceArgs, exception)
+                    )
+                    : null,
+                ExpandedParamsIndex = overload is null ? ExpandedParamsIndexOf(ctor, args) : null,
+                HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(
+                    ctor
+                ),
+            },
+            typeSymbol,
+            ctor,
+            creationSyntax
+        );
 
         var constructed = chain?.Bind(BindExceptionArguments(creation))
             ?? BindExceptionArguments(creation);
@@ -5562,6 +5561,49 @@ public sealed partial class IrExpressionExtractor
             ? constructed
             : ApplyInitializer(constructed, typeSymbol, initializer);
     }
+
+    /// <summary>
+    /// Attaches to <paramref name="creation"/> the type arguments of a generic
+    /// class with reified type parameters, which its constructor stores in the
+    /// instance's type-argument slot. Runs before an object initializer wraps
+    /// the construction, so the initializer's setters read a defined slot.
+    /// </summary>
+    private IrNewExpression WithReifiedTypeArguments(
+        IrNewExpression creation,
+        ITypeSymbol? typeSymbol,
+        IMethodSymbol? ctor,
+        ExpressionSyntax creationSyntax
+    )
+    {
+        if (
+            typeSymbol is INamedTypeSymbol namedTarget
+            && _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForNew(namedTarget, t =>
+                MapTypeWithReifiedScope(t, creationSyntax)
+            )
+                is { } reifiedNewArgs
+        )
+        {
+            return creation with
+            {
+                ReifiedTypeArguments = reifiedNewArgs,
+                ReifiedArgumentPosition = ReifiedArgumentPositionOf(ctor),
+            };
+        }
+
+        return creation;
+    }
+
+    /// <summary>
+    /// Where the hidden <c>$typeArgs</c> argument goes: after the constructor's
+    /// parameters, or before its <c>params</c> rest parameter.
+    /// </summary>
+    private static int ReifiedArgumentPositionOf(IMethodSymbol? ctor) =>
+        ctor switch
+        {
+            null => 0,
+            { Parameters: [.., { IsParams: true }] } => ctor.Parameters.Length - 1,
+            _ => ctor.Parameters.Length,
+        };
 
     /// <summary>
     /// The source order to keep for a construction's arguments

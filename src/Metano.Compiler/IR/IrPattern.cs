@@ -52,6 +52,15 @@ public sealed record IrConstantPattern(IrExpression Value) : IrPattern
     /// NaN never equals itself under IEEE comparison, while C# matches it.
     /// </summary>
     public bool IsNaN { get; init; }
+
+    /// <summary>
+    /// The enum whose member this pattern tests, when it is one of the member
+    /// tests a relational pattern over a <c>[StringEnum]</c> lowers to (#876).
+    /// An earlier test may have narrowed the input below the enum, and the
+    /// member set can name a member that test excluded, so a target that
+    /// narrows by control flow compares the input widened to this type.
+    /// </summary>
+    public IrTypeRef? WidenInputTo { get; init; }
 }
 
 /// <summary>
