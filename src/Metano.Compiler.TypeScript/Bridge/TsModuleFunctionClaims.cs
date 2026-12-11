@@ -242,7 +242,7 @@ public sealed class TsModuleFunctionClaims
         /// sides until pass 2 claims a fast path. A cross-class dispatcher
         /// clash stays where it is handled today (the export registry
         /// reports MS0020); the claim table only reserves the name. A
-        /// containerless class also declares its module state as top-level
+        /// module-shaped class also declares its module state as top-level
         /// variables (<see cref="IrModuleVariableExtractor.IsModuleState"/>),
         /// private ones included, so each declared variable name is reserved
         /// too and no fast path shadows it.
@@ -254,7 +254,7 @@ public sealed class TsModuleFunctionClaims
                 ClaimDispatcher(shape.Type, function);
             }
 
-            if (!shape.Type.IsContainerless())
+            if (!shape.Type.DeclaresModuleVariables(TargetLanguage.TypeScript))
                 return;
 
             foreach (var member in shape.Type.GetMembers())

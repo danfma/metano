@@ -5,8 +5,9 @@ using Microsoft.CodeAnalysis;
 namespace Metano.Compiler.Extraction;
 
 /// <summary>
-/// Extracts the module-level state of a containerless static class
-/// (<c>[NoContainer]</c> / <c>[ExportedAsModule]</c>): its static fields and its
+/// Extracts the module-level state of a static class emitted as a module (a
+/// containerless <c>[NoContainer]</c> / <c>[ExportedAsModule]</c> class, or an
+/// extension container a target emits as a module, #859): its static fields and its
 /// static properties, as the same <see cref="IrFieldDeclaration"/> /
 /// <see cref="IrPropertyDeclaration"/> nodes a class declares. Call sites already
 /// read these members as bare identifiers (the container vanishes), so a backend
@@ -52,7 +53,7 @@ public static class IrModuleVariableExtractor
     }
 
     /// <summary>
-    /// True when <paramref name="member"/> of a containerless static class is
+    /// True when <paramref name="member"/> of a module-shaped static class is
     /// module state: a static field or a static non-indexer property that is
     /// neither compiler-generated, <c>[Ignore]</c>d for <paramref name="target"/>,
     /// a C# 14 extension block member, <c>[Inline]</c> nor <c>[External]</c>. <see cref="Extract"/> returns exactly

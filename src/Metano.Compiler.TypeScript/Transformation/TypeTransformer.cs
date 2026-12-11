@@ -2885,19 +2885,17 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         statement is IrVariableDeclaration declaration && declaration.Name == localName;
 
     /// <summary>
-    /// The static fields and auto-properties a containerless static class declares
-    /// as module variables: call sites read them as bare identifiers, so the module
-    /// must declare them (#314). A computed static property has no variable form,
-    /// so it is reported as unsupported (setting <paramref name="diagnosed"/>) and
-    /// left out. Extension holders keep no module state, because only containerless
-    /// classes flatten member access at call sites.
+    /// The static fields and auto-properties a module-shaped class declares as module
+    /// variables (<see cref="SymbolHelper.DeclaresModuleVariables"/>). A computed static property
+    /// has no variable form, so it is reported as unsupported (setting
+    /// <paramref name="diagnosed"/>) and left out.
     /// </summary>
     private IReadOnlyList<IrMemberDeclaration> ExtractDeclarableModuleVariables(
         INamedTypeSymbol type,
         ref bool diagnosed
     )
     {
-        if (!type.IsContainerless())
+        if (!type.DeclaresModuleVariables(TargetLanguage.TypeScript))
             return [];
 
         var members = IrModuleVariableExtractor.Extract(type, Context.Extraction);
@@ -2932,7 +2930,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 MetanoDiagnosticSeverity.Error,
                 DiagnosticCodes.UnsupportedFeature,
                 $"Static property '{type.Name}.{property.Name}' has a getter or setter body, "
-                    + "which a containerless static class cannot declare: its call sites read "
+                    + "which a static class emitted as a module cannot declare: its call sites read "
                     + "a module variable. Use a field, an auto-property or a method instead.",
                 type.GetMembers(property.Name)
                     .OfType<IPropertySymbol>()
