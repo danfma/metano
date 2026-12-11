@@ -8,8 +8,9 @@ public static partial class IrToTsExpressionBridge
 {
     /// <summary>
     /// Whether a static member access drops its type qualifier because the type
-    /// emits no class: a member of a containerless class, or a static method of an
-    /// extension container, which TypeScript emits as a module of functions (#554).
+    /// emits no class: a member of a containerless class, or a static method (#554)
+    /// or module-state field or property (#859) of an extension container, which
+    /// TypeScript emits as a module of functions.
     /// </summary>
     private static bool FlattensToModuleMember(IrMemberOrigin origin) =>
         origin is { IsStatic: true, IsDeclaringTypeNoContainer: true }

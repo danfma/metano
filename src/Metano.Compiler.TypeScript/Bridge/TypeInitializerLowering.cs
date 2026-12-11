@@ -1,3 +1,4 @@
+using Metano.Annotations;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
@@ -74,9 +75,12 @@ internal abstract class TypeInitializerLowering
                 OverridesInitializer = AncestorRunsLazily(selection),
             };
 
-        // A containerless class keeps its static constructor report (MS0001,
-        // ModuleVariableValidator) and is emitted without the body.
-        if (ir.StaticInitializer is not null && !type.IsContainerless())
+        // A class that declares module variables keeps its static constructor
+        // report (MS0001, ModuleVariableValidator) and is emitted without the body.
+        if (
+            ir.StaticInitializer is not null
+            && !type.DeclaresModuleVariables(TargetLanguage.TypeScript)
+        )
             throw new InvalidOperationException(
                 $"'{type.Name}' has a static constructor body but is not lowered lazily; "
                     + "the eager lowering has nowhere to run it."
