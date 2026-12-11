@@ -181,8 +181,37 @@ public class CsZzCopy
     }
 }
 
+// #811: a name the initializer's own module declares has no import to alias, so a
+// module constant binds it under the alias.
+[NoContainer, EmitInFile("cs-same-module")]
+public static class CsSameModule
+{
+    public static readonly int SameOffset = 40;
+
+    public static int SameTally() => 2;
+}
+
+[EmitInFile("cs-same-module")]
+public class CsSameModuleShadow
+{
+    public int C = CsSameModule.SameTally() + CsSameModule.SameOffset;
+    public int Sum;
+
+    public CsSameModuleShadow(int sameTally, int sameOffset)
+    {
+        Sum = sameTally + sameOffset;
+    }
+}
+
 public static class ConstructorShadowProbes
 {
+    public static string ModuleDeclaredNamesReadThroughAModuleAlias()
+    {
+        var x = new CsSameModuleShadow(100, 1000);
+
+        return $"{x.C},{x.Sum}";
+    }
+
     public static string UninitializedStructMembersStartAtZero()
     {
         var h = new CsStructHolder();

@@ -637,7 +637,10 @@ public class InstanceFieldStoreTests
         await Assert
             .That(diagnostics.Any(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsFalse();
-        await Assert.That(output).StartsWith("const calc$1 = calc;\n");
+        await Assert
+            .That(output.IndexOf("const calc$1 = calc;\n", StringComparison.Ordinal))
+            .IsLessThan(output.IndexOf("export class UsesSame", StringComparison.Ordinal))
+            .And.IsGreaterThanOrEqualTo(0);
         await Assert.That(output).Contains("this._x = (calc$1() + seed$1) | 0;");
         await Assert.That(output).Contains("this.y = (calc + seed) | 0;");
     }
@@ -653,7 +656,7 @@ public class InstanceFieldStoreTests
     }
 
     [Test]
-    public async Task ModuleDeclaredShadows_TypeCheckAndRead()
+    public async Task ModuleDeclaredShadows_TypeCheckAndReadTheModuleValues()
     {
         var files = TranspileHelper.Transpile(ModuleDeclaredShadows);
         const string driver = """
@@ -671,6 +674,53 @@ public class InstanceFieldStoreTests
         await Assert.That(errors).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
         await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("13:1100");
+    }
+
+    [Test]
+    public async Task ModuleDeclaredClassAndEnumAParameterShadows_AreAliasedAfterTheirDeclarations()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [Transpile, Name("helper"), EmitInFile("same")]
+            public class Helper
+            {
+                public int V = 7;
+            }
+
+            [Transpile, Name("color"), EmitInFile("same")]
+            public enum Color { Red, Green }
+
+            [Transpile, EmitInFile("same")]
+            public class UsesSame
+            {
+                private Helper _h = new Helper();
+                private Color _c = Color.Green;
+
+                public UsesSame(int helper, int color) { Sum = helper + color; }
+
+                public int Read => _h.V + (int)_c;
+
+                public int Sum { get; }
+            }
+            """
+        );
+        var output = files["same.ts"];
+        const string driver = """
+            import { UsesSame } from './same.ts';
+
+            const uses = new UsesSame(10, 20);
+            console.log(`${uses.read}:${uses.sum}`);
+            """;
+
+        await Assert.That(output).Contains("const helper$1 = helper;");
+        await Assert.That(output).Contains("const color$1 = color;");
+        await Assert
+            .That(output.IndexOf("const helper$1 = helper;", StringComparison.Ordinal))
+            .IsGreaterThan(output.IndexOf("export class helper", StringComparison.Ordinal));
+        await Assert
+            .That(output.IndexOf("const color$1 = color;", StringComparison.Ordinal))
+            .IsGreaterThan(output.IndexOf("export const color", StringComparison.Ordinal));
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("8:30");
     }
 
     [Test]
@@ -697,6 +747,7 @@ public class InstanceFieldStoreTests
 
         await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
         await Assert.That(error.Message).Contains("reads 'counter'");
+        await Assert.That(error.Message).Contains("(a mutable static cannot)");
         await Assert.That(spelled).IsEqualTo("counter");
     }
 }

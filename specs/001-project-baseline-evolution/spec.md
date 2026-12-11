@@ -1760,7 +1760,12 @@ Product requirements added after the migration (normative; each one is traced by
   (`import { compute, compute as compute$1 }`), whether it is a function or a type (a static
   receiver, a `new` callee, an `instanceof` operand, an enum member receiver); the alias of a
   name is the same in every class of a file; parameters are never renamed (their names
-  are API). One that the module itself declares cannot be aliased and reports MS0001. A parameter of an explicit
+  are API). One that the module itself declares is bound under the alias by a module constant
+  (`const compute$1 = compute;`, #811): at the top of the module for a hoisted function, right
+  after the declaration for a class, a const object or a `const` variable. A `let` module
+  variable (a mutable static field) cannot be bound by a constant without freezing its value, so
+  a read of it shadowed this way, or of a name no top-level statement declares, reports MS0001
+  at the shadowing parameter or local. A parameter of an explicit
   constructor is promoted only to an auto-property its body initializes from it
   (`Name = name;`, #801) in its leading run of plain stores to the instance whose values never
   read it (after a `return`, a read of the member or a store through another receiver, the

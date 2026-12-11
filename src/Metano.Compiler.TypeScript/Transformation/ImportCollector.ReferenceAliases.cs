@@ -23,23 +23,18 @@ public sealed partial class ImportCollector
     /// <summary>
     /// <paramref name="imports"/> with every aliased name also bound under its
     /// alias (<c>import { compute, compute as compute$1 }</c>) on the named
-    /// import line that brings it in. A name this module declares, where no
-    /// import can rebind it, is bound by a module constant instead
-    /// (<see cref="BindModuleDeclaredAlias"/>, #811).
+    /// import line that brings it in. A name no import brings in is bound by
+    /// <see cref="BindModuleDeclaredAliases"/> instead.
     /// </summary>
-    private List<TsImport> WithReferenceAliases(
+    private static List<TsImport> WithReferenceAliases(
         List<TsImport> imports,
-        IReadOnlyDictionary<string, string> aliases,
-        List<TsTopLevel> statements
+        IReadOnlyDictionary<string, string> aliases
     )
     {
         if (aliases.Count is 0)
             return imports;
 
-        var named = imports.Where(import => !import.IsDefault && !import.IsNamespace).ToList();
-
-        foreach (var (name, alias) in aliases.Where(entry => !IsImported(entry.Key, named)))
-            BindModuleDeclaredAlias(name, alias, statements);
+        var named = NamedImportsOf(imports);
 
         return
         [
@@ -49,43 +44,62 @@ public sealed partial class ImportCollector
         ];
     }
 
+    /// <summary>
+    /// Inserts into <paramref name="statements"/> a module constant for every
+    /// aliased name that this module declares (<c>const compute$1 = compute;</c>),
+    /// where no import line can rebind it. An instance initializer inlined into
+    /// a constructor whose parameter or local of that name shadows it then still
+    /// reads the module's declaration (#811). A hoisted function's alias leads
+    /// the module, so it is bound before any code runs; any other declaration's
+    /// alias follows it. A name that no import brings in and no top-level
+    /// statement binds immutably reports MS0001.
+    /// </summary>
+    private void BindModuleDeclaredAliases(
+        List<TsImport> imports,
+        IReadOnlyDictionary<string, string> aliases,
+        List<TsTopLevel> statements
+    )
+    {
+        var named = NamedImportsOf(imports);
+
+        foreach (var (name, alias) in aliases.Where(entry => !IsImported(entry.Key, named)))
+            BindModuleDeclaredAlias(name, alias, statements);
+    }
+
+    private static List<TsImport> NamedImportsOf(List<TsImport> imports) =>
+        [.. imports.Where(import => !import.IsDefault && !import.IsNamespace)];
+
     private static bool IsImported(string name, IReadOnlyList<TsImport> named) =>
         named.Any(import => import.Names.Contains(name));
 
-    /// <summary>
-    /// Binds <paramref name="name"/>, which this module declares, under
-    /// <paramref name="alias"/> (<c>const compute$1 = compute;</c>), so an
-    /// instance initializer inlined into a constructor whose parameter of that
-    /// name shadows it still reads the module's declaration (#811). A function
-    /// is hoisted, so its alias leads the module and is bound before any code
-    /// can run; any other declaration is aliased right after it. A name no
-    /// top-level statement binds for good reports MS0001.
-    /// </summary>
     private void BindModuleDeclaredAlias(string name, string alias, List<TsTopLevel> statements)
     {
-        var declaration = statements.FindIndex(statement => DeclaredBindingOf(statement) == name);
+        var declarationIndex = statements.FindIndex(statement =>
+            ImmutableBindingOf(statement) == name
+        );
 
-        if (declaration < 0)
+        if (declarationIndex < 0)
         {
             ReportUnaliasableShadow(name, statements);
 
             return;
         }
 
-        var binding = new TsTopLevelStatement(
+        var aliasIndex = statements[declarationIndex] is TsFunction ? 0 : declarationIndex + 1;
+
+        var aliasBinding = new TsTopLevelStatement(
             new TsVariableDeclaration(alias, new TsIdentifier(name))
         );
-        var position = statements[declaration] is TsFunction ? 0 : declaration + 1;
 
-        statements.Insert(position, binding);
+        statements.Insert(aliasIndex, aliasBinding);
     }
 
     /// <summary>
-    /// The name <paramref name="statement"/> binds for good. A <c>let</c> module
+    /// The name <paramref name="statement"/> binds immutably. A <c>let</c> module
     /// variable is left out: a constant alias would freeze the value it held
     /// when the module ran, where the C# reads the field's current value.
     /// </summary>
-    private static string? DeclaredBindingOf(TsTopLevel statement) =>
+    private static string? ImmutableBindingOf(TsTopLevel statement) =>
         statement switch
         {
             TsFunction function => function.Name,
@@ -97,9 +111,9 @@ public sealed partial class ImportCollector
         };
 
     /// <summary>
-    /// Reports a shadowed read no import or module declaration can alias at the
-    /// binding that shadows it: the constructor parameter of that name in a
-    /// class of this module, else the constructor.
+    /// Reports a shadowed read no import or immutable module declaration can
+    /// alias at the binding that shadows it: the constructor parameter of that
+    /// name in a class of this module, else the constructor.
     /// </summary>
     private void ReportUnaliasableShadow(string name, IReadOnlyList<TsTopLevel> statements) =>
         _context.ReportDiagnostic(
@@ -107,8 +121,9 @@ public sealed partial class ImportCollector
                 MetanoDiagnosticSeverity.Error,
                 DiagnosticCodes.UnsupportedFeature,
                 $"An instance initializer reads '{name}' inside a constructor whose parameter "
-                    + "or local of the same name shadows it, and no import or declaration of "
-                    + "this module binds it. Rename the parameter or local in C#.",
+                    + "or local of the same name shadows it, and no import or immutable "
+                    + "declaration of this module can bind it under an alias (a mutable static "
+                    + "cannot). Rename the parameter or local in C#.",
                 ShadowingBindingOf(name, statements)
             )
         );
