@@ -606,20 +606,87 @@ public class InstanceFieldStoreTests
         );
     }
 
+    private const string ModuleDeclaredShadows = """
+        [Transpile, NoContainer, EmitInFile("same")]
+        public static class SameHelpers
+        {
+            public static readonly int Seed = 4;
+
+            public static int Calc() => 9;
+        }
+
+        [Transpile, EmitInFile("same")]
+        public class UsesSame
+        {
+            private int _x = SameHelpers.Calc() + SameHelpers.Seed;
+
+            public UsesSame(int calc, int seed) { Y = calc + seed; }
+
+            public int X => _x;
+
+            public int Y { get; }
+        }
+        """;
+
     [Test]
-    public async Task ModuleDeclaredNameAShadowingParameterHides_ReportsAtTheParameter()
+    public async Task ModuleDeclaredFunctionAParameterShadows_IsReadThroughAModuleAlias()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(ModuleDeclaredShadows);
+        var output = files["same.ts"];
+
+        await Assert
+            .That(diagnostics.Any(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsFalse();
+        await Assert.That(output).StartsWith("const calc$1 = calc;\n");
+        await Assert.That(output).Contains("this._x = (calc$1() + seed$1) | 0;");
+        await Assert.That(output).Contains("this.y = (calc + seed) | 0;");
+    }
+
+    [Test]
+    public async Task ModuleDeclaredConstantAParameterShadows_IsAliasedAfterItsDeclaration()
+    {
+        var output = TranspileHelper.Transpile(ModuleDeclaredShadows)["same.ts"];
+
+        await Assert
+            .That(output)
+            .Contains("export const seed: number = 4;\nconst seed$1 = seed;\n");
+    }
+
+    [Test]
+    public async Task ModuleDeclaredShadows_TypeCheckAndRead()
+    {
+        var files = TranspileHelper.Transpile(ModuleDeclaredShadows);
+        const string driver = """
+            import { UsesSame } from './same.ts';
+
+            const uses = new UsesSame(100, 1000);
+            console.log(`${uses.x}:${uses.y}`);
+            """;
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            new Dictionary<string, string>(files) { ["driver.ts"] = driver },
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("13:1100");
+    }
+
+    [Test]
+    public async Task ModuleDeclaredMutableVariableAParameterShadows_ReportsAtTheParameter()
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             [Transpile, NoContainer, EmitInFile("same")]
-            public static class SameHelpers { public static int Calc() => 9; }
+            public static class SameHelpers { public static int Counter = 1; }
 
             [Transpile, EmitInFile("same")]
             public class UsesSame
             {
-                private int _x = SameHelpers.Calc();
+                private int _x = SameHelpers.Counter;
 
-                public UsesSame(int calc) { }
+                public UsesSame(int counter) { }
             }
             """
         );
@@ -629,7 +696,7 @@ public class InstanceFieldStoreTests
         var spelled = location.SourceTree!.GetText().ToString(location.SourceSpan);
 
         await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
-        await Assert.That(error.Message).Contains("reads 'calc', which this module declares");
-        await Assert.That(spelled).IsEqualTo("calc");
+        await Assert.That(error.Message).Contains("reads 'counter'");
+        await Assert.That(spelled).IsEqualTo("counter");
     }
 }
