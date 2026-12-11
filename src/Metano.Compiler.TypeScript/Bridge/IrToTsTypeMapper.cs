@@ -195,11 +195,11 @@ public static class IrToTsTypeMapper
         // `EqualityComparer<T>` whose `Default` values implement them, are the
         // runtime comparer interfaces (#845).
         if (
-            BclComparerTypes.IsBclComparerType(named)
+            BclComparerTypes.InterfaceNameOf(named) is { } comparerInterface
             && named.TypeArguments is { Count: 1 } arguments
         )
             return RuntimeClassType(
-                BclComparerTypes.InterfaceNameOf(named.Name),
+                comparerInterface,
                 arguments.Select(argument => Map(argument, overrides)).ToList()
             );
 
