@@ -615,10 +615,7 @@ internal sealed class RuntimeQuestionScanner
     {
         var method = invocation.TargetMethod;
 
-        if (
-            !(DefaultTextSites.IsJoin(method) || DefaultTextSites.IsGenericConcat(method))
-            || method.TypeArguments.Length != 1
-        )
+        if (!DefaultTextSites.IsGenericJoinOrConcat(method))
             return;
 
         RecordEnumText(method.TypeArguments[0], DefaultTextSite.Implicit, invocation.Syntax);

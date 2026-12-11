@@ -35,6 +35,13 @@ internal static class DefaultTextSites
                 ContainingType.SpecialType: SpecialType.System_String,
             };
 
+    /// <summary>
+    /// A <c>Join&lt;T&gt;</c> or <c>Concat&lt;T&gt;</c> call: every element of the
+    /// <c>T</c> values prints its default text.
+    /// </summary>
+    public static bool IsGenericJoinOrConcat(IMethodSymbol method) =>
+        (IsJoin(method) || IsGenericConcat(method)) && method.TypeArguments.Length == 1;
+
     public static DefaultTextSite Classify(IOperation? site) =>
         site switch
         {

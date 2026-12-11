@@ -1,3 +1,5 @@
+using Metano.Compiler.Diagnostics;
+
 namespace Metano.Tests;
 
 /// <summary>
@@ -22,8 +24,7 @@ public class StringConcatMappingTests
         await Assert.That(output).Contains("return [a, b].join(\"\");");
         await Assert.That(output).Contains("return [a, b, c].join(\"\");");
         await Assert.That(output).Contains("return [a, b, c, d].join(\"\");");
-        await Assert.That(output).DoesNotContain("String.concat");
-        await Assert.That(output).DoesNotContain("String.join");
+        await Assert.That(output).DoesNotContain("String.concat(");
     }
 
     [Test]
@@ -39,12 +40,12 @@ public class StringConcatMappingTests
 
         await Assert.That(output).Contains("return [...parts].join(\"\");");
         await Assert.That(output).Contains("return parts.join(\"\");");
-        await Assert.That(output).DoesNotContain("String.concat");
-        await Assert.That(output).DoesNotContain("String.join");
+        await Assert.That(output).Contains("return [...linq(s, reverse())].join(\"\");");
+        await Assert.That(output).DoesNotContain("String.concat(");
     }
 
     [Test]
-    public async Task ObjectOperands_PrintTheirText()
+    public async Task ObjectOperands_PrintTheirDotNetText()
     {
         var output = TranspileText(
             """
@@ -53,34 +54,79 @@ public class StringConcatMappingTests
             """
         );
 
-        await Assert.That(output).DoesNotContain("String.concat");
-        await Assert.That(output).DoesNotContain("String.join");
-        await Assert.That(output).Contains(".join(\"\")");
+        await Assert.That(output).Contains("formatBoolean(flag)");
+        await Assert.That(output).Contains("formatDouble(d)");
+        await Assert.That(output).Contains("objectText(a ");
+        await Assert.That(output).DoesNotContain("String(a)");
+    }
+
+    [Test]
+    public async Task NullableOperandsInObjectSlots_JoinWithoutStringConversion()
+    {
+        var output = TranspileText(
+            """
+            public static string WithText(int n, string? s) => string.Concat(n, s);
+            public static string Number(int? n) => string.Concat(n, "x");
+            """
+        );
+
+        await Assert.That(output).Contains("return [n, s].join(\"\");");
+        await Assert.That(output).Contains("return [n, \"x\"].join(\"\");");
+        await Assert.That(output).DoesNotContain("String(");
+    }
+
+    [Test]
+    public async Task GenericAndSpanCollections_MapEachElementText()
+    {
+        var output = TranspileText(
+            """
+            public static string Flags(IEnumerable<bool> flags) => string.Concat(flags);
+            public static string Span(bool b, int n) => string.Concat([b, n]);
+            """
+        );
+
+        await Assert
+            .That(output)
+            .Contains("[...flags].map((item: boolean) => formatBoolean(item)).join(\"\")");
+        await Assert
+            .That(output)
+            .Contains(".map((item: Object | null) => objectText(item ?? \"\")).join(\"\")");
     }
 
     [Test]
     public async Task Concat_ReportsNoUnmappedCall()
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var diagnostics = Diagnostics(
             """
-            using System.Collections.Generic;
-
-            [Transpile]
-            public static class Joiner
-            {
-                public static string All(IEnumerable<string> parts) => string.Concat(parts);
-                public static string Pair(string a, string b) => string.Concat(a, b);
-            }
+            public static string All(IEnumerable<string> parts) => string.Concat(parts);
+            public static string Pair(string a, string b) => string.Concat(a, b);
             """
         );
 
         await Assert.That(diagnostics.Any(d => d.Code == "MS0001")).IsFalse();
     }
 
-    private static string TranspileText(string members)
+    [Test]
+    public async Task CharSpanOverloads_StayUnmapped()
     {
-        var result = TranspileHelper.Transpile(
-            $$"""
+        var diagnostics = Diagnostics(
+            """
+            public static string Spans(string a, string b) => string.Concat(a.AsSpan(), b.AsSpan());
+            """
+        );
+
+        await Assert.That(diagnostics.Any(d => d.Code == "MS0001")).IsTrue();
+    }
+
+    private static IReadOnlyList<MetanoDiagnostic> Diagnostics(string members) =>
+        TranspileHelper.TranspileWithDiagnostics(Source(members)).Diagnostics;
+
+    private static string TranspileText(string members) =>
+        TranspileHelper.Transpile(Source(members))["text.ts"];
+
+    private static string Source(string members) =>
+        $$"""
+            using System;
             using System.Collections.Generic;
             using System.Linq;
 
@@ -89,9 +135,5 @@ public class StringConcatMappingTests
             {
             {{members}}
             }
-            """
-        );
-
-        return result["text.ts"];
-    }
+            """;
 }
