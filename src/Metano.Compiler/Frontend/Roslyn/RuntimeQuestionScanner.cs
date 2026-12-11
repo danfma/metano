@@ -85,7 +85,7 @@ internal sealed class RuntimeQuestionScanner
         CSharpSourceFrontend.CollectTopLevelTypes(compilation.Assembly.GlobalNamespace, type =>
         {
             if (scanner.IsScannedType(type, assemblyWideTranspile))
-                scanner.ScanType(type);
+                scanner.ScanType(type, assemblyWideTranspile);
         });
 
         return scanner._questions;
@@ -100,7 +100,7 @@ internal sealed class RuntimeQuestionScanner
         !SymbolHelper.HasIgnore(member, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(member);
 
-    private void ScanType(INamedTypeSymbol type)
+    private void ScanType(INamedTypeSymbol type, bool assemblyWideTranspile)
     {
         if (type.BaseType is not null)
         {
@@ -118,8 +118,8 @@ internal sealed class RuntimeQuestionScanner
 
         foreach (var nested in type.GetTypeMembers())
         {
-            if (IsScannedType(nested, assemblyWideTranspile: false))
-                ScanType(nested);
+            if (IsScannedType(nested, assemblyWideTranspile))
+                ScanType(nested, assemblyWideTranspile);
         }
     }
 

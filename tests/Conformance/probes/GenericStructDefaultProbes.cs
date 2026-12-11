@@ -48,6 +48,49 @@ public struct GsdHolder<X>
     public GsdOuter<X>.Inner<int> Nested;
 }
 
+/// <summary>
+/// Structs nested without a <c>[Transpile]</c> of their own (the assembly's
+/// <c>TranspileAssembly</c> covers them) whose static members read
+/// <c>default</c> (#914): each declares the <c>$default</c> they call, so the
+/// module loads.
+/// </summary>
+internal class GsdHost
+{
+    public struct Opt<U>
+    {
+        public int Count;
+        public U Own;
+
+        public static Opt<U> None => default;
+
+        public static readonly Opt<U> Empty = default;
+    }
+
+    public struct Point
+    {
+        public int X;
+
+        public Point(int x)
+        {
+            X = x;
+        }
+
+        public static Point Origin => default;
+    }
+}
+
+internal class GsdGenericHost<T>
+{
+    public struct Opt<U>
+    {
+        public int Count;
+        public U Own;
+        public T Outer;
+
+        public static Opt<U> None => default;
+    }
+}
+
 public static class GenericStructDefaultProbes
 {
     public static string closedArguments()
@@ -87,6 +130,10 @@ public static class GenericStructDefaultProbes
         return $"{closed.Outer}|{closed.Own is null}|{holder.Nested.Outer}|{holder.Nested.Own}"
             + $"|{open.Outer}|{open.Own}";
     }
+
+    public static string nestedStaticDefault() =>
+        $"{GsdHost.Opt<int>.None.Count}|{GsdHost.Opt<string>.Empty.Count}"
+        + $"|{GsdHost.Point.Origin.X}|{GsdGenericHost<long>.Opt<int>.None.Count}";
 
     static GsdBox<T> Open<T>() => default(GsdBox<T>);
 

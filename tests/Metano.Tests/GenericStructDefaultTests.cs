@@ -1063,4 +1063,149 @@ public class GenericStructDefaultTests
             )
             .IsNotEmpty();
     }
+
+    private const string NestedUnderTranspileAssembly = """
+        [assembly: TranspileAssembly]
+
+        public class NC
+        {
+            public struct Opt<U>
+            {
+                public U V;
+                public static Opt<U> None => default;
+                public static readonly Opt<U> Empty = default;
+            }
+
+            public class Mid
+            {
+                public struct Deep<U>
+                {
+                    public U V;
+                    public static Deep<U> None => default;
+                }
+            }
+
+            public struct Point
+            {
+                public int X;
+
+                public Point(int x)
+                {
+                    X = x;
+                }
+
+                public static Point Origin => default;
+            }
+
+            private struct Secret<U>
+            {
+                public U V;
+                public static Secret<U> None => default;
+            }
+
+            [Ignore]
+            public struct Skipped
+            {
+                public int X;
+
+                public Skipped(int x)
+                {
+                    X = x;
+                }
+
+                public static Skipped Zero => default;
+            }
+
+            public static string Peek() => $"{Secret<int>.None.V}";
+        }
+
+        public class Outer<T>
+        {
+            public struct Opt<U>
+            {
+                public U V;
+                public static Opt<U> None => default;
+                public static readonly Opt<U> Empty = default;
+            }
+        }
+
+        public struct OD<T>
+        {
+            public struct Opt<U>
+            {
+                public U V;
+                public static Opt<U> None => default;
+                public static readonly Opt<U> Empty = default;
+            }
+        }
+
+        public static class Use
+        {
+            public static string Run() =>
+                $"{NC.Opt<int>.None.V}|{NC.Opt<int>.Empty.V}|{NC.Mid.Deep<int>.None.V}"
+                + $"|{NC.Point.Origin.X}|{Outer<long>.Opt<int>.None.V}"
+                + $"|{Outer<long>.Opt<int>.Empty.V}|{OD<long>.Opt<int>.None.V}"
+                + $"|{OD<long>.Opt<int>.Empty.V}|{NC.Peek()}";
+        }
+        """;
+
+    /// <summary>
+    /// Under <c>[assembly: TranspileAssembly]</c>, a struct nested in another type
+    /// without a <c>[Transpile]</c> of its own declares the <c>$default</c> its
+    /// static members' target-typed <c>default</c> calls (#914): the module loads,
+    /// and the zero value that reads the struct's own type parameter reports its
+    /// unset field (MS0001) and reads <c>null</c>, as with <c>[Transpile]</c>.
+    /// </summary>
+    [Test]
+    public async Task NestedStructWithoutTranspile_UnderTranspileAssembly_DeclaresItsDefault()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            NestedUnderTranspileAssembly
+        );
+
+        await Assert
+            .That(files["nc.ts"])
+            .Contains("static $default<U>($typeArgs?: readonly [RuntimeType<U>]): NC$Opt<U> {");
+        await Assert
+            .That(files["nc.ts"])
+            .Contains(
+                "static $default<U>($typeArgs?: readonly [RuntimeType<U>]): NC$Mid$Deep<U> {"
+            );
+        await Assert.That(files["nc.ts"]).Contains("static $default(): NC$Point {");
+        await Assert
+            .That(files["nc.ts"])
+            .Contains("static $default<U>($typeArgs?: readonly [RuntimeType<U>]): NC$Secret<U> {");
+        await Assert.That(files["nc.ts"]).DoesNotContain("Skipped");
+        await Assert.That(files["outer.ts"]).Contains("static $default<T, U>(");
+        await Assert.That(files["od.ts"]).Contains("static $default<T, U>(");
+
+        await Assert
+            .That(
+                diagnostics
+                    .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+                    .Select(d => d.Message)
+                    .Distinct()
+            )
+            .IsEquivalentTo([
+                "'default(NC.Opt<U>)' has no target default for field 'V'.",
+                "'default(NC.Mid.Deep<U>)' has no target default for field 'V'.",
+                "'default(NC.Secret<U>)' has no target default for field 'V'.",
+                "'default(Outer<T>.Opt<U>)' has no target default for field 'V'.",
+                "'default(OD<T>.Opt<U>)' has no target default for field 'V'.",
+            ]);
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var driver = """
+            import { Use } from './use.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("null|null|null|0|null|null|null|null|null");
+    }
 }
