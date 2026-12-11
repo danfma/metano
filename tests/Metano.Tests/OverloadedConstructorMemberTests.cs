@@ -91,11 +91,17 @@ public class OverloadedConstructorMemberTests
     {
         var probes = TranspileHelper.Transpile(Source)["probes.ts"];
 
-        await Assert.That(probes).Contains("declare readonly code: number;");
-        await Assert.That(probes).Contains("declare readonly label: string;");
-        await Assert.That(probes).Contains("declare readonly s: string;");
-        await Assert.That(probes).Contains("declare readonly a: number;");
-        await Assert.That(probes).Contains("declare readonly b: number;");
+        var coded = ClassBody(probes, "Coded");
+        var labeled = ClassBody(probes, "Labeled");
+        var leaf = ClassBody(probes, "Leaf");
+        var chain = ClassBody(probes, "ChainDefaults");
+
+        await Assert.That(coded).Contains("declare readonly code: number;");
+        await Assert.That(labeled).Contains("declare readonly code: number;");
+        await Assert.That(labeled).Contains("declare readonly label: string;");
+        await Assert.That(leaf).Contains("declare readonly s: string;");
+        await Assert.That(chain).Contains("declare readonly a: number;");
+        await Assert.That(chain).Contains("declare readonly b: number;");
     }
 
     [Test]
@@ -130,25 +136,61 @@ public class OverloadedConstructorMemberTests
             import { ChainDefaults, Coded, Init, Labeled, Leaf, Log } from "./probes.ts";
 
             const chain = (c: ChainDefaults) => `${c.a}/${c.b}`;
+            const init = (make: () => Init) => {
+              Log.text = "";
+              return `${make().second}:${Log.text}`;
+            };
             console.log([
-              new Coded().code,
-              new Coded(5).code,
-              `${new Labeled().code}${new Labeled().label}`,
-              `${new Labeled(4).code}${new Labeled(4).label}`,
-              `${new Labeled(4, "y").code}${new Labeled(4, "y").label}`,
-              `${new Leaf("s").n}:${new Leaf("s").s}`,
-              `${new Leaf(5).n}:${new Leaf(5).s}`,
-              chain(new ChainDefaults()),
-              chain(new ChainDefaults(9)),
-              chain(new ChainDefaults(2, 3)),
-              `${new Init().second}:${Log.text}`,
-            ].join(","));
+              `coded()=${new Coded().code}`,
+              `coded(5)=${new Coded(5).code}`,
+              `labeled()=${new Labeled().code}${new Labeled().label}`,
+              `labeled(4)=${new Labeled(4).code}${new Labeled(4).label}`,
+              `labeled(4,y)=${new Labeled(4, "y").code}${new Labeled(4, "y").label}`,
+              `leaf(s)=${new Leaf("s").n}:${new Leaf("s").s}`,
+              `leaf(5)=${new Leaf(5).n}:${new Leaf(5).s}`,
+              `chain()=${chain(new ChainDefaults())}`,
+              `chain(9)=${chain(new ChainDefaults(9))}`,
+              `chain(2,3)=${chain(new ChainDefaults(2, 3))}`,
+              `init()=${init(() => new Init())}`,
+              `init(3)=${init(() => new Init(3))}`,
+            ].join("\n"));
             """;
 
         // What .NET prints for the same constructions: initializers run once, in
         // the constructor that does not chain to this(...), before its body.
         await Assert
             .That(await Support.BunTestRunner.Run(files["probes.ts"], driver))
-            .IsEqualTo("0,5,0x,4x,4y,-1:s,5:n,1/7,9/7,2/3,1:fpsx");
+            .IsEqualTo(
+                """
+                coded()=0
+                coded(5)=5
+                labeled()=0x
+                labeled(4)=4x
+                labeled(4,y)=4y
+                leaf(s)=-1:s
+                leaf(5)=5:n
+                chain()=1/7
+                chain(9)=9/7
+                chain(2,3)=2/3
+                init()=1:fpsx
+                init(3)=4:fps
+                """
+            );
+    }
+
+    /// <summary>
+    /// The text of the class <paramref name="name"/> in <paramref name="probes"/>,
+    /// up to the next exported declaration.
+    /// </summary>
+    private static string ClassBody(string probes, string name)
+    {
+        var start = probes.IndexOf($"export class {name} ", StringComparison.Ordinal);
+
+        if (start < 0)
+            throw new InvalidOperationException($"probes.ts declares no class '{name}'.");
+
+        var end = probes.IndexOf("\nexport ", start + 1, StringComparison.Ordinal);
+
+        return end < 0 ? probes[start..] : probes[start..end];
     }
 }

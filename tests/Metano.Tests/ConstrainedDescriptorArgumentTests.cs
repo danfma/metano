@@ -2,20 +2,23 @@ namespace Metano.Tests;
 
 /// <summary>
 /// The runtime type descriptor of a class with a constrained type parameter
-/// erases that parameter to its single constraint type (a <c>new()</c>
-/// constraint adds no type), or to <c>any</c> when several constraint types
-/// exist, so strict TypeScript accepts the descriptor's type argument (#853).
+/// erases that parameter to its single constraint type (a <c>new()</c> or
+/// <c>struct</c> constraint adds no type), or to <c>any</c> when several
+/// constraint types exist, so strict TypeScript accepts the descriptor's type
+/// argument (#853).
 /// </summary>
 public class ConstrainedDescriptorArgumentTests
 {
     [Test]
-    [Arguments("IShape", "ClassType<Holder<IShape>>")]
-    [Arguments("IShape, IComparable<T>", "ClassType<Holder<any>>")]
-    [Arguments("IShape, new()", "ClassType<Holder<IShape>>")]
-    [Arguments("class, IShape", "ClassType<Holder<IShape>>")]
-    [Arguments("Square", "ClassType<Holder<Square>>")]
+    [Arguments("IShape", "Square", "ClassType<Holder<IShape>>")]
+    [Arguments("IShape, IComparable<T>", "Square", "ClassType<Holder<any>>")]
+    [Arguments("IShape, new()", "Square", "ClassType<Holder<IShape>>")]
+    [Arguments("class, IShape", "Square", "ClassType<Holder<IShape>>")]
+    [Arguments("Square", "Square", "ClassType<Holder<Square>>")]
+    [Arguments("struct, IShape", "Dot", "ClassType<Holder<IShape>>")]
     public async Task ConstrainedParameter_ErasesToAnAcceptedArgument(
         string constraint,
+        string argument,
         string descriptorType
     )
     {
@@ -33,6 +36,12 @@ public class ConstrainedDescriptorArgumentTests
             }
 
             [Transpile]
+            public struct Dot : IShape
+            {
+                public double Area() => 0;
+            }
+
+            [Transpile]
             public class Holder<T> where T : {{constraint}}
             {
                 public string Kind() => typeof(T).Name;
@@ -41,9 +50,9 @@ public class ConstrainedDescriptorArgumentTests
             [Transpile]
             public static class Probes
             {
-                public static string Name() => typeof(Holder<Square>).Name;
+                public static string Name() => typeof(Holder<{{argument}}>).Name;
 
-                public static bool Is(object o) => o is Holder<Square>;
+                public static bool Is(object o) => o is Holder<{{argument}}>;
             }
             """
         );
