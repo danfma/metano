@@ -277,6 +277,14 @@ internal sealed class RuntimeQuestionScanner
             case IDefaultValueOperation defaultValue when HasZeroValueFactory(defaultValue):
                 Record(IrRuntimeQuestionKind.StructDefault, defaultValue.Type, operation.Syntax);
                 break;
+            case IDefaultValueOperation
+            {
+                Type: INamedTypeSymbol { IsValueType: true } defaultedStruct
+            }:
+                // A reified generic struct's zero value reads each argument's
+                // descriptor default, as its construction does (#851).
+                RecordReifiedNewArguments(defaultedStruct, operation.Syntax);
+                break;
             case IInvocationOperation invocation:
                 InspectInvocation(invocation);
                 break;

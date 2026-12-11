@@ -147,7 +147,11 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private void ReportUnsetStructFields(SyntaxNode syntax, ITypeSymbol type)
     {
-        var unset = DefaultValuePolicy.UnsetFieldsOf(type, MapElementType);
+        var unset = DefaultValuePolicy.UnsetFieldsOf(
+            type,
+            MapElementType,
+            ReifiedTypeParameterNamesOf(type)
+        );
 
         if (unset.Count == 0)
             return;
@@ -163,6 +167,17 @@ public sealed partial class IrExpressionExtractor
             )
         );
     }
+
+    /// <summary>
+    /// The type parameters <paramref name="type"/> reifies, or <c>null</c> when it
+    /// reifies none: its zero value fills fields of these types from the reified
+    /// arguments (#851).
+    /// </summary>
+    private IReadOnlySet<string>? ReifiedTypeParameterNamesOf(ITypeSymbol type) =>
+        type is INamedTypeSymbol named
+        && _context.ReifiedTypeAnalysis.ReifiedParametersOf(named) is { Count: > 0 } reified
+            ? reified.Select(parameter => parameter.Name).ToHashSet()
+            : null;
 
     private static void ReportUnrepresentableDefaultLiteral(SyntaxNode syntax, ITypeSymbol type) =>
         ExtractionDiagnostics.Report(

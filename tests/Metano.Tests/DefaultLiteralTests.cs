@@ -167,14 +167,15 @@ public class DefaultLiteralTests
     }
 
     /// <summary>
-    /// <c>new S()</c> stands for <c>default(S)</c> with the struct's type
-    /// arguments; a field whose type has no default (a type parameter, a
-    /// tuple) whose type in the constructed struct is a value type is left
-    /// undefined, so the literal still reports MS0001; one whose constructed
-    /// type is a reference type (<c>ZBoxed&lt;string?&gt;</c>) has its <c>null</c>.
+    /// A struct that stores a type parameter in a field reifies it (#851), so
+    /// its default literal builds the zero value through <c>$default</c> with
+    /// the type arguments (the field takes the argument's own default, or
+    /// <c>null</c> for a reference type such as <c>ZBoxed&lt;string?&gt;</c>)
+    /// and reports nothing; a struct without one still stands for
+    /// <c>new S()</c>.
     /// </summary>
     [Test]
-    public async Task StructDefaultWithAnUnsetField_KeepsItsTypeArgumentsAndReports()
+    public async Task StructDefaultWithATypeParameterField_ReifiesItsTypeArguments()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Types
@@ -201,14 +202,17 @@ public class DefaultLiteralTests
 
         var holder = files["holder.ts"];
 
-        await Assert.That(holder).Contains("const a = new ZGen<number>();");
+        await Assert.That(holder).Contains("const a = ZGen.$default<number>([Int32Type]);");
+
+        await Assert
+            .That(holder)
+            .Contains("const b = ZBoxed.$default<string | null>([StringType]);");
+
         await Assert.That(holder).Contains("const z = new ZOdd();");
         await Assert.That(files["z-odd.ts"]).Contains("this.id = UUID.empty;");
         await Assert.That(files["z-odd.ts"]).Contains("this.c = \"\\u0000\";");
 
-        await Assert
-            .That(Warnings(diagnostics))
-            .IsEquivalentTo(["'default(ZGen<int>)' has no target default for field 'Value'."]);
+        await Assert.That(Warnings(diagnostics)).IsEmpty();
     }
 
     private static IEnumerable<string> Warnings(IEnumerable<MetanoDiagnostic> diagnostics) =>

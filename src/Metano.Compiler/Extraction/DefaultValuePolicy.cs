@@ -55,11 +55,14 @@ internal static class DefaultValuePolicy
     /// parameter, a <c>DateTime</c>, a tuple, a struct that declares a
     /// constructor) while the field's type in <paramref name="structType"/> is a
     /// value type, whose C# default is not <c>null</c>. A field of a reference
-    /// type (<c>ZBoxed&lt;string&gt;.Value</c>) has the <c>null</c> default either way.
+    /// type (<c>ZBoxed&lt;string&gt;.Value</c>) has the <c>null</c> default either way,
+    /// and a field typed by one of <paramref name="reifiedTypeParameters"/> takes its
+    /// default from the type argument's descriptor.
     /// </summary>
     public static IReadOnlyList<string> UnsetFieldsOf(
         ITypeSymbol structType,
-        Func<ITypeSymbol, IrTypeRef> mapType
+        Func<ITypeSymbol, IrTypeRef> mapType,
+        IReadOnlySet<string>? reifiedTypeParameters = null
     ) =>
         [
             .. structType
@@ -67,12 +70,25 @@ internal static class DefaultValuePolicy
                 .OfType<IFieldSymbol>()
                 .Where(field => !field.IsStatic && !field.IsConst)
                 .Where(field => HoldsAValue(field.Type))
+                .Where(field => !IsTypedByReifiedParameter(field, reifiedTypeParameters))
                 .Where(field =>
                     IrDefaultValues.KindOf(mapType(field.OriginalDefinition.Type))
                     is IrDefaultValueKind.None
                 )
                 .Select(field => field.AssociatedSymbol?.Name ?? field.Name),
         ];
+
+    /// <summary>
+    /// A field typed by a type parameter the struct reifies: its zero value reads
+    /// the field's default from the type argument's descriptor (#851).
+    /// </summary>
+    private static bool IsTypedByReifiedParameter(
+        IFieldSymbol field,
+        IReadOnlySet<string>? reifiedTypeParameters
+    ) =>
+        reifiedTypeParameters is not null
+        && field.OriginalDefinition.Type is ITypeParameterSymbol held
+        && reifiedTypeParameters.Contains(held.Name);
 
     private static bool HoldsAValue(ITypeSymbol type) =>
         type.IsValueType || type is ITypeParameterSymbol { IsReferenceType: false };

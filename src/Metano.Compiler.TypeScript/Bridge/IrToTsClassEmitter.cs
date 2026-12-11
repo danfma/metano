@@ -1616,7 +1616,8 @@ internal sealed class IrToTsClassEmitter(
                                         ),
                                         Optional: true
                                     ),
-                                    "default"
+                                    "default",
+                                    Optional: true
                                 ),
                                 [],
                                 Optional: true

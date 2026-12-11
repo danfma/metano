@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -74,6 +75,10 @@ public sealed class ReifiedTypeParameterAnalysis
         private readonly List<IMethodSymbol> _allMethods = [];
         private readonly List<INamedTypeSymbol> _allGenericTypes = [];
         private readonly HashSet<ISymbol> _unreifiableSites = new(SymbolEqualityComparer.Default);
+        private readonly Dictionary<
+            INamedTypeSymbol,
+            IReadOnlySet<ITypeParameterSymbol>
+        > _zeroValueParameters = new(SymbolEqualityComparer.Default);
         private readonly HashSet<IMethodSymbol> _jsCallableConversions = new(
             SymbolEqualityComparer.Default
         );
@@ -281,11 +286,6 @@ public sealed class ReifiedTypeParameterAnalysis
                     case LiteralExpressionSyntax literal
                         when literal.IsKind(SyntaxKind.DefaultLiteralExpression):
                     {
-                        // Local-function lowering must describe the runtime default, not
-                        // merely its erased return type. Leave lambda-only legacy shapes alone.
-                        if (!node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any())
-                            break;
-
                         var typeInfo = model.GetTypeInfo(node);
 
                         var defaultType =
@@ -293,25 +293,32 @@ public sealed class ReifiedTypeParameterAnalysis
                                 ? typeInfo.Type
                                 : typeInfo.ConvertedType;
 
-                        if (defaultType is ITypeParameterSymbol { IsReferenceType: false })
+                        if (defaultType is INamedTypeSymbol { IsValueType: true } namedDefault)
+                        {
+                            // A struct's zero value fills its type-parameter fields from
+                            // the reified arguments (#851), as `new` does.
+                            RecordZeroValueTriggers(namedDefault);
+
+                            if (namedDefault.IsGenericType)
+                            {
+                                _newEdges.Add(
+                                    new NewEdge(currentOwner, namedDefault, node.GetLocation())
+                                );
+                            }
+                        }
+                        // Local-function lowering must describe the runtime default, not
+                        // merely its erased return type. Leave lambda-only legacy shapes
+                        // alone.
+                        else if (
+                            defaultType is ITypeParameterSymbol { IsReferenceType: false }
+                            && IsInsideLocalFunction(node)
+                        )
                         {
                             RecordTypeTrigger(
                                 defaultType,
                                 currentOwner,
                                 node.GetLocation(),
                                 isNewConstraint: false
-                            );
-                        }
-                        else if (
-                            defaultType is INamedTypeSymbol
-                            {
-                                IsValueType: true,
-                                IsGenericType: true
-                            } namedDefault
-                        )
-                        {
-                            _newEdges.Add(
-                                new NewEdge(currentOwner, namedDefault, node.GetLocation())
                             );
                         }
 
@@ -502,6 +509,93 @@ public sealed class ReifiedTypeParameterAnalysis
 
             return fallback;
         }
+
+        private static bool IsInsideLocalFunction(SyntaxNode node) =>
+            node.Ancestors().OfType<LocalFunctionStatementSyntax>().Any();
+
+        /// <summary>
+        /// Reifies the type parameters whose C# default a struct's zero value needs
+        /// (#851): those it stores in an instance field (auto-property backing
+        /// fields included) and those it passes to a nested struct field that needs
+        /// them in turn. Returns that set, memoized per struct definition; a struct
+        /// with no runtime class (<c>[PlainObject]</c>, <c>[JsTuple]</c>, ambient or
+        /// imported) or from another assembly needs none.
+        /// </summary>
+        private IReadOnlySet<ITypeParameterSymbol> RecordZeroValueTriggers(
+            INamedTypeSymbol structType
+        )
+        {
+            var definition = structType.OriginalDefinition;
+
+            if (_zeroValueParameters.TryGetValue(definition, out var known))
+                return known;
+
+            var needed = new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+            _zeroValueParameters[definition] = needed;
+
+            if (!HasZeroValueFactory(definition))
+                return needed;
+
+            foreach (var field in InstanceFieldsOf(definition))
+            {
+                foreach (var parameter in ZeroValueParametersOf(field.Type, definition))
+                {
+                    if (!needed.Add(parameter))
+                        continue;
+
+                    var declaration = DeclarationOf(field);
+                    RecordTypeTrigger(parameter, field, declaration, isNewConstraint: false);
+                }
+            }
+
+            return needed;
+        }
+
+        private bool HasZeroValueFactory(INamedTypeSymbol definition) =>
+            !definition.DeclaringSyntaxReferences.IsEmpty
+            && IrTypeRefMapper.IsStructWithRuntimeClass(definition, _target);
+
+        private static IEnumerable<IFieldSymbol> InstanceFieldsOf(INamedTypeSymbol definition) =>
+            definition
+                .GetMembers()
+                .OfType<IFieldSymbol>()
+                .Where(field => field is { IsStatic: false, IsConst: false });
+
+        private static Location DeclarationOf(IFieldSymbol field) =>
+            (field.AssociatedSymbol ?? field).Locations.FirstOrDefault() ?? Location.None;
+
+        /// <summary>
+        /// The type parameters of <paramref name="owner"/> whose default a field of
+        /// <paramref name="fieldType"/> needs: the parameter itself, or the ones a
+        /// nested generic struct field receives at positions it reifies.
+        /// </summary>
+        private IEnumerable<ITypeParameterSymbol> ZeroValueParametersOf(
+            ITypeSymbol fieldType,
+            INamedTypeSymbol owner
+        )
+        {
+            if (fieldType is ITypeParameterSymbol parameter)
+                return IsOwnValueParameter(parameter, owner) ? [parameter] : [];
+
+            if (fieldType is not INamedTypeSymbol { IsValueType: true, IsGenericType: true } nested)
+                return [];
+
+            var nestedNeeded = RecordZeroValueTriggers(nested);
+
+            return nested
+                .OriginalDefinition.TypeParameters.Zip(nested.TypeArguments)
+                .Where(pair => nestedNeeded.Contains(pair.First))
+                .Select(pair => pair.Second)
+                .OfType<ITypeParameterSymbol>()
+                .Where(argument => IsOwnValueParameter(argument, owner));
+        }
+
+        private static bool IsOwnValueParameter(
+            ITypeParameterSymbol parameter,
+            INamedTypeSymbol owner
+        ) =>
+            !parameter.IsReferenceType
+            && SymbolEqualityComparer.Default.Equals(parameter.DeclaringType, owner);
 
         private void RecordTypeTrigger(
             ITypeSymbol? type,
@@ -869,7 +963,7 @@ public sealed class ReifiedTypeParameterAnalysis
                                 new MetanoDiagnostic(
                                     MetanoDiagnosticSeverity.Warning,
                                     DiagnosticCodes.ReifiedParameterOnInteropSurface,
-                                    $"Generic class '{type.Name}' gains a hidden '$typeArgs' constructor parameter for reified type arguments; JS callers may pass UnknownType.",
+                                    $"Generic {(type.TypeKind == TypeKind.Struct ? "struct" : "class")} '{type.Name}' gains a hidden '$typeArgs' constructor parameter for reified type arguments; JS callers may pass UnknownType.",
                                     ctorLoc
                                 )
                             );
