@@ -197,12 +197,14 @@ internal sealed class IrToTsClassEmitter(
         UninitializedValueStorageDiagnostics.Report(type, ir, _context.ReportDiagnostic);
         EventDiagnostics.Report(type, _context.ReportDiagnostic);
 
+        var memberLowerings = new ClassMemberLowerings(ctorLowering, instanceLowering);
+
         EmitClassMembers(
             ir,
             PromotedNamesDeclaredByConstructor(ir.Constructor, promotedMemberDeclaration),
             classMembers,
             keepsBaseMessage,
-            ctorLowering,
+            memberLowerings,
             typeInitializer
         );
 
@@ -466,7 +468,7 @@ internal sealed class IrToTsClassEmitter(
         IReadOnlySet<string> promotedNames,
         List<TsClassMember> classMembers,
         bool keepsBaseMessage,
-        IrToTsBridgeContext lowering,
+        ClassMemberLowerings lowerings,
         TypeInitializerLowering typeInitializer
     )
     {
@@ -474,13 +476,13 @@ internal sealed class IrToTsClassEmitter(
         {
             if (IsStoredByTheConstructor(irMember))
             {
-                ConstructorScopeAliases.InScope(lowering.ShadowedImports, () =>
+                ConstructorScopeAliases.InScope(lowerings.Constructor.ShadowedImports, () =>
                     EmitClassMember(
                         irMember,
                         promotedNames,
                         classMembers,
                         keepsBaseMessage,
-                        lowering,
+                        lowerings.Constructor,
                         typeInitializer
                     )
                 );
@@ -492,11 +494,36 @@ internal sealed class IrToTsClassEmitter(
                     promotedNames,
                     classMembers,
                     keepsBaseMessage,
-                    OutsideTheConstructorScope(lowering),
+                    lowerings.For(irMember),
                     typeInitializer
                 );
             }
         }
+    }
+
+    /// <summary>
+    /// The lowerings a class's data members read in: <see cref="Constructor"/>
+    /// for the members the constructor stores, which read a reified class type
+    /// parameter from its <c>$typeArgs</c> parameter, and <see cref="Instance"/>
+    /// for the code the instance runs later, which reads it from the class's
+    /// type-argument slot, as instance methods do.
+    /// </summary>
+    private sealed record ClassMemberLowerings(
+        IrToTsBridgeContext Constructor,
+        IrToTsBridgeContext Instance
+    )
+    {
+        /// <summary>
+        /// The lowering of <paramref name="member"/>, an accessor with a body or
+        /// a static member, with no constructor-scope import shadowing: the
+        /// instance lowering, which reads the class's type-argument slot, for an
+        /// instance member. A static member keeps the constructor lowering, a
+        /// known gap: a static accessor or initializer has no slot to read, and
+        /// its <c>typeof(T)</c> still fails <c>tsc</c> on <c>$typeArgs</c>
+        /// instead of reporting a diagnostic.
+        /// </summary>
+        public IrToTsBridgeContext For(IrMemberDeclaration member) =>
+            OutsideTheConstructorScope(member.IsStatic ? Constructor : Instance);
     }
 
     /// <summary>
