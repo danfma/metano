@@ -1,7 +1,9 @@
-// Declarative BCL → JavaScript mappings for System.StringComparer (#687): the ordinal
-// comparers are the `StringComparer` runtime singletons, which a Dictionary<string, V>, a
-// HashSet<string> or a sort takes as its comparer. The culture-sensitive comparers
-// (CurrentCulture, InvariantCulture, ...) have no counterpart and stay unmapped.
+// Declarative BCL → JavaScript mappings for the comparers.
+//
+// System.StringComparer (#687): the ordinal comparers are the `StringComparer` runtime
+// singletons, which a Dictionary<string, V>, a HashSet<string> or a sort takes as its
+// comparer. The culture-sensitive comparers (CurrentCulture, InvariantCulture, ...) have no
+// counterpart and stay unmapped.
 
 using Metano.Annotations;
 
@@ -36,4 +38,22 @@ using Metano.Annotations;
     nameof(IComparable.CompareTo),
     JsTemplate = "comparableCompareTo($this, $0)",
     RuntimeImports = "comparableCompareTo"
+)]
+
+// `Comparer<T>.Default` and `Comparer<T>.Create(comparison)` (#845): the runtime's default
+// comparer, the order `Sort` and the sorted collections already use, and a comparer that
+// wraps the comparison. In a type position `Comparer<T>` is the runtime `IComparer<T>`, as
+// `EqualityComparer<T>` is `IEqualityComparer<T>`.
+
+[assembly: MapProperty(
+    typeof(Comparer<>),
+    nameof(Comparer<int>.Default),
+    JsTemplate = "defaultComparerFor()",
+    RuntimeImports = "defaultComparerFor"
+)]
+[assembly: MapMethod(
+    typeof(Comparer<>),
+    nameof(Comparer<int>.Create),
+    JsTemplate = "createComparer($0)",
+    RuntimeImports = "createComparer"
 )]
