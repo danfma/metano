@@ -26,10 +26,10 @@ internal sealed class RuntimeQuestionScanner
 {
     private readonly Dictionary<SyntaxTree, SemanticModel> _semanticModels = [];
     private readonly Compilation _compilation;
+    private readonly bool _assemblyWideTranspile;
     private readonly TargetLanguage _target;
     private readonly OverloadGroupingPolicy _groupingPolicy;
     private readonly GeneratedSourceTrees _generatedSources;
-    private readonly bool _assemblyWideTranspile;
 
     private readonly DeclarativeMappingRegistry _mappings;
     private readonly Analysis.ReifiedTypeAnalysisResult _reifiedTypeAnalysis;
@@ -97,7 +97,8 @@ internal sealed class RuntimeQuestionScanner
 
     /// <summary>
     /// A type the targets emit: transpilable under the same assembly-wide rule for a
-    /// nested type as for a top-level one (#914), and not ignored for this target.
+    /// nested type as for a top-level one (#914), not ignored for this target, and
+    /// not made only of generated code.
     /// </summary>
     private bool IsScannedType(INamedTypeSymbol type) =>
         SymbolHelper.IsTranspilable(type, _assemblyWideTranspile, _compilation.Assembly)
@@ -105,15 +106,23 @@ internal sealed class RuntimeQuestionScanner
         && !_generatedSources.DeclaresOnlyGeneratedCode(type);
 
     /// <summary>
-    /// A C# 14 <c>extension(R r) { … }</c> block of a scanned static class: an
-    /// unnamed nested type that no <c>[Transpile]</c> can mark, whose members the
-    /// targets emit with the class.
+    /// A nested type of a scanned type that the targets emit: a scanned type, or a
+    /// C# 14 <c>extension(R r) { … }</c> block, an unnamed nested type that no
+    /// <c>[Transpile]</c> can mark and whose members the targets emit with their
+    /// static class.
     /// </summary>
-    private static bool IsExtensionBlock(INamedTypeSymbol nested) => nested.IsExtension;
+    private bool IsScannedNestedType(INamedTypeSymbol nested) =>
+        IsScannedType(nested) || nested.IsExtension;
 
-    private bool IsScannedMember(ISymbol member) =>
+    /// <summary>
+    /// A member of a scanned type that the targets emit: not ignored for this
+    /// target, not generated, and public when it sits in an extension block, since
+    /// the targets emit only an extension block's public members.
+    /// </summary>
+    private bool IsScannedMember(INamedTypeSymbol type, ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
-        && !_generatedSources.DeclaresOnlyGeneratedCode(member);
+        && !_generatedSources.DeclaresOnlyGeneratedCode(member)
+        && (!type.IsExtension || member.DeclaredAccessibility == Accessibility.Public);
 
     private void ScanType(INamedTypeSymbol type)
     {
@@ -125,7 +134,7 @@ internal sealed class RuntimeQuestionScanner
                 RecordCollectionBase(type.BaseType, location);
         }
 
-        foreach (var member in type.GetMembers().Where(IsScannedMember))
+        foreach (var member in type.GetMembers().Where(member => IsScannedMember(type, member)))
             ScanMember(member);
 
         RecordOverloadParameters(type);
@@ -133,7 +142,7 @@ internal sealed class RuntimeQuestionScanner
 
         foreach (var nested in type.GetTypeMembers())
         {
-            if (IsScannedType(nested) || IsExtensionBlock(nested))
+            if (IsScannedNestedType(nested))
                 ScanType(nested);
         }
     }

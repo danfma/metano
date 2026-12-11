@@ -53,8 +53,8 @@ public struct GsdHolder<X>
 /// <c>TranspileAssembly</c> covers them) whose static members read
 /// <c>default</c> (#914): each declares the <c>$default</c> they call, so the
 /// module loads. The hosts are internal on purpose: a public type of this
-/// <c>[EmitPackage]</c> package gets its descriptor, and with it a
-/// <c>$default</c>, whatever reads it, which hid the missing scan.
+/// <c>[EmitPackage]</c> package gets its descriptor (and a <c>$default</c>)
+/// whether or not anything reads it, which masked the missing scan.
 /// <see cref="GsdGenericHost{T}"/> checks the same inside a generic class.
 /// </summary>
 internal class GsdHost
@@ -64,9 +64,9 @@ internal class GsdHost
         public int Count;
         public U Own;
 
-        public static Opt<U> None => default;
-
         public static readonly Opt<U> Empty = default;
+
+        public static Opt<U> None => default;
     }
 
     public struct Point

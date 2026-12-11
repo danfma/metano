@@ -3,17 +3,18 @@ using Metano.Compiler.Diagnostics;
 namespace Metano.Tests;
 
 /// <summary>
-/// Under <c>[assembly: TranspileAssembly]</c>, a type nested without a
-/// <c>[Transpile]</c> of its own is emitted, so the runtime questions its code asks
-/// reach their descriptors as a top-level type's do (#914): a type test of an
-/// interface, a <c>typeof</c> and a pattern over an enum. So are the members of a
-/// C# 14 extension block, an unnamed nested type that no <c>[Transpile]</c> marks.
-/// Before #914 the type test failed the compile with the internal error that the
-/// scan and the bridge disagree (spec 011 D29), and a struct default read there
-/// called a <c>$default</c> the struct did not declare.
+/// The runtime-question scan covers the code of every nested type the targets emit
+/// (#914). Before the fix, a type test in such code failed the compile with the
+/// internal error that the scan and the bridge disagree (spec 011 D29).
 /// </summary>
 public class NestedTypeRuntimeQuestionTests
 {
+    /// <summary>
+    /// Under <c>[assembly: TranspileAssembly]</c>, a type nested without a
+    /// <c>[Transpile]</c> of its own is emitted, so its type test of an interface,
+    /// its <c>typeof</c> and its pattern over an enum reach their descriptors as a
+    /// top-level type's do.
+    /// </summary>
     [Test]
     public async Task NestedTypeWithoutTranspile_UnderTranspileAssembly_ReachesItsDescriptors()
     {
@@ -67,6 +68,12 @@ public class NestedTypeRuntimeQuestionTests
             .IsEqualTo("True|False|Square|High");
     }
 
+    /// <summary>
+    /// A C# 14 extension block is an unnamed nested type that no <c>[Transpile]</c>
+    /// marks, even without <c>[assembly: TranspileAssembly]</c>. Its members' type
+    /// test reaches the interface's descriptor, and a struct default read in a member
+    /// calls a <c>$default</c> the struct declares.
+    /// </summary>
     [Test]
     public async Task ExtensionBlockOfTranspiledClass_ReachesItsDescriptorsAndDefaults()
     {
@@ -122,5 +129,51 @@ public class NestedTypeRuntimeQuestionTests
             """;
 
         await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True|False|0");
+    }
+
+    /// <summary>
+    /// The targets emit only an extension block's public members, so reflection no
+    /// descriptor answers in a private or internal one reports nothing.
+    /// </summary>
+    [Test]
+    public async Task NonPublicExtensionBlockMember_IsNotScanned()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using System.Collections.Generic;
+
+            [Transpile]
+            public static class Ext
+            {
+                extension(object o)
+                {
+                    private Type Hidden => typeof(List<>);
+
+                    internal Type Internal => typeof(Dictionary<,>);
+
+                    public bool IsText => o is string;
+                }
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static string Run() => $"{"x".IsText}|{1.IsText}";
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedReflection))
+            .IsEmpty();
+
+        var driver = """
+            import { Use } from './use.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True|False");
     }
 }

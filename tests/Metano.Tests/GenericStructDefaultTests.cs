@@ -1072,8 +1072,8 @@ public class GenericStructDefaultTests
             public struct Opt<U>
             {
                 public U V;
-                public static Opt<U> None => default;
                 public static readonly Opt<U> Empty = default;
+                public static Opt<U> None => default;
             }
 
             public class Mid
@@ -1111,8 +1111,8 @@ public class GenericStructDefaultTests
             public struct Opt<U>
             {
                 public U V;
-                public static Opt<U> None => default;
                 public static readonly Opt<U> Empty = default;
+                public static Opt<U> None => default;
             }
         }
 
@@ -1121,8 +1121,8 @@ public class GenericStructDefaultTests
             public struct Opt<U>
             {
                 public U V;
-                public static Opt<U> None => default;
                 public static readonly Opt<U> Empty = default;
+                public static Opt<U> None => default;
             }
         }
 
@@ -1155,8 +1155,18 @@ public class GenericStructDefaultTests
         var nc = files["nc.ts"];
 
         await Assert.That(nc).Contains("static $default(): NC$Point {");
-        await Assert.That(files["outer.ts"]).Contains("static $default<T, U>(");
-        await Assert.That(files["od.ts"]).Contains("static $default<T, U>(");
+
+        await Assert
+            .That(files["outer.ts"])
+            .Contains(
+                "static $default<T, U>($typeArgs?: readonly [RuntimeType<T>, RuntimeType<U>]): Outer$Opt<T, U> {"
+            );
+
+        await Assert
+            .That(files["od.ts"])
+            .Contains(
+                "static $default<T, U>($typeArgs?: readonly [RuntimeType<T>, RuntimeType<U>]): OD$Opt<T, U> {"
+            );
 
         foreach (var owner in new[] { "NC$Opt", "NC$Mid$Deep", "NC$Secret" })
         {
