@@ -21,6 +21,20 @@ internal static class DefaultTextSites
                 ContainingType.SpecialType: SpecialType.System_String,
             };
 
+    /// <summary>
+    /// <c>string.Concat&lt;T&gt;(IEnumerable&lt;T&gt;)</c>, which lowers like
+    /// <c>string.Join&lt;T&gt;("", values)</c> (#879): each element prints its default text.
+    /// </summary>
+    public static bool IsGenericConcat(IMethodSymbol? method) =>
+        method
+            is {
+                Name: "Concat",
+                IsStatic: true,
+                IsGenericMethod: true,
+                Parameters.Length: 1,
+                ContainingType.SpecialType: SpecialType.System_String,
+            };
+
     public static DefaultTextSite Classify(IOperation? site) =>
         site switch
         {

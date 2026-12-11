@@ -368,6 +368,30 @@ public static class StringProbes
             + 5.ToString().PadLeft(3, '0');
     }
 
+    public static string Concat()
+    {
+        string? none = null;
+        object boxed = true;
+        IEnumerable<string> parts = new List<string> { "x", "y" };
+        return string.Concat("a", "b")
+            + "|"
+            + string.Concat("a", none, "c")
+            + "|"
+            + string.Concat("a", "b", "c", "d")
+            + "|"
+            + string.Concat(parts)
+            + "|"
+            + string.Concat(new[] { "p", null, "q" })
+            + "|"
+            + string.Concat(1, boxed)
+            + "|"
+            + string.Concat(1, true, 2.5, "s", 'c')
+            + "|"
+            + string.Concat(new List<int> { 1, 2, 3 })
+            + "|"
+            + string.Concat(new[] { false, true });
+    }
+
     public static string Lambdas()
     {
         var xs = new[] { "apple", "Banana", null };
