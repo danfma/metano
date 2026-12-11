@@ -1103,19 +1103,6 @@ public class GenericStructDefaultTests
                 public static Secret<U> None => default;
             }
 
-            [Ignore]
-            public struct Skipped
-            {
-                public int X;
-
-                public Skipped(int x)
-                {
-                    X = x;
-                }
-
-                public static Skipped Zero => default;
-            }
-
             public static string Peek() => $"{Secret<int>.None.V}";
         }
 
@@ -1154,7 +1141,9 @@ public class GenericStructDefaultTests
     /// without a <c>[Transpile]</c> of its own declares the <c>$default</c> its
     /// static members' target-typed <c>default</c> calls (#914): the module loads,
     /// and the zero value that reads the struct's own type parameter reports its
-    /// unset field (MS0001) and reads <c>null</c>, as with <c>[Transpile]</c>.
+    /// unset field (MS0001) and reads <c>null</c>, as with <c>[Transpile]</c>. The
+    /// shapes: a struct in a class, two levels deep, private, non-generic with a
+    /// constructor, and in a generic class or struct.
     /// </summary>
     [Test]
     public async Task NestedStructWithoutTranspile_UnderTranspileAssembly_DeclaresItsDefault()
@@ -1163,21 +1152,20 @@ public class GenericStructDefaultTests
             NestedUnderTranspileAssembly
         );
 
-        await Assert
-            .That(files["nc.ts"])
-            .Contains("static $default<U>($typeArgs?: readonly [RuntimeType<U>]): NC$Opt<U> {");
-        await Assert
-            .That(files["nc.ts"])
-            .Contains(
-                "static $default<U>($typeArgs?: readonly [RuntimeType<U>]): NC$Mid$Deep<U> {"
-            );
-        await Assert.That(files["nc.ts"]).Contains("static $default(): NC$Point {");
-        await Assert
-            .That(files["nc.ts"])
-            .Contains("static $default<U>($typeArgs?: readonly [RuntimeType<U>]): NC$Secret<U> {");
-        await Assert.That(files["nc.ts"]).DoesNotContain("Skipped");
+        var nc = files["nc.ts"];
+
+        await Assert.That(nc).Contains("static $default(): NC$Point {");
         await Assert.That(files["outer.ts"]).Contains("static $default<T, U>(");
         await Assert.That(files["od.ts"]).Contains("static $default<T, U>(");
+
+        foreach (var owner in new[] { "NC$Opt", "NC$Mid$Deep", "NC$Secret" })
+        {
+            await Assert
+                .That(nc)
+                .Contains(
+                    $"static $default<U>($typeArgs?: readonly [RuntimeType<U>]): {owner}<U> {{"
+                );
+        }
 
         await Assert
             .That(

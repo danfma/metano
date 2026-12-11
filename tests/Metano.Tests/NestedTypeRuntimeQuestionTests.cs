@@ -6,7 +6,11 @@ namespace Metano.Tests;
 /// Under <c>[assembly: TranspileAssembly]</c>, a type nested without a
 /// <c>[Transpile]</c> of its own is emitted, so the runtime questions its code asks
 /// reach their descriptors as a top-level type's do (#914): a type test of an
-/// interface, a <c>typeof</c> and a pattern over an enum.
+/// interface, a <c>typeof</c> and a pattern over an enum. So are the members of a
+/// C# 14 extension block, an unnamed nested type that no <c>[Transpile]</c> marks.
+/// Before #914 the type test failed the compile with the internal error that the
+/// scan and the bridge disagree (spec 011 D29), and a struct default read there
+/// called a <c>$default</c> the struct did not declare.
 /// </summary>
 public class NestedTypeRuntimeQuestionTests
 {
@@ -61,5 +65,62 @@ public class NestedTypeRuntimeQuestionTests
         await Assert
             .That(await Support.BunTestRunner.Run(files, driver))
             .IsEqualTo("True|False|Square|High");
+    }
+
+    [Test]
+    public async Task ExtensionBlockOfTranspiledClass_ReachesItsDescriptorsAndDefaults()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public interface IShape { }
+
+            [Transpile]
+            public class Square : IShape { }
+
+            [Transpile]
+            public struct Point
+            {
+                public int X;
+
+                public Point(int x)
+                {
+                    X = x;
+                }
+            }
+
+            [Transpile]
+            public static class Ext
+            {
+                extension(object o)
+                {
+                    public bool IsShape => o is IShape;
+
+                    public Point Origin => default;
+                }
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static string Run() =>
+                    $"{new Square().IsShape}|{"x".IsShape}|{"x".Origin.X}";
+            }
+            """
+        );
+
+        await Assert.That(files["point.ts"]).Contains("static $default(): Point {");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var driver = """
+            import { Use } from './use.ts';
+
+            console.log(Use.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True|False|0");
     }
 }

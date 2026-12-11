@@ -29,6 +29,7 @@ internal sealed class RuntimeQuestionScanner
     private readonly TargetLanguage _target;
     private readonly OverloadGroupingPolicy _groupingPolicy;
     private readonly GeneratedSourceTrees _generatedSources;
+    private readonly bool _assemblyWideTranspile;
 
     private readonly DeclarativeMappingRegistry _mappings;
     private readonly Analysis.ReifiedTypeAnalysisResult _reifiedTypeAnalysis;
@@ -38,6 +39,7 @@ internal sealed class RuntimeQuestionScanner
 
     private RuntimeQuestionScanner(
         Compilation compilation,
+        bool assemblyWideTranspile,
         TargetLanguage target,
         GeneratedSourceTrees generatedSources,
         IReadOnlyDictionary<
@@ -50,6 +52,7 @@ internal sealed class RuntimeQuestionScanner
     )
     {
         _compilation = compilation;
+        _assemblyWideTranspile = assemblyWideTranspile;
         _target = target;
         _groupingPolicy = groupingPolicy ?? OverloadGroupingPolicy.For(target);
         _generatedSources = generatedSources;
@@ -74,6 +77,7 @@ internal sealed class RuntimeQuestionScanner
     {
         var scanner = new RuntimeQuestionScanner(
             compilation,
+            assemblyWideTranspile,
             target,
             generatedSources,
             methodMappings,
@@ -84,23 +88,34 @@ internal sealed class RuntimeQuestionScanner
 
         CSharpSourceFrontend.CollectTopLevelTypes(compilation.Assembly.GlobalNamespace, type =>
         {
-            if (scanner.IsScannedType(type, assemblyWideTranspile))
-                scanner.ScanType(type, assemblyWideTranspile);
+            if (scanner.IsScannedType(type))
+                scanner.ScanType(type);
         });
 
         return scanner._questions;
     }
 
-    private bool IsScannedType(INamedTypeSymbol type, bool assemblyWideTranspile) =>
-        SymbolHelper.IsTranspilable(type, assemblyWideTranspile, _compilation.Assembly)
+    /// <summary>
+    /// A type the targets emit: transpilable under the same assembly-wide rule for a
+    /// nested type as for a top-level one (#914), and not ignored for this target.
+    /// </summary>
+    private bool IsScannedType(INamedTypeSymbol type) =>
+        SymbolHelper.IsTranspilable(type, _assemblyWideTranspile, _compilation.Assembly)
         && !SymbolHelper.HasIgnore(type, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(type);
+
+    /// <summary>
+    /// A C# 14 <c>extension(R r) { … }</c> block of a scanned static class: an
+    /// unnamed nested type that no <c>[Transpile]</c> can mark, whose members the
+    /// targets emit with the class.
+    /// </summary>
+    private static bool IsExtensionBlock(INamedTypeSymbol nested) => nested.IsExtension;
 
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(member);
 
-    private void ScanType(INamedTypeSymbol type, bool assemblyWideTranspile)
+    private void ScanType(INamedTypeSymbol type)
     {
         if (type.BaseType is not null)
         {
@@ -118,8 +133,8 @@ internal sealed class RuntimeQuestionScanner
 
         foreach (var nested in type.GetTypeMembers())
         {
-            if (IsScannedType(nested, assemblyWideTranspile))
-                ScanType(nested, assemblyWideTranspile);
+            if (IsScannedType(nested) || IsExtensionBlock(nested))
+                ScanType(nested);
         }
     }
 
