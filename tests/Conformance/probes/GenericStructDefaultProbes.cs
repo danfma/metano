@@ -30,6 +30,24 @@ public struct GsdPoint
     public string? Tag;
 }
 
+/// <summary>
+/// A struct nested in a generic class reads its container's type argument too
+/// (#911): its zero value gives the outer-typed field that argument's default.
+/// </summary>
+public class GsdOuter<T>
+{
+    public struct Inner<U>
+    {
+        public U Own;
+        public T Outer;
+    }
+}
+
+public struct GsdHolder<X>
+{
+    public GsdOuter<X>.Inner<int> Nested;
+}
+
 public static class GenericStructDefaultProbes
 {
     public static string closedArguments()
@@ -60,5 +78,17 @@ public static class GenericStructDefaultProbes
     public static string openArgument() =>
         $"{Open<int>().Held}|{Open<char>().Held == '\0'}|{Open<string>().Held is null}";
 
+    public static string nestedInGenericClass()
+    {
+        var closed = default(GsdOuter<int>.Inner<string>);
+        var holder = default(GsdHolder<long>);
+        var open = OpenInner<double, bool>();
+
+        return $"{closed.Outer}|{closed.Own is null}|{holder.Nested.Outer}|{holder.Nested.Own}"
+            + $"|{open.Outer}|{open.Own}";
+    }
+
     static GsdBox<T> Open<T>() => default(GsdBox<T>);
+
+    static GsdOuter<A>.Inner<B> OpenInner<A, B>() => default(GsdOuter<A>.Inner<B>);
 }

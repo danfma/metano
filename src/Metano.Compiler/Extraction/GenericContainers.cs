@@ -27,6 +27,33 @@ public static class GenericContainers
     public static IReadOnlyList<ITypeSymbol> TypeArgumentsOf(INamedTypeSymbol type) =>
         [.. ContainersOf(type).SelectMany(container => container.TypeArguments)];
 
+    /// <summary>
+    /// The type parameters a declaration of <paramref name="type"/> lowered outside
+    /// its containers declares: those of its generic containers, outermost first,
+    /// then its own.
+    /// </summary>
+    public static IReadOnlyList<ITypeParameterSymbol> DeclaredTypeParametersOf(
+        INamedTypeSymbol type
+    ) => [.. TypeParametersOf(type), .. type.TypeParameters];
+
+    /// <summary>
+    /// The type arguments of the constructed <paramref name="type"/> matching
+    /// <see cref="DeclaredTypeParametersOf"/>: its containers', then its own.
+    /// </summary>
+    public static IReadOnlyList<ITypeSymbol> DeclaredTypeArgumentsOf(INamedTypeSymbol type) =>
+        [.. TypeArgumentsOf(type), .. type.TypeArguments];
+
+    /// <summary>
+    /// Each declared type parameter of the constructed <paramref name="type"/>'s
+    /// definition with its argument (<see cref="DeclaredTypeParametersOf"/>,
+    /// <see cref="DeclaredTypeArgumentsOf"/>).
+    /// </summary>
+    public static IEnumerable<(
+        ITypeParameterSymbol Parameter,
+        ITypeSymbol Argument
+    )> DeclaredParameterArgumentPairsOf(INamedTypeSymbol type) =>
+        DeclaredTypeParametersOf(type.OriginalDefinition).Zip(DeclaredTypeArgumentsOf(type));
+
     private static IEnumerable<INamedTypeSymbol> ContainersOf(INamedTypeSymbol type)
     {
         if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct or TypeKind.Interface))

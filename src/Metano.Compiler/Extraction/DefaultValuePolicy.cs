@@ -154,26 +154,47 @@ internal static class DefaultValuePolicy
         ).Count == 0;
 
     /// <summary>
-    /// The type parameters of a nested struct whose argument, as the enclosing
-    /// struct declares it (<paramref name="declaredNested"/>), is concrete or built
-    /// only from the enclosing struct's <paramref name="describedParameters"/>, and
-    /// has a descriptor that gives a zero value
-    /// (<see cref="RoslynTypeQueries.LacksZeroValueDescriptor"/>).
+    /// The type parameters of a nested struct, its generic containers' included
+    /// (#911), whose argument, as the enclosing struct declares it
+    /// (<paramref name="declaredNested"/>), is concrete or built only from the
+    /// enclosing struct's <paramref name="describedParameters"/>, and has a
+    /// descriptor that gives a zero value
+    /// (<see cref="RoslynTypeQueries.LacksZeroValueDescriptor"/>). A struct with no
+    /// type parameters of its own reads none: its zero value takes no type
+    /// arguments, its containers' included.
     /// </summary>
     private static IReadOnlySet<ITypeParameterSymbol> NestedDescribedParametersOf(
         INamedTypeSymbol nested,
         INamedTypeSymbol declaredNested,
         IReadOnlySet<ITypeParameterSymbol>? describedParameters
-    ) =>
-        nested
-            .OriginalDefinition.TypeParameters.Where(
-                (_, i) =>
-                    !nested.TypeArguments[i].LacksZeroValueDescriptor()
-                    && ReifiedSymbols
-                        .CollectTypeParameters(declaredNested.TypeArguments[i])
-                        .All(tp => describedParameters?.Contains(tp) == true)
-            )
-            .ToHashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+    )
+    {
+        var described = new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+
+        if (nested.TypeParameters.IsEmpty)
+            return described;
+
+        bool IsDescribedNestedArgument(
+            (ITypeParameterSymbol Parameter, ITypeSymbol Argument) pair,
+            ITypeSymbol declaredArgument
+        ) =>
+            !pair.Argument.LacksZeroValueDescriptor()
+            && ReifiedSymbols
+                .CollectTypeParameters(declaredArgument)
+                .All(tp => describedParameters?.Contains(tp) == true);
+
+        var pairs = GenericContainers
+            .DeclaredParameterArgumentPairsOf(nested)
+            .Zip(GenericContainers.DeclaredTypeArgumentsOf(declaredNested));
+
+        foreach (var (pair, declaredArgument) in pairs)
+        {
+            if (IsDescribedNestedArgument(pair, declaredArgument))
+                described.Add(pair.Parameter);
+        }
+
+        return described;
+    }
 
     private static bool HasNonNullDefault(ITypeSymbol type)
     {

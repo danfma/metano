@@ -11,11 +11,18 @@ internal static class IrToTsTypeParameterMapper
     /// outside its container must bind itself (#436), then its own.
     /// </summary>
     public static IReadOnlyList<TsTypeParameter>? ConvertDeclared(IrTypeDeclaration declaration) =>
-        Convert(
-            declaration.ContainerTypeParameters is { } container
-                ? [.. container, .. declaration.TypeParameters ?? []]
-                : declaration.TypeParameters
-        );
+        Convert(DeclaredTypeParametersOf(declaration));
+
+    /// <summary>
+    /// The IR type parameters <see cref="ConvertDeclared"/> converts: the generic
+    /// containers', outermost first, then the declaration's own.
+    /// </summary>
+    public static IReadOnlyList<IrTypeParameter>? DeclaredTypeParametersOf(
+        IrTypeDeclaration declaration
+    ) =>
+        declaration.ContainerTypeParameters is { } container
+            ? [.. container, .. declaration.TypeParameters ?? []]
+            : declaration.TypeParameters;
 
     public static IReadOnlyList<TsTypeParameter>? Convert(
         IReadOnlyList<IrTypeParameter>? typeParameters,
