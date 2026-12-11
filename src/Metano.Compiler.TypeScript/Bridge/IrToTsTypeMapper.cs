@@ -180,14 +180,6 @@ public static class IrToTsTypeMapper
         named is { Name: "Type", Namespace: "System", Origin: null }
         && named.Semantics is null or { IsTranspilable: false };
 
-    private static string RuntimeComparerInterfaceOf(string name) =>
-        name switch
-        {
-            "Comparer" => "IComparer",
-            "EqualityComparer" => "IEqualityComparer",
-            _ => name,
-        };
-
     private static TsType MapNamed(IrNamedTypeRef named, IrToTsTypeOverrides? overrides)
     {
         // BCL exceptions (System.Exception and its non-transpilable
@@ -203,16 +195,11 @@ public static class IrToTsTypeMapper
         // `EqualityComparer<T>` whose `Default` values implement them, are the
         // runtime comparer interfaces (#845).
         if (
-            named is
-            {
-                Namespace: "System.Collections.Generic",
-                Name: "IComparer" or "IEqualityComparer" or "Comparer" or "EqualityComparer",
-                Origin: null,
-                TypeArguments: { Count: 1 } arguments,
-            }
+            BclComparerTypes.IsBclComparerType(named)
+            && named.TypeArguments is { Count: 1 } arguments
         )
             return RuntimeClassType(
-                RuntimeComparerInterfaceOf(named.Name),
+                BclComparerTypes.InterfaceNameOf(named.Name),
                 arguments.Select(argument => Map(argument, overrides)).ToList()
             );
 
