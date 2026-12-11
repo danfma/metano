@@ -160,4 +160,137 @@ public class NullForgivingLiteralTests
         await Assert.That(output).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
     }
+
+    private const string DereferencedStores = """
+        #nullable enable
+
+        [Transpile]
+        public class Node
+        {
+            public Node? Next;
+            public int Value;
+        }
+
+        [Transpile]
+        public class Walker
+        {
+            private Node? _cursor;
+
+            public static int Count(Node start)
+            {
+                var n = 0;
+
+                for (var inferred = start; inferred != null; inferred = inferred.Next)
+                {
+                    n++;
+
+                    if (n > 30)
+                        inferred = null!;
+                }
+
+                return n;
+            }
+
+            public int Field(Node start)
+            {
+                var n = 0;
+
+                for (_cursor = start; _cursor != null; _cursor = _cursor.Next)
+                {
+                    n++;
+
+                    if (n > 30)
+                        _cursor = null!;
+                }
+
+                return n;
+            }
+
+            public static int Typed(Node start)
+            {
+                var n = 0;
+
+                for (Node? typed = start; typed != null; typed = typed.Next)
+                {
+                    n += typed.Value;
+
+                    if (n > 30)
+                        typed = null!;
+                }
+
+                return n;
+            }
+
+            public static int Passed(Node start)
+            {
+                var n = 0;
+
+                for (var passed = start; passed != null; passed = Advance(passed))
+                {
+                    n++;
+
+                    if (n > 30)
+                        passed = null!;
+                }
+
+                return n;
+            }
+
+            public static int Best(Node[] nodes)
+            {
+                Node? best = null!;
+
+                foreach (var node in nodes)
+                {
+                    if (best == null || node.Value > best.Value)
+                        best = node;
+                }
+
+                return best.Value;
+            }
+
+            private static Node? Advance(Node node) => node.Next;
+
+            public void Reset() => _cursor = null!;
+        }
+        """;
+
+    [Test]
+    public async Task NullForgivingStore_ToANullableDestinationThatIsDereferenced_KeepsTheAssertion()
+    {
+        var output = TranspileHelper.Transpile(DereferencedStores)["walker.ts"];
+
+        await Assert
+            .That(output)
+            .Contains(
+                "for (let inferred: Node | null = start; inferred != null; inferred = inferred.next) {"
+            );
+
+        await Assert.That(output).Contains("inferred = null!;");
+        await Assert.That(output).Contains("this._cursor = null!;");
+        await Assert.That(output).Contains("typed = null!;");
+        await Assert.That(output).Contains("passed = null!;");
+        await Assert.That(output).Contains("let best: Node | null = null!;");
+    }
+
+    [Test]
+    public async Task NullForgivingStore_ToANullableDestinationNeverDereferencedThere_StaysBare()
+    {
+        var output = TranspileHelper.Transpile(DereferencedStores)["walker.ts"];
+        var reset = output[output.IndexOf("reset(): void {", StringComparison.Ordinal)..];
+
+        await Assert.That(reset).StartsWith("reset(): void {\n    this._cursor = null;\n");
+    }
+
+    [Test]
+    public async Task NullForgivingStores_ToDereferencedDestinations_TypeCheckStrictly()
+    {
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
+            TranspileHelper.Transpile(DereferencedStores),
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
 }

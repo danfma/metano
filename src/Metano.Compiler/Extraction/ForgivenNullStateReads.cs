@@ -107,7 +107,12 @@ internal static class ForgivenNullStateReads
         ISymbol symbol
     ) => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(expression).Symbol, symbol);
 
-    private static bool UsedAsNonNull(SemanticModel model, ExpressionSyntax read) =>
+    /// <summary>
+    /// Whether <paramref name="read"/> is used where C# needs it non-null: as the
+    /// receiver of a member access or an indexer, or as an argument to a
+    /// parameter declared non-nullable.
+    /// </summary>
+    internal static bool UsedAsNonNull(SemanticModel model, ExpressionSyntax read) =>
         read.Parent switch
         {
             MemberAccessExpressionSyntax access => access.Expression == read,
