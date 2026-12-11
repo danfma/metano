@@ -296,15 +296,30 @@ public static partial class IrToTsExpressionBridge
     private static TsArrayLiteral BuildTypeArgsTuple(
         IReadOnlyList<IrTypeRef> reifiedArgs,
         IrToTsBridgeContext context
+    ) => new([.. reifiedArgs.Select(arg => ReifiedTypeArgumentOf(arg, context))]);
+
+    /// <summary>
+    /// The type-argument tuple a struct's <c>$default</c> takes (#851): a position
+    /// its zero value reads no descriptor from, or whose argument no descriptor
+    /// reaches, reads <c>UnknownType</c>.
+    /// </summary>
+    private static TsArrayLiteral BuildZeroValueTypeArgsTuple(
+        IReadOnlyList<IrTypeRef> typeArguments,
+        IrToTsBridgeContext context
     ) =>
         new([
-            .. reifiedArgs.Select(arg =>
-                TypeParameterTsResolver.ResolveArgument(
-                    arg,
-                    "reified type argument",
-                    context.RuntimeTypes,
-                    context.TypeParameters
-                )
+            .. typeArguments.Select(arg =>
+                arg is IrUnknownTypeRef
+                    ? IrToTsRuntimeTypeReferences.Wildcard()
+                    : ReifiedTypeArgumentOf(arg, context)
             ),
         ]);
+
+    private static TsExpression ReifiedTypeArgumentOf(IrTypeRef arg, IrToTsBridgeContext context) =>
+        TypeParameterTsResolver.ResolveArgument(
+            arg,
+            "reified type argument",
+            context.RuntimeTypes,
+            context.TypeParameters
+        );
 }

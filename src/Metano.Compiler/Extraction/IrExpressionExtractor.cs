@@ -5371,6 +5371,9 @@ public sealed partial class IrExpressionExtractor
         if (typeSymbol is ITypeParameterSymbol tp && _context.ReifiedTypeAnalysis.IsEnabled)
             return new IrNewExpression(MapTypeParameterWithScope(tp, creation), []);
 
+        if (ZeroValueConstructionOf(creation, ctorSymbol) is { } zeroValue)
+            return zeroValue;
+
         var type = typeSymbol is not null
             ? IrTypeRefMapper.Map(typeSymbol, _originResolver, _target)
             : new IrUnknownTypeRef();

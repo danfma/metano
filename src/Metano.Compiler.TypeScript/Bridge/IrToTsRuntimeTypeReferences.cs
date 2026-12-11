@@ -372,7 +372,7 @@ internal static class IrToTsRuntimeTypeReferences
         string.IsNullOrEmpty(named.Namespace) ? named.Name : $"{named.Namespace}.{named.Name}";
 
     /// <summary><c>UnknownType</c>: the descriptor that matches every value (FR-008).</summary>
-    private static TsExpression Wildcard() => new TsRuntimeHelperReference("UnknownType");
+    internal static TsExpression Wildcard() => new TsRuntimeHelperReference("UnknownType");
 
     private static bool IsValueType(IrTypeRef type) =>
         type

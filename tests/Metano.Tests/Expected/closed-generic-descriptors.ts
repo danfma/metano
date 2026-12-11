@@ -28,7 +28,7 @@ export class Box<T> {
 }
 
 // boxes/cell.ts
-import { HashCode, defaultEquals, type ClassType } from "metano-runtime";
+import { HashCode, defaultEquals, type ClassType, type RuntimeType } from "metano-runtime";
 
 let Cell$rt: ClassType<Cell<unknown>> | undefined;
 
@@ -50,8 +50,8 @@ export class Cell<T> {
       typeParameters: ["T"],
       isAbstract: false,
       isValueType: true,
-      default: () => Cell.$default(),
-      create: () => Cell.$default(),
+      default: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+      create: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
       test: (v: unknown): v is Cell<unknown> => v instanceof Cell,
     });
   }
@@ -67,8 +67,8 @@ export class Cell<T> {
     return hc.toHashCode();
   }
 
-  static $default<T>(): Cell<T> {
-    return Object.assign(Object.create(Cell.prototype), { value: null });
+  static $default<T>($typeArgs?: readonly [RuntimeType<T>]): Cell<T> {
+    return Object.assign(Object.create(Cell.prototype), { value: ($typeArgs?.[0]?.default?.() ?? null) });
   }
 }
 
