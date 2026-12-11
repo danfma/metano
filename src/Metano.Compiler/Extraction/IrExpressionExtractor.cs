@@ -1120,16 +1120,10 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrPattern ExtractRelationalPattern(RelationalPatternSyntax rel)
     {
-        var op = rel.OperatorToken.Text switch
-        {
-            "<" => IrRelationalOp.LessThan,
-            "<=" => IrRelationalOp.LessThanOrEqual,
-            ">" => IrRelationalOp.GreaterThan,
-            ">=" => IrRelationalOp.GreaterThanOrEqual,
-            _ => IrRelationalOp.LessThan,
-        };
+        if (StringEnumRelationalPattern(rel) is { } membership)
+            return membership;
 
-        var relational = new IrRelationalPattern(op, Extract(rel.Expression))
+        var relational = new IrRelationalPattern(RelationalOpOf(rel), Extract(rel.Expression))
         {
             ComparesDecimal = IsDecimalComparand(rel.Expression),
         };
@@ -1162,6 +1156,18 @@ public sealed partial class IrExpressionExtractor
             ? ExtractTypePattern(rel, IrTypeRefMapper.Map(narrowed, _originResolver, _target))
             : null;
 
+    private static IrRelationalOp RelationalOpOf(RelationalPatternSyntax rel) =>
+        rel.OperatorToken.Kind() switch
+        {
+            SyntaxKind.LessThanToken => IrRelationalOp.LessThan,
+            SyntaxKind.LessThanEqualsToken => IrRelationalOp.LessThanOrEqual,
+            SyntaxKind.GreaterThanToken => IrRelationalOp.GreaterThan,
+            SyntaxKind.GreaterThanEqualsToken => IrRelationalOp.GreaterThanOrEqual,
+            _ => throw new InvalidOperationException(
+                $"Unexpected relational pattern operator '{rel.OperatorToken.Text}'."
+            ),
+        };
+
     private ITypeSymbol? PatternInputSymbol(PatternSyntax pattern) =>
         _semantic.GetOperation(pattern) is IPatternOperation { InputType: var input }
             ? input
@@ -1171,14 +1177,18 @@ public sealed partial class IrExpressionExtractor
         _semantic.GetOperation(pattern) is IPatternOperation { InputType: var input }
         && input.IsNullableValueType();
 
-    private IrLogicalPattern ExtractBinaryLogicalPattern(BinaryPatternSyntax bin)
+    private IrPattern ExtractBinaryLogicalPattern(BinaryPatternSyntax bin)
     {
+        if (StringEnumCombinedPattern(bin) is { } membership)
+            return membership;
+
         var op = bin.OperatorToken.Text switch
         {
             "and" => IrLogicalOp.And,
             "or" => IrLogicalOp.Or,
             _ => IrLogicalOp.And,
         };
+
         return new IrLogicalPattern(op, ExtractPattern(bin.Left), ExtractPattern(bin.Right));
     }
 

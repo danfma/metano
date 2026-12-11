@@ -118,7 +118,7 @@ public static partial class IrToTsExpressionBridge
         IrToTsBridgeContext context
     ) =>
         BuildConstantPatternTest(
-            value,
+            WidenedToEnum(value, pattern.WidenInputTo),
             equalityOperator,
             pattern.Value,
             pattern.IsNaN,
@@ -162,6 +162,22 @@ public static partial class IrToTsExpressionBridge
             ? DecimalComparison(value, "eq", constant)
             : new TsBinaryExpression(value, equalityOperator, constant);
     }
+
+    /// <summary>
+    /// The input of a <c>[StringEnum]</c> member test, widened to the enum
+    /// (#876): <c>(l as Level) === Level.Low</c>. The member set of a
+    /// relational pattern can name a member an earlier test already excluded,
+    /// and TypeScript rejects a comparison against a member the subject's
+    /// narrowed type no longer holds. A value already asserted or computed by a
+    /// call is not narrowed and stays as it is.
+    /// </summary>
+    private static TsExpression WidenedToEnum(TsExpression value, IrTypeRef? enumType) =>
+        enumType is null || IsUnnarrowed(value)
+            ? value
+            : new TsCastExpression(value, IrToTsTypeMapper.Map(enumType));
+
+    private static bool IsUnnarrowed(TsExpression value) =>
+        value is TsCastExpression or TsCallExpression;
 
     /// <summary>
     /// Lowers one <c>case</c> label of a switch statement that was rewritten to

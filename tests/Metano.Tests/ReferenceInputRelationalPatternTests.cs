@@ -59,6 +59,36 @@ public class ReferenceInputRelationalPatternTests
         await Assert.That(output).Contains("return n > 0;");
     }
 
+    [Test]
+    public async Task IsRelational_OverObject_WithEnumConstant_MatchesOnlyEnumValuesAbove()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            #nullable enable
+            using Metano.Annotations;
+
+            [Transpile, EmitInFile("probes")]
+            public enum Color { Red, Green, Blue }
+
+            [Transpile, EmitInFile("probes")]
+            public static class Patterns
+            {
+                public static bool AboveRed(object? o) => o is > Color.Red;
+            }
+            """
+        );
+
+        var driver = """
+            import { Color, Patterns } from "./probes.ts";
+
+            console.log([null, Color.Red, Color.Blue].map(Patterns.aboveRed).join(","));
+            """;
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files["probes.ts"], driver))
+            .IsEqualTo("false,false,true");
+    }
+
     private static string Transpile(string members) =>
         TranspileHelper.Transpile(
             $$"""
