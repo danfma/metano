@@ -139,6 +139,7 @@ public abstract record IrRuntimeTypeTest
                 OfPrimitive(primitive, staticPrimitive),
                 primitiveType.ExactKind
             ),
+            IrNamedTypeRef named when IsBclComparerClass(named) => new None(),
             IrNamedTypeRef { Semantics: var semantics } => OfNamed(semantics, staticPrimitive),
             IrCollectionTypeRef collection => OfType(collection.LegacyForm, staticPrimitive),
             IrArrayTypeRef => new Array(),
@@ -167,6 +168,20 @@ public abstract record IrRuntimeTypeTest
             or IrPrimitive.TimeSpan => new NominalClass(),
             _ => new Primitive(primitive, staticPrimitive == primitive ? primitive : null),
         };
+
+    /// <summary>
+    /// The abstract BCL <c>Comparer&lt;T&gt;</c> / <c>EqualityComparer&lt;T&gt;</c>:
+    /// a target maps them to its comparer interfaces, which no runtime value carries
+    /// (#845).
+    /// </summary>
+    private static bool IsBclComparerClass(IrNamedTypeRef named) =>
+        named
+            is {
+                Namespace: "System.Collections.Generic",
+                Name: "Comparer" or "EqualityComparer",
+                Origin: null,
+            }
+        && named.Semantics is null or { IsTranspilable: false };
 
     /// <summary>A named type without semantics keeps the class test it always had.</summary>
     private static IrRuntimeTypeTest OfNamed(
