@@ -34,6 +34,9 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
 {
     private const string ValueParameter = "v";
 
+    /// <summary>The parameter a descriptor's <c>default</c> and <c>create</c> take.</summary>
+    private const string DescriptorTypeArgumentsName = "typeArguments";
+
     private readonly TypeScriptTransformContext _context = context;
 
     private RuntimeTypeReachabilityResult RuntimeTypes => _context.RuntimeTypes;
@@ -509,7 +512,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             new TsObjectProperty(
                 "create",
                 new TsArrowFunction(
-                    [new TsParameter("typeArguments", null)],
+                    [new TsParameter(DescriptorTypeArgumentsName, null)],
                     [new TsReturnStatement(new TsNewExpression(self, args))]
                 )
             ),
@@ -542,22 +545,67 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         TsExpression self
     ) =>
         new(
-            [new TsParameter("typeArguments", null)],
+            [new TsParameter(DescriptorTypeArgumentsName, null)],
             [
                 new TsReturnStatement(
                     new TsCallExpression(
                         new TsPropertyAccess(self, "$default"),
-                        [TypeArgsCastExpression(type)]
+                        [ZeroValueTypeArgsExpression(type)]
                     )
                 ),
             ]
         );
 
-    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type)
+    /// <summary>
+    /// The descriptor's type arguments as the struct's <c>$default</c> takes them: a
+    /// struct nested in generic types takes its containers' ahead of its own (#911),
+    /// which a specialized descriptor does not carry, so they read
+    /// <c>UnknownType</c>.
+    /// </summary>
+    private TsCastExpression ZeroValueTypeArgsExpression(INamedTypeSymbol type)
+    {
+        var containerTypeParameterCount = GenericContainers.TypeParametersOf(type).Count;
+
+        if (containerTypeParameterCount == 0)
+            return TypeArgsCastExpression(type);
+
+        var typeArguments = new TsIdentifier(DescriptorTypeArgumentsName);
+
+        var containerPaddedTypeArguments = new TsConditionalExpression(
+            new TsBinaryExpression(typeArguments, "===", new TsIdentifier("undefined")),
+            new TsIdentifier("undefined"),
+            new TsArrayLiteral([
+                .. Enumerable.Repeat(
+                    IrToTsRuntimeTypeReferences.Wildcard(),
+                    containerTypeParameterCount
+                ),
+                new TsSpreadExpression(typeArguments),
+            ])
+        );
+
+        return TypeArgsCastExpression(
+            type,
+            new TsParenthesized(containerPaddedTypeArguments),
+            GenericContainers.DeclaredTypeParametersOf(type)
+        );
+    }
+
+    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type) =>
+        TypeArgsCastExpression(
+            type,
+            new TsIdentifier(DescriptorTypeArgumentsName),
+            type.TypeParameters
+        );
+
+    private TsCastExpression TypeArgsCastExpression(
+        INamedTypeSymbol type,
+        TsExpression typeArguments,
+        IReadOnlyList<ITypeParameterSymbol> typeParameters
+    )
     {
         var runtimeTypeTuple = new TsTupleType(
             [
-                .. type.TypeParameters.Select(parameter =>
+                .. typeParameters.Select(parameter =>
                     (TsType)
                         new TsNamedType(
                             "RuntimeType",
@@ -570,7 +618,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         );
 
         return new TsCastExpression(
-            new TsIdentifier("typeArguments"),
+            typeArguments,
             new TsUnionType([runtimeTypeTuple, new TsNamedType("undefined")])
         );
     }

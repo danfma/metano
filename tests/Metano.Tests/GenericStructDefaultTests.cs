@@ -844,4 +844,223 @@ public class GenericStructDefaultTests
 
         await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("True");
     }
+
+    private const string NestedInGenericClass = """
+        [Transpile, EmitInFile("nested")]
+        public class Outer<T>
+        {
+            [Transpile, EmitInFile("nested")]
+            public struct Inner<U>
+            {
+                public U V;
+                public T W;
+            }
+
+            [Transpile, EmitInFile("nested")]
+            public struct Own<U>
+            {
+                public U V;
+            }
+        }
+
+        [Transpile, EmitInFile("nested")]
+        public struct Holder<X>
+        {
+            public Outer<X>.Inner<int> F;
+        }
+
+        [Transpile, EmitInFile("nested")]
+        public class Gen<T>
+        {
+            [Transpile, EmitInFile("nested")]
+            public struct Tagged<U>
+            {
+                public U V;
+                public T W;
+
+                public bool Holds(object o) => o is U;
+            }
+        }
+
+        [Transpile, EmitInFile("nested")]
+        public class Deep<T>
+        {
+            [Transpile, EmitInFile("nested")]
+            public class Mid<M>
+            {
+                [Transpile, EmitInFile("nested")]
+                public struct Leaf<U>
+                {
+                    public U A;
+                    public T B;
+                    public M C;
+                }
+            }
+        }
+
+        [Transpile, EmitInFile("nested")]
+        public static class Nested
+        {
+            public static string Run()
+            {
+                var tagged = default(Gen<int>.Tagged<long>);
+                var leaf = default(Deep<int>.Mid<long>.Leaf<double>);
+
+                return $"{default(Outer<string>.Inner<int>).V}|{default(Outer<int>.Inner<string>).W}"
+                    + $"|{default(Outer<string>.Own<int>).V}|{Open<string, bool>().V}"
+                    + $"|{default(Holder<long>).F.W}|{OpenInner<double, bool>().W}"
+                    + $"|{tagged.W}:{tagged.V}:{tagged.Holds(3L)}:{tagged.Holds(3)}"
+                    + $"|{leaf.A}:{leaf.B}:{leaf.C}";
+            }
+
+            public static Outer<A>.Own<B> Open<A, B>() => default(Outer<A>.Own<B>);
+
+            public static Outer<A>.Inner<B> OpenInner<A, B>() => default(Outer<A>.Inner<B>);
+        }
+        """;
+
+    /// <summary>
+    /// A struct nested in a generic class declares its container's type parameters
+    /// ahead of its own (#436), and so does its <c>$default</c> (#911): the factory,
+    /// its descriptor tuple and every call site take the same list, and a field typed
+    /// by the container's parameter reads that argument's default.
+    /// </summary>
+    [Test]
+    public async Task NestedInGenericClass_DefaultFactoryTakesTheContainersTypeArguments()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(NestedInGenericClass);
+
+        var nested = files["nested.ts"];
+
+        await Assert
+            .That(nested)
+            .Contains(
+                "static $default<T, U>($typeArgs?: readonly [RuntimeType<T>, RuntimeType<U>]): Outer$Inner<T, U>"
+            );
+
+        await Assert.That(nested).Contains("w: ($typeArgs?.[0]?.default?.() ?? null)");
+
+        await Assert
+            .That(nested)
+            .Contains("Outer$Inner.$default<number, string>([Int32Type, UnknownType])");
+
+        await Assert.That(nested).Contains("Outer$Own.$default<A, B>([UnknownType, B$type])");
+
+        await Assert
+            .That(nested)
+            .Contains(
+                "f: Outer$Inner.$default<X, number>([($typeArgs?.[0] ?? UnknownType), Int32Type])"
+            );
+
+        await Assert
+            .That(nested)
+            .Contains(
+                "Deep$Mid$Leaf.$default<number, bigint, number>([Int32Type, Int64Type, DoubleType])"
+            );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+    }
+
+    /// <summary>
+    /// A slot-reified nested struct's zero value stores only its own type arguments,
+    /// as its construction does, and a specialized descriptor, which carries its own
+    /// arguments only, gives the container's positions <c>UnknownType</c> (#911).
+    /// </summary>
+    [Test]
+    public async Task NestedInGenericClass_SlotAndDescriptorKeepTheirOwnTypeArguments()
+    {
+        var nested = TranspileHelper.Transpile(NestedInGenericClass)["nested.ts"];
+
+        await Assert
+            .That(nested)
+            .Contains(
+                "Object.defineProperty(instance, \"$typeArguments$Tagged\", { value: $typeArgs?.slice(1), enumerable: false });"
+            );
+
+        await Assert
+            .That(nested)
+            .Contains(
+                "default: (typeArguments) => Outer$Inner.$default((typeArguments === undefined ? undefined : [UnknownType, ...typeArguments]) as readonly [RuntimeType<unknown>, RuntimeType<unknown>] | undefined)"
+            );
+    }
+
+    [Test]
+    public async Task NestedInGenericClass_TypeChecksUnderStrict()
+    {
+        var files = TranspileHelper.Transpile(NestedInGenericClass);
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task NestedInGenericClass_ZeroValuesMatchTheCSharpDefaults()
+    {
+        var files = TranspileHelper.Transpile(NestedInGenericClass);
+
+        var driver = """
+            import { Nested } from './nested.ts';
+
+            console.log(Nested.run());
+            """;
+
+        // Inner.V | Inner.W | Own.V | Open.V | Holder.F.W | OpenInner.W
+        // | Tagged W:V:Holds(long):Holds(int) | Leaf A:B:C
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("0|0|0|False|0|0|0:0:True:False|0:0:0");
+    }
+
+    private const string NonGenericNestedInGenericClass = """
+        [Transpile, EmitInFile("plain")]
+        public class Outer<A>
+        {
+            [Transpile, EmitInFile("plain")]
+            public struct Plain
+            {
+                public A W;
+            }
+        }
+
+        [Transpile, EmitInFile("plain")]
+        public struct Holder<X>
+        {
+            public Outer<X>.Plain N;
+            public X Other;
+        }
+
+        [Transpile, EmitInFile("plain")]
+        public static class Use
+        {
+            public static string Run() => $"{default(Holder<int>).Other}";
+        }
+        """;
+
+    /// <summary>
+    /// A struct with no type parameters of its own, nested in a generic class, takes
+    /// no type arguments in its zero value, so a field of it whose container-typed
+    /// field stays unset is still reported (#911).
+    /// </summary>
+    [Test]
+    public async Task NonGenericStructNestedInGenericClass_StillReportsItsUnsetField()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            NonGenericNestedInGenericClass
+        );
+
+        await Assert
+            .That(
+                diagnostics.Where(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature && d.Message.Contains("field 'N'")
+                )
+            )
+            .IsNotEmpty();
+    }
 }

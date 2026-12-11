@@ -724,19 +724,21 @@ public sealed class ReifiedTypeParameterAnalysis
             && method.MethodKind == MethodKind.Ordinary;
 
         /// <summary>
-        /// The type arguments of <paramref name="defaultedStruct"/> at the positions
-        /// its fields read a descriptor from
-        /// (<see cref="ReifiedSymbols.IsReadByZeroValue"/>), before slot reification
-        /// is solved.
+        /// The type arguments of <paramref name="defaultedStruct"/>, its generic
+        /// containers' included (#911), at the positions its fields read a descriptor
+        /// from (<see cref="ReifiedSymbols.IsReadByZeroValue"/>), before slot
+        /// reification is solved.
         /// </summary>
         private IEnumerable<ITypeSymbol> ReadZeroValueArgumentsOf(INamedTypeSymbol defaultedStruct)
         {
             var read = ZeroValueTypeParametersOf(defaultedStruct);
 
-            return defaultedStruct
-                .OriginalDefinition.TypeParameters.Zip(defaultedStruct.TypeArguments)
-                .Where(pair => ReifiedSymbols.IsReadByZeroValue(pair.First, pair.Second, read))
-                .Select(pair => pair.Second);
+            return GenericContainers
+                .DeclaredParameterArgumentPairsOf(defaultedStruct)
+                .Where(pair =>
+                    ReifiedSymbols.IsReadByZeroValue(pair.Parameter, pair.Argument, read)
+                )
+                .Select(pair => pair.Argument);
         }
 
         private static bool IsInsideLocalFunction(SyntaxNode node) =>
@@ -746,8 +748,9 @@ public sealed class ReifiedTypeParameterAnalysis
         /// The type parameters whose C# default a struct's zero value needs (#851):
         /// those it stores in an instance field (auto-property backing fields
         /// included) and those it passes to a nested struct field that needs them in
-        /// turn. Memoized per struct definition; a struct with no runtime class
-        /// (<c>[PlainObject]</c>, <c>[JsTuple]</c>, ambient or imported) or from
+        /// turn, its generic containers' included (#911). Memoized per struct
+        /// definition; a struct with no type parameters of its own, with no runtime
+        /// class (<c>[PlainObject]</c>, <c>[JsTuple]</c>, ambient or imported) or from
         /// another assembly needs none.
         /// </summary>
         private IReadOnlySet<ITypeParameterSymbol> ZeroValueTypeParametersOf(
@@ -762,7 +765,7 @@ public sealed class ReifiedTypeParameterAnalysis
             var needed = new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
             _zeroValueParameters[definition] = needed;
 
-            if (!IsOwnStructWithRuntimeClass(definition))
+            if (definition.TypeParameters.IsEmpty || !IsOwnStructWithRuntimeClass(definition))
                 return needed;
 
             foreach (var field in InstanceFieldsOf(definition))
@@ -790,7 +793,14 @@ public sealed class ReifiedTypeParameterAnalysis
                 var needed = ZeroValueTypeParametersOf(type);
 
                 if (needed.Count > 0)
-                    result[type.OriginalDefinition] = [.. needed.OrderBy(tp => tp.Ordinal)];
+                {
+                    result[type.OriginalDefinition] =
+                    [
+                        .. GenericContainers
+                            .DeclaredTypeParametersOf(type.OriginalDefinition)
+                            .Where(needed.Contains),
+                    ];
+                }
             }
 
             return result;
@@ -820,7 +830,7 @@ public sealed class ReifiedTypeParameterAnalysis
         )
         {
             if (fieldType is ITypeParameterSymbol parameter)
-                return IsOwnValueParameter(parameter, owner) ? [parameter] : [];
+                return IsDeclaredValueParameter(parameter, owner) ? [parameter] : [];
 
             if (fieldType is not INamedTypeSymbol { IsValueType: true, IsGenericType: true } nested)
                 return [];
@@ -828,15 +838,22 @@ public sealed class ReifiedTypeParameterAnalysis
             return ReadZeroValueArgumentsOf(nested)
                 .Where(argument => !argument.IsNullableValueType())
                 .SelectMany(ReifiedSymbols.CollectTypeParameters)
-                .Where(argument => IsOwnValueParameter(argument, owner));
+                .Where(argument => IsDeclaredValueParameter(argument, owner));
         }
 
-        private static bool IsOwnValueParameter(
+        /// <summary>
+        /// Whether <paramref name="parameter"/> is a value-typed parameter that
+        /// <paramref name="owner"/>'s declaration declares: its own, or a generic
+        /// container's it binds when lowered outside the container (#911).
+        /// </summary>
+        private static bool IsDeclaredValueParameter(
             ITypeParameterSymbol parameter,
             INamedTypeSymbol owner
         ) =>
             !parameter.IsReferenceType
-            && SymbolEqualityComparer.Default.Equals(parameter.DeclaringType, owner);
+            && GenericContainers
+                .DeclaredTypeParametersOf(owner)
+                .Contains(parameter, SymbolEqualityComparer.Default);
 
         private void RecordTypeTrigger(
             ITypeSymbol? type,
@@ -1975,31 +1992,28 @@ public sealed class ReifiedTypeAnalysisResult
         || ZeroValueTypeParametersOf(structType).Count > 0;
 
     /// <summary>
-    /// For each type argument of <paramref name="structType"/>, whether its
-    /// <c>$default</c> reads that argument's descriptor: every position of a
-    /// slot-reified struct, as its construction does; otherwise the positions its
-    /// zero value reads (<see cref="ReifiedSymbols.IsReadByZeroValue"/>). Empty when
-    /// <c>$default</c> takes none.
+    /// For each type argument of <paramref name="structType"/>, its generic
+    /// containers' first (<see cref="GenericContainers.DeclaredTypeArgumentsOf"/>,
+    /// #911), whether its <c>$default</c> reads that argument's descriptor: every
+    /// position of its own of a slot-reified struct, as its construction does, and
+    /// the positions its zero value reads
+    /// (<see cref="ReifiedSymbols.IsReadByZeroValue"/>). Empty when <c>$default</c>
+    /// takes none.
     /// </summary>
     public IReadOnlyList<bool> ZeroValueArgumentPositionsOf(INamedTypeSymbol structType)
     {
-        if (!structType.IsGenericType)
+        if (!ZeroValueTakesTypeArguments(structType))
             return [];
-
-        if (IsSlotReified(structType))
-            return [.. Enumerable.Repeat(true, structType.TypeArguments.Length)];
 
         var read = ZeroValueTypeParametersOf(structType);
+        var containerArgumentCount = GenericContainers.TypeArgumentsOf(structType).Count;
+        var isSlotReified = IsSlotReified(structType);
 
-        if (read.Count == 0)
-            return [];
+        bool IsReadAt((ITypeParameterSymbol Parameter, ITypeSymbol Argument) pair, int position) =>
+            (isSlotReified && position >= containerArgumentCount)
+            || ReifiedSymbols.IsReadByZeroValue(pair.Parameter, pair.Argument, read);
 
-        return
-        [
-            .. structType
-                .OriginalDefinition.TypeParameters.Zip(structType.TypeArguments)
-                .Select(pair => ReifiedSymbols.IsReadByZeroValue(pair.First, pair.Second, read)),
-        ];
+        return [.. GenericContainers.DeclaredParameterArgumentPairsOf(structType).Select(IsReadAt)];
     }
 
     /// <summary>
@@ -2013,13 +2027,16 @@ public sealed class ReifiedTypeAnalysisResult
         if (positions.Count == 0)
             return [];
 
-        return [.. structType.TypeArguments.Where((_, i) => positions[i])];
+        return
+        [
+            .. GenericContainers.DeclaredTypeArgumentsOf(structType).Where((_, i) => positions[i]),
+        ];
     }
 
     /// <summary>
     /// The type arguments <c>$default</c> of <paramref name="structType"/> takes, one
-    /// per type parameter: <paramref name="mapType"/> of each argument it reads
-    /// (<see cref="ZeroValueArgumentPositionsOf"/>), and an
+    /// per type parameter, its generic containers' first: <paramref name="mapType"/>
+    /// of each argument it reads (<see cref="ZeroValueArgumentPositionsOf"/>), and an
     /// <see cref="IrUnknownTypeRef"/> at every other position. <c>null</c> when it
     /// takes none, or reads no described argument.
     /// </summary>
@@ -2033,10 +2050,9 @@ public sealed class ReifiedTypeAnalysisResult
         if (positions.Count == 0)
             return null;
 
-        var args = structType
-            .TypeArguments.Select(
-                (argument, i) => positions[i] ? mapType(argument) : new IrUnknownTypeRef()
-            )
+        var args = GenericContainers
+            .DeclaredTypeArgumentsOf(structType)
+            .Select((argument, i) => positions[i] ? mapType(argument) : new IrUnknownTypeRef())
             .ToList();
 
         // A slot-reified struct's zero value stores its slot: it takes the tuple

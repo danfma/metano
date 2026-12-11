@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Metano.Annotations;
 using Metano.Compiler;
 using Metano.Compiler.Analysis;
@@ -1414,14 +1415,9 @@ internal sealed class IrToTsClassEmitter(
     }
 
     /// <summary>
-    /// Renders a multi-constructor class through
-    /// <see cref="IrToTsConstructorDispatcherBridge"/>. Returns <c>null</c>
-    /// when the IR pipeline cannot lower the constructor group (no overloads,
-    /// or any body fails <see cref="IrBodyCoverageProbe"/>); the caller emits
-    /// an unsupported stub and surfaces the gap as a diagnostic. A record
-    /// positional or C# 12 primary constructor has no body of its own (only
-    /// moved initializers) and is covered: its branch assigns the promoted and
-    /// captured parameters.
+    /// The struct's static <c>$default</c> factory: its C# zero value, taking the
+    /// type-argument descriptors it reads (#851) in the declared order, its generic
+    /// containers' first (#911).
     /// </summary>
     private TsMethodMember BuildStructZeroFactory(
         INamedTypeSymbol type,
@@ -1429,7 +1425,10 @@ internal sealed class IrToTsClassEmitter(
         string typeName
     )
     {
-        var typeParameters = IrToTsTypeParameterMapper.Convert(ir.TypeParameters);
+        // A struct nested in generic types declares theirs too (#436), and its zero
+        // value may read their arguments' defaults (#911).
+        var declaredTypeParameters = IrToTsTypeParameterMapper.DeclaredTypeParametersOf(ir);
+        var typeParameters = IrToTsTypeParameterMapper.Convert(declaredTypeParameters);
 
         var returnType = new TsNamedType(
             typeName,
@@ -1444,22 +1443,23 @@ internal sealed class IrToTsClassEmitter(
             ir.TypeParameters is { Count: > 0 }
             && _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type);
 
-        var parameters = takesTypeArguments
-            ? new List<TsParameter>
-            {
-                new(
-                    IrToTsClassBridge.TypeArgsParameterName,
-                    IrToTsClassBridge.TypeArgsTupleType(ir.TypeParameters!),
-                    Optional: true
-                ),
-            }
-            : new List<TsParameter>();
+        var parameters =
+            takesTypeArguments && declaredTypeParameters is { } described
+                ? new List<TsParameter>
+                {
+                    new(
+                        IrToTsClassBridge.TypeArgsParameterName,
+                        IrToTsClassBridge.TypeArgsTupleType(described),
+                        Optional: true
+                    ),
+                }
+                : new List<TsParameter>();
 
         var zeroObject = BuildStructZeroObjectLiteral(
             type,
             ir,
             IrToTsExpressionBridge.TypeValueReference(typeName, origin: null),
-            takesTypeArguments ? ir.TypeParameters : null
+            takesTypeArguments ? declaredTypeParameters : null
         );
 
         List<TsStatement> body;
@@ -1476,10 +1476,7 @@ internal sealed class IrToTsClassEmitter(
                             new TsIdentifier("instance"),
                             new TsStringLiteral(ir.TypeArgumentSlot!),
                             new TsObjectLiteral([
-                                new TsObjectProperty(
-                                    "value",
-                                    new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName)
-                                ),
+                                new TsObjectProperty("value", SlotTypeArguments(ir)),
                                 new TsObjectProperty("enumerable", new TsLiteral("false")),
                             ]),
                         ]
@@ -1500,6 +1497,24 @@ internal sealed class IrToTsClassEmitter(
             body,
             Static: true,
             TypeParameters: typeParameters
+        );
+    }
+
+    /// <summary>
+    /// The type arguments a struct's zero value stores in its slot: its own, as its
+    /// construction does, past the generic containers' that <c>$default</c> takes
+    /// ahead of them (#911).
+    /// </summary>
+    private static TsExpression SlotTypeArguments(IrClassDeclaration ir)
+    {
+        var typeArgs = new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName);
+
+        if (ir.ContainerTypeParameters is not { Count: > 0 } containerTypeParameters)
+            return typeArgs;
+
+        return new TsCallExpression(
+            new TsPropertyAccess(typeArgs, "slice", Optional: true),
+            [new TsLiteral(containerTypeParameters.Count.ToString(CultureInfo.InvariantCulture))]
         );
     }
 
@@ -1616,11 +1631,7 @@ internal sealed class IrToTsClassEmitter(
                                 new TsPropertyAccess(
                                     new TsElementAccess(
                                         new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName),
-                                        new TsLiteral(
-                                            i.ToString(
-                                                System.Globalization.CultureInfo.InvariantCulture
-                                            )
-                                        ),
+                                        new TsLiteral(i.ToString(CultureInfo.InvariantCulture)),
                                         Optional: true
                                     ),
                                     "default",
@@ -1688,7 +1699,7 @@ internal sealed class IrToTsClassEmitter(
                 var nestedRef = IrToTsRuntimeTypeReferences.ClassReference(named);
 
                 if (
-                    named.TypeArguments is { Count: > 0 } typeArgs
+                    IrToTsTypeMapper.AllTypeArgumentsOf(named) is { Count: > 0 } typeArgs
                     && NestedZeroValueTypeArguments(typeArgs, nestedStruct, describedTypeParameters)
                         is { } args
                 )
@@ -1754,6 +1765,16 @@ internal sealed class IrToTsClassEmitter(
         return IrClassExtractor.Extract(nestedStruct, _context.Extraction);
     }
 
+    /// <summary>
+    /// Renders a multi-constructor class through
+    /// <see cref="IrToTsConstructorDispatcherBridge"/>. Returns <c>null</c>
+    /// when the IR pipeline cannot lower the constructor group (no overloads,
+    /// or any body fails <see cref="IrBodyCoverageProbe"/>); the caller emits
+    /// an unsupported stub and surfaces the gap as a diagnostic. A record
+    /// positional or C# 12 primary constructor has no body of its own (only
+    /// moved initializers) and is covered: its branch assigns the promoted and
+    /// captured parameters.
+    /// </summary>
     private TsConstructor? TryBuildConstructorDispatcherFromIr(
         IrClassDeclaration owner,
         DispatcherBaseCall baseCall,

@@ -206,8 +206,9 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// The type parameters of <paramref name="structType"/> whose argument has a
-    /// descriptor in <paramref name="typeArguments"/>.
+    /// The type parameters of <paramref name="structType"/>, its generic containers'
+    /// included (#911), whose argument has a descriptor in
+    /// <paramref name="typeArguments"/>.
     /// </summary>
     private static IReadOnlySet<ITypeParameterSymbol> DescribedParametersOf(
         INamedTypeSymbol structType,
@@ -215,10 +216,9 @@ public sealed partial class IrExpressionExtractor
     ) =>
         typeArguments is null
             ? new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default)
-            : structType
-                .OriginalDefinition.TypeParameters.Where(
-                    (_, i) => typeArguments[i] is not IrUnknownTypeRef
-                )
+            : GenericContainers
+                .DeclaredTypeParametersOf(structType.OriginalDefinition)
+                .Where((_, i) => typeArguments[i] is not IrUnknownTypeRef)
                 .ToHashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
 
     /// <summary>
