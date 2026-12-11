@@ -1046,8 +1046,9 @@ public static partial class IrToTsExpressionBridge
         // (e.g. `Js.document` over the runtime's actual `document`
         // global). Instance access (ill-formed on a static class)
         // falls through to the normal property-access path. A static
-        // method of an extension container flattens too: TypeScript emits
-        // that class as a module of functions (#554).
+        // method (#554) or module-state field or property (#859) of an
+        // extension container flattens too: TypeScript emits that class as
+        // a module of functions.
         if (
             ma.Origin is { } containerless
             && FlattensToModuleMember(containerless)
@@ -1093,8 +1094,8 @@ public static partial class IrToTsExpressionBridge
             // its C# name (ToModuleConstantName); any other module variable
             // takes the member rule with reserved words escaped, naming what
             // the module declared (ToModuleVariableName). A const of a foreign
-            // or non-containerless declaring type is an ordinary member read
-            // and falls through to the arms below.
+            // declaring type, or of one emitted with its container, is an
+            // ordinary member read and falls through to the arms below.
             { IsModuleConstant: true } origin => IrToTsNamingPolicy.ToModuleConstantName(
                 ma.MemberName,
                 origin.EmittedName
@@ -2773,7 +2774,7 @@ public static partial class IrToTsExpressionBridge
         {
             IReadOnlyList<TsExpression> defaultArgs = ne.ReifiedTypeArguments
                 is { Count: > 0 } reified
-                ? [BuildTypeArgsTuple(reified, context)]
+                ? [BuildZeroValueTypeArgsTuple(reified, context)]
                 : [];
 
             return new TsCallExpression(

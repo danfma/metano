@@ -742,7 +742,7 @@ public static class IrTypeRefMapper
     /// A transpiled struct with a runtime class: not <c>[PlainObject]</c>,
     /// <c>[JsTuple]</c>, <c>[External]</c> or <c>[Import]</c>.
     /// </summary>
-    private static bool IsStructWithRuntimeClass(
+    internal static bool IsStructWithRuntimeClass(
         INamedTypeSymbol named,
         Metano.Annotations.TargetLanguage? target
     ) =>

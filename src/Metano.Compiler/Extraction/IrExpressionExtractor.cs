@@ -4125,7 +4125,7 @@ public sealed partial class IrExpressionExtractor
         // `[ExportedAsModule]` flattens like `[NoContainer]` at call sites (#286).
         var isDeclaringTypeNoContainer = symbol.ContainingType.IsContainerless();
 
-        var isDeclaringTypeExtensionContainer = IsStaticMethodOfExtensionContainer(symbol);
+        var isDeclaringTypeExtensionContainer = IsStaticMemberOfExtensionContainer(symbol);
 
         // `[JsCallable]` interface `Invoke(…)` call → the receiver IS the JS
         // function, so the call lowers to `recv(args)`. A `[JsTuple]`
@@ -5370,6 +5370,9 @@ public sealed partial class IrExpressionExtractor
 
         if (typeSymbol is ITypeParameterSymbol tp && _context.ReifiedTypeAnalysis.IsEnabled)
             return new IrNewExpression(MapTypeParameterWithScope(tp, creation), []);
+
+        if (ZeroValueConstructionOf(creation, ctorSymbol) is { } zeroValue)
+            return zeroValue;
 
         var type = typeSymbol is not null
             ? IrTypeRefMapper.Map(typeSymbol, _originResolver, _target)

@@ -921,6 +921,19 @@ public static partial class SymbolHelper
     ) => type.IsStatic && (type.IsContainerless() || type.IsEmittedExtensionContainer(target));
 
     /// <summary>
+    /// Whether a type declares its static fields and properties as module variables
+    /// for a target that emits extension containers as modules: a containerless
+    /// class (#314) or an emitted extension container (#859). Call sites read such
+    /// members as bare identifiers, so the module must declare them. Unlike
+    /// <see cref="DeclaresModuleFunctions"/>, a non-static containerless class (already
+    /// reported as MS0015) still counts, so its module-state checks keep running.
+    /// </summary>
+    public static bool DeclaresModuleVariables(
+        this INamedTypeSymbol type,
+        TargetLanguage? target
+    ) => type.IsContainerless() || type.IsEmittedExtensionContainer(target);
+
+    /// <summary>
     /// Classic methods and the actual declarations of C# 14 extension blocks.
     /// Roslyn exposes the block's type in both source and metadata (#761);
     /// a block alone is not a surviving extension member.
