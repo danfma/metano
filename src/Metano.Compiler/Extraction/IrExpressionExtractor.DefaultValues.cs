@@ -253,7 +253,7 @@ public sealed partial class IrExpressionExtractor
     {
         var unset = DefaultValuePolicy.UnsetFieldsOf(
             type,
-            MapElementType,
+            new ZeroValueQueries(MapElementType, CarriesContainerArguments),
             describedParameters,
             viaZeroValueFactory
         );
@@ -272,6 +272,17 @@ public sealed partial class IrExpressionExtractor
             )
         );
     }
+
+    /// <summary>
+    /// Whether the descriptor of <paramref name="structType"/> carries its generic
+    /// containers' type arguments: a struct of this compilation that is not
+    /// slot-reified (<see cref="ZeroValueQueries.CarriesContainerArguments"/>).
+    /// </summary>
+    private bool CarriesContainerArguments(INamedTypeSymbol structType) =>
+        SymbolEqualityComparer.Default.Equals(
+            structType.ContainingAssembly,
+            _semantic.Compilation.Assembly
+        ) && !_context.ReifiedTypeAnalysis.IsSlotReified(structType);
 
     private static void ReportUnrepresentableDefaultLiteral(SyntaxNode syntax, ITypeSymbol type) =>
         ExtractionDiagnostics.Report(

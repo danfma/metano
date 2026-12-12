@@ -965,11 +965,11 @@ public class GenericStructDefaultTests
 
     /// <summary>
     /// A slot-reified nested struct's zero value stores only its own type arguments,
-    /// as its construction does, and a specialized descriptor, which carries its own
-    /// arguments only, gives the container's positions <c>UnknownType</c> (#911).
+    /// as its construction does (#911), while its descriptor takes its container's
+    /// first, as its <c>$default</c> does, and forwards them unchanged (#915).
     /// </summary>
     [Test]
-    public async Task NestedInGenericClass_SlotAndDescriptorKeepTheirOwnTypeArguments()
+    public async Task NestedInGenericClass_SlotKeepsItsOwnTypeArguments_DescriptorTakesAll()
     {
         var nested = TranspileHelper.Transpile(NestedInGenericClass)["nested.ts"];
 
@@ -982,8 +982,193 @@ public class GenericStructDefaultTests
         await Assert
             .That(nested)
             .Contains(
-                "default: (typeArguments) => Outer$Inner.$default((typeArguments === undefined ? undefined : [UnknownType, ...typeArguments]) as readonly [RuntimeType<unknown>, RuntimeType<unknown>] | undefined)"
+                "default: (typeArguments) => Outer$Inner.$default(typeArguments as readonly [RuntimeType<unknown>, RuntimeType<unknown>] | undefined)"
             );
+
+        await Assert.That(nested).Contains("typeParameters: [\"T\", \"U\"],");
+        await Assert.That(nested).Contains("containerArity: 1,");
+    }
+
+    private const string ReachedThroughDescriptor = """
+        [Transpile, EmitInFile("reached")]
+        public struct Box<T>
+        {
+            public T V;
+        }
+
+        [Transpile, EmitInFile("reached")]
+        public class Outer<T>
+        {
+            [Transpile, EmitInFile("reached")]
+            public struct Inner<U>
+            {
+                public U V;
+                public T W;
+            }
+
+            [Transpile, EmitInFile("reached")]
+            public class Cls<U>
+            {
+                public bool Holds(object o) => o is U;
+            }
+
+            [Transpile, EmitInFile("reached")]
+            public class Plain { }
+        }
+
+        [Transpile, EmitInFile("reached")]
+        public class Deep<T>
+        {
+            [Transpile, EmitInFile("reached")]
+            public class Mid<M>
+            {
+                [Transpile, EmitInFile("reached")]
+                public struct Leaf<U>
+                {
+                    public U A;
+                    public T B;
+                    public M C;
+                }
+            }
+        }
+
+        [Transpile, EmitInFile("reached")]
+        public static class Reached
+        {
+            public static Box<Outer<A>.Inner<string>> Open<A>() => default;
+
+            public static T Make<T>() where T : new() => new T();
+
+            public static string Run()
+            {
+                var inner = default(Box<Outer<int>.Inner<string>>);
+                var leaf = default(Box<Deep<int>.Mid<long>.Leaf<double>>);
+                var made = Make<Outer<int>.Cls<string>>();
+
+                return $"{inner.V.W}|{inner.V.V is null}|{Open<int>().V.W}"
+                    + $"|{leaf.V.A}:{leaf.V.B}:{leaf.V.C}"
+                    + $"|{made.Holds("x")}:{made.Holds(1)}"
+                    + $"|{typeof(Outer<int>.Plain).Name}"
+                    + $"|{new Outer<int>.Plain().GetType() == typeof(Outer<int>.Plain)}"
+                    + $"|{made.GetType() == typeof(Outer<int>.Cls<string>)}"
+                    + $"|{typeof(Outer<int>.Inner<string>) == typeof(Outer<long>.Inner<string>)}";
+            }
+        }
+        """;
+
+    /// <summary>
+    /// A type nested in generic classes reached through its descriptor
+    /// (<c>default(Box&lt;Outer&lt;int&gt;.Inner&lt;string&gt;&gt;)</c>,
+    /// <c>new T()</c>) is specialized over its containers' type arguments too, so a
+    /// field typed by a container's parameter reads that argument's default (#915).
+    /// </summary>
+    [Test]
+    public async Task NestedInGenericClass_ReachedThroughADescriptor_MatchesTheCSharpValues()
+    {
+        var files = TranspileHelper.Transpile(ReachedThroughDescriptor);
+
+        var driver = """
+            import { Reached } from './reached.ts';
+
+            console.log(Reached.run());
+            """;
+
+        // Inner W:V-is-null | Open W | Leaf A:B:C | Cls Holds(string):Holds(int)
+        // | Plain name | Plain GetType | Cls GetType | Inner over two containers
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("0|True|0|0:0:0|True:False|Plain|True|True|False");
+    }
+
+    /// <summary>
+    /// The descriptor of a type nested in generic classes declares its containers'
+    /// type parameters ahead of its own and counts them in <c>containerArity</c>; a
+    /// specialization passes their arguments, an open one's descriptor included, and
+    /// a slotted class's <c>create</c> constructs it from its own (#915).
+    /// </summary>
+    [Test]
+    public async Task NestedInGenericClass_DescriptorTakesTheContainersTypeArguments()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            ReachedThroughDescriptor
+        );
+
+        var reached = files["reached.ts"];
+
+        await Assert
+            .That(reached)
+            .Contains("specialize(Outer$Inner.$runtimeType, [A$type, StringType])");
+
+        await Assert
+            .That(reached)
+            .Contains("specialize(Deep$Mid$Leaf.$runtimeType, [Int32Type, Int64Type, DoubleType])");
+
+        await Assert.That(reached).Contains("typeParameters: [\"T\", \"M\", \"U\"],");
+        await Assert.That(reached).Contains("containerArity: 2,");
+
+        await Assert
+            .That(reached)
+            .Contains(
+                "create: (typeArguments) => new Outer$Cls(typeArguments?.slice(1) as readonly [RuntimeType<unknown>] | undefined)"
+            );
+
+        await Assert.That(reached).Contains("${Outer$Plain.$runtimeType.name}");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+    }
+
+    /// <summary>
+    /// A slot-reified struct's descriptor stands for every construction of its own
+    /// type arguments, as its slot does, so its zero value cannot read a container's:
+    /// reached through a descriptor, a field typed by the container's parameter is
+    /// reported (#915).
+    /// </summary>
+    [Test]
+    public async Task NestedInGenericClass_SlottedStructReachedThroughADescriptor_ReportsTheField()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile, EmitInFile("slotted")]
+            public struct Box<T>
+            {
+                public T V;
+            }
+
+            [Transpile, EmitInFile("slotted")]
+            public class Outer<T>
+            {
+                [Transpile, EmitInFile("slotted")]
+                public struct Tagged<U>
+                {
+                    public U V;
+                    public T W;
+
+                    public bool Holds(object o) => o is U;
+                }
+            }
+
+            [Transpile, EmitInFile("slotted")]
+            public static class Use
+            {
+                public static long Direct() => default(Outer<long>.Tagged<int>).W;
+
+                public static long Boxed() => default(Box<Outer<long>.Tagged<int>>).V.W;
+            }
+            """
+        );
+
+        var reported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                "'default(Box<Outer<long>.Tagged<int>>)' has no target default for field 'V'.",
+            ]);
     }
 
     [Test]
@@ -1062,5 +1247,333 @@ public class GenericStructDefaultTests
                 )
             )
             .IsNotEmpty();
+    }
+
+    /// <summary>
+    /// A struct argument reached through a descriptor reads its own zero value, a
+    /// nested struct's container argument included, so its fields match .NET and
+    /// nothing is reported (#915).
+    /// </summary>
+    [Test]
+    public async Task StructArgumentReachedThroughADescriptor_ReadsItsZeroValue()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile, EmitInFile("args")]
+            public struct Box<T>
+            {
+                public T V;
+            }
+
+            [Transpile, EmitInFile("args")]
+            public struct Pt2
+            {
+                public int X;
+            }
+
+            [Transpile, EmitInFile("args")]
+            public struct Pair<T>
+            {
+                public T A;
+            }
+
+            [Transpile, EmitInFile("args")]
+            public class Outer<T>
+            {
+                [Transpile, EmitInFile("args")]
+                public struct Inner<U>
+                {
+                    public U V;
+                    public T W;
+                }
+
+                [Transpile, EmitInFile("args")]
+                public class Mid
+                {
+                    [Transpile, EmitInFile("args")]
+                    public struct Leaf<U>
+                    {
+                        public U V;
+                        public T W;
+                    }
+                }
+            }
+
+            [Transpile, EmitInFile("args")]
+            public static class Use
+            {
+                public static string Run() =>
+                    $"{default(Box<Outer<Pt2>.Inner<string>>).V.W.X}|{default(Box<Pair<int>>).V.A}"
+                    + $"|{default(Box<Outer<int>.Mid.Leaf<string>>).V.W}"
+                    + $"|{default(Box<Outer<Pair<int>>.Inner<string>>).V.W.A}"
+                    + $"|{default(Box<Outer<int?>.Inner<string>>).V.W is null}"
+                    + $"|{Generic<long>()}";
+
+                public static string Generic<A>() =>
+                    $"{default(Box<Outer<Pair<A>>.Inner<A>>).V.W.A}:{default(Box<Outer<Pair<A>>.Inner<A>>).V.V}";
+            }
+            """
+        );
+
+        var driver = """
+            import { Use } from './args.ts';
+
+            console.log(Use.run());
+            """;
+
+        // Pt2 container | own Pair | non-generic middle class | Pair container
+        // | int? container | generic method over Pair<A>
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("0|0|0|0|True|0:0");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
+    }
+
+    /// <summary>
+    /// A struct with no type parameters of its own, nested in a generic class, has a
+    /// zero value that takes no type arguments, so reached through a descriptor its
+    /// container-typed field stays unset and is reported (#915).
+    /// </summary>
+    [Test]
+    public async Task NonGenericNestedStructReachedThroughADescriptor_ReportsTheField()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile, EmitInFile("plain")]
+            public struct Box<T>
+            {
+                public T V;
+            }
+
+            [Transpile, EmitInFile("plain")]
+            public class Outer<A>
+            {
+                [Transpile, EmitInFile("plain")]
+                public struct Plain
+                {
+                    public A W;
+                }
+            }
+
+            [Transpile, EmitInFile("plain")]
+            public static class Use
+            {
+                public static int Boxed() => default(Box<Outer<int>.Plain>).V.W;
+            }
+            """
+        );
+
+        var reported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                "'default(Box<Outer<int>.Plain>)' has no target default for field 'V'.",
+            ]);
+    }
+
+    /// <summary>
+    /// A referenced assembly's descriptor may come from a compiler that passes a
+    /// nested struct only its own type arguments, so reached through a descriptor its
+    /// container-typed field is reported; a struct nested in no generic class keeps
+    /// reading its arguments (#915).
+    /// </summary>
+    [Test]
+    public async Task ReferencedNestedStructReachedThroughADescriptor_ReportsTheField()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("lib")]
+
+            public class Outer<T>
+            {
+                public struct Inner<U>
+                {
+                    public U V;
+                    public T W;
+                }
+            }
+
+            public struct Prop<T>
+            {
+                public T Value;
+            }
+            """,
+            """
+            [Transpile, EmitInFile("uses")]
+            public struct Box<T>
+            {
+                public T V;
+            }
+
+            [Transpile, EmitInFile("uses")]
+            public static class Uses
+            {
+                public static long Nested() => default(Box<Outer<long>.Inner<int>>).V.W;
+
+                public static int Plain() => default(Box<Prop<int>>).V.Value;
+            }
+            """
+        );
+
+        var reported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                "'default(Box<Outer<long>.Inner<int>>)' has no target default for field 'V'.",
+            ]);
+    }
+
+    /// <summary>
+    /// A <c>decimal</c> or temporal argument's descriptor, in a specialization's
+    /// arguments, gives no zero value, so a struct argument taking one, as its own
+    /// argument or its container's, leaves the field unset and reports it (#915).
+    /// </summary>
+    [Test]
+    public async Task DecimalOrTemporalArgumentOfAStructArgument_ReportsTheField()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+
+            [Transpile, EmitInFile("temporal")]
+            public struct Box<T>
+            {
+                public T V;
+            }
+
+            [Transpile, EmitInFile("temporal")]
+            public struct Pair<T>
+            {
+                public T A;
+            }
+
+            [Transpile, EmitInFile("temporal")]
+            public class Outer<T>
+            {
+                [Transpile, EmitInFile("temporal")]
+                public struct Inner<U>
+                {
+                    public U V;
+                    public T W;
+                }
+            }
+
+            [Transpile, EmitInFile("temporal")]
+            public static class Use
+            {
+                public static decimal Own() => default(Box<Pair<decimal>>).V.A;
+
+                public static decimal Container() => default(Box<Outer<decimal>.Inner<string>>).V.W;
+
+                public static DateTime Temporal() => default(Box<Outer<DateTime>.Inner<string>>).V.W;
+
+                public static decimal Direct() => default(Box<decimal>).V;
+            }
+            """
+        );
+
+        var reported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                "'default(Box<Pair<decimal>>)' has no target default for field 'V'.",
+                "'default(Box<Outer<decimal>.Inner<string>>)' has no target default for field 'V'.",
+                "'default(Box<Outer<System.DateTime>.Inner<string>>)' has no target default for field 'V'.",
+            ]);
+    }
+
+    /// <summary>
+    /// A collection built or tested where a container's type parameter has no
+    /// descriptor specializes its element over <c>UnknownType</c> there, which the
+    /// runtime matches against a closed construction position by position: the
+    /// unresolved argument matches anything, the others must agree (#915).
+    /// </summary>
+    [Test]
+    public async Task CollectionOfANestedTypeOverAnUnresolvedParameter_MatchesTheClosedType()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System.Collections.Generic;
+
+            [Transpile, EmitInFile("slots")]
+            public class Outer<T>
+            {
+                [Transpile, EmitInFile("slots")]
+                public class Cls<U>
+                {
+                    public bool Holds(object o) => o is U;
+                }
+
+                [Transpile, EmitInFile("slots")]
+                public class Inner<U> { }
+
+                public static object Obj = new object();
+
+                public static bool HoldsClsOfInt => Obj is List<Cls<int>>;
+            }
+
+            [Transpile, EmitInFile("slots")]
+            public static class Use
+            {
+                private static object MakeList<A>() => new List<Outer<A>.Cls<int>>();
+
+                private static object MakeSet<A>() => new HashSet<Outer<A>.Cls<int>>();
+
+                private static object MakeInnerList<A>() => new List<Outer<A>.Inner<string>>();
+
+                private static object MakeNullableList<A>() => new List<Outer<A>.Inner<string>?>();
+
+                private static object MakeListOfLists<A>() =>
+                    new List<IReadOnlyList<Outer<A>.Inner<string>>>();
+
+                private static object MakeNestedList<A>() => new List<List<A>>();
+
+                public static string Wrapped() =>
+                    $"{MakeNullableList<int>() is List<Outer<int>.Inner<string>?>}|"
+                    + $"{MakeListOfLists<int>() is List<IReadOnlyList<Outer<int>.Inner<string>>>}|"
+                    + $"{typeof(List<Outer<int>.Inner<string>>).IsAssignableFrom(MakeInnerList<int>().GetType())}|"
+                    + $"{MakeNestedList<long>() is List<List<int>>}";
+
+                public static string Run()
+                {
+                    var built = $"{MakeList<int>() is List<Outer<int>.Cls<int>>}|{MakeSet<int>() is HashSet<Outer<int>.Cls<int>>}";
+
+                    Outer<int>.Obj = new List<Outer<int>.Cls<string>>();
+                    var otherOwn = Outer<int>.HoldsClsOfInt;
+
+                    Outer<int>.Obj = new List<Outer<int>.Cls<int>>();
+                    var sameOwn = Outer<int>.HoldsClsOfInt;
+
+                    return $"{built}|{otherOwn}|{sameOwn}";
+                }
+            }
+            """
+        );
+
+        var driver = """
+            import { Use } from './slots.ts';
+
+            console.log(`${Use.run()}|${Use.wrapped()}`);
+            """;
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("True|True|False|True|True|True|True|False");
     }
 }

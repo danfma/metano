@@ -140,4 +140,39 @@ describe("getRuntimeType", () => {
     expect(getRuntimeType(intBox)).toBe(specialize(Box$rt, [Int32Type]));
     expect(getRuntimeType(intBox)).not.toBe(specialize(Box$rt, [StringType]));
   });
+
+  test("closes a class nested in generic types over its slot, past the containers' arguments", () => {
+    class Inner<T, U> {
+      constructor(typeArgs: readonly RuntimeType[]) {
+        Object.defineProperty(this, "$typeArguments$Inner", {
+          value: typeArgs,
+          enumerable: false,
+        });
+      }
+
+      static get $runtimeType(): ClassType<Inner<unknown, unknown>> {
+        return Inner$rt;
+      }
+    }
+
+    const Inner$rt: ClassType<Inner<unknown, unknown>> = {
+      kind: "class",
+      name: "Inner`1",
+      fullName: "App.Outer`1+Inner`1",
+      namespace: "App",
+      ctor: Inner,
+      interfaces: [],
+      typeParameters: ["T", "U"],
+      containerArity: 1,
+      slot: "$typeArguments$Inner",
+      isAbstract: false,
+      isValueType: false,
+      test: (v: unknown): v is Inner<unknown, unknown> => v instanceof Inner,
+    };
+
+    const inner = new Inner([StringType]);
+
+    expect(getRuntimeType(inner)).toBe(specialize(Inner$rt, [Int32Type, StringType]));
+    expect(getRuntimeType(inner)).not.toBe(specialize(Inner$rt, [Int32Type, Int64Type]));
+  });
 });

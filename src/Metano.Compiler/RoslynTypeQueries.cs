@@ -1,3 +1,4 @@
+using Metano.Compiler.Extraction;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler;
@@ -128,14 +129,16 @@ public static class RoslynTypeQueries
     /// Whether <paramref name="type"/> is, or is built from, a value type whose
     /// runtime descriptor gives no zero value: a value tuple or a
     /// <c>KeyValuePair</c>. A generic struct's zero value cannot read such a type
-    /// argument's default (#851).
+    /// argument's default (#851), nor one of its generic containers' (#915).
     /// </summary>
     public static bool LacksZeroValueDescriptor(this ITypeSymbol type) =>
         type switch
         {
             INamedTypeSymbol { IsTupleType: true } => true,
             INamedTypeSymbol named when named.IsKeyValuePair() => true,
-            INamedTypeSymbol named => named.TypeArguments.Any(LacksZeroValueDescriptor),
+            INamedTypeSymbol named => GenericContainers
+                .DeclaredTypeArgumentsOf(named)
+                .Any(LacksZeroValueDescriptor),
             IArrayTypeSymbol array => array.ElementType.LacksZeroValueDescriptor(),
             _ => false,
         };

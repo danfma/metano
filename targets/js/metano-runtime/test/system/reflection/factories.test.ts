@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { MissingMethodException } from "#/system/exceptions/missing-method-exception.ts";
 import { createInstance } from "#/system/reflection/create-instance.ts";
 import { implementsInterface } from "#/system/reflection/implements-interface.ts";
@@ -130,6 +130,81 @@ describe("specialize slot matching and create forwarding (W5-5 a, f)", () => {
 
     expect(created).toBeInstanceOf(Box);
     expect(created.$typeArguments$Box).toEqual([Int32Type]);
+  });
+});
+
+describe("specialize of a class nested in generic types (#915)", () => {
+  class Inner<T, U> {
+    declare readonly $typeArguments$Inner: readonly RuntimeType[];
+
+    constructor(typeArgs?: readonly RuntimeType[]) {
+      Object.defineProperty(this, "$typeArguments$Inner", {
+        value: typeArgs ?? [UnknownType],
+        enumerable: false,
+      });
+    }
+  }
+
+  const slotted: ClassType<Inner<unknown, unknown>> = {
+    kind: "class",
+    name: "Inner`1",
+    fullName: "App.Outer`1+Inner`1",
+    namespace: "App",
+    ctor: Inner,
+    interfaces: [],
+    typeParameters: ["T", "U"],
+    containerArity: 1,
+    slot: "$typeArguments$Inner",
+    isAbstract: false,
+    isValueType: false,
+    create: (typeArgs) => new Inner(typeArgs?.slice(1)),
+    test: (v: unknown): v is Inner<unknown, unknown> => v instanceof Inner,
+  };
+
+  const defaultOf = mock((typeArgs?: readonly RuntimeType[]) => new Inner(typeArgs));
+
+  const unslotted: ClassType<Inner<unknown, unknown>> = {
+    ...slotted,
+    slot: undefined,
+    default: defaultOf,
+  };
+
+  test("names a specialization by its own type arguments", () => {
+    const closed = specialize(unslotted, [Int32Type, StringType]);
+
+    expect(closed.name).toBe("Inner`1<String>");
+    expect(closed.fullName).toBe("App.Outer`1+Inner`1<System.String>");
+    expect(closed.typeArguments).toEqual([Int32Type, StringType]);
+  });
+
+  test("forwards the containers' type arguments to default when the class has no slot", () => {
+    const closed = specialize(unslotted, [Int32Type, StringType]);
+
+    defaultOf.mockClear();
+    closed.default!();
+
+    expect(defaultOf).toHaveBeenLastCalledWith([Int32Type, StringType]);
+  });
+
+  test("tells specializations apart by the containers' type arguments when the class has no slot", () => {
+    const closed = specialize(unslotted, [Int32Type, StringType]);
+
+    expect(closed).not.toBe(specialize(unslotted, [DoubleType, StringType]));
+  });
+
+  test("reads the containers' type arguments as UnknownType when the class has a slot", () => {
+    const closed = specialize(slotted, [Int32Type, StringType]);
+
+    expect(closed).toBe(specialize(slotted, [DoubleType, StringType]));
+    expect(closed.typeArguments).toEqual([UnknownType, StringType]);
+  });
+
+  test("checks the slot against the class's own type arguments", () => {
+    const closed = specialize(slotted, [Int32Type, StringType]);
+
+    expect(closed.test(new Inner([StringType]))).toBe(true);
+    expect(closed.test(new Inner([Int32Type]))).toBe(false);
+    expect(createInstance(closed).$typeArguments$Inner).toEqual([StringType]);
   });
 });
 

@@ -8,6 +8,7 @@
  * that uses only `List` pulls nothing from `system/reflection`. Internal.
  */
 import type { CollectionType, RuntimeType } from "../reflection/runtime-type.ts";
+import { isSameConstruction } from "../same-construction.ts";
 import { type MemoNode, memoNodeFor } from "../identity-memo.ts";
 
 let memo: MemoNode<CollectionType<unknown>> | undefined;
@@ -76,9 +77,9 @@ export function closeCollectionFor<T>(
 }
 
 /**
- * Class kinds are invariant, so the closed test is `instanceof` plus an identity compare
- * against the instance's `$typeArguments$<Class>` slot, an absent slot or `UnknownType`
- * on either side matching anything.
+ * Class kinds are invariant, so the closed test is `instanceof` plus a construction compare
+ * (`isSameConstruction`) against the instance's `$typeArguments$<Class>` slot, an absent slot
+ * or `UnknownType` on either side matching anything.
  */
 export function closeCollectionClass<T>(
   open: CollectionType<T>,
@@ -118,9 +119,9 @@ function slotMatches(
 
       return (
         actual === undefined ||
-        actual === expected ||
         actual.kind === "unknown" ||
-        expected.kind === "unknown"
+        expected.kind === "unknown" ||
+        isSameConstruction(actual, expected)
       );
     })
   );
