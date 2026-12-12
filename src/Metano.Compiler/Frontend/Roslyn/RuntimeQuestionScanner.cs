@@ -26,6 +26,7 @@ internal sealed class RuntimeQuestionScanner
 {
     private readonly Dictionary<SyntaxTree, SemanticModel> _semanticModels = [];
     private readonly Compilation _compilation;
+    private readonly bool _assemblyWideTranspile;
     private readonly TargetLanguage _target;
     private readonly OverloadGroupingPolicy _groupingPolicy;
     private readonly GeneratedSourceTrees _generatedSources;
@@ -38,6 +39,7 @@ internal sealed class RuntimeQuestionScanner
 
     private RuntimeQuestionScanner(
         Compilation compilation,
+        bool assemblyWideTranspile,
         TargetLanguage target,
         GeneratedSourceTrees generatedSources,
         IReadOnlyDictionary<
@@ -50,6 +52,7 @@ internal sealed class RuntimeQuestionScanner
     )
     {
         _compilation = compilation;
+        _assemblyWideTranspile = assemblyWideTranspile;
         _target = target;
         _groupingPolicy = groupingPolicy ?? OverloadGroupingPolicy.For(target);
         _generatedSources = generatedSources;
@@ -74,6 +77,7 @@ internal sealed class RuntimeQuestionScanner
     {
         var scanner = new RuntimeQuestionScanner(
             compilation,
+            assemblyWideTranspile,
             target,
             generatedSources,
             methodMappings,
@@ -84,21 +88,57 @@ internal sealed class RuntimeQuestionScanner
 
         CSharpSourceFrontend.CollectTopLevelTypes(compilation.Assembly.GlobalNamespace, type =>
         {
-            if (scanner.IsScannedType(type, assemblyWideTranspile))
+            if (scanner.IsScannedType(type))
                 scanner.ScanType(type);
         });
 
         return scanner._questions;
     }
 
-    private bool IsScannedType(INamedTypeSymbol type, bool assemblyWideTranspile) =>
-        SymbolHelper.IsTranspilable(type, assemblyWideTranspile, _compilation.Assembly)
+    /// <summary>
+    /// A type the targets emit: transpilable under the same assembly-wide rule for a
+    /// nested type as for a top-level one (#914), not ignored for this target, and
+    /// not made only of generated code.
+    /// </summary>
+    private bool IsScannedType(INamedTypeSymbol type) =>
+        SymbolHelper.IsTranspilable(type, _assemblyWideTranspile, _compilation.Assembly)
         && !SymbolHelper.HasIgnore(type, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(type);
 
+    /// <summary>
+    /// A member of a scanned type, or of one of its extension blocks, that is not
+    /// ignored for this target and not generated, and that the targets emit when it
+    /// sits in an extension block.
+    /// </summary>
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
-        && !_generatedSources.DeclaresOnlyGeneratedCode(member);
+        && !_generatedSources.DeclaresOnlyGeneratedCode(member)
+        && (!member.IsExtensionBlockMember() || IsEmittedExtensionBlockMember(member));
+
+    /// <summary>
+    /// An extension-block member the targets emit, as
+    /// <see cref="IrModuleFunctionExtractor"/> decides it. It is public, judged by
+    /// the property or indexer for an accessor, since the targets emit both
+    /// accessors of a public one. An operator must also be one
+    /// <see cref="ExtensionOperators"/> lowers.
+    /// </summary>
+    private bool IsEmittedExtensionBlockMember(ISymbol member)
+    {
+        var accessibilitySource = (member as IMethodSymbol)?.AssociatedSymbol ?? member;
+
+        if (accessibilitySource.DeclaredAccessibility != Accessibility.Public)
+            return false;
+
+        return member is not IMethodSymbol method || IsLoweredUnlessOperator(method);
+    }
+
+    /// <summary>
+    /// An extension-block method that is not an operator, or an operator
+    /// <see cref="ExtensionOperators"/> lowers.
+    /// </summary>
+    private bool IsLoweredUnlessOperator(IMethodSymbol method) =>
+        ExtensionOperators.ContainerOf(method) is not { } container
+        || ExtensionOperators.UnsupportedReasonOf(method, container, _target) is null;
 
     private void ScanType(INamedTypeSymbol type)
     {
@@ -110,17 +150,30 @@ internal sealed class RuntimeQuestionScanner
                 RecordCollectionBase(type.BaseType, location);
         }
 
-        foreach (var member in type.GetMembers().Where(IsScannedMember))
-            ScanMember(member);
-
+        ScanMembers(type);
         RecordOverloadParameters(type);
         RecordRecordMemberText(type);
 
         foreach (var nested in type.GetTypeMembers())
         {
-            if (IsScannedType(nested, assemblyWideTranspile: false))
+            if (nested.IsExtension)
+                ScanMembers(nested);
+            else if (IsScannedType(nested))
                 ScanType(nested);
         }
+    }
+
+    /// <summary>
+    /// Scans the code of <paramref name="type"/>'s emitted members. For a C# 14
+    /// <c>extension(R r) { … }</c> block, an unnamed nested type that no
+    /// <c>[Transpile]</c> can mark, this is all the scan covers: the targets emit
+    /// its members as module functions of its static class, with no base type, no
+    /// overload dispatcher and no record text of its own.
+    /// </summary>
+    private void ScanMembers(INamedTypeSymbol type)
+    {
+        foreach (var member in type.GetMembers().Where(IsScannedMember))
+            ScanMember(member);
     }
 
     private void ScanMember(ISymbol member)
