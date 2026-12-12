@@ -57,6 +57,52 @@ public struct GsdHolder<X>
     public GsdOuter<X>.Inner<int> Nested;
 }
 
+/// <summary>
+/// Structs nested without a <c>[Transpile]</c> of their own (the assembly's
+/// <c>TranspileAssembly</c> covers them) whose static members read
+/// <c>default</c> (#914): each declares the <c>$default</c> they call, so the
+/// module loads. The hosts are internal on purpose: a public type of this
+/// <c>[EmitPackage]</c> package gets its descriptor (and a <c>$default</c>)
+/// whether or not anything reads it, which masked the missing scan.
+/// <see cref="GsdGenericHost{T}"/> checks the same inside a generic class.
+/// </summary>
+internal class GsdHost
+{
+    public struct Opt<U>
+    {
+        public int Count;
+        public U Own;
+
+        public static readonly Opt<U> Empty = default;
+
+        public static Opt<U> None => default;
+    }
+
+    public struct Point
+    {
+        public int X;
+
+        public Point(int x)
+        {
+            X = x;
+        }
+
+        public static Point Origin => default;
+    }
+}
+
+internal class GsdGenericHost<T>
+{
+    public struct Opt<U>
+    {
+        public int Count;
+        public U Own;
+        public T Outer;
+
+        public static Opt<U> None => default;
+    }
+}
+
 public static class GenericStructDefaultProbes
 {
     public static string closedArguments()
@@ -114,6 +160,10 @@ public static class GenericStructDefaultProbes
             + $"|{made.GetType() == typeof(GsdOuter<int>.Probe<string>)}"
             + $"|{typeof(GsdOuter<int>.Inner<string>) == typeof(GsdOuter<long>.Inner<string>)}";
     }
+
+    public static string nestedStaticDefault() =>
+        $"{GsdHost.Opt<int>.None.Count}|{GsdHost.Opt<string>.Empty.Count}"
+        + $"|{GsdHost.Point.Origin.X}|{GsdGenericHost<long>.Opt<int>.None.Count}";
 
     static GsdBox<T> Open<T>() => default(GsdBox<T>);
 
