@@ -42,13 +42,18 @@ internal static class RuntimeQuestionFacts
         || type is IPointerTypeSymbol or IFunctionPointerTypeSymbol
         || type is INamedTypeSymbol { IsUnboundGenericType: true };
 
-    /// <summary>Whether <paramref name="type"/> is, or is built from, a type parameter.</summary>
+    /// <summary>
+    /// Whether <paramref name="type"/> is, or is built from, a type parameter, its
+    /// generic containers' arguments included (#915).
+    /// </summary>
     public static bool MentionsTypeParameter(ITypeSymbol type) =>
         type switch
         {
             ITypeParameterSymbol => true,
             IArrayTypeSymbol array => MentionsTypeParameter(array.ElementType),
-            INamedTypeSymbol named => named.TypeArguments.Any(MentionsTypeParameter),
+            INamedTypeSymbol named => GenericContainers
+                .DeclaredTypeArgumentsOf(named)
+                .Any(MentionsTypeParameter),
             _ => false,
         };
 
@@ -77,7 +82,11 @@ internal static class RuntimeQuestionFacts
                 or "System.Reflection.MemberInfo"
                 or "System.Reflection.TypeInfo";
 
-    /// <summary>The neutral facts of <paramref name="type"/> as a questioned type.</summary>
+    /// <summary>
+    /// The neutral facts of <paramref name="type"/> as a questioned type. A named
+    /// type's arguments are those its descriptor is specialized over: its generic
+    /// containers' first (#915).
+    /// </summary>
     public static IrQuestionedType QuestionedTypeOf(ITypeSymbol? type) =>
         ShapeOf(type) with
         {
@@ -129,7 +138,7 @@ internal static class RuntimeQuestionFacts
                         .. (
                             CollectionKindResolver.KindOf(named) is { } kind
                                 ? CollectionKindResolver.TypeArgumentsOf(named, kind)
-                                : named.TypeArguments
+                                : GenericContainers.DeclaredTypeArgumentsOf(named)
                         ).Select(QuestionedTypeOf),
                     ],
                 },

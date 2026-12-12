@@ -1,5 +1,6 @@
 import { type MemoNode, memoNodeFor } from "../identity-memo.ts";
 import { isAssignableFrom, isReferenceType } from "./is-assignable-from.ts";
+import { isSameConstruction } from "../same-construction.ts";
 import type {
   CollectionInterfaceEntry,
   CollectionKindName,
@@ -100,9 +101,9 @@ function slotOf(
 }
 
 /**
- * Each tested argument against the slot entry the mapping names: identity for an
- * invariant parameter, assignability for a covariant one; an absent slot, a `null`
- * mapping or `UnknownType` on either side matches anything (FR-008's wildcard).
+ * Each tested argument against the slot entry the mapping names: the same construction
+ * (`isSameConstruction`), or assignability for a covariant parameter; an absent slot, a
+ * `null` mapping or `UnknownType` on either side matches anything (FR-008's wildcard).
  */
 function argumentsMatch(
   slot: ReadonlyArray<RuntimeType> | undefined,
@@ -121,9 +122,12 @@ function argumentsMatch(
       return true;
     }
 
-    return open.variance[position] === "covariant"
-      ? actual === expected || (isReferenceType(actual) && isAssignableFrom(expected, actual))
-      : actual === expected;
+    return (
+      isSameConstruction(actual, expected) ||
+      (open.variance[position] === "covariant" &&
+        isReferenceType(actual) &&
+        isAssignableFrom(expected, actual))
+    );
   });
 }
 

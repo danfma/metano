@@ -1662,28 +1662,53 @@ public sealed partial class IrExpressionExtractor
                         )
                         .ToList(),
                 };
-            case IrNamedTypeRef named
-                when symbol is INamedTypeSymbol namedSym
-                    && named.TypeArguments is { Count: > 0 }
-                    && named.TypeArguments.Count == namedSym.TypeArguments.Length:
+            case IrNamedTypeRef named when symbol is INamedTypeSymbol namedSym:
                 return named with
                 {
-                    TypeArguments = named
-                        .TypeArguments.Select(
-                            (a, i) =>
-                                StampTypeParameterScopes(
-                                    a,
-                                    namedSym.TypeArguments[i],
-                                    enclosingMember,
-                                    enclosingType
-                                )
-                        )
-                        .ToList(),
+                    TypeArguments = StampTypeArgumentScopes(
+                        named.TypeArguments,
+                        namedSym.TypeArguments,
+                        enclosingMember,
+                        enclosingType
+                    ),
+                    ContainerTypeArguments = StampTypeArgumentScopes(
+                        named.ContainerTypeArguments,
+                        GenericContainers.TypeArgumentsOf(namedSym),
+                        enclosingMember,
+                        enclosingType
+                    ),
                 };
             default:
                 return mapped;
         }
     }
+
+    /// <summary>
+    /// <paramref name="mapped"/> with each type argument's reified scopes stamped, or
+    /// unchanged when it does not line up with <paramref name="argumentSymbols"/>: the
+    /// arguments of a named type, or those of its generic containers (#915), which a
+    /// runtime descriptor of the type reads too.
+    /// </summary>
+    private IReadOnlyList<IrTypeRef>? StampTypeArgumentScopes(
+        IReadOnlyList<IrTypeRef>? mapped,
+        IReadOnlyList<ITypeSymbol> argumentSymbols,
+        ISymbol? enclosingMember,
+        INamedTypeSymbol? enclosingType
+    ) =>
+        mapped is { Count: > 0 } && mapped.Count == argumentSymbols.Count
+            ?
+            [
+                .. mapped.Select(
+                    (argument, position) =>
+                        StampTypeParameterScopes(
+                            argument,
+                            argumentSymbols[position],
+                            enclosingMember,
+                            enclosingType
+                        )
+                ),
+            ]
+            : mapped;
 
     /// <summary>
     /// The local a pattern designation declares, typed as C# declared it, or

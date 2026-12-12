@@ -356,9 +356,12 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             new TsObjectProperty(
                 "typeParameters",
                 new TsArrayLiteral([
-                    .. type.TypeParameters.Select(parameter => new TsStringLiteral(parameter.Name)),
+                    .. GenericContainers
+                        .DeclaredTypeParametersOf(type)
+                        .Select(parameter => new TsStringLiteral(parameter.Name)),
                 ])
             ),
+            .. ContainerArityProperty(type),
             .. (
                 slot is not null
                     ? [new TsObjectProperty("slot", new TsStringLiteral(slot))]
@@ -376,6 +379,21 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
                 )
             ),
         ]);
+    }
+
+    /// <summary>
+    /// <c>containerArity</c> for a class nested in generic types: the count of their
+    /// type parameters, which its descriptor takes ahead of its own (#915).
+    /// </summary>
+    private static IEnumerable<TsObjectProperty> ContainerArityProperty(INamedTypeSymbol type)
+    {
+        var containerTypeParameterCount = GenericContainers.TypeParametersOf(type).Count;
+
+        if (containerTypeParameterCount > 0)
+            yield return new TsObjectProperty(
+                "containerArity",
+                new TsLiteral(containerTypeParameterCount.ToString(CultureInfo.InvariantCulture))
+            );
     }
 
     /// <summary>
@@ -499,7 +517,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         if (slot is null)
             return [new TsObjectProperty("create", Thunk(new TsNewExpression(self, [])))];
 
-        var forwarded = TypeArgsCastExpression(type);
+        var forwarded = ConstructorTypeArgsExpression(type);
         var args = new List<TsExpression>();
 
         if (DispatchedParameterlessSelector(type) is { } selector)
@@ -559,35 +577,37 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     /// <summary>
     /// The descriptor's type arguments as the struct's <c>$default</c> takes them: a
     /// struct nested in generic types takes its containers' ahead of its own (#911),
-    /// which a specialized descriptor does not carry, so they read
-    /// <c>UnknownType</c>.
+    /// and so does its descriptor (#915).
     /// </summary>
-    private TsCastExpression ZeroValueTypeArgsExpression(INamedTypeSymbol type)
+    private TsCastExpression ZeroValueTypeArgsExpression(INamedTypeSymbol type) =>
+        TypeArgsCastExpression(
+            type,
+            new TsIdentifier(DescriptorTypeArgumentsName),
+            GenericContainers.DeclaredTypeParametersOf(type)
+        );
+
+    /// <summary>
+    /// The descriptor's type arguments as the class's constructor takes them: its own,
+    /// past those of the generic types it is nested in (#915), which its slot does not
+    /// hold.
+    /// </summary>
+    private TsCastExpression ConstructorTypeArgsExpression(INamedTypeSymbol type)
     {
         var containerTypeParameterCount = GenericContainers.TypeParametersOf(type).Count;
 
         if (containerTypeParameterCount == 0)
             return TypeArgsCastExpression(type);
 
-        var typeArguments = new TsIdentifier(DescriptorTypeArgumentsName);
-
-        var containerPaddedTypeArguments = new TsConditionalExpression(
-            new TsBinaryExpression(typeArguments, "===", new TsIdentifier("undefined")),
-            new TsIdentifier("undefined"),
-            new TsArrayLiteral([
-                .. Enumerable.Repeat(
-                    IrToTsRuntimeTypeReferences.Wildcard(),
-                    containerTypeParameterCount
-                ),
-                new TsSpreadExpression(typeArguments),
-            ])
+        var ownTypeArguments = new TsCallExpression(
+            new TsPropertyAccess(
+                new TsIdentifier(DescriptorTypeArgumentsName),
+                "slice",
+                Optional: true
+            ),
+            [new TsLiteral(containerTypeParameterCount.ToString(CultureInfo.InvariantCulture))]
         );
 
-        return TypeArgsCastExpression(
-            type,
-            new TsParenthesized(containerPaddedTypeArguments),
-            GenericContainers.DeclaredTypeParametersOf(type)
-        );
+        return TypeArgsCastExpression(type, ownTypeArguments, type.TypeParameters);
     }
 
     private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type) =>

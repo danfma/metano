@@ -132,6 +132,13 @@ internal static class IrToTsRuntimeTypeReferences
         };
     }
 
+    /// <summary>
+    /// <c>specialize(C.$runtimeType, [...])</c> over every type argument the class's
+    /// declaration binds: a class nested in generic types takes theirs first (#436),
+    /// and so does its descriptor (#915). A class with no type parameters of its own
+    /// reads the open descriptor, the one its instances report: its construction takes
+    /// no type arguments, and neither does its zero value.
+    /// </summary>
     private static TsExpression Specialized(
         IrNamedTypeRef named,
         string site,
@@ -141,10 +148,10 @@ internal static class IrToTsRuntimeTypeReferences
     {
         var open = new TsPropertyAccess(ClassReference(named), GetterName);
 
-        if (named.TypeArguments is not { Count: > 0 } arguments)
+        if (named.TypeArguments is not { Count: > 0 })
             return open;
 
-        var descriptors = arguments
+        var descriptors = (IrToTsTypeMapper.AllTypeArgumentsOf(named) ?? [])
             .Select(argument => ArgumentOf(argument, site, reachability, scope))
             .ToList();
 

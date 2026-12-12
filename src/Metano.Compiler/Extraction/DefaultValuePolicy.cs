@@ -56,7 +56,9 @@ internal static class DefaultValuePolicy
     /// type, whose C# default is not <c>null</c>, except:
     /// <list type="bullet">
     /// <item>a field typed by one of <paramref name="describedParameters"/>, which
-    /// takes its default from the type argument's descriptor (#851);</item>
+    /// takes its default from the type argument's descriptor (#851): for a struct
+    /// argument, set only when the zero value that descriptor gives sets all of the
+    /// struct's fields (#915);</item>
     /// <item>a field of a struct with its own zero value, set when that struct's
     /// fields are, provided the value is built by <paramref name="structType"/>'s
     /// zero-value factory (<paramref name="viaZeroValueFactory"/>) or the field's
@@ -68,7 +70,7 @@ internal static class DefaultValuePolicy
     /// </summary>
     public static IReadOnlyList<string> UnsetFieldsOf(
         ITypeSymbol structType,
-        Func<ITypeSymbol, IrTypeRef> mapType,
+        ZeroValueQueries queries,
         IReadOnlySet<ITypeParameterSymbol>? describedParameters = null,
         bool viaZeroValueFactory = false
     ) =>
@@ -79,14 +81,14 @@ internal static class DefaultValuePolicy
                 .Where(field => !field.IsStatic && !field.IsConst)
                 .Where(field => HasNonNullDefault(field.Type))
                 .Where(field =>
-                    !IsSetByZeroValue(field, mapType, describedParameters, viaZeroValueFactory)
+                    !IsSetByZeroValue(field, queries, describedParameters, viaZeroValueFactory)
                 )
                 .Select(field => field.AssociatedSymbol?.Name ?? field.Name),
         ];
 
     private static bool IsSetByZeroValue(
         IFieldSymbol field,
-        Func<ITypeSymbol, IrTypeRef> mapType,
+        ZeroValueQueries queries,
         IReadOnlySet<ITypeParameterSymbol>? describedParameters,
         bool viaZeroValueFactory
     )
@@ -94,9 +96,10 @@ internal static class DefaultValuePolicy
         var declaredType = field.OriginalDefinition.Type;
 
         if (declaredType is ITypeParameterSymbol held)
-            return describedParameters?.Contains(held) == true;
+            return describedParameters?.Contains(held) == true
+                && IsDescribedZeroValueSet(field.Type, queries);
 
-        var mapped = mapType(declaredType);
+        var mapped = queries.MapType(declaredType);
 
         if (field.Type is not INamedTypeSymbol nested)
             return HasTargetDefault(mapped);
@@ -107,11 +110,97 @@ internal static class DefaultValuePolicy
         if (!BuildsNestedZeroValue(mapped, nested, viaZeroValueFactory))
             return HasTargetDefault(mapped);
 
-        return IsNestedZeroValueSet(nested, declaredNested, mapType, describedParameters);
+        return IsNestedZeroValueSet(nested, declaredNested, queries, describedParameters);
     }
+
+    /// <summary>
+    /// Whether the zero value the descriptor of <paramref name="argument"/> gives sets
+    /// every field of a transpiled struct: the descriptor builds it through the
+    /// struct's zero-value factory from the type arguments it carries
+    /// (<see cref="CarriedParametersOf"/>). Any other type's descriptor gives its
+    /// default.
+    /// </summary>
+    private static bool IsDescribedZeroValueSet(ITypeSymbol argument, ZeroValueQueries queries)
+    {
+        if (argument is not INamedTypeSymbol { IsValueType: true } structArgument)
+            return true;
+
+        if (queries.MapType(argument) is not IrNamedTypeRef { Semantics: { } semantics })
+            return true;
+
+        if (!HasRuntimeZeroValue(semantics))
+            return true;
+
+        var unset = UnsetFieldsOf(
+            structArgument,
+            queries,
+            CarriedParametersOf(structArgument, queries),
+            viaZeroValueFactory: true
+        );
+
+        return unset.Count == 0;
+    }
+
+    /// <summary>
+    /// The type parameters whose argument the descriptor of the constructed
+    /// <paramref name="structType"/> carries with a zero value
+    /// (<see cref="RoslynTypeQueries.LacksZeroValueDescriptor"/>): every one it
+    /// declares, its generic containers' first (#915), except its containers' when its
+    /// descriptor does not carry them (<see cref="ZeroValueQueries.CarriesContainerArguments"/>).
+    /// A struct with no type parameters of its own carries none: its specialization is
+    /// its open descriptor, whose zero value takes no type arguments. Nor does it carry a
+    /// <c>decimal</c> or temporal argument (<see cref="GivesNoZeroValueAsSpecializationArgument"/>).
+    /// </summary>
+    private static IReadOnlySet<ITypeParameterSymbol> CarriedParametersOf(
+        INamedTypeSymbol structType,
+        ZeroValueQueries queries
+    )
+    {
+        if (structType.TypeParameters.IsEmpty)
+            return new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+
+        var erasedCount = queries.CarriesContainerArguments(structType)
+            ? 0
+            : GenericContainers.TypeParametersOf(structType).Count;
+
+        return GenericContainers
+            .DeclaredParameterArgumentPairsOf(structType)
+            .Skip(erasedCount)
+            .Where(pair =>
+                !pair.Argument.LacksZeroValueDescriptor()
+                && !GivesNoZeroValueAsSpecializationArgument(pair.Argument, queries)
+            )
+            .Select(pair => pair.Parameter)
+            .ToHashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="argument"/> is a <c>decimal</c> or temporal type, whose
+    /// descriptor in a specialization's argument list (<c>DecimalType</c>,
+    /// <c>DateTimeType</c>) gives no zero value: only a reified argument reads its
+    /// <c>*DefaultType</c> twin, which does (#915).
+    /// </summary>
+    private static bool GivesNoZeroValueAsSpecializationArgument(
+        ITypeSymbol argument,
+        ZeroValueQueries queries
+    ) =>
+        queries.MapType(argument)
+            is IrPrimitiveTypeRef
+            {
+                Primitive: IrPrimitive.Decimal
+                    or IrPrimitive.DateTime
+                    or IrPrimitive.DateTimeOffset
+                    or IrPrimitive.DateOnly
+                    or IrPrimitive.TimeOnly
+                    or IrPrimitive.TimeSpan,
+            };
 
     private static bool HasTargetDefault(IrTypeRef mapped) =>
         IrDefaultValues.KindOf(mapped) is not IrDefaultValueKind.None;
+
+    /// <summary>Whether a transpiled struct has a runtime class that builds its zero value.</summary>
+    private static bool HasRuntimeZeroValue(IrNamedTypeSemantics semantics) =>
+        semantics.HasZeroValueFactory || semantics.IsDefaultConstructible;
 
     /// <summary>
     /// Whether the enclosing zero value builds the nested struct field
@@ -132,8 +221,7 @@ internal static class DefaultValuePolicy
         if (!nested.IsGenericType)
             return semantics.HasZeroValueFactory;
 
-        return viaZeroValueFactory
-            && (semantics.HasZeroValueFactory || semantics.IsDefaultConstructible);
+        return viaZeroValueFactory && HasRuntimeZeroValue(semantics);
     }
 
     /// <summary>
@@ -143,12 +231,12 @@ internal static class DefaultValuePolicy
     private static bool IsNestedZeroValueSet(
         INamedTypeSymbol nested,
         INamedTypeSymbol declaredNested,
-        Func<ITypeSymbol, IrTypeRef> mapType,
+        ZeroValueQueries queries,
         IReadOnlySet<ITypeParameterSymbol>? describedParameters
     ) =>
         UnsetFieldsOf(
             nested,
-            mapType,
+            queries,
             NestedDescribedParametersOf(nested, declaredNested, describedParameters),
             viaZeroValueFactory: true
         ).Count == 0;

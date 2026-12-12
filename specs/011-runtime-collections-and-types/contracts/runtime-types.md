@@ -20,9 +20,10 @@ export type ClassType<T> = RuntimeTypeBase<T> & {
   readonly ctor: abstract new (...args: any[]) => T;
   readonly base?: () => ClassType<unknown>;
   readonly interfaces: ReadonlyArray<() => InterfaceType<unknown>>;   // direct + inherited, deduped, declaration order
-  readonly typeParameters: ReadonlyArray<string>;                       // open definition only
-  readonly typeArguments?: ReadonlyArray<RuntimeType>;                  // specialization only
-  readonly slot?: string;                                               // "$typeArguments$<TS class name>" when the class defines a slot (never inferred from ctor.name)
+  readonly typeParameters: ReadonlyArray<string>;                       // open definition only; a class nested in generic types lists theirs first (#915)
+  readonly typeArguments?: ReadonlyArray<RuntimeType>;                  // specialization only; the containers' first, UnknownType for a slotted class's (#915)
+  readonly containerArity?: number;                                     // count of the containers' type parameters leading typeParameters (#915); absent: 0. A name shows only the class's own arguments
+  readonly slot?: string;                                               // "$typeArguments$<TS class name>" when the class defines a slot (never inferred from ctor.name); holds the class's own arguments only
   readonly isAbstract: boolean;
   readonly isValueType: boolean;                                        // C# struct lowered to a class
 };
@@ -73,7 +74,7 @@ There is **no** `classType` / `interfaceType` / `plainObjectType` / `enumType` /
 export function nullableType<T>(inner: RuntimeType<T>): NullableType<T>;         // memoized on inner
 export function opaqueType(fullName: string): OpaqueType;                        // memoized on fullName; equal only to itself (#711 concrete types without a descriptor)
 export function tupleType(elements: ReadonlyArray<RuntimeType>): TupleType;      // memoized on elements; invariant in collection covariance (#711)
-export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>; // memoized on (open, ...args); test checks open.test(v) && slotMatches(open.slot, args); forwards args to open.create when present
+export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>; // memoized on (open, ...args), a slotted class's container arguments read as UnknownType; named by its own arguments (past open.containerArity); test checks open.test(v) && slotMatches(open.slot, own arguments), each slot entry, UnknownType on either side matching anything, compared by isSameConstruction (the same descriptor, or two built separately whose parts match in turn: nullable inner, tuple elements, a collection's or class's type arguments, UnknownType at a nested class's container position matching anything and every other position exactly); forwards the arguments to open.default and open.create when present
 export function withImplementers<T>(iface: InterfaceType<T>, implementers: ReadonlyArray<PlainObjectType<unknown>>): InterfaceType<T>; // memoized; FR-019 cross-package
 ```
 
@@ -84,7 +85,7 @@ The collection factories (`listType`, `dictionaryType`, `hashSetType`, `queueTyp
 ```ts
 export const isType = <T>(value: unknown, type: RuntimeType<T>): value is T => type.test(value);  // no dispatch on kind
 export function createInstance<T>(type: RuntimeType<T>): T;                        // FR-024: calls type.create(); throws MissingMethodException when absent
-export function isAssignableFrom(target: RuntimeType, source: RuntimeType): boolean;  // Type.IsAssignableFrom; reads the data (including CollectionType classes & interfaces for nested collection covariance)
+export function isAssignableFrom(target: RuntimeType, source: RuntimeType): boolean;  // Type.IsAssignableFrom; reads the data (including CollectionType classes & interfaces for nested collection covariance); type arguments and class specializations compared by isSameConstruction
 export function asType<T>(value: unknown, type: RuntimeType<T>): T | null;   // FR-026
 export function castTo<T>(value: unknown, type: RuntimeType<T>): T;          // FR-026; InvalidCastException
 export function getRuntimeType(value: unknown): RuntimeType;                       // FR-018; the lowering of GetType()
@@ -97,7 +98,7 @@ export function boxNullable<T>(value: T | null, type: RuntimeType<T>): Boxed<T> 
 export function tryFilter(filter: () => boolean): boolean;                  // FR-015: false when the filter throws
 ```
 
-`getRuntimeType`, in order: `null` / `undefined` → throws `NullReferenceException`; a `Boxed` → its descriptor (`box.type`); `typeof === "number"` → `getNumberType(v)` (an integer in the int32 range → `Int32Type`; anything else → `DoubleType`; byte / short / int and `1.0` / `1` are indistinguishable); `"bigint"` → `Int64Type` inside the int64 range, `UInt64Type` inside the uint64 range, else `BigIntegerType` (spec 012 maps `long` / `ulong` / `BigInteger` to `bigint`); an object whose `Symbol.toStringTag` is `"Decimal"` → `DecimalType` (never `instanceof`, so decimal.js is not bundled); `"string"` → `StringType`; `"boolean"` → `BooleanType`; `"function"` → `DelegateType`; `Array.isArray` → `ArrayType`; `Object.hasOwn(value.constructor, "$runtimeType")` → that getter's value (a runtime collection's or reified class's getter specializes from the **most-derived** `$typeArguments$<Class>` slot when present); prototype `Object.prototype` / `null` → `ObjectType`; any other constructor → a memoized anonymous `ClassType` named `constructor.name` (`WeakMap`).
+`getRuntimeType`, in order: `null` / `undefined` → throws `NullReferenceException`; a `Boxed` → its descriptor (`box.type`); `typeof === "number"` → `getNumberType(v)` (an integer in the int32 range → `Int32Type`; anything else → `DoubleType`; byte / short / int and `1.0` / `1` are indistinguishable); `"bigint"` → `Int64Type` inside the int64 range, `UInt64Type` inside the uint64 range, else `BigIntegerType` (spec 012 maps `long` / `ulong` / `BigInteger` to `bigint`); an object whose `Symbol.toStringTag` is `"Decimal"` → `DecimalType` (never `instanceof`, so decimal.js is not bundled); `"string"` → `StringType`; `"boolean"` → `BooleanType`; `"function"` → `DelegateType`; `Array.isArray` → `ArrayType`; `Object.hasOwn(value.constructor, "$runtimeType")` → that getter's value (a runtime collection's or reified class's getter specializes from the **most-derived** `$typeArguments$<Class>` slot when present, after `UnknownType` for each of `containerArity` container arguments the slot does not hold); prototype `Object.prototype` / `null` → `ObjectType`; any other constructor → a memoized anonymous `ClassType` named `constructor.name` (`WeakMap`).
 
 Each descriptor's `test` is self-contained: `class` → `v instanceof ctor` (plus pairwise type-argument comparison for a specialization of a reified class); `interface` → walk `v.constructor` (own `$runtimeType` only) and its `base` thunks comparing `interfaces` entries by identity, then (plain object only) the `plainImplementers` guards; `plainObject` → `guard`; `primitive` → the validating helper; `collection` → `instanceof ctor` (or, for an interface kind, `instanceof` any implementing class) and per-argument identity / assignability by `variance` with an absent `$typeArguments$<Class>` or `UnknownType` as wildcard; `array` → `asArray(v) !== null` (`asArray` returns the backing array of a fixed-size adopted `List`, else the array itself, else `null`); `nullable` → `v === null || inner().test(v)`; `union` → OR of cases; `enum` → an integral number within the underlying type's range for a numeric enum, `[Flags]` included, and membership of `v` in `values` for a `stringEnum` (`isType` / `asType` / `castTo` have already unwrapped a `Boxed`; the literal imports at most the underlying type's validator; `(Color)99` is `true`, as in .NET; FR-049, amended in stage 011b); `delegate` → `typeof === "function"`; `unknown` → `true`; `object` → `v != null`.
 

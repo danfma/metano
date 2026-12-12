@@ -20,7 +20,7 @@ import {
   TimeOnlyType,
   TimeSpanType,
 } from "./temporal-types.ts";
-import { ArrayType, DelegateType, ObjectType } from "./well-known-types.ts";
+import { ArrayType, DelegateType, ObjectType, UnknownType } from "./well-known-types.ts";
 import { isDecimal, isInt64, isUInt64 } from "../../type-checking/index.ts";
 
 type Constructor = abstract new (...args: never[]) => unknown;
@@ -79,7 +79,7 @@ function closedFor(value: object, own: RuntimeType | undefined): RuntimeType | u
   if (own?.kind === "class" && own.slot !== undefined) {
     const slot = (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[own.slot];
 
-    return slot !== undefined ? specialize(own, slot) : own;
+    return slot !== undefined ? specializeOverSlot(own, slot) : own;
   }
 
   return (
@@ -142,4 +142,15 @@ function getAnonymousType(value: object): RuntimeType {
   anonymousTypes.set(ctor, created);
 
   return created;
+}
+
+/**
+ * The specialization of a slotted `open` descriptor that an instance's slot closes: its own
+ * arguments, after `UnknownType` for each container argument the slot does not hold.
+ */
+function specializeOverSlot<T>(open: ClassType<T>, slot: ReadonlyArray<RuntimeType>): ClassType<T> {
+  return specialize(open, [
+    ...Array.from({ length: open.containerArity ?? 0 }, () => UnknownType),
+    ...slot,
+  ]);
 }
