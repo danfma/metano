@@ -13,11 +13,13 @@ import type { ClassType, RuntimeType } from "#/system/reflection/index.ts";
 
 type Shape = Pick<ClassType<unknown>, "typeParameters" | "containerArity" | "slot">;
 
+const slot = "$typeArguments$Inner";
+
 /** A slotted class and the descriptor it declares, in the given compiler's shape. */
 function describedClass(shape: Shape) {
   class Inner {
     constructor(typeArgs: readonly RuntimeType[]) {
-      Object.defineProperty(this, "$typeArguments$Inner", { value: typeArgs, enumerable: false });
+      Object.defineProperty(this, slot, { value: typeArgs, enumerable: false });
     }
 
     static get $runtimeType(): ClassType<Inner> {
@@ -40,8 +42,6 @@ function describedClass(shape: Shape) {
 
   return { Inner, descriptor };
 }
-
-const slot = "$typeArguments$Inner";
 
 /** What a compiler before #915 emits for `Outer<T>.Inner<U>`: its own parameters only. */
 const old = describedClass({ typeParameters: ["U"], slot });
@@ -106,6 +106,29 @@ describe("specialize of a descriptor from a compiler since #915", () => {
     expect(getRuntimeType(new current.Inner([StringType]))).toBe(
       specialize(current.descriptor, [StringType]),
     );
+  });
+});
+
+describe("specialize in either call order", () => {
+  test("names one descriptor when the own-only form comes first", () => {
+    const fresh = describedClass({ typeParameters: ["T", "U"], containerArity: 1, slot });
+    const ownOnly = specialize(fresh.descriptor, [StringType]);
+
+    expect(specialize(fresh.descriptor, [Int32Type, StringType])).toBe(ownOnly);
+  });
+
+  test("names one descriptor when the full form comes first", () => {
+    const fresh = describedClass({ typeParameters: ["T", "U"], containerArity: 1, slot });
+    const full = specialize(fresh.descriptor, [Int32Type, StringType]);
+
+    expect(specialize(fresh.descriptor, [StringType])).toBe(full);
+  });
+
+  test("names one descriptor for a descriptor from before #915 in either order", () => {
+    const fresh = describedClass({ typeParameters: ["U"], slot });
+    const full = specialize(fresh.descriptor, [Int32Type, StringType]);
+
+    expect(specialize(fresh.descriptor, [StringType])).toBe(full);
   });
 });
 

@@ -1,7 +1,7 @@
 import { type MemoNode, memoNodeFor } from "../identity-memo.ts";
-import type { ClassType, RuntimeType } from "./runtime-type.ts";
-import { slotEntryMatches } from "../same-construction.ts";
+import { slotMatches } from "../same-construction.ts";
 import { UnknownType } from "./well-known-types.ts";
+import type { ClassType, RuntimeType } from "./runtime-type.ts";
 
 let memo: MemoNode<ClassType<unknown>> | undefined;
 
@@ -43,11 +43,9 @@ function canonicalSpecialization(
   return (node.value ??= closeOver(open, shaped));
 }
 
-function closeOver(
-  open: ClassType<unknown>,
-  closedArgs: ReadonlyArray<RuntimeType>,
-): ClassType<unknown> {
+function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>): ClassType<T> {
   const own = closedArgs.slice(open.containerArity ?? 0);
+  const { default: makeDefault, create, slot } = open;
 
   return {
     ...open,
@@ -60,59 +58,80 @@ function closeOver(
       own.map((arg) => arg.fullName),
     ),
     typeArguments: closedArgs,
-    ...(open.default !== undefined ? { default: () => open.default!(closedArgs) } : {}),
-    ...(open.create !== undefined ? { create: () => open.create!(closedArgs) } : {}),
-    test: (value: unknown): value is unknown =>
+    ...(makeDefault !== undefined ? { default: () => makeDefault(closedArgs) } : {}),
+    ...(create !== undefined ? { create: () => create(closedArgs) } : {}),
+    test: (value: unknown): value is T =>
       open.test(value) &&
-      (open.slot === undefined ||
-        slotMatches(
-          (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[open.slot],
-          own,
-        )),
+      (slot === undefined ||
+        slotMatches((value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot], own)),
   };
 }
 
 /**
  * `args` in the descriptor's own shape: the containers' arguments first, `UnknownType` for
- * the ones a slot does not hold. Two call-site shapes that compilers of different versions
- * produce are reconciled first (the containers' arguments being written only since #915): a
- * call site that writes the containers' arguments against a descriptor that predates them
- * drops them, and a call site that gives only the class's own arguments (an instance's slot,
- * or a call site that predates them) gets `UnknownType` at the containers' positions. Returns
- * `args` itself when nothing changes.
+ * the ones a slot does not hold. The version reconciliation comes first
+ * ({@link withoutArgumentsUnknownToDescriptor}, {@link withContainerPlaceholders}), then the
+ * slot erasure ({@link erasedForSlot}). Returns `args` itself when nothing changes.
  */
 function shapedArguments(
   open: ClassType<unknown>,
   args: ReadonlyArray<RuntimeType>,
 ): ReadonlyArray<RuntimeType> {
   const containerArity = open.containerArity ?? 0;
-  const declared = open.typeParameters.length;
+  const declaredArity = open.typeParameters.length;
 
   if (containerArity === 0) {
-    // A descriptor that declares no parameters has nothing to reconcile.
-    return declared > 0 && args.length > declared ? args.slice(args.length - declared) : args;
+    return withoutArgumentsUnknownToDescriptor(args, declaredArity);
   }
 
-  const complete =
-    args.length === declared - containerArity
-      ? [...new Array<RuntimeType>(containerArity).fill(UnknownType), ...args]
-      : args;
+  const padded = withContainerPlaceholders(args, containerArity, declaredArity);
 
-  return open.slot === undefined
-    ? complete
-    : complete.map((arg, position) => (position < containerArity ? UnknownType : arg));
+  return open.slot === undefined ? padded : erasedForSlot(padded, containerArity);
+}
+
+/**
+ * Cross-version shim, a descriptor generated before #915 (no `containerArity`, its own
+ * parameters only) called by a call site generated since, which writes the containers'
+ * arguments first: drops the leading arguments the descriptor does not know. A descriptor that
+ * declares no parameters has nothing to reconcile. See "Compatibility" in
+ * `specs/011-runtime-collections-and-types/contracts/runtime-types.md`; removable once
+ * libraries generated before #915 are no longer supported.
+ */
+function withoutArgumentsUnknownToDescriptor(
+  args: ReadonlyArray<RuntimeType>,
+  declaredArity: number,
+): ReadonlyArray<RuntimeType> {
+  return declaredArity > 0 && args.length > declaredArity
+    ? args.slice(args.length - declaredArity)
+    : args;
+}
+
+/**
+ * Cross-version shim, a descriptor generated since #915 called by a call site generated
+ * before (or by an instance's slot), which gives only the class's own arguments: puts
+ * `UnknownType` at the containers' positions. See "Compatibility" in
+ * `specs/011-runtime-collections-and-types/contracts/runtime-types.md`; removable together
+ * with {@link withoutArgumentsUnknownToDescriptor}.
+ */
+function withContainerPlaceholders(
+  args: ReadonlyArray<RuntimeType>,
+  containerArity: number,
+  declaredArity: number,
+): ReadonlyArray<RuntimeType> {
+  return args.length === declaredArity - containerArity
+    ? [...new Array<RuntimeType>(containerArity).fill(UnknownType), ...args]
+    : args;
+}
+
+/** A slotted class's slot holds only its own arguments: the containers' positions read `UnknownType`. */
+function erasedForSlot(
+  args: ReadonlyArray<RuntimeType>,
+  containerArity: number,
+): ReadonlyArray<RuntimeType> {
+  return args.map((arg, position) => (position < containerArity ? UnknownType : arg));
 }
 
 /** `name<arg,...>`, or `name` alone for a class with no type arguments of its own. */
 function withArguments(name: string, args: ReadonlyArray<string>): string {
   return args.length === 0 ? name : `${name}<${args.join(",")}>`;
-}
-
-function slotMatches(
-  slot: ReadonlyArray<RuntimeType> | undefined,
-  args: ReadonlyArray<RuntimeType>,
-): boolean {
-  return (
-    slot === undefined || args.every((expected, index) => slotEntryMatches(slot[index], expected))
-  );
 }

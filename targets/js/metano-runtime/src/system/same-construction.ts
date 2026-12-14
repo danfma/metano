@@ -62,13 +62,24 @@ export function isSameConstruction(actual: RuntimeType, expected: RuntimeType): 
 }
 
 /**
- * One entry of an instance's type-argument slot against the argument a descriptor expects:
- * the same descriptor, an absent entry, or `UnknownType` on either side matches anything
- * (FR-008's wildcard); otherwise the same construction. The rule `specialize` and
+ * An instance's type-argument slot against the arguments a descriptor expects: an absent slot
+ * matches anything, and so does an absent entry or `UnknownType` on either side (FR-008's
+ * wildcard); otherwise the same descriptor or construction. The rule `specialize` and
  * `closeCollectionClass` both apply to their slots.
  */
-export function slotEntryMatches(actual: RuntimeType | undefined, expected: RuntimeType): boolean {
+export function slotMatches(
+  slot: ReadonlyArray<RuntimeType> | undefined,
+  expectedArguments: ReadonlyArray<RuntimeType>,
+): boolean {
   return (
+    slot === undefined ||
+    expectedArguments.every((expected, position) => slotEntryMatches(slot[position], expected))
+  );
+}
+
+function slotEntryMatches(actual: RuntimeType | undefined, expected: RuntimeType): boolean {
+  return (
+    // The fast path: no call into isSameConstruction for the common, identical entry.
     actual === expected ||
     actual === undefined ||
     actual.kind === "unknown" ||
@@ -86,14 +97,28 @@ function partsMatch(
   expectedParts: ReadonlyArray<RuntimeType> | undefined,
   containerPositions: number,
 ): boolean {
-  return (
-    actualParts !== undefined &&
-    expectedParts !== undefined &&
-    actualParts.length === expectedParts.length &&
-    actualParts.every((part, position) =>
-      isSamePart(part, expectedParts[position] as RuntimeType, position < containerPositions),
-    )
-  );
+  if (
+    actualParts === undefined ||
+    expectedParts === undefined ||
+    actualParts.length !== expectedParts.length
+  ) {
+    return false;
+  }
+
+  for (let position = 0; position < actualParts.length; position++) {
+    const actual = actualParts[position];
+    const expected = expectedParts[position];
+
+    if (
+      actual === undefined ||
+      expected === undefined ||
+      !isSamePart(actual, expected, position < containerPositions)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function isSamePart(

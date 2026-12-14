@@ -59,8 +59,8 @@
     {
       "name": "isType + getRuntimeType + one class descriptor",
       "entry": "entries/runtime-type-of-class.js",
-      "maxGzip": 2518,
-      "$comment": "Re-measured for stage 011d (W5-9 R6): bun 2085 B / esbuild 2062 B + 10% = 2294 B (was 1792 B; +specialize/identity-memo generic class slot closure in getRuntimeType; Decimal/Temporal zero factories moved out). #915: raised from 2294 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 2493 B / esbuild 2468 B (+408 B over origin/main's bun 2085 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
+      "maxGzip": 2584,
+      "$comment": "Re-measured for stage 011d (W5-9 R6): bun 2085 B / esbuild 2062 B + 10% = 2294 B (was 1792 B; +specialize/identity-memo generic class slot closure in getRuntimeType; Decimal/Temporal zero factories moved out). #915: raised from 2294 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 2558 B / esbuild 2537 B (+473 B over origin/main's bun 2085 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "one primitive descriptor (Int32Type with isInt32)",

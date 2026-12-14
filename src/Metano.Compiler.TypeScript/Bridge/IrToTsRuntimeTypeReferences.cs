@@ -160,6 +160,11 @@ internal static class IrToTsRuntimeTypeReferences
         return Helper("specialize", open, new TsArrayLiteral(descriptors));
     }
 
+    /// <summary>
+    /// Whether the class has type parameters of its own. A nested type with none reads its
+    /// open descriptor, even inside generic containers (runtime-types contract,
+    /// "Compatibility").
+    /// </summary>
     private static bool HasOwnTypeArguments(IrNamedTypeRef named) =>
         named.TypeArguments is { Count: > 0 };
 
@@ -168,7 +173,8 @@ internal static class IrToTsRuntimeTypeReferences
     /// class is nested in (<paramref name="containerArity"/> of them, which come first in
     /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the slot's contents
     /// and the arguments the constructor takes. Unchanged when no container is generic. The
-    /// one place both the constructor's and the zero value's slot take that count.
+    /// one place the constructor's type arguments and a zero value's slot drop the
+    /// containers' arguments.
     /// </summary>
     internal static TsExpression OwnTypeArgumentsOf(
         TsExpression allTypeArguments,

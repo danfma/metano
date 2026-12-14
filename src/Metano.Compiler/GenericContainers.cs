@@ -24,7 +24,8 @@ public static class GenericContainers
     /// (<see cref="TypeParametersOf"/>): the count a nested type's descriptor and
     /// slot place ahead of its own (#915).
     /// </summary>
-    public static int ContainerArityOf(INamedTypeSymbol type) => TypeParametersOf(type).Count;
+    public static int ContainerArityOf(INamedTypeSymbol type) =>
+        ContainersOf(type).Sum(container => container.TypeParameters.Length);
 
     /// <summary>
     /// The type arguments of the generic containers of the constructed
