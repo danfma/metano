@@ -161,7 +161,7 @@ internal static class DefaultValuePolicy
 
         var erasedCount = queries.CarriesContainerArguments(structType)
             ? 0
-            : GenericContainers.TypeParametersOf(structType).Count;
+            : GenericContainers.ContainerArityOf(structType);
 
         return GenericContainers
             .DeclaredParameterArgumentPairsOf(structType)

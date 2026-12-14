@@ -245,12 +245,10 @@ public static class IrToTsTypeMapper
     /// <summary>
     /// The type arguments a reference to <paramref name="named"/> passes: those of
     /// its generic containers, which its declaration binds as its own leading type
-    /// parameters (#436), then its own.
+    /// parameters (#436), then its own; empty when it passes none.
     /// </summary>
-    internal static IReadOnlyList<IrTypeRef>? AllTypeArgumentsOf(IrNamedTypeRef named) =>
-        named.ContainerTypeArguments is { } container
-            ? [.. container, .. named.TypeArguments ?? []]
-            : named.TypeArguments;
+    internal static IReadOnlyList<IrTypeRef> AllTypeArgumentsOf(IrNamedTypeRef named) =>
+        [.. named.ContainerTypeArguments ?? [], .. named.TypeArguments ?? []];
 
     /// <summary>
     /// Resolves the cross-package <see cref="TsTypeOrigin"/> for a type reference, or

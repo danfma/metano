@@ -1,4 +1,3 @@
-using Metano.Compiler.Extraction;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler;

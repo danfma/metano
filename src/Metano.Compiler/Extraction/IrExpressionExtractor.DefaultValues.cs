@@ -276,7 +276,11 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// Whether the descriptor of <paramref name="structType"/> carries its generic
     /// containers' type arguments: a struct of this compilation that is not
-    /// slot-reified (<see cref="ZeroValueQueries.CarriesContainerArguments"/>).
+    /// slot-reified (<see cref="ZeroValueQueries.CarriesContainerArguments"/>). A
+    /// slot-reified struct's slot holds only its own arguments, so the runtime's
+    /// <c>specialize</c> (<c>system/reflection/specialize.ts</c>) reads the containers'
+    /// positions of its descriptor as <c>UnknownType</c>, and a default value cannot read
+    /// them.
     /// </summary>
     private bool CarriesContainerArguments(INamedTypeSymbol structType) =>
         SymbolEqualityComparer.Default.Equals(

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.Analysis;
 using Metano.Compiler.TypeScript.AST;
@@ -148,15 +149,37 @@ internal static class IrToTsRuntimeTypeReferences
     {
         var open = new TsPropertyAccess(ClassReference(named), GetterName);
 
-        if (named.TypeArguments is not { Count: > 0 })
+        if (!HasOwnTypeArguments(named))
             return open;
 
-        var descriptors = (IrToTsTypeMapper.AllTypeArgumentsOf(named) ?? [])
+        var descriptors = IrToTsTypeMapper
+            .AllTypeArgumentsOf(named)
             .Select(argument => ArgumentOf(argument, site, reachability, scope))
             .ToList();
 
         return Helper("specialize", open, new TsArrayLiteral(descriptors));
     }
+
+    private static bool HasOwnTypeArguments(IrNamedTypeRef named) =>
+        named.TypeArguments is { Count: > 0 };
+
+    /// <summary>
+    /// <paramref name="allTypeArguments"/> past the type arguments of the generic types a
+    /// class is nested in (<paramref name="containerArity"/> of them, which come first in
+    /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the slot's contents
+    /// and the arguments the constructor takes. Unchanged when no container is generic. The
+    /// one place both the constructor's and the zero value's slot take that count.
+    /// </summary>
+    internal static TsExpression OwnTypeArgumentsOf(
+        TsExpression allTypeArguments,
+        int containerArity
+    ) =>
+        containerArity == 0
+            ? allTypeArguments
+            : new TsCallExpression(
+                new TsPropertyAccess(allTypeArguments, "slice", Optional: true),
+                [new TsLiteral(containerArity.ToString(CultureInfo.InvariantCulture))]
+            );
 
     /// <summary>
     /// Whether a named type has a descriptor TypeScript can name: a class,

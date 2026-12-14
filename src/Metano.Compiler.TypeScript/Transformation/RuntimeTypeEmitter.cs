@@ -387,12 +387,12 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     /// </summary>
     private static IEnumerable<TsObjectProperty> ContainerArityProperty(INamedTypeSymbol type)
     {
-        var containerTypeParameterCount = GenericContainers.TypeParametersOf(type).Count;
+        var containerArity = GenericContainers.ContainerArityOf(type);
 
-        if (containerTypeParameterCount > 0)
+        if (containerArity > 0)
             yield return new TsObjectProperty(
                 "containerArity",
-                new TsLiteral(containerTypeParameterCount.ToString(CultureInfo.InvariantCulture))
+                new TsLiteral(containerArity.ToString(CultureInfo.InvariantCulture))
             );
     }
 
@@ -591,24 +591,15 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     /// past those of the generic types it is nested in (#915), which its slot does not
     /// hold.
     /// </summary>
-    private TsCastExpression ConstructorTypeArgsExpression(INamedTypeSymbol type)
-    {
-        var containerTypeParameterCount = GenericContainers.TypeParametersOf(type).Count;
-
-        if (containerTypeParameterCount == 0)
-            return TypeArgsCastExpression(type);
-
-        var ownTypeArguments = new TsCallExpression(
-            new TsPropertyAccess(
+    private TsCastExpression ConstructorTypeArgsExpression(INamedTypeSymbol type) =>
+        TypeArgsCastExpression(
+            type,
+            IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
                 new TsIdentifier(DescriptorTypeArgumentsName),
-                "slice",
-                Optional: true
+                GenericContainers.ContainerArityOf(type)
             ),
-            [new TsLiteral(containerTypeParameterCount.ToString(CultureInfo.InvariantCulture))]
+            type.TypeParameters
         );
-
-        return TypeArgsCastExpression(type, ownTypeArguments, type.TypeParameters);
-    }
 
     private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type) =>
         TypeArgsCastExpression(
