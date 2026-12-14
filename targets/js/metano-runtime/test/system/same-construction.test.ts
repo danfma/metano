@@ -66,6 +66,7 @@ describe("isSameConstruction (#915)", () => {
     const closed = specialize(inner, [Int32Type, StringType]);
 
     expect(isSameConstruction(nullableType(unresolved), nullableType(closed))).toBe(true);
+
     expect(
       isSameConstruction(tupleType([unresolved, Int32Type]), tupleType([closed, Int32Type])),
     ).toBe(true);
@@ -78,6 +79,7 @@ describe("isSameConstruction (#915)", () => {
     expect(
       isSameConstruction(iReadOnlyListType(unresolved), iReadOnlyListType(closed)),
     ).toBe(true);
+
     expect(isSameConstruction(listType(unresolved), iReadOnlyListType(closed))).toBe(false);
   });
 

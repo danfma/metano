@@ -1,15 +1,12 @@
+/**
+ * The construction compare `system/reflection` (assignability, specialization) and
+ * `system/collections` (`close-collection`) share. It sits in `system/` and not in
+ * `system/reflection/` because the collections must not take a value import from the
+ * reflection folder (a program that uses only `List` pulls nothing from it): this module
+ * imports types only, so both folders reach it without a cycle. Pure exports and no module
+ * state, so it stays tree-shakable.
+ */
 import type { RuntimeType } from "./reflection/runtime-type.ts";
-
-/** The parts of a descriptor a construction compare reads; absent on kinds without them. */
-interface Construction {
-  readonly kind: string;
-  readonly ctor?: unknown;
-  readonly collection?: string;
-  readonly containerArity?: number;
-  readonly typeArguments?: ReadonlyArray<RuntimeType>;
-  readonly elements?: ReadonlyArray<RuntimeType>;
-  readonly inner?: () => RuntimeType;
-}
 
 /**
  * Whether `actual` and `expected` name the same construction: the same descriptor, or two
@@ -26,29 +23,86 @@ export function isSameConstruction(actual: RuntimeType, expected: RuntimeType): 
     return true;
   }
 
-  const left = actual as Construction;
-  const right = expected as Construction;
-  const parts = partsOf(left);
-  const others = partsOf(right);
-  const wildcards = left.containerArity ?? 0;
-
-  return (
-    left.kind === right.kind &&
-    left.ctor === right.ctor &&
-    left.collection === right.collection &&
-    parts !== undefined &&
-    parts.length === others?.length &&
-    parts.every((part, position) => {
-      const other = others[position] as RuntimeType;
-
+  switch (actual.kind) {
+    case "class":
       return (
-        (position < wildcards && (part.kind === "unknown" || other.kind === "unknown")) ||
-        isSameConstruction(part, other)
+        expected.kind === "class" &&
+        actual.ctor === expected.ctor &&
+        partsMatch(actual.typeArguments, expected.typeArguments, actual.containerArity ?? 0)
       );
-    })
+    case "collection":
+      return (
+        expected.kind === "collection" &&
+        actual.collection === expected.collection &&
+        actual.ctor === expected.ctor &&
+        partsMatch(actual.typeArguments, expected.typeArguments, 0)
+      );
+    case "tuple":
+      return expected.kind === "tuple" && partsMatch(actual.elements, expected.elements, 0);
+    case "nullable":
+      return expected.kind === "nullable" && isSameConstruction(actual.inner(), expected.inner());
+    case "interface":
+    case "plainObject":
+    case "primitive":
+    case "enum":
+    case "stringEnum":
+    case "array":
+    case "union":
+    case "delegate":
+    case "unknown":
+    case "object":
+    case "opaque":
+      return false;
+    default:
+      // A new descriptor kind must be placed above: it fails to compile here.
+      actual satisfies never;
+
+      return false;
+  }
+}
+
+/**
+ * One entry of an instance's type-argument slot against the argument a descriptor expects:
+ * the same descriptor, an absent entry, or `UnknownType` on either side matches anything
+ * (FR-008's wildcard); otherwise the same construction. The rule `specialize` and
+ * `closeCollectionClass` both apply to their slots.
+ */
+export function slotEntryMatches(actual: RuntimeType | undefined, expected: RuntimeType): boolean {
+  return (
+    actual === expected ||
+    actual === undefined ||
+    actual.kind === "unknown" ||
+    expected.kind === "unknown" ||
+    isSameConstruction(actual, expected)
   );
 }
 
-function partsOf(type: Construction): ReadonlyArray<RuntimeType> | undefined {
-  return type.inner !== undefined ? [type.inner()] : (type.typeArguments ?? type.elements);
+/**
+ * Both lists present, as long as each other, and equal position by position: exactly, or
+ * with `UnknownType` standing for anything in the first `containerPositions` positions.
+ */
+function partsMatch(
+  actualParts: ReadonlyArray<RuntimeType> | undefined,
+  expectedParts: ReadonlyArray<RuntimeType> | undefined,
+  containerPositions: number,
+): boolean {
+  return (
+    actualParts !== undefined &&
+    expectedParts !== undefined &&
+    actualParts.length === expectedParts.length &&
+    actualParts.every((part, position) =>
+      isSamePart(part, expectedParts[position] as RuntimeType, position < containerPositions),
+    )
+  );
+}
+
+function isSamePart(
+  actual: RuntimeType,
+  expected: RuntimeType,
+  isContainerPosition: boolean,
+): boolean {
+  return (
+    (isContainerPosition && (actual.kind === "unknown" || expected.kind === "unknown")) ||
+    isSameConstruction(actual, expected)
+  );
 }
