@@ -4,6 +4,25 @@ All notable changes to Metano are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 5.1.1
+
+_2026-12-14_
+
+
+### 🐛 Bug Fixes
+
+* bind a module-declared name an inlined initializer reads under its alias ([#905](https://github.com/danfma/metano/issues/905)) ([80ef6a9](https://github.com/danfma/metano/commit/80ef6a9cca3c5dc8549a98edd61b2d3b256e1ea2)), closes [#795](https://github.com/danfma/metano/issues/795) [#811](https://github.com/danfma/metano/issues/811)
+* compare string enums by their underlying values in relational patterns ([#890](https://github.com/danfma/metano/issues/890)) ([a238b8d](https://github.com/danfma/metano/commit/a238b8d0b24411556a46e2550c167648ebb3073e)), closes [#876](https://github.com/danfma/metano/issues/876)
+* declare $default with the outer type parameters of a nested struct ([#913](https://github.com/danfma/metano/issues/913)) ([c27909a](https://github.com/danfma/metano/commit/c27909aca5ca6dcf718be68f12818473b2ab00aa)), closes [#911](https://github.com/danfma/metano/issues/911)
+* export the static fields and properties of extension hosts as module variables ([#893](https://github.com/danfma/metano/issues/893)) ([ae864e3](https://github.com/danfma/metano/commit/ae864e335f795ba3384918bcfdcfd6f7e52981da)), closes [#896](https://github.com/danfma/metano/issues/896) [#897](https://github.com/danfma/metano/issues/897) [#859](https://github.com/danfma/metano/issues/859)
+* give a generic struct's default the type argument's default for its type-parameter fields ([#894](https://github.com/danfma/metano/issues/894)) ([2faf335](https://github.com/danfma/metano/commit/2faf33554bdaad51d95a1e139b9a79db0c50afb7)), closes [#851](https://github.com/danfma/metano/issues/851)
+* keep null! on a store to a nullable destination used as non-null ([#904](https://github.com/danfma/metano/issues/904)) ([244db5f](https://github.com/danfma/metano/commit/244db5ffa9d1082d34239193701ae7cbe75cfb0e)), closes [#814](https://github.com/danfma/metano/issues/814)
+* lower string.Concat to the string.Join mapping ([#881](https://github.com/danfma/metano/issues/881)) ([be9fa31](https://github.com/danfma/metano/commit/be9fa31ceb544b54bbeeb117b4272cf705006250)), closes [#879](https://github.com/danfma/metano/issues/879)
+* map EqualityComparer<T> and Comparer<T> to the runtime comparer interfaces in type positions ([#895](https://github.com/danfma/metano/issues/895)) ([5f6a1f6](https://github.com/danfma/metano/commit/5f6a1f61789344d52d4bfe94c8057e390e20cc72)), closes [#899](https://github.com/danfma/metano/issues/899) [#900](https://github.com/danfma/metano/issues/900) [#901](https://github.com/danfma/metano/issues/901) [#845](https://github.com/danfma/metano/issues/845)
+* resolve typeof(T) in instance property accessors of reified generic classes ([#891](https://github.com/danfma/metano/issues/891)) ([ca3cf90](https://github.com/danfma/metano/commit/ca3cf9014ef9c2e335908bec40c7272dad3b7efe)), closes [#722](https://github.com/danfma/metano/issues/722) [#860](https://github.com/danfma/metano/issues/860)
+* scan nested types and extension blocks for runtime questions ([#916](https://github.com/danfma/metano/issues/916)) ([55879ab](https://github.com/danfma/metano/commit/55879ab1566b07039af89a2f7ca3ed680b5d2b86)), closes [#914](https://github.com/danfma/metano/issues/914)
+* specialize nested types over their containers' type arguments ([#923](https://github.com/danfma/metano/issues/923)) ([42ea90d](https://github.com/danfma/metano/commit/42ea90ddf558e2986f9e481877abce1bdfb47f2e)), closes [#915](https://github.com/danfma/metano/issues/915)
+
 ## 5.1.0
 
 _2026-12-10_
