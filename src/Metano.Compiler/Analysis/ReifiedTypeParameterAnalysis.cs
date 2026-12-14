@@ -2006,11 +2006,11 @@ public sealed class ReifiedTypeAnalysisResult
             return [];
 
         var read = ZeroValueTypeParametersOf(structType);
-        var containerArgumentCount = GenericContainers.TypeArgumentsOf(structType).Count;
+        var containerArity = GenericContainers.ContainerArityOf(structType);
         var isSlotReified = IsSlotReified(structType);
 
         bool IsReadAt((ITypeParameterSymbol Parameter, ITypeSymbol Argument) pair, int position) =>
-            (isSlotReified && position >= containerArgumentCount)
+            (isSlotReified && position >= containerArity)
             || ReifiedSymbols.IsReadByZeroValue(pair.Parameter, pair.Argument, read);
 
         return [.. GenericContainers.DeclaredParameterArgumentPairsOf(structType).Select(IsReadAt)];

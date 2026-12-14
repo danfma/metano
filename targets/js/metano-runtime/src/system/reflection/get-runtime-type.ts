@@ -73,7 +73,8 @@ function getObjectType(value: object): RuntimeType {
 
 /**
  * A runtime collection's or reified generic class's descriptor closed over the instance's
- * type-argument slot (FR-008, FR-024).
+ * type-argument slot (FR-008, FR-024). A slot holds a class's own type arguments only: of a
+ * class nested in generic types, `specialize` pads the containers' positions.
  */
 function closedFor(value: object, own: RuntimeType | undefined): RuntimeType | undefined {
   if (own?.kind === "class" && own.slot !== undefined) {

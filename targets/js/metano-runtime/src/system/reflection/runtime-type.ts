@@ -58,6 +58,12 @@ export interface ClassType<T> extends RuntimeTypeBase<T> {
   readonly typeParameters: ReadonlyArray<string>;
   /** The type arguments of a specialization. */
   readonly typeArguments?: ReadonlyArray<RuntimeType>;
+  /**
+   * The number of type parameters of the generic types the class is nested in, which come
+   * first in {@link typeParameters} and {@link typeArguments}: its own follow them, and its
+   * slot holds only those. Absent: 0.
+   */
+  readonly containerArity?: number;
   /** The `$typeArguments$<Class>` slot key when the class defines a slot. */
   readonly slot?: string;
   readonly isAbstract: boolean;

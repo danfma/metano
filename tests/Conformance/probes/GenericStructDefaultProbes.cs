@@ -41,6 +41,15 @@ public class GsdOuter<T>
         public U Own;
         public T Outer;
     }
+
+    /// <summary>
+    /// A class nested in a generic class, built from its descriptor (#915): its
+    /// type test reads its own type argument.
+    /// </summary>
+    public class Probe<U>
+    {
+        public bool Holds(object value) => value is U;
+    }
 }
 
 public struct GsdHolder<X>
@@ -134,11 +143,35 @@ public static class GenericStructDefaultProbes
             + $"|{open.Outer}|{open.Own}";
     }
 
+    /// <summary>
+    /// A type nested in a generic class reached through its descriptor (#915): the
+    /// descriptor carries the container's type argument too, so the zero value gives
+    /// the outer-typed field that argument's default, and a construction through it
+    /// keeps the class's own.
+    /// </summary>
+    public static string nestedThroughDescriptor()
+    {
+        var closed = default(GsdBox<GsdOuter<int>.Inner<string>>);
+        var open = OpenBoxedInner<long>();
+        var made = Make<GsdOuter<int>.Probe<string>>();
+
+        return $"{closed.Held.Outer}|{closed.Held.Own is null}|{open.Held.Outer}"
+            + $"|{made.Holds("x")}:{made.Holds(1)}"
+            + $"|{made.GetType() == typeof(GsdOuter<int>.Probe<string>)}"
+            + $"|{typeof(GsdOuter<int>.Inner<string>) == typeof(GsdOuter<long>.Inner<string>)}";
+    }
+
     public static string nestedStaticDefault() =>
         $"{GsdHost.Opt<int>.None.Count}|{GsdHost.Opt<string>.Empty.Count}"
         + $"|{GsdHost.Point.Origin.X}|{GsdGenericHost<long>.Opt<int>.None.Count}";
 
     static GsdBox<T> Open<T>() => default(GsdBox<T>);
+
+    static GsdBox<GsdOuter<A>.Inner<string>> OpenBoxedInner<A>() =>
+        default(GsdBox<GsdOuter<A>.Inner<string>>);
+
+    static T Make<T>()
+        where T : new() => new T();
 
     static GsdOuter<A>.Inner<B> OpenInner<A, B>() => default(GsdOuter<A>.Inner<B>);
 }

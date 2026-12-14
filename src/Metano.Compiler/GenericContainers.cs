@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
 
-namespace Metano.Compiler.Extraction;
+namespace Metano.Compiler;
 
 /// <summary>
 /// The generic types a nested class, struct or interface is declared in. C# lets
@@ -18,6 +18,14 @@ public static class GenericContainers
     /// </summary>
     public static IReadOnlyList<ITypeParameterSymbol> TypeParametersOf(INamedTypeSymbol type) =>
         [.. ContainersOf(type).SelectMany(container => container.TypeParameters)];
+
+    /// <summary>
+    /// How many type parameters <paramref name="type"/>'s generic containers declare
+    /// (<see cref="TypeParametersOf"/>): the count a nested type's descriptor and
+    /// slot place ahead of its own (#915).
+    /// </summary>
+    public static int ContainerArityOf(INamedTypeSymbol type) =>
+        ContainersOf(type).Sum(container => container.TypeParameters.Length);
 
     /// <summary>
     /// The type arguments of the generic containers of the constructed

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.Analysis;
 using Metano.Compiler.TypeScript.AST;
@@ -132,6 +133,13 @@ internal static class IrToTsRuntimeTypeReferences
         };
     }
 
+    /// <summary>
+    /// <c>specialize(C.$runtimeType, [...])</c> over every type argument the class's
+    /// declaration binds: a class nested in generic types takes theirs first (#436),
+    /// and so does its descriptor (#915). A class with no type parameters of its own
+    /// reads the open descriptor, the one its instances report: its construction takes
+    /// no type arguments, and neither does its zero value.
+    /// </summary>
     private static TsExpression Specialized(
         IrNamedTypeRef named,
         string site,
@@ -141,15 +149,43 @@ internal static class IrToTsRuntimeTypeReferences
     {
         var open = new TsPropertyAccess(ClassReference(named), GetterName);
 
-        if (named.TypeArguments is not { Count: > 0 } arguments)
+        if (!HasOwnTypeArguments(named))
             return open;
 
-        var descriptors = arguments
+        var descriptors = IrToTsTypeMapper
+            .AllTypeArgumentsOf(named)
             .Select(argument => ArgumentOf(argument, site, reachability, scope))
             .ToList();
 
         return Helper("specialize", open, new TsArrayLiteral(descriptors));
     }
+
+    /// <summary>
+    /// Whether the class has type parameters of its own. A nested type with none reads its
+    /// open descriptor, even inside generic containers (runtime-types contract,
+    /// "Compatibility").
+    /// </summary>
+    private static bool HasOwnTypeArguments(IrNamedTypeRef named) =>
+        named.TypeArguments is { Count: > 0 };
+
+    /// <summary>
+    /// <paramref name="allTypeArguments"/> past the type arguments of the generic types a
+    /// class is nested in (<paramref name="containerArity"/> of them, which come first in
+    /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the slot's contents
+    /// and the arguments the constructor takes. Unchanged when no container is generic. The
+    /// one place the constructor's type arguments and a zero value's slot drop the
+    /// containers' arguments.
+    /// </summary>
+    internal static TsExpression OwnTypeArgumentsOf(
+        TsExpression allTypeArguments,
+        int containerArity
+    ) =>
+        containerArity == 0
+            ? allTypeArguments
+            : new TsCallExpression(
+                new TsPropertyAccess(allTypeArguments, "slice", Optional: true),
+                [new TsLiteral(containerArity.ToString(CultureInfo.InvariantCulture))]
+            );
 
     /// <summary>
     /// Whether a named type has a descriptor TypeScript can name: a class,

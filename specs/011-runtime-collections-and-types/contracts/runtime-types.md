@@ -20,9 +20,10 @@ export type ClassType<T> = RuntimeTypeBase<T> & {
   readonly ctor: abstract new (...args: any[]) => T;
   readonly base?: () => ClassType<unknown>;
   readonly interfaces: ReadonlyArray<() => InterfaceType<unknown>>;   // direct + inherited, deduped, declaration order
-  readonly typeParameters: ReadonlyArray<string>;                       // open definition only
-  readonly typeArguments?: ReadonlyArray<RuntimeType>;                  // specialization only
-  readonly slot?: string;                                               // "$typeArguments$<TS class name>" when the class defines a slot (never inferred from ctor.name)
+  readonly typeParameters: ReadonlyArray<string>;                       // open definition only; a class nested in generic types lists theirs first (#915)
+  readonly typeArguments?: ReadonlyArray<RuntimeType>;                  // specialization only; the containers' first, UnknownType for a slotted class's (#915)
+  readonly containerArity?: number;                                     // count of the containers' type parameters leading typeParameters (#915); absent: 0. A name shows only the class's own arguments
+  readonly slot?: string;                                               // "$typeArguments$<TS class name>" when the class defines a slot (never inferred from ctor.name); holds the class's own arguments only
   readonly isAbstract: boolean;
   readonly isValueType: boolean;                                        // C# struct lowered to a class
 };
@@ -73,7 +74,7 @@ There is **no** `classType` / `interfaceType` / `plainObjectType` / `enumType` /
 export function nullableType<T>(inner: RuntimeType<T>): NullableType<T>;         // memoized on inner
 export function opaqueType(fullName: string): OpaqueType;                        // memoized on fullName; equal only to itself (#711 concrete types without a descriptor)
 export function tupleType(elements: ReadonlyArray<RuntimeType>): TupleType;      // memoized on elements; invariant in collection covariance (#711)
-export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>; // memoized on (open, ...args); test checks open.test(v) && slotMatches(open.slot, args); forwards args to open.create when present
+export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>; // memoized on (open, ...args), after reconciling the arguments to the descriptor's shape (Compatibility, below) and reading a slotted class's container arguments as UnknownType; named by its own arguments (past open.containerArity); test checks open.test(v) && slotMatches(open.slot, own arguments), each slot entry, UnknownType on either side matching anything, compared by isSameConstruction (the same descriptor, or two built separately whose parts match in turn: nullable inner, tuple elements, a collection's or class's type arguments, UnknownType at a nested class's container position matching anything and every other position exactly); forwards the arguments to open.default and open.create when present
 export function withImplementers<T>(iface: InterfaceType<T>, implementers: ReadonlyArray<PlainObjectType<unknown>>): InterfaceType<T>; // memoized; FR-019 cross-package
 ```
 
@@ -84,7 +85,7 @@ The collection factories (`listType`, `dictionaryType`, `hashSetType`, `queueTyp
 ```ts
 export const isType = <T>(value: unknown, type: RuntimeType<T>): value is T => type.test(value);  // no dispatch on kind
 export function createInstance<T>(type: RuntimeType<T>): T;                        // FR-024: calls type.create(); throws MissingMethodException when absent
-export function isAssignableFrom(target: RuntimeType, source: RuntimeType): boolean;  // Type.IsAssignableFrom; reads the data (including CollectionType classes & interfaces for nested collection covariance)
+export function isAssignableFrom(target: RuntimeType, source: RuntimeType): boolean;  // Type.IsAssignableFrom; reads the data (including CollectionType classes & interfaces for nested collection covariance); type arguments and class specializations compared by isSameConstruction
 export function asType<T>(value: unknown, type: RuntimeType<T>): T | null;   // FR-026
 export function castTo<T>(value: unknown, type: RuntimeType<T>): T;          // FR-026; InvalidCastException
 export function getRuntimeType(value: unknown): RuntimeType;                       // FR-018; the lowering of GetType()
@@ -97,7 +98,7 @@ export function boxNullable<T>(value: T | null, type: RuntimeType<T>): Boxed<T> 
 export function tryFilter(filter: () => boolean): boolean;                  // FR-015: false when the filter throws
 ```
 
-`getRuntimeType`, in order: `null` / `undefined` → throws `NullReferenceException`; a `Boxed` → its descriptor (`box.type`); `typeof === "number"` → `getNumberType(v)` (an integer in the int32 range → `Int32Type`; anything else → `DoubleType`; byte / short / int and `1.0` / `1` are indistinguishable); `"bigint"` → `Int64Type` inside the int64 range, `UInt64Type` inside the uint64 range, else `BigIntegerType` (spec 012 maps `long` / `ulong` / `BigInteger` to `bigint`); an object whose `Symbol.toStringTag` is `"Decimal"` → `DecimalType` (never `instanceof`, so decimal.js is not bundled); `"string"` → `StringType`; `"boolean"` → `BooleanType`; `"function"` → `DelegateType`; `Array.isArray` → `ArrayType`; `Object.hasOwn(value.constructor, "$runtimeType")` → that getter's value (a runtime collection's or reified class's getter specializes from the **most-derived** `$typeArguments$<Class>` slot when present); prototype `Object.prototype` / `null` → `ObjectType`; any other constructor → a memoized anonymous `ClassType` named `constructor.name` (`WeakMap`).
+`getRuntimeType`, in order: `null` / `undefined` → throws `NullReferenceException`; a `Boxed` → its descriptor (`box.type`); `typeof === "number"` → `getNumberType(v)` (an integer in the int32 range → `Int32Type`; anything else → `DoubleType`; byte / short / int and `1.0` / `1` are indistinguishable); `"bigint"` → `Int64Type` inside the int64 range, `UInt64Type` inside the uint64 range, else `BigIntegerType` (spec 012 maps `long` / `ulong` / `BigInteger` to `bigint`); an object whose `Symbol.toStringTag` is `"Decimal"` → `DecimalType` (never `instanceof`, so decimal.js is not bundled); `"string"` → `StringType`; `"boolean"` → `BooleanType`; `"function"` → `DelegateType`; `Array.isArray` → `ArrayType`; `Object.hasOwn(value.constructor, "$runtimeType")` → that getter's value (a runtime collection's or reified class's getter specializes from the **most-derived** `$typeArguments$<Class>` slot when present, after `UnknownType` for each of `containerArity` container arguments the slot does not hold); prototype `Object.prototype` / `null` → `ObjectType`; any other constructor → a memoized anonymous `ClassType` named `constructor.name` (`WeakMap`).
 
 Each descriptor's `test` is self-contained: `class` → `v instanceof ctor` (plus pairwise type-argument comparison for a specialization of a reified class); `interface` → walk `v.constructor` (own `$runtimeType` only) and its `base` thunks comparing `interfaces` entries by identity, then (plain object only) the `plainImplementers` guards; `plainObject` → `guard`; `primitive` → the validating helper; `collection` → `instanceof ctor` (or, for an interface kind, `instanceof` any implementing class) and per-argument identity / assignability by `variance` with an absent `$typeArguments$<Class>` or `UnknownType` as wildcard; `array` → `asArray(v) !== null` (`asArray` returns the backing array of a fixed-size adopted `List`, else the array itself, else `null`); `nullable` → `v === null || inner().test(v)`; `union` → OR of cases; `enum` → an integral number within the underlying type's range for a numeric enum, `[Flags]` included, and membership of `v` in `values` for a `stringEnum` (`isType` / `asType` / `castTo` have already unwrapped a `Boxed`; the literal imports at most the underlying type's validator; `(Color)99` is `true`, as in .NET; FR-049, amended in stage 011b); `delegate` → `typeof === "function"`; `unknown` → `true`; `object` → `v != null`.
 
@@ -114,6 +115,25 @@ export class Boxed<T> {
 ```
 
 `box(Color.Red, Color$runtimeType)` is emitted at a C# boxing conversion of an enum or `[InlineWrapper]` value (to `object`, `ValueType` or `Enum` only; a conversion to an interface, an enum without a descriptor and an interop-bound `object` slot stay raw); generic instantiations, plain numbers, strings and booleans stay raw; a nullable operand is `c === null ? null : box(c, E$runtimeType)` or `boxNullable`. `castTo`, `asType` and `isType` unwrap a `Boxed` **once**, before delegating to `.test` (so `o is Color c` and `(Color)o` work on both a box and a raw value; the enum `test` is an import-free membership test, FR-049; the compiler routes every direct `.test()` call through `isType`). With boxing on, a test on an operand of static type `object`, `ValueType` or `Enum` (`is E`, a type pattern, a constant pattern, a `switch` arm or `case` label) is `isBoxOf(v, E$runtimeType)` (a constant pattern adds `unbox(v) === C`), so a raw number there is not an `E`, as a boxed `int` is not in .NET; an interface operand uses `isType`, which accepts a box or a raw value (FR-049 as amended by stage 011b B3). `defaultEquals(box, box)` is `true` only for the **same type (compared by `fullName`, not descriptor identity) and an equal value**; `defaultEquals(box, raw)` is `false`, as in .NET, and `defaultHashCode(box)` is the hash of `box.value`, as .NET hashes a boxed enum like its raw value; `toString(box)` renders the enum member name (`names[values.indexOf(value)]`; for `isFlags` the comma-joined names of the set bits, `Read, Write`); the JSON writer serializes `box.value`. Generated code calls `unbox(v)` at `[Import]` / `[Emit]` / `Js.Code` / `dynamic` / `AsDynamic()` / `JsArray` / native-callback boundaries only when the argument's static type can hold a box and the compilation has a boxing conversion (shallow; FR-051).
+
+### Compatibility: a nested type's descriptor across compiler versions (#915)
+
+A class nested in generic types (`Outer<T>.Inner<U>`) is described in one of two shapes, and a library and the app that uses it may be generated by compilers that disagree on which:
+
+| | before #915 | since #915 |
+|---|---|---|
+| `typeParameters` | the class's own (`["U"]`) | the containers' first, then its own (`["T", "U"]`) |
+| `containerArity` | absent | the count of the containers' parameters (`1`) |
+| a call site writes | `specialize(Inner.$runtimeType, [StringType])` | `specialize(Inner.$runtimeType, [Int32Type, StringType])` |
+| `slot` | the class's own arguments | the class's own arguments (unchanged) |
+
+`specialize` reconciles the two on a memo miss, so a memo hit costs nothing extra, and every argument list that means one construction names one descriptor:
+
+- a descriptor with no `containerArity` and parameters, called with more arguments than it has parameters, drops the leading ones (the containers' arguments a newer call site writes, which an older descriptor does not know);
+- a descriptor with a `containerArity`, called with exactly its own arguments (an older call site, or an instance's slot), gets `UnknownType` at the containers' positions;
+- a descriptor that declares no parameters takes its arguments as given.
+
+So with a library generated before #915 and an app generated since, `typeof`, `GetType()`, `IsAssignableFrom` and a collection `is` over the library's nested types agree across the packages as they do within one version. The reverse differs in one place: with a library generated since #915 and an app generated before, `GetType()` and type tests agree, but `typeof(Outer<int>.Inner<string>) ==` is `false` across the packages for a nested type **without a type-argument slot** (a struct, or a class that never reads its type arguments), because the older call site never wrote the container's `Int32Type` and a `==` compares descriptor identity (the `UnknownType` it pads is not the library's `Int32Type`). A slotted class agrees in both directions: its descriptor reads the containers' positions as `UnknownType` whatever a call site writes. `new T()` through a descriptor of another assembly is MS0001 either way. Regenerate a library with the compiler of the app that uses it. A runtime older than the compiler is unsupported (the runtime knows nothing of `containerArity`), and the peer range a generated package declares, `^<compiler version>`, enforces it for a published compiler. The two reconciling rules in `specialize` are a cross-version shim: remove them at the next major version, once libraries generated before #915 are no longer supported. A nested type with no type parameters of its own reads its open descriptor in both shapes, so there is nothing to reconcile.
 
 ## Emission shapes
 

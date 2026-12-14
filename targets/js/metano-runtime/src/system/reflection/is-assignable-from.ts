@@ -1,3 +1,4 @@
+import { isSameConstruction } from "../same-construction.ts";
 import { listsInterface } from "./implements-interface.ts";
 import type { ClassType, CollectionType, InterfaceType, RuntimeType } from "./runtime-type.ts";
 
@@ -115,31 +116,23 @@ function matchCollectionArguments(
       return true;
     }
 
-    return target.variance[position] === "covariant"
-      ? actual === expected || (isReferenceType(actual) && isAssignableFrom(expected, actual))
-      : actual === expected;
+    return (
+      isSameConstruction(actual, expected) ||
+      (target.variance[position] === "covariant" &&
+        isReferenceType(actual) &&
+        isAssignableFrom(expected, actual))
+    );
   });
 }
 
 function inheritsClass(source: ClassType<unknown>, target: ClassType<unknown>): boolean {
   for (let current: ClassType<unknown> | undefined = source; current; current = current.base?.()) {
-    if (current === target || isSameSpecialization(current, target)) {
+    if (isSameConstruction(current, target)) {
       return true;
     }
   }
 
   return false;
-}
-
-/** Two specializations of one class with the same type arguments, built separately. */
-function isSameSpecialization(a: ClassType<unknown>, b: ClassType<unknown>): boolean {
-  return (
-    a.typeArguments !== undefined &&
-    b.typeArguments !== undefined &&
-    a.ctor === b.ctor &&
-    a.typeArguments.length === b.typeArguments.length &&
-    a.typeArguments.every((argument, index) => argument === b.typeArguments?.[index])
-  );
 }
 
 function implementsInterfaceType(source: RuntimeType, target: InterfaceType<unknown>): boolean {

@@ -1476,7 +1476,7 @@ internal sealed class IrToTsClassEmitter(
                             new TsIdentifier("instance"),
                             new TsStringLiteral(ir.TypeArgumentSlot!),
                             new TsObjectLiteral([
-                                new TsObjectProperty("value", SlotTypeArguments(ir)),
+                                new TsObjectProperty("value", SlotTypeArguments(type)),
                                 new TsObjectProperty("enumerable", new TsLiteral("false")),
                             ]),
                         ]
@@ -1505,18 +1505,11 @@ internal sealed class IrToTsClassEmitter(
     /// construction does, past the generic containers' that <c>$default</c> takes
     /// ahead of them (#911).
     /// </summary>
-    private static TsExpression SlotTypeArguments(IrClassDeclaration ir)
-    {
-        var typeArgs = new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName);
-
-        if (ir.ContainerTypeParameters is not { Count: > 0 } containerTypeParameters)
-            return typeArgs;
-
-        return new TsCallExpression(
-            new TsPropertyAccess(typeArgs, "slice", Optional: true),
-            [new TsLiteral(containerTypeParameters.Count.ToString(CultureInfo.InvariantCulture))]
+    private static TsExpression SlotTypeArguments(INamedTypeSymbol type) =>
+        IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
+            new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName),
+            GenericContainers.ContainerArityOf(type)
         );
-    }
 
     private TsExpression BuildStructZeroObjectLiteral(
         INamedTypeSymbol type,
