@@ -119,7 +119,7 @@ export class AnimalBox<T extends Animal> {
 
 import { isInt32 } from "metano-runtime";
 
-export class ValBox<T> {
+export class ValBox<T extends {}> {
   protected static readonly byValBoxX = /* @__PURE__ */ Symbol("ValBox(T x)");
   protected static readonly byValBoxXN = /* @__PURE__ */ Symbol("ValBox(T x, int n)");
 
@@ -147,11 +147,11 @@ export class ValBox<T> {
     throw new Error("No matching constructor");
   }
 
-  static fromX<T>(x: T): ValBox<T> {
+  static fromX<T extends {}>(x: T): ValBox<T> {
     return new ValBox(ValBox.byValBoxX, x);
   }
 
-  static fromXN<T>(x: T, n: number): ValBox<T> {
+  static fromXN<T extends {}>(x: T, n: number): ValBox<T> {
     return new ValBox(ValBox.byValBoxXN, x, n);
   }
 }

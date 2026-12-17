@@ -43,6 +43,8 @@ public sealed partial class ImportCollector(
     /// count as user claims.
     /// </summary>
     private const string TemporalModuleName = TemporalPackageDependency.PackageName;
+    private const string TemporalBindingName = "Temporal";
+    private const string TemporalNamespacePrefix = $"{TemporalBindingName}.";
 
     /// <summary>The root <c>metano-runtime</c> module as an import source.</summary>
     private static readonly TsPackageModule RuntimeModule = new(RuntimeModuleName);
@@ -598,7 +600,10 @@ public sealed partial class ImportCollector(
         foreach (var typeName in referencedTypes.OrderBy(n => n))
         {
             // Skip built-in types and runtime identifiers that don't need imports.
-            if (typeName.StartsWith("Temporal.") || NonImportableIdentifiers.Contains(typeName))
+            if (
+                typeName.StartsWith(TemporalNamespacePrefix)
+                || NonImportableIdentifiers.Contains(typeName)
+            )
                 continue;
 
             // External import mapping ([Import] attribute, with optional AsDefault).
@@ -859,9 +864,14 @@ public sealed partial class ImportCollector(
 
         imports.AddRange(CollectionTypeImports(imports, sink));
 
+        if (NamesUnimportedTemporal(referencedTypes, imports))
+            imports.Add(
+                new TsImport([TemporalBindingName], new TsPackageModule(TemporalModuleName))
+            );
+
         // Record the actual import, including type-only use. The existing dependency
         // ledger persists it on per-group and full cache hits just like BCL exports.
-        if (imports.Any(import => import.From is TsPackageModule { Specifier: TemporalModuleName }))
+        if (ImportsTemporal(imports))
             _typeMappingContext.CrossPackageDependencies.Record(
                 TemporalModuleName,
                 TemporalPackageDependency.VersionSpecifier
@@ -1077,6 +1087,28 @@ public sealed partial class ImportCollector(
 
         return aliasable;
     }
+
+    /// <summary>
+    /// Whether the file names a <c>Temporal</c> type the signature scan did not see:
+    /// one a body alone spells, as an explicit type argument or a descriptor's closed
+    /// type (#910).
+    /// </summary>
+    private bool NamesUnimportedTemporal(
+        IReadOnlySet<string> referencedTypes,
+        IReadOnlyList<TsImport> imports
+    ) =>
+        !DeclaresOwnTemporal()
+        && referencedTypes.Any(name =>
+            name.StartsWith(TemporalNamespacePrefix, StringComparison.Ordinal)
+        )
+        && !ImportsTemporal(imports);
+
+    /// <summary>A transpiled type of this name takes the binding over the polyfill's.</summary>
+    private bool DeclaresOwnTemporal() =>
+        _context.TranspilableTypes.ContainsKey(TemporalBindingName);
+
+    private static bool ImportsTemporal(IEnumerable<TsImport> imports) =>
+        imports.Any(import => import.From is TsPackageModule { Specifier: TemporalModuleName });
 
     /// <summary>
     /// The one helper the printer cannot reroute end to end: <c>Temporal</c>'s

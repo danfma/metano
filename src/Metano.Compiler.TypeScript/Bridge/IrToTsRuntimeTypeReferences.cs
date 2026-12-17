@@ -10,8 +10,8 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// FR-018–FR-025): <c>C.$runtimeType</c> for a class, <c>X$runtimeType</c>
 /// for an interface or an enum (an export of the type's own module),
 /// <c>Int32Type</c> and the other <c>metano-runtime</c> constants for the
-/// primitives, <c>specialize(C.$runtimeType, [...])</c> for a closed generic
-/// class. Every read of a descriptor this compilation declares is checked
+/// primitives, <c>specialize&lt;C&lt;number&gt;&gt;(C.$runtimeType, [...])</c> for a
+/// closed generic class. Every read of a descriptor this compilation declares is checked
 /// against the reached set the caller passes (the file group's
 /// <see cref="IrToTsBridgeContext.RuntimeTypes"/>): a read outside it is an
 /// internal error, so a drift between the reachability phase
@@ -28,6 +28,10 @@ internal static class IrToTsRuntimeTypeReferences
 
     /// <summary>The suffix of a class descriptor's module-level memo.</summary>
     public const string MemoSuffix = "$rt";
+
+    private const string SpecializeName = "specialize";
+    private const string ClassTypeName = "ClassType";
+    private const string InterfaceTypeName = "InterfaceType";
 
     /// <summary>
     /// The descriptor of <paramref name="type"/>, or <c>null</c> when it has none
@@ -70,6 +74,32 @@ internal static class IrToTsRuntimeTypeReferences
             IrFunctionTypeRef => new TsRuntimeHelperReference("DelegateType"),
             IrNamedTypeRef named => NamedDescriptor(named, site, reachability, scope),
             _ => null,
+        };
+
+    /// <summary>
+    /// <paramref name="descriptor"/> without the closed types it states or is asserted
+    /// to (#910), for the positions that hold any type: a C# <c>System.Type</c> value
+    /// (<c>typeof</c>, <c>GetType()</c>), where TypeScript rejects a comparison of two
+    /// closed descriptors as having no overlap (TS2367), and a descriptor literal's
+    /// interface list. Applied to what <see cref="Of"/> builds rather than threaded
+    /// through it, so every new <c>System.Type</c> value or interface list calls it.
+    /// </summary>
+    public static TsExpression WithoutClosedTypes(TsExpression descriptor) =>
+        descriptor switch
+        {
+            TsCastExpression
+            {
+                Type: TsNamedType { Name: ClassTypeName or InterfaceTypeName }
+            } cast => cast.Expression,
+            TsCallExpression call => call with
+            {
+                Arguments = [.. call.Arguments.Select(WithoutClosedTypes)],
+                TypeArguments = IsSpecialization(call) ? null : call.TypeArguments,
+            },
+            TsArrayLiteral array => new TsArrayLiteral([
+                .. array.Elements.Select(WithoutClosedTypes),
+            ]),
+            _ => descriptor,
         };
 
     /// <summary>
@@ -128,17 +158,37 @@ internal static class IrToTsRuntimeTypeReferences
                 Kind: IrNamedTypeKind.Interface
                     or IrNamedTypeKind.NumericEnum
                     or IrNamedTypeKind.StringEnum,
-            } => ExportReference(named),
+            } => ExportedDescriptorOf(named, reachability, scope),
             _ => Specialized(named, site, reachability, scope),
         };
     }
 
     /// <summary>
-    /// <c>specialize(C.$runtimeType, [...])</c> over every type argument the class's
-    /// declaration binds: a class nested in generic types takes theirs first (#436),
-    /// and so does its descriptor (#915). A class with no type parameters of its own
-    /// reads the open descriptor, the one its instances report: its construction takes
-    /// no type arguments, and neither does its zero value.
+    /// The export of an interface or enum descriptor; a generic interface's, or one
+    /// nested in generic types, is asserted to its closed type.
+    /// </summary>
+    private static TsExpression ExportedDescriptorOf(
+        IrNamedTypeRef named,
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope? scope
+    )
+    {
+        var export = ExportReference(named);
+
+        return IsGenericInterface(named)
+            ? Asserted(export, InterfaceTypeName, ClosedTypeOf(named, reachability, scope))
+            : export;
+    }
+
+    /// <summary>
+    /// <c>specialize&lt;C&lt;number&gt;&gt;(C.$runtimeType, [...])</c> over every type
+    /// argument the class's declaration binds: a class nested in generic types takes
+    /// theirs first (#436), and so does its descriptor (#915). A class with no type
+    /// parameters of its own reads the open descriptor, the one its instances report:
+    /// its construction takes no type arguments, and neither does its zero value.
+    /// TypeScript cannot derive the closed type from the open descriptor, so the call
+    /// states it, and the open read of a class nested in generic types is asserted to it
+    /// (#910).
     /// </summary>
     private static TsExpression Specialized(
         IrNamedTypeRef named,
@@ -148,17 +198,56 @@ internal static class IrToTsRuntimeTypeReferences
     )
     {
         var open = new TsPropertyAccess(ClassReference(named), GetterName);
+        var typeArguments = IrToTsTypeMapper.AllTypeArgumentsOf(named);
 
-        if (!HasOwnTypeArguments(named))
+        if (typeArguments.Count == 0)
             return open;
 
-        var descriptors = IrToTsTypeMapper
-            .AllTypeArgumentsOf(named)
+        var closedType = ClosedTypeOf(named, reachability, scope);
+
+        if (!HasOwnTypeArguments(named))
+            return Asserted(open, ClassTypeName, closedType);
+
+        var descriptors = typeArguments
             .Select(argument => ArgumentOf(argument, site, reachability, scope))
             .ToList();
 
-        return Helper("specialize", open, new TsArrayLiteral(descriptors));
+        return Helper(SpecializeName, open, new TsArrayLiteral(descriptors)) with
+        {
+            TypeArguments = [closedType],
+        };
     }
+
+    private static TsType ClosedTypeOf(
+        IrNamedTypeRef named,
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope? scope
+    ) =>
+        IrToTsTypeMapper.Map(
+            named,
+            new ClosedDescriptorTypeOverrides(reachability, scope, IrToTsTypeMapper.BclOverrides)
+        );
+
+    /// <summary>
+    /// <c>X$runtimeType as InterfaceType&lt;X&lt;number&gt;&gt;</c>: an open descriptor,
+    /// read unchanged, typed as the closed type.
+    /// </summary>
+    private static TsCastExpression Asserted(
+        TsExpression open,
+        string descriptorType,
+        TsType closedType
+    ) =>
+        new(
+            open,
+            new TsNamedType(descriptorType, [closedType], RuntimeHelperBinding: descriptorType)
+        );
+
+    private static bool IsGenericInterface(IrNamedTypeRef named) =>
+        named.Semantics is { Kind: IrNamedTypeKind.Interface }
+        && IrToTsTypeMapper.AllTypeArgumentsOf(named).Count > 0;
+
+    private static bool IsSpecialization(TsCallExpression call) =>
+        call.Callee is TsRuntimeHelperReference { Name: SpecializeName };
 
     /// <summary>
     /// Whether the class has type parameters of its own. A nested type with none reads its
