@@ -558,13 +558,20 @@ public static partial class SymbolHelper
     {
         if (type is INamedTypeSymbol named && named.DerivesFromJsxComponentBuilder())
             return true;
+
         if (type.GetJsxNativeElementTag() is not null)
             return true;
+
         // Imported renderable (FR-022): a library-provided element typed as
         // the marked JsxElement. Recognize when the type itself carries
-        // [Import]/[External] and is/derives-from the marked element type.
-        if ((type.HasImport() || type.HasExternal()) && IsMarkedJsxElementType(type))
+        // [Import] or is ambient ([External] / nested in [External]) and
+        // is/derives-from the marked element type.
+        if (
+            (type.HasImport() || (type is INamedTypeSymbol ambient && ambient.IsAmbient()))
+            && IsMarkedJsxElementType(type)
+        )
             return true;
+
         return false;
     }
 
@@ -599,7 +606,8 @@ public static partial class SymbolHelper
     /// v1 recognition heuristic for the abstract element type that
     /// <c>IJsxComponentBuilder&lt;TSelf, TElement&gt;</c> uses as
     /// <c>TElement</c>: a type (or one of its bases) named <c>JsxElement</c>
-    /// that carries <c>[External]</c>. Pragmatic on purpose — a precise
+    /// that is ambient (<c>[External]</c> or nested in <c>[External]</c>).
+    /// Pragmatic on purpose — a precise
     /// resolution of the open generic's <c>TElement</c> argument is deferred
     /// until a binding needs more than the name-plus-marker check.
     /// <para>
@@ -613,9 +621,14 @@ public static partial class SymbolHelper
     {
         for (var current = type; current is not null; current = current.BaseType)
         {
-            if (current.Name == "JsxElement" && current.HasExternal())
+            if (
+                current.Name == "JsxElement"
+                && current is INamedTypeSymbol namedCurrent
+                && namedCurrent.IsAmbient()
+            )
                 return true;
         }
+
         return false;
     }
 
@@ -1656,14 +1669,14 @@ public static partial class SymbolHelper
     {
         if (HasIgnore(symbol))
             return false;
-        // `[External]` is emission-scope "no emit": the class is a
-        // stub for runtime globals and must never produce a .ts file.
-        // `[NoContainer]` participates in transpilation instead — its
-        // members project as top-level exports in a file named after
-        // the class, while static member access flattens at the call
-        // site. Both are kept separate from `[Ignore]` so the
+        // `[External]` (including types nested in `[External]` containers) is
+        // emission-scope "no emit": the type is a stub for runtime globals and
+        // must never produce a .ts file. `[NoContainer]` participates in
+        // transpilation instead — its members project as top-level exports in
+        // a file named after the class, while static member access flattens at
+        // the call site. Both are kept separate from `[Ignore]` so the
         // attribute semantics stay explicit at the source-code layer.
-        if (HasExternal(symbol))
+        if (HasExternal(symbol) || (symbol is INamedTypeSymbol namedType && namedType.IsAmbient()))
             return false;
         // `[JsCallable]` interfaces are erased — they model a JS callable
         // value (every `recv.Invoke(args)` lowers to `recv(args)`), not a TS
@@ -1824,9 +1837,9 @@ public static partial class SymbolHelper
     /// nor binds to the target, so the target has no declaration of it and the
     /// member is reachable only through a declarative mapping. A hand-written
     /// binding opts out: <c>[External]</c>, <c>[Import]</c>, <c>[Emit]</c> or
-    /// <c>[Name]</c> on the member; <c>[External]</c>, <c>[Import]</c> or
-    /// <c>[NoContainer]</c> on its type; or an <c>[ExportFromBcl]</c> for its type
-    /// in scope of <paramref name="compilation"/>.
+    /// <c>[Name]</c> on the member; <c>[External]</c> (or nested in <c>[External]</c>),
+    /// <c>[Import]</c> or <c>[NoContainer]</c> on its type; or an
+    /// <c>[ExportFromBcl]</c> for its type in scope of <paramref name="compilation"/>.
     /// </summary>
     public static bool IsForeignMember(ISymbol member, Compilation compilation) =>
         member.ContainingType is { } type
@@ -1837,7 +1850,7 @@ public static partial class SymbolHelper
         !HasHandWrittenTypeBinding(type) && !IsKnownToToolchain(type, compilation);
 
     private static bool HasHandWrittenTypeBinding(INamedTypeSymbol type) =>
-        HasExternal(type) || HasImport(type) || type.IsContainerless();
+        type.IsAmbient() || HasImport(type) || type.IsContainerless();
 
     /// <summary>
     /// Whether the target has a declaration of <paramref name="type"/>'s

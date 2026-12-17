@@ -804,7 +804,7 @@ public static class IrTypeRefMapper
         Metano.Annotations.TargetLanguage? target
     )
     {
-        if (!IsTranspilableType(type, target))
+        if (!IsTranspilableType(type, target) || type.IsAmbient())
             return null;
 
         var leaves = new HashSet<IrPrimitive>();
@@ -892,6 +892,7 @@ public static class IrTypeRefMapper
         type is INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct } named
         && (named.IsRecord || named.TypeKind is TypeKind.Struct)
         && !SymbolHelper.IsPrimitiveBackedBranded(named)
+        && !named.IsAmbient()
         && IsTranspilableType(named, target);
 
     /// <summary>

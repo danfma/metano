@@ -291,12 +291,14 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// A method whose JavaScript comes from elsewhere (<c>[Import]</c>,
-    /// <c>[External]</c>), so no lowered declaration returns its <c>out</c> values.
+    /// <c>[External]</c>, or a type nested in an <c>[External]</c> container),
+    /// so no lowered declaration returns its <c>out</c> values.
     /// </summary>
     private static bool IsJavaScriptDeclared(IMethodSymbol method) =>
         SymbolHelper.HasImport(method)
+        || SymbolHelper.HasExternal(method)
         || SymbolHelper.HasImport(method.ContainingType)
-        || SymbolHelper.HasExternal(method.ContainingType);
+        || method.ContainingType.IsAmbient();
 
     private static void ReportUnsupportedOutArgument(ArgumentSyntax argument) =>
         ReportByReference(

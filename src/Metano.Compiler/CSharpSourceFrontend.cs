@@ -465,7 +465,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                         SymbolHelper.GetImport(sym) is not null
                         || SymbolHelper.HasIgnore(sym)
                         || SymbolHelper.HasIgnore(sym, target)
-                        || SymbolHelper.HasExternal(sym)
+                        || sym.IsAmbient()
                         || SymbolHelper.HasNoContainer(sym)
                     )
                 )

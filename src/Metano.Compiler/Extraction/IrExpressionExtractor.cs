@@ -3733,7 +3733,7 @@ public sealed partial class IrExpressionExtractor
         && !SymbolHelper.HasImport(method)
         && !SymbolHelper.HasExternal(method)
         && !SymbolHelper.HasImport(method.ContainingType)
-        && !SymbolHelper.HasExternal(method.ContainingType);
+        && !method.ContainingType.IsAmbient();
 
     private static IReadOnlyList<IArgumentOperation>? BoundArgumentsOf(IOperation? operation) =>
         operation switch
@@ -4181,14 +4181,11 @@ public sealed partial class IrExpressionExtractor
         var emittedName = symbol is IMethodSymbol method
             ? OverloadEmittedName.NameOverrideOf(method, _context.GroupingPolicy)
             : SymbolHelper.GetNameOverride(symbol, _target);
-        // `[External]` (TS-specific) and `[NoContainer]`
-        // (cross-target) both cause static member access to flatten
-        // to a bare identifier at the call site, but they express
-        // different intents (runtime-provided stub vs. compile-time
-        // sugar container). The flags stay distinct so later slices
-        // can diverge their lowering paths without churn; today's
-        // bridge honors either to drop the enclosing type reference.
-        var isDeclaringTypeExternal = SymbolHelper.HasExternal(symbol.ContainingType);
+        // Ambient declaring types ([External] or nested in [External]) are
+        // provided by the host and never emitted by Metano, so call sites
+        // suppress explicit generic type arguments whose signatures the
+        // toolchain does not control (WrittenTypeArguments).
+        var isDeclaringTypeExternal = symbol.ContainingType.IsAmbient();
         // `[ExportedAsModule]` flattens like `[NoContainer]` at call sites (#286).
         var isDeclaringTypeNoContainer = symbol.ContainingType.IsContainerless();
 
@@ -4785,7 +4782,7 @@ public sealed partial class IrExpressionExtractor
             MemberName: helperName,
             IsStatic: true,
             EmittedName: emittedName,
-            IsDeclaringTypeExternal: SymbolHelper.HasExternal(helperContainer),
+            IsDeclaringTypeExternal: helperContainer.IsAmbient(),
             IsDeclaringTypeNoContainer: true,
             IsDeclaringTypeExtensionContainer: helperContainer.IsEmittedExtensionContainer(_target)
         );
@@ -5195,7 +5192,7 @@ public sealed partial class IrExpressionExtractor
             return false;
         if (SymbolHelper.HasIgnore(container))
             return false;
-        if (SymbolHelper.HasExternal(container))
+        if (container.IsAmbient())
             return false;
         if (SymbolHelper.HasImport(container))
             return false;
