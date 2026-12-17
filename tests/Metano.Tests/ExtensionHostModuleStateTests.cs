@@ -932,13 +932,381 @@ public class ExtensionHostModuleStateTests
         await Assert.That(files["host.ts"]).DoesNotContain("function skipped$get(");
         await Assert.That(files["host.ts"]).DoesNotContain("function gone(");
 
-        var referenced = diagnostics
-            .Where(d => d.Code == DiagnosticCodes.IgnoreReferencedByTranspiledCode)
-            .ToList();
+        var referenced = IgnoredReferenceMessages(diagnostics);
 
         await Assert.That(referenced.Count).IsEqualTo(2);
-        await Assert.That(referenced.Any(d => d.Message.Contains("Skipped"))).IsTrue();
-        await Assert.That(referenced.Any(d => d.Message.Contains("Gone"))).IsTrue();
+        await Assert.That(referenced.Any(message => message.Contains("Skipped"))).IsTrue();
+        await Assert.That(referenced.Any(message => message.Contains("Gone"))).IsTrue();
+    }
+
+    [Test]
+    [Arguments("[Ignore]", "Host")]
+    [Arguments("[Ignore]", "Caller")]
+    [Arguments("[Ignore(TargetLanguage.TypeScript)]", "Host")]
+    [Arguments("[Ignore(TargetLanguage.TypeScript)]", "Caller")]
+    public async Task ExtensionBlock_BodyReferencingAnIgnoredBlockMember_Reports(
+        string ignore,
+        string callingHost
+    )
+    {
+        const string callers = """
+            extension(Counter c)
+            {
+                public int ReadAll() => c.Skipped + Counter.Gone() + c[1];
+
+                public void Write() => c.Skipped = 1;
+            }
+            """;
+
+        // A second part of the same host cannot repeat the attribute.
+        var callerAttribute = callingHost == "Host" ? "" : "[Transpile]";
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + $$"""
+                [Transpile]
+                public static partial class Host
+                {
+                    extension(Counter c)
+                    {
+                        {{ignore}}
+                        public int Skipped { get => 0; set { } }
+
+                        {{ignore}}
+                        public static int Gone() => 3;
+
+                        {{ignore}}
+                        public int this[int i] => i;
+                    }
+                }
+
+                {{callerAttribute}}
+                public static partial class {{callingHost}}
+                {
+                    {{callers}}
+                }
+                """
+        );
+
+        var referenced = IgnoredReferenceMessages(diagnostics);
+
+        await Assert
+            .That(referenced.Select(QuotedSymbol).Order())
+            .IsEquivalentTo(["Host.Gone", "Host.Skipped", "Host.Skipped", "Host.this[]"]);
+    }
+
+    /// <summary>An element access spells no member name, yet calls the indexer.</summary>
+    [Test]
+    [Arguments("return c[1];")]
+    [Arguments("return c?[1] ?? 0;")]
+    [Arguments("c[1] = 2; return 0;")]
+    [Arguments("c[1] += 2; return 0;")]
+    [Arguments("return new Counter(1) { [1] = 2 }.Value;")]
+    public async Task IgnoredBlockIndexer_AccessFromARegularClass_Reports(string body)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + $$"""
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        [Ignore]
+                        public int this[int i] { get => i; set { } }
+                    }
+                }
+
+                [Transpile]
+                public static class Use
+                {
+                    public static int Run()
+                    {
+                        var c = new Counter(1);
+                        {{body}}
+                    }
+                }
+                """
+        );
+
+        var referenced = IgnoredReferenceMessages(diagnostics);
+
+        await Assert.That(referenced.Count).IsEqualTo(1);
+        await Assert.That(referenced[0]).Contains("'Host.this[]'");
+    }
+
+    [Test]
+    [Arguments("[Ignore]")]
+    [Arguments("[Ignore(TargetLanguage.TypeScript)]")]
+    public async Task ExtensionBlock_IgnoredMemberReferencingAnIgnoredMember_DoesNotReport(
+        string ignore
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + $$"""
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        {{ignore}}
+                        public static int Gone() => 3;
+
+                        {{ignore}}
+                        public int Skipped => Counter.Gone();
+
+                        {{ignore}}
+                        public int Spot
+                        {
+                            get { return c.Skipped; }
+                            set { _ = c.Skipped; }
+                        }
+
+                        {{ignore}}
+                        public int this[int i] => c.Spot + c.Skipped;
+
+                        {{ignore}}
+                        public int Twice() => c[1] * 2;
+
+                        public int Kept => 1;
+                    }
+                }
+                """
+        );
+
+        await Assert.That(IgnoredReferenceMessages(diagnostics)).IsEmpty();
+    }
+
+    [Test]
+    public async Task ExtensionBlock_MemberIgnoredForAnotherTarget_IsReferencedFreely()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        [Ignore(TargetLanguage.Dart)]
+                        public int this[int i] => c.Value + i;
+
+                        public int Read() => c[1];
+                    }
+                }
+
+                [Transpile]
+                public static class Use
+                {
+                    public static int Run() => new Counter(1).Read();
+                }
+                """
+        );
+
+        await Assert.That(IgnoredReferenceMessages(diagnostics)).IsEmpty();
+        await AssertTypeChecks(files);
+        await Assert.That(await Support.BunTestRunner.Run(files, UseDriver)).IsEqualTo("2");
+    }
+
+    /// <summary>
+    /// A block's type parameters are declared by the functions its members lift
+    /// to, so their constraints are emitted only when a member is.
+    /// </summary>
+    [Test]
+    [Arguments("public int Sides() => 0;", 1)]
+    [Arguments("[Ignore] public int Sides() => 0;", 0)]
+    public async Task ExtensionBlock_IgnoredTypeConstraint_ReportsWhenAMemberIsEmitted(
+        string member,
+        int expected
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Ignore]
+            public interface IShape;
+
+            [Transpile]
+            public static class Host
+            {
+                extension<T>(T shape)
+                    where T : IShape
+                {
+                    {{member}}
+                }
+            }
+            """
+        );
+
+        await Assert.That(IgnoredReferenceMessages(diagnostics).Count).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task ExtensionBlock_ConstraintOnAnInternalType_PullsTheTypeIntoTheOutput()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [assembly: TranspileAssembly]
+
+            internal interface IShape;
+
+            [Transpile]
+            internal static class Host
+            {
+                extension<T>(T shape)
+                    where T : IShape
+                {
+                    public int Sides() => 0;
+                }
+            }
+            """
+        );
+
+        await Assert.That(files.Keys).Contains("i-shape.ts");
+    }
+
+    /// <summary>The receiver is the first parameter of every instance function.</summary>
+    [Test]
+    [Arguments("public int Zero() => 0;", 1)]
+    [Arguments("public int Zero => 0;", 1)]
+    [Arguments("public static int Zero() => 0;", 0)]
+    [Arguments("[Ignore] public int Zero() => 0;", 0)]
+    public async Task ExtensionBlock_IgnoredReceiverType_ReportsWhenItIsEmitted(
+        string member,
+        int expected
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Ignore]
+            public sealed class Secret;
+
+            [Transpile]
+            public static class Host
+            {
+                extension(Secret s)
+                {
+                    {{member}}
+                }
+            }
+            """
+        );
+
+        await Assert.That(IgnoredReferenceMessages(diagnostics).Count).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task ExtensionBlock_InternalReceiverType_PullsTheTypeIntoTheOutput()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [assembly: TranspileAssembly]
+
+            internal sealed class Hidden;
+
+            [Transpile]
+            internal static class Host
+            {
+                extension(Hidden h)
+                {
+                    public int Zero() => 0;
+                }
+            }
+            """
+        );
+
+        await Assert.That(files.Keys).Contains("hidden.ts");
+        await AssertTypeChecks(files);
+    }
+
+    /// <summary>
+    /// The operator reports MS0001 and lowers to no function, so nothing its
+    /// body references reaches the output.
+    /// </summary>
+    [Test]
+    public async Task ExtensionBlock_OperatorThatIsNotLowered_IsNotPoliced()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    [Ignore]
+                    public static void Gone() { }
+
+                    extension(Counter c)
+                    {
+                        public void operator +=(int x) => Gone();
+
+                        public int Kept => 1;
+                    }
+                }
+                """
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsNotEmpty();
+        await Assert.That(IgnoredReferenceMessages(diagnostics)).IsEmpty();
+    }
+
+    /// <summary>
+    /// Whether a block operator is lowered depends on whether its class is
+    /// emitted, which for a reached internal class is what the walk that finds
+    /// reached classes is still computing.
+    /// </summary>
+    [Test]
+    public async Task ExtensionBlock_OperatorInAReachedInternalClass_Transpiles()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Counter;
+
+            internal static class Host
+            {
+                extension(Counter c)
+                {
+                    public int One() => 1;
+
+                    public static Counter operator +(Counter a, Counter b) => a;
+                }
+            }
+
+            public static class Use
+            {
+                public static int Run() => new Counter().One();
+            }
+            """
+        );
+
+        await Assert.That(files.Keys).Contains("host.ts");
+    }
+
+    [Test]
+    public async Task IgnoredIndexerOfAClass_Access_Reports()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public sealed class Table
+            {
+                [Ignore]
+                public int this[int i] => i;
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static int Run() => new Table()[1];
+            }
+            """
+        );
+
+        var referenced = IgnoredReferenceMessages(diagnostics);
+
+        await Assert.That(referenced.Count).IsEqualTo(1);
+        await Assert.That(referenced[0]).Contains("'Table.this[]'");
     }
 
     [Test]
@@ -979,6 +1347,17 @@ public class ExtensionHostModuleStateTests
         await Assert.That(errors).IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0);
     }
+
+    private static List<string> IgnoredReferenceMessages(
+        IEnumerable<MetanoDiagnostic> diagnostics
+    ) =>
+        diagnostics
+            .Where(d => d.Code == DiagnosticCodes.IgnoreReferencedByTranspiledCode)
+            .Select(d => d.Message)
+            .ToList();
+
+    /// <summary>The symbol an <c>MS0013</c> message names, its first quoted part.</summary>
+    private static string QuotedSymbol(string message) => message.Split('\'')[1];
 
     private static List<MetanoDiagnostic> UnsupportedFeatures(
         IEnumerable<MetanoDiagnostic> diagnostics

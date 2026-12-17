@@ -310,15 +310,9 @@ public sealed class TypeScriptTransformContext(
         }
     }
 
-    /// <summary>
-    /// The static class a registered member belongs to, named for a
-    /// diagnostic: an extension-block member's block is unnamed, so it is
-    /// named by the class that holds the block.
-    /// </summary>
+    /// <summary>The class a registered member belongs to, named for a diagnostic.</summary>
     private static string OwnerNameOf(ISymbol member) =>
-        member.IsExtensionBlockMember()
-            ? member.ContainingType.ContainingType.Name
-            : member.ContainingType?.Name ?? "<global>";
+        member.DeclaringClass()?.Name ?? "<global>";
 
     /// <summary>
     /// The module function name of an extension operator the TypeScript

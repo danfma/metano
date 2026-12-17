@@ -58,21 +58,21 @@ internal sealed class TranspiledReferenceWalker
     private readonly TargetLanguage? _target;
     private readonly GeneratedSourceTrees _generatedSources;
     private readonly IReadOnlyList<ITranspiledReferenceRule> _rules;
-    private readonly bool _scansEveryNestedType;
+    private readonly bool _computesReachability;
 
     private TranspiledReferenceWalker(
         Compilation compilation,
         TargetLanguage? target,
         GeneratedSourceTrees generatedSources,
         IReadOnlyList<ITranspiledReferenceRule> rules,
-        bool scansEveryNestedType = false
+        bool computesReachability = false
     )
     {
         _compilation = compilation;
         _target = target;
         _generatedSources = generatedSources;
         _rules = rules;
-        _scansEveryNestedType = scansEveryNestedType;
+        _computesReachability = computesReachability;
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ internal sealed class TranspiledReferenceWalker
             target: null,
             GeneratedSourceTrees.ByConvention(),
             [rule],
-            scansEveryNestedType: true
+            computesReachability: true
         );
 
     /// <summary>Walks the references <paramref name="type"/>'s emitted code makes.</summary>
@@ -140,7 +140,7 @@ internal sealed class TranspiledReferenceWalker
         && !_generatedSources.DeclaresOnlyGeneratedCode(type);
 
     private bool IsScannedNestedType(INamedTypeSymbol nested) =>
-        _scansEveryNestedType
+        _computesReachability
             ? !SymbolHelper.HasIgnore(nested, _target)
             : IsPolicedType(nested, assemblyWideTranspile: false);
 
@@ -174,10 +174,49 @@ internal sealed class TranspiledReferenceWalker
 
         foreach (var nested in type.GetTypeMembers())
         {
-            if (IsScannedNestedType(nested))
+            if (nested.IsExtension)
+                ScanExtensionBlock(nested);
+            else if (IsScannedNestedType(nested))
                 ScanType(nested);
         }
     }
+
+    /// <summary>
+    /// A C# 14 <c>extension</c> block is no type of the output: its members are
+    /// functions of the module of the class that declares it, so they are walked
+    /// whenever that class is. Those functions declare the block's type
+    /// parameters, and the instance ones take its receiver, so both are checked
+    /// only when such a function is emitted.
+    /// </summary>
+    private void ScanExtensionBlock(INamedTypeSymbol block)
+    {
+        var emitted = block.GetMembers().Where(IsPolicedBlockMember).ToList();
+
+        if (emitted.Count == 0)
+            return;
+
+        CheckConstraints(block.TypeParameters);
+
+        if (block.ExtensionParameter is { } receiver && emitted.Any(member => !member.IsStatic))
+            CheckType(receiver.Type, receiver.Locations.FirstOrDefault());
+
+        foreach (var member in emitted)
+            ScanMember(member);
+    }
+
+    /// <summary>A user-authored member of an extension block that reaches the output.</summary>
+    private bool IsPolicedBlockMember(ISymbol member) =>
+        ReachesOutput(member) && !_generatedSources.DeclaresOnlyGeneratedCode(member);
+
+    /// <summary>
+    /// <see cref="SymbolHelper.IsLoweredExtensionBlockMember"/>, except on the
+    /// reachability walk, which cannot ask it and takes every emitted member, so
+    /// it may reach a type only an operator that is not lowered uses.
+    /// </summary>
+    private bool ReachesOutput(ISymbol member) =>
+        _computesReachability
+            ? member.IsEmittedExtensionBlockMember(_target)
+            : member.IsLoweredExtensionBlockMember(_target);
 
     private void CheckConstraints(IEnumerable<ITypeParameterSymbol> typeParameters)
     {
@@ -325,7 +364,8 @@ internal sealed class TranspiledReferenceWalker
     /// spelled — patterns, catch declarations, local functions, lambda parameters,
     /// constraints, <c>typeof</c>, <c>default</c>, casts, <c>new</c> — and a member in
     /// any position it can be read or called from. Type arguments are names of their
-    /// own, so a name checks only the symbol it binds to.
+    /// own, so a name checks only the symbol it binds to. An indexer is called by an
+    /// element access, which names nothing, so that node is resolved as well.
     /// </summary>
     private void InspectNode(SyntaxNode node, SemanticModel semantic)
     {
@@ -339,6 +379,11 @@ internal sealed class TranspiledReferenceWalker
                 break;
             case MemberAccessExpressionSyntax access:
                 InspectMemberReceiver(access, semantic);
+                break;
+            case ElementAccessExpressionSyntax
+            or ElementBindingExpressionSyntax
+            or ImplicitElementAccessSyntax:
+                CheckMember(semantic.GetSymbolInfo(node).Symbol, node.GetLocation());
                 break;
         }
     }
