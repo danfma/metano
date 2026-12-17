@@ -149,7 +149,7 @@ public static class IrBodyPrinter
                 break;
 
             case IrForEachStatement fe:
-                sb.Append(indent).Append(LabelOf(fe)).Append("for (");
+                sb.Append(indent).Append(LabelOf(fe)).Append(fe.IsAwait ? "await for (" : "for (");
                 if (fe.VariableType is not null)
                     sb.Append(FormatType(fe.VariableType)).Append(' ');
                 else

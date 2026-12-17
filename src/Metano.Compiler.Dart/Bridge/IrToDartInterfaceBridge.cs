@@ -93,7 +93,7 @@ public static class IrToDartInterfaceBridge
             TypeParameters: IrToDartTypeParameterMapper.Map(method.TypeParameters),
             IsStatic: method.IsStatic,
             IsAbstract: true,
-            IsAsync: method.Semantics.IsAsync
+            IsAsync: method.Semantics.IsAsyncNonIterator
         );
     }
 }

@@ -67,6 +67,14 @@ public abstract record IrRuntimeTypeTest
     /// <summary>An <c>IEnumerable&lt;T&gt;</c> or an enumerator.</summary>
     public sealed record Iterable : IrRuntimeTypeTest;
 
+    /// <summary>
+    /// An <c>IAsyncEnumerable&lt;T&gt;</c> or an <c>IAsyncEnumerator&lt;T&gt;</c>:
+    /// an object with the asynchronous iterable protocol. Both are tested the same
+    /// way: every async generator object, which an iterator method answers, is
+    /// iterable, while a bare <c>{ next() }</c> cursor would not pass.
+    /// </summary>
+    public sealed record AsyncIterable : IrRuntimeTypeTest;
+
     /// <summary>The <c>null</c> type.</summary>
     public sealed record Null : IrRuntimeTypeTest;
 
@@ -143,6 +151,8 @@ public abstract record IrRuntimeTypeTest
             IrNamedTypeRef { Semantics: var semantics } => OfNamed(semantics, staticPrimitive),
             IrCollectionTypeRef collection => OfType(collection.LegacyForm, staticPrimitive),
             IrArrayTypeRef => new Array(),
+            IrIterableTypeRef { IsAsync: true } or IrIteratorTypeRef { IsAsync: true } =>
+                new AsyncIterable(),
             IrIterableTypeRef or IrIteratorTypeRef => new Iterable(),
             IrMapTypeRef or IrSetTypeRef or IrPromiseTypeRef => new NominalClass(),
             IrTypeParameterRef typeParam => new Reified(typeParam),

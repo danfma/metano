@@ -249,6 +249,20 @@ public static class IrTypeRefMapper
             )
                 return new IrIterableTypeRef(Map(named.TypeArguments[0], originResolver, target));
 
+            // IAsyncEnumerable<T> / IAsyncEnumerator<T> → the asynchronous
+            // sequence and cursor (#625).
+            if (AsyncStreamTypes.IsSequence(named))
+                return new IrIterableTypeRef(Map(named.TypeArguments[0], originResolver, target))
+                {
+                    IsAsync = true,
+                };
+
+            if (AsyncStreamTypes.IsCursor(named))
+                return new IrIteratorTypeRef(Map(named.TypeArguments[0], originResolver, target))
+                {
+                    IsAsync = true,
+                };
+
             // IEnumerator<T> → Iterator: the cursor `GetEnumerator()` returns. The
             // non-generic IEnumerator iterates `object`.
             if (
@@ -397,8 +411,9 @@ public static class IrTypeRefMapper
         );
 
     /// <summary>
-    /// Maps a return type for iterator methods (yield). IEnumerable/IEnumerator → Generator;
-    /// the non-generic IEnumerable/IEnumerator yield <c>object</c>.
+    /// Maps a return type for iterator methods (yield). IEnumerable/IEnumerator → Generator,
+    /// IAsyncEnumerable/IAsyncEnumerator → asynchronous Generator; the non-generic
+    /// IEnumerable/IEnumerator yield <c>object</c>.
     /// </summary>
     public static IrTypeRef MapForGeneratorReturn(
         ITypeSymbol type,
@@ -408,6 +423,12 @@ public static class IrTypeRefMapper
     {
         if (type is INamedTypeSymbol named)
         {
+            if (AsyncStreamTypes.IsSequence(named) || AsyncStreamTypes.IsCursor(named))
+                return new IrGeneratorTypeRef(Map(named.TypeArguments[0], originResolver, target))
+                {
+                    IsAsync = true,
+                };
+
             var fullName = named.ToDisplayString();
             if (
                 (

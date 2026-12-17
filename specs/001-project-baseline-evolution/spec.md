@@ -20,7 +20,7 @@ returns the generator object of the member it calls. A body whose emitted member
 cannot be a generator (a property getter, or an implementation behind a
 multiply-constructed dispatcher, spec 013 FR-036) MUST live in a private
 generator member that the getter or dispatcher returns. No IIFEs are
-introduced. Async iterators keep the unsupported-protocol diagnostic.
+introduced. Async iterators are asynchronous generators (FR-120).
 
 ### Wave 16 amendment — local functions (#782, FR-056 / FR-099)
 
@@ -36,8 +36,8 @@ enclosing method into a generator.
 A function capturing the enclosing instance MUST preserve lexical `this` with a
 `const` arrow when its declaration precedes its references. An earlier reference
 MUST report MS0001 rather than emit silently wrong code. Instance-capturing
-iterators retain MS0001 because arrows cannot yield; async iterators retain the
-existing unsupported-protocol diagnostic. No IIFEs are introduced. This supersedes
+iterators, synchronous or asynchronous, retain MS0001 because arrows cannot yield.
+No IIFEs are introduced. This supersedes
 the older FR-056/FR-099 local-function rejection for supported TypeScript shapes;
 Dart retains its previous output and diagnostics.
 
@@ -2383,6 +2383,44 @@ Product requirements added after the migration (normative; each one is traced by
   MUST hold the zero value in it, and record equality MUST compare it, not the getter.
   Where no accessor runs (`[PlainObject]`) or the target declares no backing field (Dart),
   the compiler MUST report MS0001.
+
+- **FR-120** (asynchronous streams, #625, TypeScript):
+  - **Loops.** `await foreach` MUST lower to `for await (… of …)`, never to a synchronous loop
+    or fast path, with the same element conversion, deconstruction and labels as `foreach`.
+  - **Iterators.** An `async` iterator (`async IAsyncEnumerable<T>` / `IAsyncEnumerator<T>` with
+    `yield`) MUST be an `async` generator returning `AsyncGenerator<T>` wherever an iterator is
+    emitted (FR-007 members, local functions, module, extension, `[PlainObject]` and `[Branded]`
+    functions). Outside an iterator, `IAsyncEnumerable<T>` and `IAsyncEnumerator<T>` MUST map to
+    `AsyncIterable<T>` and `AsyncIterator<T>`. As with a synchronous iterator, the generator an
+    iterator method answers is enumerated once.
+  - **Dispatch.** A dispatcher of overloads MUST be `async` only when every overload answers a
+    promise: otherwise `async` would wrap what an overload answers (an asynchronous generator, a
+    value) in a `Promise`. A multiply-constructed dispatcher (spec 013 FR-036) that is not
+    `async` MUST move each `async` body into a private member the branch returns. An
+    `IAsyncEnumerable<T>` or `IAsyncEnumerator<T>` parameter MUST be tested by
+    `[Symbol.asyncIterator]`, which every async generator object has, before a synchronous
+    sequence overload, whose test accepts any object.
+  - **Classes.** A class or struct that takes on `IAsyncEnumerable<T>` MUST declare
+    `[Symbol.asyncIterator]()` over its `GetAsyncEnumerator()`.
+  - **BCL.** `GetAsyncEnumerator()` MUST lower to `[Symbol.asyncIterator]()` and
+    `ConfigureAwait` on a sequence MUST be erased, in either call form, and report MS0001
+    when its argument is not a constant (the erased call would not evaluate it). A `CancellationToken` in type position MUST be
+    `unknown`: it has no counterpart, and `[EnumeratorCancellation]` has no effect.
+    `CancellationToken.None`, `default(CancellationToken)` and `new CancellationToken()` MUST
+    be `undefined`.
+  - **Diagnostics.** MS0001 MUST report `WithCancellation`, an instance member of
+    `CancellationToken`, `new CancellationToken(canceled)`, `CancellationTokenSource`,
+    `System.Linq.AsyncEnumerable` operators, `ToBlockingEnumerable`, `MoveNextAsync` /
+    `Current` / `DisposeAsync` on an `IAsyncEnumerator<T>`, manual enumeration of a
+    `ConfigureAwait` result, a hand-written `IAsyncEnumerator<T>` implementation (not declared
+    `AsyncIterator<T>`, nor is an interface that extends it) and an `await foreach` over a `GetAsyncEnumerator` pattern without
+    `IAsyncEnumerable<T>`. `await using` keeps its own diagnostic (FR-111).
+  - **Dart.** `IAsyncEnumerable<T>` maps to `Stream<T>` and `await foreach` to `await for`, with
+    `ConfigureAwait` erased. MS0001 MUST report each `yield` of an iterator (one inside a statement
+    Dart drops is covered by that statement's report) and a class that implements
+    `IAsyncEnumerable<T>`.
+  - Tests: `tests/Metano.Tests/AsyncIteratorTranspileTests.cs`,
+    `tests/Metano.Tests/AsyncEnumerationTests.cs`, conformance `AsyncStreamProbes`.
 
 ### Key Entities
 

@@ -13,6 +13,8 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// </summary>
 internal static partial class IrToTsClassBridge
 {
+    private static readonly IrMethodSemantics IteratorGetterBody = new(IsGenerator: true);
+
     /// <summary>
     /// Lowers an <see cref="IrPropertyDeclaration"/> into the matching TS
     /// member shape:
@@ -137,7 +139,7 @@ internal static partial class IrToTsClassBridge
     /// <summary>
     /// JavaScript has no generator getter, so an iterator body moves into a private
     /// generator member that <paramref name="getter"/> returns
-    /// (<see cref="TsIteratorMember"/>).
+    /// (<see cref="TsHoistedBodyMember"/>).
     /// </summary>
     private static IReadOnlyList<TsClassMember> GetterMembers(
         IrPropertyDeclaration prop,
@@ -148,7 +150,7 @@ internal static partial class IrToTsClassBridge
         if (prop.Semantics is not { IsIteratorGetter: true })
             return [getter];
 
-        var iteratorName = TsIteratorMember.NameOf(
+        var iteratorName = TsHoistedBodyMember.IteratorNameOf(
             getter.Name,
             context.InheritanceDepth,
             ordinal: 0
@@ -159,14 +161,16 @@ internal static partial class IrToTsClassBridge
             []
         );
 
-        return
-        [
-            TsIteratorMember.Build(iteratorName, [], getter.ReturnType, getter.Body, prop.IsStatic),
-            getter with
-            {
-                Body = [new TsReturnStatement(iteratorMemberCall)],
-            },
-        ];
+        var iteratorMember = TsHoistedBodyMember.Build(
+            iteratorName,
+            [],
+            getter.ReturnType,
+            getter.Body,
+            prop.IsStatic,
+            IteratorGetterBody
+        );
+
+        return [iteratorMember, getter with { Body = [new TsReturnStatement(iteratorMemberCall)] }];
     }
 
     /// <summary>

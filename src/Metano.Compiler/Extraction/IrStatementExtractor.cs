@@ -399,8 +399,7 @@ public sealed partial class IrStatementExtractor(
     private IrStatement ExtractStatement(StatementSyntax statement) =>
         IrStatementSpans.WithSpanOf(
             statement,
-            InlineCodeStatementOf(statement)
-                ?? ReportedIfAsyncIterator(statement, ExtractOrdinaryStatement(statement))
+            InlineCodeStatementOf(statement) ?? ExtractOrdinaryStatement(statement)
         );
 
     /// <summary>A <c>Js.Code</c> call as an expression statement keeps its statement form (spec 011 FR-031).</summary>
@@ -472,34 +471,42 @@ public sealed partial class IrStatementExtractor(
         };
 
     /// <summary>
-    /// <paramref name="lowered"/>, after reporting MS0001 on the first
-    /// <c>yield</c> of an <c>async</c> iterator (<c>async IAsyncEnumerable&lt;T&gt;</c>,
-    /// #625): no target lowers an asynchronous iterator yet, so its output
-    /// would iterate the wrong protocol.
+    /// Reports MS0001 for an <c>await foreach</c> over a type that offers
+    /// <c>GetAsyncEnumerator()</c> only as a pattern (#625): the loop enumerates an
+    /// <c>IAsyncEnumerable&lt;T&gt;</c>.
     /// </summary>
-    private IrStatement ReportedIfAsyncIterator(StatementSyntax statement, IrStatement lowered)
+    private void ReportPatternAsyncEnumeration(CommonForEachStatementSyntax loop)
     {
-        if (
-            statement is YieldStatementSyntax yield
-            && _semantic.GetEnclosingSymbol(yield.SpanStart)
-                is IMethodSymbol { IsAsync: true } method
-            && IsFirstYieldOf(method, yield)
-        )
-            ExtractionDiagnostics.Report(
-                new MetanoDiagnostic(
-                    MetanoDiagnosticSeverity.Warning,
-                    DiagnosticCodes.UnsupportedFeature,
-                    $"Async iterator '{method.Name}' (an 'async' method that yields) is not supported by the transpiler.",
-                    yield.GetLocation()
-                )
-            );
+        if (PatternOnlyAsyncSourceOf(loop) is not { } source)
+            return;
 
-        return lowered;
+        ExtractionDiagnostics.Report(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                $"'await foreach' over the 'GetAsyncEnumerator' pattern of '{source.Name}' is "
+                    + "not supported: implement IAsyncEnumerable<T>.",
+                loop.Expression.GetLocation()
+            )
+        );
     }
 
-    private static bool IsFirstYieldOf(IMethodSymbol method, YieldStatementSyntax yield) =>
-        method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is { } declaration
-        && declaration.DescendantNodes().OfType<YieldStatementSyntax>().FirstOrDefault() == yield;
+    /// <summary>
+    /// The type whose <c>GetAsyncEnumerator</c> the <c>await foreach</c>
+    /// <paramref name="loop"/> calls without it being an asynchronous sequence;
+    /// <c>null</c> for any other loop.
+    /// </summary>
+    private INamedTypeSymbol? PatternOnlyAsyncSourceOf(CommonForEachStatementSyntax loop)
+    {
+        if (loop.AwaitKeyword.IsKind(SyntaxKind.None))
+            return null;
+
+        var owner = _semantic.GetForEachStatementInfo(loop).GetEnumeratorMethod?.ContainingType;
+
+        return owner is { } source && !AsyncStreamTypes.IsEnumeratedAsSequence(source)
+            ? source
+            : null;
+    }
 
     /// <summary>
     /// Lowers a C# <c>for (init; cond; inc) { body }</c> to
@@ -539,6 +546,8 @@ public sealed partial class IrStatementExtractor(
         var isAwait = fe.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword);
         var body = ExtractEmbedded(fe.Statement);
 
+        ReportPatternAsyncEnumeration(fe);
+
         // `$` is not legal in a C# identifier, so the raw element's name
         // cannot collide with a user binding.
         var element = variable + "$element";
@@ -573,6 +582,8 @@ public sealed partial class IrStatementExtractor(
 
         if (deconstruction is null)
             return new IrUnsupportedStatement(fe.Kind().ToString());
+
+        ReportPatternAsyncEnumeration(fe);
 
         return new IrForEachStatement(
             element,

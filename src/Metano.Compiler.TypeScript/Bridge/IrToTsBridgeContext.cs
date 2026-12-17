@@ -74,7 +74,7 @@ internal sealed record IrToTsBridgeContext(
     /// <summary>
     /// The number of types on the <c>BaseType</c> chain of the class being
     /// emitted, <c>System.Object</c> included; only its uniqueness along one
-    /// chain matters (<see cref="TsIteratorMember.NameOf"/>).
+    /// chain matters (<see cref="TsHoistedBodyMember.IteratorNameOf"/>).
     /// </summary>
     public int InheritanceDepth { get; init; }
 

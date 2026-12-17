@@ -405,14 +405,22 @@ public sealed record IrPromiseTypeRef(IrTypeRef ResultType, bool IsValueType = f
 /// <summary>
 /// A generator/iterator type (C# <c>IEnumerable&lt;T&gt;</c> from <c>yield</c> methods).
 /// </summary>
-public sealed record IrGeneratorTypeRef(IrTypeRef YieldType) : IrTypeRef;
+public sealed record IrGeneratorTypeRef(IrTypeRef YieldType) : IrTypeRef
+{
+    /// <summary>The generator of an <c>async</c> iterator (<c>IAsyncEnumerable&lt;T&gt;</c>).</summary>
+    public bool IsAsync { get; init; }
+}
 
 /// <summary>
 /// A read-only collection (C# <c>IReadOnlyCollection&lt;T&gt;</c>).
 /// Semantically an iterable — each backend decides representation
 /// (TypeScript: <c>Iterable&lt;T&gt;</c>).
 /// </summary>
-public sealed record IrIterableTypeRef(IrTypeRef ElementType) : IrTypeRef;
+public sealed record IrIterableTypeRef(IrTypeRef ElementType) : IrTypeRef
+{
+    /// <summary>An asynchronous sequence (<c>IAsyncEnumerable&lt;T&gt;</c>).</summary>
+    public bool IsAsync { get; init; }
+}
 
 /// <summary>
 /// A one-shot cursor over a sequence (C# <c>IEnumerator&lt;T&gt;</c>, what
@@ -421,7 +429,11 @@ public sealed record IrIterableTypeRef(IrTypeRef ElementType) : IrTypeRef;
 /// iterator method (<c>yield</c>) declared to return it maps to
 /// <see cref="IrGeneratorTypeRef"/> instead.
 /// </summary>
-public sealed record IrIteratorTypeRef(IrTypeRef ElementType) : IrTypeRef;
+public sealed record IrIteratorTypeRef(IrTypeRef ElementType) : IrTypeRef
+{
+    /// <summary>An asynchronous cursor (<c>IAsyncEnumerator&lt;T&gt;</c>).</summary>
+    public bool IsAsync { get; init; }
+}
 
 /// <summary>
 /// A key-value pair type (C# <c>KeyValuePair&lt;K,V&gt;</c>).

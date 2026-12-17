@@ -64,7 +64,7 @@ public static class IrMethodExtractor
         );
 
         var semantics = new IrMethodSemantics(
-            IsAsync: hasYield ? false : method.IsAsync,
+            IsAsync: method.IsAsync,
             IsGenerator: hasYield,
             IsExtension: method.IsExtensionMethod,
             IsOperator: method.IsUserDefinedOperatorOrConversion(),

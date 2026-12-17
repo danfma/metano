@@ -197,6 +197,7 @@ public sealed class DartTransformer
                     DartFieldBackedPropertyDiagnostics.Report(type, classIr, ReportDiagnostic);
                     ReportCollectionBaseType(type, classIr);
                     ReportChainedConstructorsWithBodies(type, classIr, classClaims.Shape);
+                    ReportAsyncSequenceImplementation(type, classIr);
                     IrToDartClassBridge.Convert(classIr, classClaims, statements, _rewriter);
                     ScanInto(runtimeRequirements, classIr);
                     break;
@@ -244,6 +245,30 @@ public sealed class DartTransformer
         }
 
         return files;
+    }
+
+    /// <summary>
+    /// <c>MS0001</c> at a type that implements <c>IAsyncEnumerable&lt;T&gt;</c>: it is
+    /// emitted as <c>implements Stream&lt;T&gt;</c> without the members a Dart
+    /// <c>Stream</c> requires (#625).
+    /// </summary>
+    private void ReportAsyncSequenceImplementation(
+        INamedTypeSymbol type,
+        IrClassDeclaration classIr
+    )
+    {
+        if (classIr.Semantics.AsyncEnumerable is null)
+            return;
+
+        ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                $"Dart target: '{type.Name}' implements IAsyncEnumerable, which is not "
+                    + "emitted as a working Stream.",
+                type.Locations.FirstOrDefault()
+            )
+        );
     }
 
     /// <summary>

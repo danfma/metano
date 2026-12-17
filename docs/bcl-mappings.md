@@ -686,6 +686,35 @@ native array methods directly:
 | `async Task<T> Foo()` | `async foo(): Promise<T>` |
 | `await expr` | `await expr` |
 
+### Asynchronous streams (spec 001 FR-120, #625)
+
+| C# | TypeScript |
+|----|----|
+| `IAsyncEnumerable<T>` | `AsyncIterable<T>` |
+| `IAsyncEnumerator<T>` | `AsyncIterator<T>` |
+| `async IAsyncEnumerable<T> Foo() { yield ... }` | `async *foo(): AsyncGenerator<T>` |
+| `await foreach (var x in xs)` | `for await (const x of xs)` |
+| `xs.GetAsyncEnumerator(token)` | `xs[Symbol.asyncIterator]()` (the token is dropped) |
+| `xs.ConfigureAwait(false)` | `xs` (a computed argument reports `MS0001`) |
+| `CancellationToken` (type position) | `unknown` |
+| `CancellationToken.None`, `default(CancellationToken)`, `new CancellationToken()` | `undefined` |
+
+A class that implements `IAsyncEnumerable<T>` declares `[Symbol.asyncIterator]()` over its
+`GetAsyncEnumerator()`. As with `IEnumerable<T>`, the generator an iterator method answers can
+be enumerated only once, unlike the C# sequence.
+
+An overload dispatcher tells an asynchronous sequence apart by its `[Symbol.asyncIterator]`,
+and tries it before a synchronous sequence overload. The types are erased, so a class that
+implements both `IEnumerable<T>` and `IAsyncEnumerable<T>` reaches the asynchronous overload
+when the dispatcher is called.
+
+Not supported, each reported as `MS0001`: `WithCancellation` and members of
+`CancellationToken`, `new CancellationToken(canceled)`, `CancellationTokenSource`, the
+`System.Linq.AsyncEnumerable` operators, `ToBlockingEnumerable`, `DisposeAsync` on a cursor,
+manual enumeration
+(`MoveNextAsync` / `Current`), a hand-written `IAsyncEnumerator<T>`, a `GetAsyncEnumerator`
+pattern without the interface, and `await using`.
+
 ## Native `using` and `Symbol.dispose` (spec 001 FR-111 amendment A1, #817)
 
 A C# `using` becomes a TypeScript `using` declaration, and every class that

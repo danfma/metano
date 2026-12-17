@@ -130,6 +130,6 @@ public static class IrToDartModuleBridge
                 .ToList(),
             ReturnType: IrToDartTypeMapper.Map(fn.ReturnType),
             Body: rewriter.Rewrite(fn.Body),
-            IsAsync: fn.Semantics.IsAsync
+            IsAsync: fn.Semantics.IsAsyncNonIterator
         );
 }

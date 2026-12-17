@@ -96,6 +96,7 @@ internal static class IrToTsRuntimeTestBridge
             IrRuntimeTypeTest.FixedTuple { Arity: var arity } => FixedTupleTest(value, arity),
             IrRuntimeTypeTest.Array => ArrayTest(value),
             IrRuntimeTypeTest.Iterable => TypeofTest(value, "object"),
+            IrRuntimeTypeTest.AsyncIterable => AsyncIterableTest(value),
             IrRuntimeTypeTest.Null => new TsBinaryExpression(value, "===", new TsLiteral("null")),
             IrRuntimeTypeTest.Object => new TsBinaryExpression(value, "!=", new TsLiteral("null")),
             _ => null,
@@ -457,6 +458,27 @@ internal static class IrToTsRuntimeTestBridge
             "===",
             new TsStringLiteral(kind)
         );
+
+    /// <summary>
+    /// The <see cref="IrRuntimeTypeTest.AsyncIterable"/> test: an object that
+    /// has a <c>[Symbol.asyncIterator]</c> member.
+    /// </summary>
+    public static TsBinaryExpression AsyncIterableTest(TsExpression value)
+    {
+        var isObject = new TsBinaryExpression(
+            TypeofTest(value, "object"),
+            "&&",
+            new TsBinaryExpression(value, "!==", new TsLiteral("null"))
+        );
+
+        var iterationKey = new TsPropertyAccess(new TsIdentifier("Symbol"), "asyncIterator");
+
+        return new TsBinaryExpression(
+            isObject,
+            "&&",
+            new TsBinaryExpression(iterationKey, "in", value)
+        );
+    }
 
     /// <summary><c>value instanceof target</c>.</summary>
     public static TsBinaryExpression InstanceofTest(TsExpression value, TsExpression target) =>

@@ -47,7 +47,8 @@ public sealed partial class IrExpressionExtractor
         if (StructZeroValueOf(syntax, type) is { } zeroValue)
             return zeroValue;
 
-        ReportUnrepresentableDefaultLiteral(syntax, type);
+        if (!IsErasedByTarget(type))
+            ReportUnrepresentableDefaultLiteral(syntax, type);
 
         return new IrLiteral(null, IrLiteralKind.Default);
     }
@@ -131,6 +132,36 @@ public sealed partial class IrExpressionExtractor
             _context.EmitsStructZeroValue
             && _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(structType)
         );
+
+    private bool IsErasedByTarget(ITypeSymbol type) =>
+        _context.ErasesCancellationToken && AsyncStreamTypes.IsCancellationToken(type);
+
+    /// <summary>
+    /// <c>new CancellationToken()</c> is <c>default(CancellationToken)</c>. The
+    /// <c>canceled</c> argument has no counterpart and reports MS0001. <c>null</c>
+    /// for any other construction.
+    /// </summary>
+    private IrExpression? CancellationTokenConstructionOf(
+        BaseObjectCreationExpressionSyntax creation,
+        IMethodSymbol? constructor
+    )
+    {
+        if (
+            constructor?.ContainingType is not { } token
+            || !AsyncStreamTypes.IsCancellationToken(token)
+        )
+            return null;
+
+        if (constructor.Parameters.Length == 0)
+            return DefaultValueOf(creation, token);
+
+        ReportUnsupportedFeature(
+            creation,
+            "'new CancellationToken(canceled)' is not supported: use 'CancellationToken.None'."
+        );
+
+        return new IrLiteral(null, IrLiteralKind.Default);
+    }
 
     /// <summary>
     /// <c>new S()</c> through C#'s implicit parameterless constructor, as the

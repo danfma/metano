@@ -3438,6 +3438,10 @@ public sealed partial class IrExpressionExtractor
         var symbol = _semantic.GetSymbolInfo(inv).Symbol as IMethodSymbol;
         ReportTupleValueLookup(inv, symbol);
         ReportUnmodeledBclMember(inv, symbol);
+        ReportAsyncCursorDisposal(inv, symbol);
+
+        if (TryExtractSequenceConfiguration(inv, symbol) is { } sequence)
+            return sequence;
 
         if (TryExtractGetType(inv, symbol) is { } getType)
             return getType;
@@ -5436,6 +5440,11 @@ public sealed partial class IrExpressionExtractor
 
         if (ZeroValueConstructionOf(creation, ctorSymbol) is { } zeroValue)
             return zeroValue;
+
+        if (CancellationTokenConstructionOf(creation, ctorSymbol) is { } token)
+            return token;
+
+        ReportUnmodeledBclMember(creation, ctorSymbol);
 
         var type = typeSymbol is not null
             ? IrTypeRefMapper.Map(typeSymbol, _originResolver, _target)

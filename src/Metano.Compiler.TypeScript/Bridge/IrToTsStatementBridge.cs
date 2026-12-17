@@ -152,16 +152,30 @@ public static class IrToTsStatementBridge
             ? hoisted.SelectMany(part => MapInList(part, context))
             : [Map(statement, context)];
 
-    private static TsStatement MapForEach(IrForEachStatement fe, IrToTsBridgeContext context)
+    private static TsStatement MapForEach(IrForEachStatement fe, IrToTsBridgeContext context) =>
+        fe switch
+        {
+            {
+                IsAwait: false,
+                CollectionType: IrCollectionTypeRef { Kind: IrCollectionKind.List }
+            } => MapListForEach(fe, context),
+            {
+                IsAwait: false,
+                CollectionType: IrPrimitiveTypeRef { Primitive: IrPrimitive.String }
+            } => MapStringForEach(fe, context),
+            _ => MapIterableForEach(fe, context),
+        };
+
+    /// <summary>
+    /// C# <c>foreach (var x in xs) { … }</c> → TS <c>for (const x of xs) { … }</c>;
+    /// <c>await foreach</c> → <c>for await (…)</c>, which never takes one of the
+    /// synchronous fast paths (#625).
+    /// </summary>
+    private static TsStatement MapIterableForEach(
+        IrForEachStatement fe,
+        IrToTsBridgeContext context
+    )
     {
-        if (!fe.IsAwait && fe.CollectionType is IrCollectionTypeRef { Kind: IrCollectionKind.List })
-            return MapListForEach(fe, context);
-
-        if (fe.CollectionType is IrPrimitiveTypeRef { Primitive: IrPrimitive.String })
-            return MapStringForEach(fe, context);
-
-        // C# `foreach (var x in xs) { … }` → TS `for (const x of xs) { … }`;
-        // `await foreach` → `for await (…)` (#625).
         var collection = IrToTsExpressionBridge.Map(fe.Collection, context);
         var body = MapBody(fe.Body, context);
         var loopVariable = IrToTsNamingPolicy.ToLocalName(fe.Variable);

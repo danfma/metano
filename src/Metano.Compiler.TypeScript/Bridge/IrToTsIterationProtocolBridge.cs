@@ -35,8 +35,11 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// </summary>
 public static class IrToTsIterationProtocolBridge
 {
-    private const string IteratorMemberLabel = "[Symbol.iterator]";
     private const string NextMethodName = "next";
+
+    private const string IteratorSymbol = "iterator";
+
+    private const string AsyncIteratorSymbol = "asyncIterator";
 
     /// <summary>
     /// The iteration-protocol members <paramref name="ir"/> needs: none, or
@@ -50,7 +53,26 @@ public static class IrToTsIterationProtocolBridge
     )
     {
         if (ir.Semantics.Enumerable is { } enumerable)
-            yield return BuildIteratorMember(enumerable, overrides);
+            yield return BuildIteratorMember(
+                IteratorSymbol,
+                new IrIteratorTypeRef(enumerable.ElementType),
+                MethodOfThis(enumerable.GetEnumerator),
+                [],
+                overrides
+            );
+
+        if (ir.Semantics.AsyncEnumerable is { } asyncEnumerable)
+        {
+            var omittedCancellationToken = new TsIdentifier("undefined");
+
+            yield return BuildIteratorMember(
+                AsyncIteratorSymbol,
+                new IrIteratorTypeRef(asyncEnumerable.ElementType) { IsAsync = true },
+                MethodOfThis(asyncEnumerable.GetEnumerator),
+                [omittedCancellationToken],
+                overrides
+            );
+        }
 
         if (ir.Semantics.Enumerator is { } enumerator && !DeclaresConflictingNext(ir))
             yield return BuildNextMember(enumerator, overrides);
@@ -67,20 +89,37 @@ public static class IrToTsIterationProtocolBridge
 
     /// <summary>
     /// The interfaces <paramref name="ir"/> is declared to implement: all of
-    /// <see cref="IrClassDeclaration.Interfaces"/>, without the iterator contract
-    /// when <see cref="DeclaresConflictingNext"/> holds (the declared <c>next</c> would
-    /// fail the <c>Iterator&lt;T&gt;</c> check).
+    /// <see cref="IrClassDeclaration.Interfaces"/>, without an iterator contract no
+    /// <c>next()</c> is synthesized for, which would fail the type check: the
+    /// synchronous one when <see cref="DeclaresConflictingNext"/> holds, and the
+    /// asynchronous one, whose hand-written cursor is not bridged (#625).
     /// </summary>
     public static IReadOnlyList<IrTypeRef>? ImplementedInterfaces(IrClassDeclaration ir) =>
-        DeclaresConflictingNext(ir)
-            ? ir.Interfaces?.Where(contract => contract is not IrIteratorTypeRef).ToList()
-            : ir.Interfaces;
+        ir.Interfaces?.Where(contract => !IsUnbridgedCursor(ir, contract)).ToList();
 
     /// <summary>
-    /// <paramref name="ir"/> takes on <c>IEnumerable</c> or <c>IEnumerator</c> itself.
+    /// The interfaces an interface is declared to extend: all of
+    /// <paramref name="baseInterfaces"/> but the asynchronous cursor, which a class
+    /// does not implement either (<see cref="ImplementedInterfaces"/>).
+    /// </summary>
+    public static IReadOnlyList<IrTypeRef>? ExtendedInterfaces(
+        IReadOnlyList<IrTypeRef>? baseInterfaces
+    ) => baseInterfaces?.Where(contract => !IsAsyncCursor(contract)).ToList();
+
+    private static bool IsUnbridgedCursor(IrClassDeclaration ir, IrTypeRef contract) =>
+        IsAsyncCursor(contract) || (contract is IrIteratorTypeRef && DeclaresConflictingNext(ir));
+
+    private static bool IsAsyncCursor(IrTypeRef contract) =>
+        contract is IrIteratorTypeRef { IsAsync: true };
+
+    /// <summary>
+    /// <paramref name="ir"/> takes on <c>IEnumerable</c>, <c>IAsyncEnumerable</c> or
+    /// <c>IEnumerator</c> itself.
     /// </summary>
     public static bool TakesOnIterationContract(IrClassDeclaration ir) =>
-        ir.Semantics.Enumerable is not null || ir.Semantics.Enumerator is not null;
+        ir.Semantics.Enumerable is not null
+        || ir.Semantics.AsyncEnumerable is not null
+        || ir.Semantics.Enumerator is not null;
 
     /// <summary>
     /// The interfaces a <c>[PlainObject]</c> interface extends: all of
@@ -94,20 +133,19 @@ public static class IrToTsIterationProtocolBridge
             .ToList();
 
     private static TsMethodMember BuildIteratorMember(
-        IrEnumerableContract enumerable,
+        string symbol,
+        IrIteratorTypeRef cursorType,
+        TsExpression getEnumerator,
+        IReadOnlyList<TsExpression> arguments,
         IrToTsTypeOverrides? overrides
-    )
-    {
-        var enumeratorCall = new TsCallExpression(MethodOfThis(enumerable.GetEnumerator), []);
-
-        return new TsMethodMember(
-            IteratorMemberLabel,
+    ) =>
+        new(
+            $"[Symbol.{symbol}]",
             [],
-            IrToTsTypeMapper.Map(new IrIteratorTypeRef(enumerable.ElementType), overrides),
-            [new TsReturnStatement(enumeratorCall)],
-            ComputedKey: new TsPropertyAccess(new TsIdentifier("Symbol"), "iterator")
+            IrToTsTypeMapper.Map(cursorType, overrides),
+            [new TsReturnStatement(new TsCallExpression(getEnumerator, arguments))],
+            ComputedKey: new TsPropertyAccess(new TsIdentifier("Symbol"), symbol)
         );
-    }
 
     private static TsMethodMember BuildNextMember(
         IrEnumeratorContract enumerator,

@@ -679,6 +679,7 @@ public sealed class TypeScriptTransformContext(
             EmitsConstructorSelectors = TsConstructorSelectorShapes.EmitsSelectors,
             EmitsBrandedFastPath = TsCompanionPlan.EmitsFastPathFor,
             EmitsStructZeroValue = true,
+            ErasesCancellationToken = true,
             KeepsEmptyBlockComments = true,
             EmitsUsingDeclarations = UsingLowering is UsingLowering.Native,
             HasExceptionRuntimeClass = ExceptionClasses.HasRuntimeClass,

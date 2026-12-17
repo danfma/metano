@@ -24,9 +24,9 @@ internal static class IrTypeRefSignatures
             IrTupleTypeRef t => $"tuple<{string.Join(",", t.Elements.Select(Describe))}>",
             IrFunctionTypeRef f => BuildFunctionSignature(f),
             IrPromiseTypeRef pr => $"promise<{Describe(pr.ResultType)}>",
-            IrGeneratorTypeRef g => $"gen<{Describe(g.YieldType)}>",
-            IrIterableTypeRef i => $"iter<{Describe(i.ElementType)}>",
-            IrIteratorTypeRef i => $"iterator<{Describe(i.ElementType)}>",
+            IrGeneratorTypeRef g => $"{AsyncPrefix(g.IsAsync)}gen<{Describe(g.YieldType)}>",
+            IrIterableTypeRef i => $"{AsyncPrefix(i.IsAsync)}iter<{Describe(i.ElementType)}>",
+            IrIteratorTypeRef i => $"{AsyncPrefix(i.IsAsync)}iterator<{Describe(i.ElementType)}>",
             IrKeyValuePairTypeRef kv => $"kv<{Describe(kv.KeyType)},{Describe(kv.ValueType)}>",
             IrGroupingTypeRef gr => $"grp<{Describe(gr.KeyType)},{Describe(gr.ElementType)}>",
             IrTypeParameterRef tp => $"tp:{tp.Name}",
@@ -39,6 +39,8 @@ internal static class IrTypeRefSignatures
                 $"composite<{string.Join(",", composite.ComponentTypes.Select(Describe))}>",
             _ => "?",
         };
+
+    private static string AsyncPrefix(bool isAsync) => isAsync ? "async-" : "";
 
     /// <summary>
     /// Describes an <see cref="IrFunctionTypeRef"/>. Keeps the

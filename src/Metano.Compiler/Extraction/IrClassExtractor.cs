@@ -395,6 +395,7 @@ public static class IrClassExtractor
             ValueEquality = ValueEqualityShapes.Of(type, context.GroupingPolicy),
             IsClosed = type.IsClosed,
             Disposable = InterfaceContractExtractor.ExtractDisposable(type, context),
+            AsyncEnumerable = InterfaceContractExtractor.ExtractAsyncEnumerable(type, context),
         };
     }
 

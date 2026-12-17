@@ -534,7 +534,7 @@ public static class IrModuleFunctionExtractor
             : IrTypeRefMapper.Map(method.ReturnType, originResolver);
 
         var semantics = new IrMethodSemantics(
-            IsAsync: hasYield ? false : method.IsAsync,
+            IsAsync: method.IsAsync,
             IsGenerator: hasYield,
             IsExtension: true,
             IsOperator: false,
@@ -695,7 +695,7 @@ public static class IrModuleFunctionExtractor
             : IrTypeRefMapper.Map(method.ReturnType, originResolver);
 
         var semantics = new IrMethodSemantics(
-            IsAsync: hasYield ? false : method.IsAsync,
+            IsAsync: method.IsAsync,
             IsGenerator: hasYield,
             IsExtension: true,
             IsOperator: false,
@@ -901,15 +901,14 @@ public static class IrModuleFunctionExtractor
 
         // `yield` in the body makes this a generator. Return type goes through
         // the generator-aware mapper (so `IEnumerable<T>` lowers to
-        // `IrGeneratorTypeRef<T>`) and the async flag is forced off — the TS
-        // backend doesn't represent async generators in this path.
+        // `IrGeneratorTypeRef<T>`).
         var hasYield = DetectYield(method);
         var returnType = hasYield
             ? IrTypeRefMapper.MapForGeneratorReturn(method.ReturnType, originResolver)
             : IrTypeRefMapper.Map(method.ReturnType, originResolver);
 
         var semantics = new IrMethodSemantics(
-            IsAsync: hasYield ? false : method.IsAsync,
+            IsAsync: method.IsAsync,
             IsGenerator: hasYield,
             IsExtension: method.IsExtensionMethod,
             IsOperator: false,
