@@ -852,4 +852,47 @@ public class ReifiedTypeParameterTests
         await Assert.That(ts).Contains("const d2 = Outer.$default();");
         await Assert.That(ts).Contains("const d3 = Outer.$default();");
     }
+
+    /// <summary>
+    /// An unqualified generic method group (<c>Is&lt;U&gt;</c>) reifies the method that
+    /// binds it, as the qualified one and a direct call do.
+    /// </summary>
+    [Test]
+    public async Task UnqualifiedGenericMethodGroup_PassesTheDescriptorOn()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+
+            [Transpile]
+            public static class Probes
+            {
+                static bool Is<U>(object value) => value is U;
+
+                static Func<object, bool> Matcher<U>() => Is<U>;
+
+                static Func<object, bool> Qualified<U>() => Probes.Is<U>;
+
+                public static bool Run() =>
+                    Matcher<int>()(1) && !Matcher<string>()(1) && Qualified<int>()(1);
+            }
+            """
+        );
+
+        await Assert
+            .That(files["probes.ts"])
+            .Contains("static matcher<U>(U$type: RuntimeType<U>): (arg: Object) => boolean {");
+
+        await Assert.That(files["probes.ts"]).Contains("Probes.matcher<number>(Int32Type)");
+        await Assert.That(files["probes.ts"]).Contains("Probes.qualified<number>(Int32Type)");
+        await Assert.That(diagnostics).IsEmpty();
+
+        var driver = """
+            import { Probes } from './probes.ts';
+
+            console.log(Probes.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("true");
+    }
 }

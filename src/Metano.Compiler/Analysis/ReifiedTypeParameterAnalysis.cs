@@ -415,7 +415,9 @@ public sealed class ReifiedTypeParameterAnalysis
                         break;
                     }
 
-                    case IdentifierNameSyntax
+                    // A method group, qualified or not: an unqualified generic one (Is<U>)
+                    // is a GenericNameSyntax, so every SimpleNameSyntax counts.
+                    case SimpleNameSyntax
                     or MemberAccessExpressionSyntax:
                     {
                         if (
