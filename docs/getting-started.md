@@ -156,11 +156,21 @@ transpile as up to date prints the warnings of the run that produced the output 
 Projects with `TreatWarningsAsErrors` that already report Metano warnings start failing when
 they upgrade: fix the warning, or list its code in `WarningsNotAsErrors` or `NoWarn`.
 
-The output directory also holds build state, the `.metano-*` files (`.metano-stamp`,
-`.metano-cache*.json`, `.metano-diagnostics`). Add `.metano-*` to your `.gitignore`, and keep
-them out of a published package (list only the files you ship in the package's `files`, or
-add them to `.npmignore`). Codes in `MSBuildWarningsAsMessages` are treated like `NoWarn`:
-suppressed, not turned into messages.
+Codes in `MSBuildWarningsAsMessages` are treated like `NoWarn`: suppressed, not turned
+into messages.
+
+**Build state stays out of the package.** The output directory also holds the `.metano-*`
+files (`.metano-stamp`, `.metano-cache*.json`, `.metano-diagnostics`), which contain absolute
+paths of your machine. The TypeScript compiler keeps them out of git and of the npm package:
+
+- it adds `.metano-*` to the output directory's `.gitignore`, creating that file if needed
+  (commit it with the generated sources), and to its `.npmignore` when there is one;
+- when your `package.json` has a `files` list, it appends `!**/.metano-*` to it. It never
+  creates the list.
+
+With `--skip-package-json` the `files` list is yours: add `"!**/.metano-*"` as its last entry.
+Bun skips ignore files for a `files` list with globs, so it may also publish the output
+directory's `.gitignore`; the file holds no path of yours.
 
 Every `Metano*` property can be overridden for the TypeScript target alone
 with its `MetanoTs*` form (`MetanoTsOutputDir`, `MetanoTsImportAlias`, ...);

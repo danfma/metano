@@ -350,10 +350,11 @@ public static class TranspilerHost
         }
     }
 
-    private static string StampPath(string outputDir) => Path.Combine(outputDir, ".metano-stamp");
+    private static string StampPath(string outputDir) =>
+        Path.Combine(outputDir, BuildStateFiles.Stamp);
 
     private static string ReplayPath(string outputDir) =>
-        Path.Combine(outputDir, ".metano-diagnostics");
+        Path.Combine(outputDir, BuildStateFiles.Diagnostics);
 
     private static bool ShouldAttemptCache(TranspileOptions options) =>
         !options.NoCache && !options.DryRun && !options.Clean;
