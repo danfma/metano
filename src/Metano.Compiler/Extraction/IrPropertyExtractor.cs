@@ -131,13 +131,14 @@ public static class IrPropertyExtractor
             IsSealed: prop.IsSealed,
             IsRequired: prop.IsRequired,
             OwnsPerClassStorage: OverrideChains.OwnsPerClassStorage(prop),
-            EmitsPerClassStorage: OverrideChains.EmitsPerClassStorage(prop, context.Target),
+            DeclaresBackingField: BackingFieldDeclarations.Declares(prop, context.Target),
             InheritedAccessor: OverrideChains.InheritedAccessorOf(prop, context.Compilation),
             IsAssignedByStaticConstructor: IsAssignedByStaticConstructor(prop, context.Compilation)
         )
         {
             IsIndexer = prop.IsIndexer,
             IsIteratorGetter = IteratorFacts.HasYield(GetterSyntaxOf(syntax)),
+            IsFieldBacked = FieldBackedProperty.Is(prop),
         };
     }
 

@@ -969,6 +969,9 @@ public static partial class IrToTsExpressionBridge
 
     private static TsExpression MapMemberAccess(IrMemberAccess ma, IrToTsBridgeContext context)
     {
+        if (ma.IsBackingFieldAccess)
+            return MapBackingFieldAccess(ma, context);
+
         if (
             IrToTsExceptionConstructionBridge.TryMapKeptBaseMessageRead(ma, context) is
             { } keptBaseMessage
@@ -1061,6 +1064,20 @@ public static partial class IrToTsExpressionBridge
 
         return new TsPropertyAccess(loweredTarget, memberName);
     }
+
+    /// <summary>
+    /// C# 14's <c>field</c> as the backing field the class declares:
+    /// <c>this.p$Shape_k3x9</c>, or <c>Shape.p$Shape_k3x9</c> in a static accessor. A
+    /// class that declares none (no class is emitted for its members) reports the
+    /// access as dropped.
+    /// </summary>
+    private static TsExpression MapBackingFieldAccess(
+        IrMemberAccess ma,
+        IrToTsBridgeContext context
+    ) =>
+        context.ClassFields.FieldOf(ma.MemberName) is { } field
+            ? new TsPropertyAccess(Map(ma.Target, context), field)
+            : DroppedExpression(ma);
 
     /// <summary>
     /// The TS name a member access reads, matching the name the member was

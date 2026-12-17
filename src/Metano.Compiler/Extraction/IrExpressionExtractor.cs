@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using Metano.Annotations;
 using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -321,6 +322,7 @@ public sealed partial class IrExpressionExtractor
             ),
             LiteralExpressionSyntax lit => ExtractLiteral(lit),
             IdentifierNameSyntax id => ExtractIdentifierName(id),
+            FieldExpressionSyntax field => ExtractBackingFieldAccess(field),
             GenericNameSyntax generic => ExtractGenericName(generic),
             ThisExpressionSyntax => new IrThisExpression(),
             BaseExpressionSyntax => new IrBaseExpression(),
@@ -870,7 +872,6 @@ public sealed partial class IrExpressionExtractor
                 IdentifierNameSyntax id => id.Identifier.ValueText,
                 _ => assign.Left.ToString(),
             };
-            ReportCustomInitAccessor(assign);
 
             assignments.Add(
                 new IrWithAssignment(
@@ -1519,33 +1520,6 @@ public sealed partial class IrExpressionExtractor
             : null;
 
     /// <summary>
-    /// A custom <c>set { … }</c> or transpiled <c>init { … }</c> body lowers to a
-    /// setter, which runs when a <c>with</c> assigns the property. An
-    /// <c>init</c> body that is not transpiled (see
-    /// <see cref="CustomInitAccessor"/>) leaves the property without a setter,
-    /// so a <c>with</c> that sets it neither runs the body nor applies the new
-    /// value. Reported as an MS0001 warning at the assignment.
-    /// </summary>
-    private void ReportCustomInitAccessor(AssignmentExpressionSyntax assignment)
-    {
-        if (_semantic.GetSymbolInfo(assignment.Left).Symbol is not IPropertySymbol property)
-            return;
-
-        if (!CustomInitAccessor.HasUnsupportedBody(property))
-            return;
-
-        ExtractionDiagnostics.Report(
-            new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Warning,
-                DiagnosticCodes.UnsupportedFeature,
-                $"'with' sets '{property.Name}', whose custom init accessor is not transpiled: "
-                    + "the accessor body does not run and the new value is not applied.",
-                assignment.GetLocation()
-            )
-        );
-    }
-
-    /// <summary>
     /// The target's <c>[Name]</c> override of the member a property pattern
     /// entry or a <c>with</c> assignment names, when the semantic model
     /// resolves one.
@@ -1897,6 +1871,34 @@ public sealed partial class IrExpressionExtractor
             }
         );
     }
+
+    /// <summary>
+    /// C# 14's <c>field</c>: the backing field of the enclosing property, reached
+    /// through <c>this</c> (or the type, for a static property) under the name the
+    /// property is declared with.
+    /// </summary>
+    private IrExpression ExtractBackingFieldAccess(FieldExpressionSyntax field)
+    {
+        if (
+            _semantic.GetSymbolInfo(field).Symbol
+            is not IFieldSymbol { AssociatedSymbol: IPropertySymbol property }
+        )
+            return ReportUnsupported(field, field.Kind().ToString());
+
+        var target = BackingFieldOwner(property);
+
+        var declaredName = ExplicitImplementationLowering.ImplementedInterfaceMember(property)?.Name
+            ?? property.Name;
+
+        return new IrMemberAccess(target, declaredName)
+        {
+            IsBackingFieldAccess = true,
+            IsStorageRead = true,
+        };
+    }
+
+    private IrExpression BackingFieldOwner(IPropertySymbol property) =>
+        property.IsStatic ? TypeReferenceTo(property.ContainingType) : new IrThisExpression();
 
     /// <summary>
     /// The IR name of a local or parameter read: its disambiguated name when
@@ -2672,8 +2674,41 @@ public sealed partial class IrExpressionExtractor
             return ExtractSingleIncrement(node, op, extractedOperand, isPrefix);
 
         return TryExtractReducedIncrement(node, operand, op, extractedOperand, isPrefix)
-            ?? new IrUnaryExpression(op, extractedOperand, isPrefix);
+            ?? NativeOrSteppedIncrement(node, operand, op, extractedOperand, isPrefix);
     }
+
+    /// <summary>
+    /// The increment of an operand no type needs a reduction for: the native operator,
+    /// unless the write has to go past the getter it reads through.
+    /// </summary>
+    private IrExpression NativeOrSteppedIncrement(
+        ExpressionSyntax node,
+        ExpressionSyntax operand,
+        IrUnaryOp op,
+        IrExpression extractedOperand,
+        bool isPrefix
+    )
+    {
+        if (ReadsThroughGetterAndWritesPastIt(operand))
+            return ExtractSteppedStore(node, operand, op, extractedOperand, isPrefix);
+
+        return new IrUnaryExpression(op, extractedOperand, isPrefix);
+    }
+
+    /// <summary>An increment with a native operator spelled as <c>f = f ± 1</c>.</summary>
+    private IrExpression ExtractSteppedStore(
+        ExpressionSyntax node,
+        ExpressionSyntax operand,
+        IrUnaryOp op,
+        IrExpression target,
+        bool isPrefix
+    ) =>
+        WriteIncrement(node, target, isPrefix, current =>
+            WithEnumResultType(
+                node,
+                new IrBinaryExpression(current, StepOperatorOf(op), OneOf(operand))
+            )
+        );
 
     /// <summary>
     /// <c>f++</c>, <c>++f</c>, <c>f--</c> or <c>--f</c> on a <c>float</c>

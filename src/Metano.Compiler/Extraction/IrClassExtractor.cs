@@ -380,7 +380,7 @@ public static class IrClassExtractor
             RendersAsJsxElement: SymbolHelper.IsJsxRenderable(type),
             Enumerable: InterfaceContractExtractor.ExtractEnumerable(type, context),
             Enumerator: InterfaceContractExtractor.ExtractEnumerator(type, context),
-            InheritsPerClassStorage: OverrideChains.AncestorEmitsPerClassStorage(
+            InheritsBackingField: BackingFieldDeclarations.AncestorDeclares(
                 type,
                 context.Compilation,
                 target

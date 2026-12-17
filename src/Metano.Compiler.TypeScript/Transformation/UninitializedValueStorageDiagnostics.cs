@@ -7,11 +7,11 @@ using Microsoft.CodeAnalysis;
 namespace Metano.Compiler.TypeScript.Transformation;
 
 /// <summary>
-/// Diagnostics for an instance field or auto-property of a value type that has
-/// no initializer and no zero value the TypeScript target can spell (a date or
-/// time, a tuple, a type parameter, an <c>[InlineWrapper]</c> or generic struct,
-/// a struct of another package): C# starts it at <c>default</c>, the emitted
-/// constructor stores <c>undefined!</c> (W10-10).
+/// Diagnostics for an instance field, auto-property or field-backed property of a value
+/// type that has no initializer and no zero value the TypeScript target can spell (a date
+/// or time, a tuple, a type parameter, an <c>[InlineWrapper]</c> or generic struct, a
+/// struct of another package): C# starts it at <c>default</c>, the emitted constructor
+/// stores <c>undefined!</c> (W10-10).
 /// </summary>
 internal static class UninitializedValueStorageDiagnostics
 {
@@ -70,7 +70,7 @@ internal static class UninitializedValueStorageDiagnostics
                     yield return (field.Name, field.Type);
                     break;
 
-                case IrPropertyDeclaration property when IsUninitializedAutoProperty(property):
+                case IrPropertyDeclaration property when IsUninitializedStorage(property):
                     yield return (property.Name, property.Type);
                     break;
             }
@@ -88,19 +88,13 @@ internal static class UninitializedValueStorageDiagnostics
                 Initializer: null,
             };
 
-    private static bool IsUninitializedAutoProperty(IrPropertyDeclaration property) =>
+    /// <summary>An auto or field-backed property that nothing initializes.</summary>
+    private static bool IsUninitializedStorage(IrPropertyDeclaration property) =>
         property
             is {
                 IsStatic: false,
                 Initializer: null,
-                Semantics:
-                {
-                    HasGetterBody: false,
-                    HasSetterBody: false,
-                    IsAbstract: false,
-                    IsRequired: false,
-                    IsIndexer: false,
-                },
+                Semantics: { IsRequired: false, IsIndexer: false, HoldsState: true },
             };
 
     /// <summary>

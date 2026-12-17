@@ -24,19 +24,26 @@ internal static partial class IrToTsClassBridge
     ///     (field, getter and setter), so <c>Type.Prop</c> reads the class.</item>
     ///   <item>Abstract property → abstract declaration with no storage
     ///     (<see cref="BuildAbstractProperty"/>).</item>
-    ///   <item>Auto-property of an override chain
-    ///     (<see cref="IrPropertySemantics.OwnsPerClassStorage"/>) → a private backing
-    ///     field per class plus a getter (and a setter when C# declares <c>set</c> /
-    ///     <c>init</c>) (<see cref="BuildPerClassStorageProperty"/>).</item>
+    ///   <item>Property with storage of its own — field-backed
+    ///     (<see cref="IrPropertySemantics.IsFieldBacked"/>) or an auto-property of an
+    ///     override chain (<see cref="IrPropertySemantics.OwnsPerClassStorage"/>) → a
+    ///     private backing field per class plus a getter (and a setter when C# declares
+    ///     <c>set</c> / <c>init</c>) (<see cref="BuildPerClassStorageProperty"/>).</item>
     ///   <item>Computed getter → <see cref="TsGetterMember"/>.</item>
     ///   <item>Custom setter body → <see cref="TsSetterMember"/> (in addition
     ///     to the getter when both are present).</item>
     /// </list>
     /// </summary>
+    /// <remarks>
+    /// <paramref name="context"/> lowers the accessor bodies.
+    /// <paramref name="initializerContext"/> lowers a backing field's initializer, which
+    /// the constructor stores, so it reads in the constructor scope.
+    /// </remarks>
     public static IReadOnlyList<TsClassMember> BuildProperty(
         IrPropertyDeclaration prop,
         TsType tsType,
-        IrToTsBridgeContext context
+        IrToTsBridgeContext context,
+        IrToTsBridgeContext initializerContext
     )
     {
         var name = IrToTsNamingPolicy.ToDeclaredDataMemberName(prop.Name, prop.Attributes);
@@ -50,7 +57,7 @@ internal static partial class IrToTsClassBridge
 
         if (context.ClassFields.FieldOf(prop) is not null)
             return WithInheritedAccessor(
-                BuildPerClassStorageProperty(prop, name, tsType, context),
+                BuildPerClassStorageProperty(prop, name, tsType, context, initializerContext),
                 prop,
                 name,
                 tsType
@@ -108,9 +115,7 @@ internal static partial class IrToTsClassBridge
     }
 
     /// <summary>
-    /// The getter of a property with a get body. JavaScript has no generator
-    /// getter, so an iterator body moves into a private generator member that
-    /// the getter returns (<see cref="TsIteratorMember"/>).
+    /// The getter of a computed property with a get body.
     /// </summary>
     private static IReadOnlyList<TsClassMember> BuildBodiedGetter(
         IrPropertyDeclaration prop,
@@ -124,10 +129,30 @@ internal static partial class IrToTsClassBridge
             ? new List<TsStatement>()
             : IrToTsStatementBridge.MapBody(prop.GetterBody, context).ToList();
 
-        if (prop.Semantics is not { IsIteratorGetter: true })
-            return [GetterReturning(body)];
+        var getter = new TsGetterMember(name, tsType, body, Static: prop.IsStatic, JSDoc: jsdoc);
 
-        var iteratorName = TsIteratorMember.NameOf(name, context.InheritanceDepth, ordinal: 0);
+        return GetterMembers(prop, getter, context);
+    }
+
+    /// <summary>
+    /// JavaScript has no generator getter, so an iterator body moves into a private
+    /// generator member that <paramref name="getter"/> returns
+    /// (<see cref="TsIteratorMember"/>).
+    /// </summary>
+    private static IReadOnlyList<TsClassMember> GetterMembers(
+        IrPropertyDeclaration prop,
+        TsGetterMember getter,
+        IrToTsBridgeContext context
+    )
+    {
+        if (prop.Semantics is not { IsIteratorGetter: true })
+            return [getter];
+
+        var iteratorName = TsIteratorMember.NameOf(
+            getter.Name,
+            context.InheritanceDepth,
+            ordinal: 0
+        );
 
         var iteratorMemberCall = new TsCallExpression(
             new TsPropertyAccess(new TsIdentifier("this"), iteratorName),
@@ -136,12 +161,12 @@ internal static partial class IrToTsClassBridge
 
         return
         [
-            TsIteratorMember.Build(iteratorName, [], tsType, body, prop.IsStatic),
-            GetterReturning([new TsReturnStatement(iteratorMemberCall)]),
+            TsIteratorMember.Build(iteratorName, [], getter.ReturnType, getter.Body, prop.IsStatic),
+            getter with
+            {
+                Body = [new TsReturnStatement(iteratorMemberCall)],
+            },
         ];
-
-        TsGetterMember GetterReturning(IReadOnlyList<TsStatement> getterBody) =>
-            new(name, tsType, getterBody, Static: prop.IsStatic, JSDoc: jsdoc);
     }
 
     /// <summary>
@@ -196,67 +221,141 @@ internal static partial class IrToTsClassBridge
     }
 
     /// <summary>
-    /// An overridable auto-property becomes
-    /// <c>private readonly p$Shape_k3x9: T = init; get p(): T { return this.p$Shape_k3x9; }</c>,
+    /// A property with storage of its own becomes
+    /// <c>private p$Shape_k3x9: T = init; get p(): T { return this.p$Shape_k3x9; }</c>,
     /// with a setter writing the same field when C# declares <c>set</c> or <c>init</c>
-    /// (so <c>with</c> and object initializers still assign it). The accessor lives on the
-    /// prototype, so a derived accessor overrides it, and <c>super.p</c> reads the base's
-    /// own field (<see cref="PerClassBackingFields"/>).
+    /// (so <c>with</c> and object initializers still assign it). A field-backed property
+    /// keeps the accessor bodies it declares; the initializer is the field's and runs no
+    /// setter. The accessors live on the prototype, so a derived accessor overrides them,
+    /// and <c>super.p</c> reads the base's own field (<see cref="PerClassBackingFields"/>).
     /// </summary>
     private static List<TsClassMember> BuildPerClassStorageProperty(
+        IrPropertyDeclaration prop,
+        string name,
+        TsType tsType,
+        IrToTsBridgeContext context,
+        IrToTsBridgeContext initializerContext
+    )
+    {
+        var members = new List<TsClassMember>
+        {
+            BuildBackingField(prop, tsType, initializerContext),
+        };
+
+        members.AddRange(BuildStorageGetter(prop, name, tsType, context));
+
+        if (BuildStorageSetter(prop, name, tsType, context) is { } setter)
+            members.Add(setter);
+
+        return members;
+    }
+
+    private static TsFieldMember BuildBackingField(
+        IrPropertyDeclaration prop,
+        TsType tsType,
+        IrToTsBridgeContext initializerContext
+    )
+    {
+        var (initializer, store) = prop.Initializer is { } init
+            ? ConstructorScopeAliases.InScope(initializerContext.ShadowedImports, () =>
+                MapInitializer(init, prop.IsStatic, initializerContext)
+            )
+            : (StorageDefault(prop.Type, prop.IsStatic), null);
+
+        // An accessor body may write `field`, even without a setter (`??=`).
+        var writtenByAccessors =
+            prop.Accessors is not IrPropertyAccessors.GetOnly
+            || prop.Semantics?.IsFieldBacked == true;
+
+        // DeclaresBackingField (checked by the caller) guarantees the field exists.
+        return new TsFieldMember(
+            initializerContext.ClassFields.FieldOf(prop)!,
+            tsType,
+            initializer,
+            Readonly: !writtenByAccessors,
+            Static: prop.IsStatic,
+            Accessibility: TsAccessibility.Private,
+            DefinitelyAssigned: prop.Semantics?.IsRequired == true,
+            StoreInitializer: store
+        );
+    }
+
+    private static IReadOnlyList<TsClassMember> BuildStorageGetter(
         IrPropertyDeclaration prop,
         string name,
         TsType tsType,
         IrToTsBridgeContext context
     )
     {
-        // DeclaresBackingField (checked by the caller) guarantees the field exists.
-        var fieldName = context.ClassFields.FieldOf(prop)!;
         var (accessibility, jsdoc) = IrToTsVisibilityMapper.Map(prop.Visibility);
-        var storage = PerClassBackingFields.StorageAccess(fieldName);
+
+        var body = AccessorBodyOr(
+            prop.GetterBody,
+            new TsReturnStatement(context.ClassFields.StorageOf(prop)),
+            context
+        );
+
+        var getter = new TsGetterMember(
+            name,
+            tsType,
+            body,
+            Static: prop.IsStatic,
+            Accessibility: accessibility,
+            JSDoc: jsdoc
+        );
+
+        return GetterMembers(prop, getter, context);
+    }
+
+    /// <summary>
+    /// The setter of a property C# declares <c>set</c> or <c>init</c> on; <c>null</c>
+    /// for a get-only one, except where the static constructor writes a static
+    /// field-backed property, which the lowering does from outside the field's
+    /// declaration: a private setter.
+    /// </summary>
+    private static TsSetterMember? BuildStorageSetter(
+        IrPropertyDeclaration prop,
+        string name,
+        TsType tsType,
+        IrToTsBridgeContext context
+    )
+    {
         var writable = prop.Accessors is not IrPropertyAccessors.GetOnly;
 
-        var (initializer, store) = prop.Initializer is { } init
-            ? MapInitializer(init, prop.IsStatic, context)
-            : (StorageDefault(prop.Type, prop.IsStatic), null);
+        if (!writable && !NeedsStaticConstructorSetter(prop))
+            return null;
 
-        var members = new List<TsClassMember>
-        {
-            new TsFieldMember(
-                fieldName,
-                tsType,
-                initializer,
-                Readonly: !writable,
-                Accessibility: TsAccessibility.Private,
-                DefinitelyAssigned: prop.Semantics?.IsRequired == true,
-                StoreInitializer: store
-            ),
-            new TsGetterMember(
-                name,
-                tsType,
-                [new TsReturnStatement(storage)],
-                Accessibility: accessibility,
-                JSDoc: jsdoc
-            ),
-        };
+        var (accessibility, jsdoc) = IrToTsVisibilityMapper.Map(prop.Visibility);
 
-        if (writable)
-            members.Add(
-                new TsSetterMember(
-                    name,
-                    new TsParameter("value", tsType),
-                    [
-                        new TsExpressionStatement(
-                            new TsBinaryExpression(storage, "=", new TsIdentifier("value"))
-                        ),
-                    ],
-                    Accessibility: accessibility,
-                    JSDoc: jsdoc
-                )
-            );
+        var autoWrite = new TsExpressionStatement(
+            new TsBinaryExpression(
+                context.ClassFields.StorageOf(prop),
+                "=",
+                new TsIdentifier("value")
+            )
+        );
 
-        return members;
+        return new TsSetterMember(
+            name,
+            new TsParameter("value", tsType),
+            AccessorBodyOr(prop.SetterBody, autoWrite, context),
+            Static: prop.IsStatic,
+            Accessibility: writable ? accessibility : TsAccessibility.Private,
+            JSDoc: jsdoc
+        );
     }
+
+    private static bool NeedsStaticConstructorSetter(IrPropertyDeclaration prop) =>
+        prop.Semantics is { IsFieldBacked: true, IsAssignedByStaticConstructor: true };
+
+    /// <summary>
+    /// The declared accessor body; an auto accessor runs <paramref name="autoStatement"/>.
+    /// </summary>
+    private static IReadOnlyList<TsStatement> AccessorBodyOr(
+        IReadOnlyList<IrStatement>? body,
+        TsStatement autoStatement,
+        IrToTsBridgeContext context
+    ) => body is null ? [autoStatement] : IrToTsStatementBridge.MapBody(body, context).ToList();
 
     /// <summary>
     /// An abstract property becomes an abstract property declaration

@@ -194,6 +194,7 @@ public sealed class DartTransformer
                     ReportUnnamedOverloads(type, classIr, type.Name, classClaims.Shape);
                     ReportMultiplyConstructedInterfaces(type);
                     ReportStaticConstructor(type, classIr);
+                    DartFieldBackedPropertyDiagnostics.Report(type, classIr, ReportDiagnostic);
                     ReportCollectionBaseType(type, classIr);
                     ReportChainedConstructorsWithBodies(type, classIr, classClaims.Shape);
                     IrToDartClassBridge.Convert(classIr, classClaims, statements, _rewriter);

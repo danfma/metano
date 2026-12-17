@@ -728,6 +728,17 @@ public static partial class SymbolHelper
                     }
             );
 
+    /// <summary>
+    /// The C# compiler synthesized a backing field for the property: an auto-property,
+    /// or one whose accessors use <c>field</c>. A referenced assembly imports no private
+    /// fields, so there this reads as <c>false</c>.
+    /// </summary>
+    public static bool HasSynthesizedBackingField(this IPropertySymbol property) =>
+        property
+            .ContainingType.GetMembers()
+            .OfType<IFieldSymbol>()
+            .Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property));
+
     /// <summary>A user-defined operator or conversion (<c>operator +</c>, <c>implicit operator</c>).</summary>
     public static bool IsUserDefinedOperatorOrConversion(this IMethodSymbol method) =>
         method.MethodKind is MethodKind.UserDefinedOperator or MethodKind.Conversion;

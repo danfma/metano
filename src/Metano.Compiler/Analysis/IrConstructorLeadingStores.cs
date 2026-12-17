@@ -61,7 +61,7 @@ public static class IrConstructorLeadingStores
                 IsVirtual: false,
                 IsOverride: false,
                 OwnsPerClassStorage: false,
-                EmitsPerClassStorage: false,
+                DeclaresBackingField: false,
                 IsIndexer: false,
                 InheritedAccessor: IrInheritedAccessor.None,
             };

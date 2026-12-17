@@ -52,7 +52,10 @@ public sealed partial class IrExpressionExtractor
 
         var value = StringCompoundOperand(assign);
 
-        if (!ReferenceNullability.MayBeNullAsTarget(_semantic, assign.Left))
+        if (
+            !ReferenceNullability.MayBeNullAsTarget(_semantic, assign.Left)
+            && !ReadsThroughGetterAndWritesPastIt(assign.Left)
+        )
             return new IrBinaryExpression(target, IrBinaryOp.AddAssign, value);
 
         return BuildReadModifyWrite(target, assign, current =>

@@ -18,10 +18,8 @@
  * An override is assigned on the copy, so a member declared with an accessor
  * pair runs its setter. An override naming a member the copy cannot be
  * assigned — a getter without a setter, or a non-writable property — is
- * skipped: C# rejects `with` on computed members, and a property whose custom
- * `init` body is not transpiled has no setter (the compiler reports MS0001 for
- * that `with`). JavaScript `#private` fields are not copied; generated records
- * do not declare them.
+ * skipped: C# rejects `with` on computed members. JavaScript `#private` fields
+ * are not copied; generated records do not declare them.
  */
 export function copyRecordWith<T extends object>(source: T, overrides?: Partial<T>): T {
   const copy: T = Object.create(Object.getPrototypeOf(source));

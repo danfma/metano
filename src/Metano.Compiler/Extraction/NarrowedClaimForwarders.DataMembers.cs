@@ -72,7 +72,7 @@ public static partial class NarrowedClaimForwarders
         TargetLanguage? target
     ) =>
         OverrideChains.IsAutoProperty(inherited)
-        && !OverrideChains.EmitsPerClassStorage(inherited, target)
+        && !BackingFieldDeclarations.Declares(inherited, target)
             ? IrRepublishedProperty.SharedStorage
             : IrRepublishedProperty.Accessors;
 
