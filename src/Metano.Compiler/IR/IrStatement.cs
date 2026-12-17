@@ -321,3 +321,12 @@ public sealed record IrYieldBreakStatement() : IrStatement;
 /// A block of statements (scoped).
 /// </summary>
 public sealed record IrBlockStatement(IReadOnlyList<IrStatement> Statements) : IrStatement;
+
+/// <summary>
+/// A comment of a C# block that holds no statement (#815). It runs nothing, and the
+/// statement list that holds it holds only comments. Extracted for a target that sets
+/// <c>IrExtractionContext.KeepsEmptyBlockComments</c>.
+/// </summary>
+/// <param name="Text">The comment as the source wrote it, delimiters included, its
+/// lines separated by <c>\n</c>.</param>
+public sealed record IrCommentStatement(string Text) : IrStatement;

@@ -1408,6 +1408,22 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         PrintBindingTarget(property.Value);
     }
 
+    /// <summary>Writes each line of a comment at the current indentation.</summary>
+    private void PrintComment(TsCommentStatement comment)
+    {
+        var lines = comment.Text.Split('\n');
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+                _sb.WriteLn();
+
+            // A blank line stays empty instead of carrying the indent.
+            if (lines[i].Length > 0)
+                _sb.Write(lines[i]);
+        }
+    }
+
     private void PrintStatement(TsStatement stmt)
     {
         switch (stmt)
@@ -1453,6 +1469,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 PrintStatementList(block.Statements);
                 _sb.Dedent();
                 _sb.Write("}");
+                break;
+
+            case TsCommentStatement comment:
+                PrintComment(comment);
                 break;
 
             case TsThrowStatement throwStmt:

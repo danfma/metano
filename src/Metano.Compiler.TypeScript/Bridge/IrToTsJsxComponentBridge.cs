@@ -386,7 +386,8 @@ public static class IrToTsJsxComponentBridge
             IrBreakStatement
             or IrContinueStatement
             or IrYieldBreakStatement
-            or IrRethrowStatement => stmt,
+            or IrRethrowStatement
+            or IrCommentStatement => stmt,
             // Fail loud instead of silently passing an unhandled node through: a
             // prop read nested inside an un-rewritten node would leak as a `this`
             // reference into the function component (no `this` at runtime). A new

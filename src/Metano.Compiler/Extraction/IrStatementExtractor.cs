@@ -122,10 +122,7 @@ public sealed partial class IrStatementExtractor(
         if (block is null)
             return new ExtractedBody([], localNames);
 
-        return new ExtractedBody(
-            PromoteEffectiveConsts(ExtractStatementSequence(block.Statements)),
-            localNames
-        );
+        return new ExtractedBody(PromoteEffectiveConsts(ExtractBlockStatements(block)), localNames);
     }
 
     private static IrStatement ArrowStatement(IrExpression expr, bool isVoid) =>
@@ -196,7 +193,7 @@ public sealed partial class IrStatementExtractor(
     /// </summary>
     private List<IrStatement> ExtractEmbedded(StatementSyntax statement) =>
         statement is BlockSyntax block
-            ? ExtractStatementSequence(block.Statements)
+            ? ExtractBlockStatements(block)
             : ExtractStatementSequence([statement]);
 
     /// <summary>
@@ -412,13 +409,13 @@ public sealed partial class IrStatementExtractor(
     private IrStatement ExtractOrdinaryStatement(StatementSyntax statement) =>
         statement switch
         {
-            BlockSyntax block => new IrBlockStatement(ExtractStatementSequence(block.Statements)),
+            BlockSyntax block => new IrBlockStatement(ExtractBlockStatements(block)),
             EmptyStatementSyntax => new IrBlockStatement([]),
             // `checked { }` / `unchecked { }`: Roslyn folds the context into the
             // IsChecked flag of every operation inside, so the statement lowers
             // to its block.
             CheckedStatementSyntax context => new IrBlockStatement(
-                ExtractStatementSequence(context.Block.Statements)
+                ExtractBlockStatements(context.Block)
             ),
             ExpressionStatementSyntax expr => new IrExpressionStatement(
                 _expressions.Extract(expr.Expression)
@@ -728,12 +725,10 @@ public sealed partial class IrStatementExtractor(
 
     private IrStatement ExtractTry(TryStatementSyntax ts)
     {
-        var body = ExtractStatementSequence(ts.Block.Statements);
+        var body = ExtractBlockStatements(ts.Block);
         var catches = ts.Catches.Count > 0 ? ts.Catches.Select(ExtractCatch).ToList() : null;
 
-        var finallyBody = ts.Finally is not null
-            ? ExtractStatementSequence(ts.Finally.Block.Statements)
-            : null;
+        var finallyBody = ts.Finally is not null ? ExtractBlockStatements(ts.Finally.Block) : null;
 
         _catchClauses.ReportUnsupportedClauses(ts, catches ?? []);
 
@@ -743,7 +738,7 @@ public sealed partial class IrStatementExtractor(
     private IrCatchClause ExtractCatch(CatchClauseSyntax cc)
     {
         var filter = cc.Filter is null ? null : ExtractCatchFilter(cc.Filter);
-        var body = ExtractStatementSequence(cc.Block.Statements);
+        var body = ExtractBlockStatements(cc.Block);
 
         return new IrCatchClause(
             CaughtTypeOf(cc.Declaration),
