@@ -311,8 +311,7 @@ internal sealed class SelfTypedStaticClassifier
         {
             if (
                 !IsOwnedBy(ReifiedSymbols.MemberOf(call.Caller), method)
-                || !IsReified(call.Callee.OriginalDefinition, reifiedByOwner)
-                || !BindsTypeParameters(call.Callee)
+                || !PassesDescriptor(call.Callee, reifiedByOwner)
             )
                 continue;
 
@@ -377,7 +376,7 @@ internal sealed class SelfTypedStaticClassifier
             IsOwnedBy(ReifiedSymbols.MemberOf(edge.Caller), method)
             && IsReified(edge.TargetType.OriginalDefinition, reifiedByOwner)
             && edge.TargetType.TypeArguments.Any(argument =>
-                ReifiedSymbols.CollectTypeParameters(argument).Any()
+                ReifiedSymbols.CollectDescribableTypeParameters(argument).Any()
             )
         );
 
@@ -431,10 +430,20 @@ internal sealed class SelfTypedStaticClassifier
         && reifiedByOwner.TryGetValue(definition, out var reified)
         && reified.Count > 0;
 
-    private static bool BindsTypeParameters(IMethodSymbol callee) =>
-        callee
-            .TypeArguments.Concat(callee.IsStatic ? callee.ContainingType.TypeArguments : [])
-            .Any(type => ReifiedSymbols.CollectTypeParameters(type).Any());
+    /// <summary>
+    /// Whether the call binds a type parameter <paramref name="callee"/> is reified for
+    /// to an argument a hidden parameter can describe: only then is there a descriptor
+    /// to pass on.
+    /// </summary>
+    private bool PassesDescriptor(
+        IMethodSymbol callee,
+        IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByOwner
+    ) =>
+        IsReified(callee.OriginalDefinition, reifiedByOwner)
+        && reifiedByOwner.TryGetValue(callee.OriginalDefinition, out var reified)
+        && ReifiedSymbols
+            .ArgumentsBoundTo(callee, reified)
+            .Any(argument => ReifiedSymbols.CollectDescribableTypeParameters(argument).Any());
 
     private static bool IsInLocalFunction(ISymbol symbol) =>
         !SymbolEqualityComparer.Default.Equals(

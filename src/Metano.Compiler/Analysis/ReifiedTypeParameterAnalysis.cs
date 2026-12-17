@@ -511,9 +511,11 @@ public sealed class ReifiedTypeParameterAnalysis
             }
 
             // Local-function lowering must describe the runtime default, not merely its
-            // erased return type. Leave lambda-only legacy shapes alone.
+            // erased return type. Leave lambda-only legacy shapes alone. A generic local
+            // function's own type parameter has no descriptor to describe it with.
             if (
-                defaultType is ITypeParameterSymbol { IsReferenceType: false }
+                defaultType is ITypeParameterSymbol { IsReferenceType: false } parameter
+                && ReifiedSymbols.IsDescribable(parameter)
                 && IsInsideLocalFunction(node)
             )
                 RecordTypeTrigger(defaultType, owner, node.GetLocation(), isNewConstraint: false);
@@ -586,11 +588,14 @@ public sealed class ReifiedTypeParameterAnalysis
             && !CannotCarryHiddenParameter(method);
 
         /// <summary>
-        /// A static constructor, an operator, a conversion and the other unreifiable
-        /// methods take no hidden parameter.
+        /// A static constructor, a local function, an operator, a conversion and the
+        /// other unreifiable methods take no hidden parameter. A local function with no
+        /// type parameters of its own captures the enclosing method's; the ones a local
+        /// function declares are not <see cref="ReifiedSymbols.IsDescribable"/>.
         /// </summary>
         private bool CannotCarryHiddenParameter(IMethodSymbol method) =>
-            method.MethodKind is MethodKind.StaticConstructor || IsUnreifiableMethod(method, out _);
+            method.MethodKind is MethodKind.StaticConstructor or MethodKind.LocalFunction
+            || IsUnreifiableMethod(method, out _);
 
         /// <summary>
         /// Drops the zero-value triggers (#851) of a method that cannot carry a hidden
@@ -764,6 +769,28 @@ public sealed class ReifiedTypeParameterAnalysis
                     method.Locations.FirstOrDefault() ?? Location.None
                 )
             );
+
+        /// <summary>
+        /// Reports the local functions reified only for a zero value they cannot take.
+        /// They are not in <see cref="_allMethods"/>, so the method loop never reaches
+        /// them.
+        /// </summary>
+        private void ReportUnpassedZeroValuesOfLocalFunctions(
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByOwner,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByQuestions,
+            List<MetanoDiagnostic> diagnostics
+        )
+        {
+            var closedLocalFunctions = reifiedByOwner
+                .Keys.OfType<IMethodSymbol>()
+                .Where(method =>
+                    method.MethodKind is MethodKind.LocalFunction
+                    && IsClosedToZeroValueDescriptors(method, reifiedByQuestions)
+                );
+
+            foreach (var localFunction in closedLocalFunctions)
+                ReportUnpassedZeroValueDescriptors(localFunction, diagnostics);
+        }
 
         private bool IsExportedFromPackage(IMethodSymbol method) =>
             _isEmitPackage
@@ -1150,53 +1177,16 @@ public sealed class ReifiedTypeParameterAnalysis
                         continue;
                     }
 
-                    // Check method type parameters.
-                    for (
-                        var i = 0;
-                        i < calleeDef.TypeParameters.Length && i < call.Callee.TypeArguments.Length;
-                        i++
+                    foreach (
+                        var argument in ReifiedSymbols.ArgumentsBoundTo(call.Callee, calleeSet)
                     )
                     {
-                        if (!calleeSet.Contains(calleeDef.TypeParameters[i]))
-                            continue;
-
-                        foreach (
-                            var tp in ReifiedSymbols.CollectTypeParameters(
-                                call.Callee.TypeArguments[i]
-                            )
-                        )
+                        foreach (var tp in ReifiedSymbols.CollectTypeParameters(argument))
                         {
                             var owner = ResolveTypeParameterOwner(tp, call.Caller);
 
                             if (Mark(owner, tp))
                                 changed = true;
-                        }
-                    }
-
-                    // Check static method using containing generic class's type parameters.
-                    if (calleeDef.IsStatic && call.Callee.ContainingType.IsGenericType)
-                    {
-                        var containingDef = calleeDef.ContainingType.OriginalDefinition;
-                        var containingArgs = call.Callee.ContainingType.TypeArguments;
-
-                        for (
-                            var i = 0;
-                            i < containingDef.TypeParameters.Length && i < containingArgs.Length;
-                            i++
-                        )
-                        {
-                            if (!calleeSet.Contains(containingDef.TypeParameters[i]))
-                                continue;
-
-                            foreach (
-                                var tp in ReifiedSymbols.CollectTypeParameters(containingArgs[i])
-                            )
-                            {
-                                var owner = ResolveTypeParameterOwner(tp, call.Caller);
-
-                                if (Mark(owner, tp))
-                                    changed = true;
-                            }
                         }
                     }
                 }
@@ -1462,6 +1452,12 @@ public sealed class ReifiedTypeParameterAnalysis
                     );
                 }
             }
+
+            ReportUnpassedZeroValuesOfLocalFunctions(
+                reifiedByOwner,
+                reifiedByQuestions,
+                diagnostics
+            );
 
             // Check static fields/properties on generic classes that cannot carry hidden params.
             foreach (var trigger in _triggers)

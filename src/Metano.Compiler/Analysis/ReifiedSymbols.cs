@@ -109,6 +109,46 @@ internal static class ReifiedSymbols
         return current;
     }
 
+    /// <summary>
+    /// Whether a hidden parameter can describe <paramref name="parameter"/>: a generic
+    /// local function takes none, so nothing describes the ones it declares.
+    /// </summary>
+    public static bool IsDescribable(ITypeParameterSymbol parameter) =>
+        parameter.DeclaringMethod is not { MethodKind: MethodKind.LocalFunction };
+
+    /// <summary>
+    /// The type parameters of <paramref name="type"/> a hidden parameter can describe
+    /// (<see cref="IsDescribable"/>).
+    /// </summary>
+    public static IEnumerable<ITypeParameterSymbol> CollectDescribableTypeParameters(
+        ITypeSymbol type
+    ) => CollectTypeParameters(type).Where(IsDescribable);
+
+    /// <summary>
+    /// The type arguments a call to <paramref name="callee"/> binds to parameters it is
+    /// reified for: its own, and, on a static, its containing type's.
+    /// </summary>
+    public static IEnumerable<ITypeSymbol> ArgumentsBoundTo(
+        IMethodSymbol callee,
+        IReadOnlySet<ITypeParameterSymbol> reified
+    )
+    {
+        var definition = callee.OriginalDefinition;
+
+        var parameters = definition.TypeParameters.Concat(
+            callee.IsStatic ? definition.ContainingType.TypeParameters : []
+        );
+
+        var arguments = callee.TypeArguments.Concat(
+            callee.IsStatic ? callee.ContainingType.TypeArguments : []
+        );
+
+        return parameters
+            .Zip(arguments)
+            .Where(binding => reified.Contains(binding.First))
+            .Select(binding => binding.Second);
+    }
+
     /// <summary>A public or protected member of a public or protected type.</summary>
     public static bool IsExportedMember(IMethodSymbol method) =>
         method.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected

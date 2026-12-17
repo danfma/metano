@@ -470,6 +470,301 @@ public class ZeroValuePropagationTests
         await AssertTypeChecks(files);
     }
 
+    /// <summary>
+    /// A generic local function takes no hidden parameter, so a zero value over its own
+    /// type parameter, spelled in it or reached through a helper, gives its callers none
+    /// to pass on: not a method, not a class's constructor slot, and not a self-typed
+    /// static.
+    /// </summary>
+    [Test]
+    public async Task CallersOfAGenericLocalFunction_TakeNoHiddenParameter()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Package
+                + """
+                public static class Make
+                {
+                    internal static Prop<U> Inner<U>() => default;
+
+                    internal static Prop<U> Spelled<U>()
+                    {
+                        Prop<V> SpelledLocal<V>() => default;
+
+                        return SpelledLocal<U>();
+                    }
+
+                    internal static Prop<U> Reached<U>()
+                    {
+                        Prop<V> ReachedLocal<V>() => Inner<V>();
+
+                        return ReachedLocal<U>();
+                    }
+
+                    internal static U Bare<U>()
+                    {
+                        V BareLocal<V>() => default!;
+
+                        return BareLocal<U>();
+                    }
+                }
+
+                public sealed class Holder<T>
+                {
+                    public Holder()
+                    {
+                        Prop<V> HolderLocal<V>() => Make.Inner<V>();
+
+                        HolderLocal<T>();
+                    }
+                }
+
+                public class Node<TSelf>
+                    where TSelf : Node<TSelf>, new()
+                {
+                    public static TSelf Create()
+                    {
+                        Prop<V> NodeLocal<V>() => Make.Inner<V>();
+
+                        NodeLocal<TSelf>();
+
+                        return new TSelf();
+                    }
+                }
+                """
+        );
+
+        var make = files["make.ts"];
+
+        await Assert.That(make).Contains("static spelled<U>(): Prop<U> {");
+        await Assert.That(make).Contains("static reached<U>(): Prop<U> {");
+        await Assert.That(make).Contains("static bare<U>(): U {");
+
+        await Assert.That(files["holder.ts"]).Contains("holderLocal<T>();");
+        await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["node.ts"]).Contains("return new this()");
+
+        await Assert.That(Errors(diagnostics)).IsEmpty();
+        await Assert.That(InteropWarnings(diagnostics)).IsEmpty();
+
+        await Assert
+            .That(ClosedMethodMessages(diagnostics))
+            .IsEquivalentTo([
+                CannotTake("Make.ReachedLocal"),
+                CannotTake("Holder.HolderLocal"),
+                CannotTake("Node.NodeLocal"),
+            ]);
+
+        await AssertTypeChecks(files);
+    }
+
+    /// <summary>
+    /// Calling a static of the same class that is reified for its own type parameter
+    /// alone passes no <c>TSelf</c> descriptor, so <c>Create</c> stays self-typed.
+    /// </summary>
+    [Test]
+    public async Task SelfTypedStaticCallingAHelperOfItsOwnClass_StaysSelfTyped()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Package
+                + """
+                public class Node<TSelf>
+                    where TSelf : Node<TSelf>, new()
+                {
+                    internal static Prop<U> Inner<U>() => default;
+
+                    public static TSelf Create()
+                    {
+                        Prop<V> Local<V>() => Inner<V>();
+
+                        Local<TSelf>();
+                        Inner<int>();
+
+                        return new TSelf();
+                    }
+                }
+                """
+        );
+
+        await Assert.That(files["node.ts"]).Contains("return new this()");
+        await Assert.That(Errors(diagnostics)).IsEmpty();
+
+        await AssertTypeChecks(files);
+    }
+
+    /// <summary>
+    /// A class slot-reified only for a zero value, built over a generic local function's
+    /// own type parameter, takes no descriptor from the self-typed static around it.
+    /// </summary>
+    [Test]
+    public async Task SelfTypedStaticWithALocalFunctionBuildingAReifiedGeneric_StaysSelfTyped()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Package
+                + """
+                public static class Make
+                {
+                    internal static Prop<U> Inner<U>() => default;
+                }
+
+                [Transpile]
+                internal sealed class Holder<T>
+                {
+                    public Prop<T> Get() => Make.Inner<T>();
+                }
+
+                public class Node<TSelf>
+                    where TSelf : Node<TSelf>, new()
+                {
+                    public static TSelf Create()
+                    {
+                        Prop<V> Local<V>() => new Holder<V>().Get();
+
+                        Local<TSelf>();
+
+                        return new TSelf();
+                    }
+                }
+                """
+        );
+
+        await Assert
+            .That(files["holder.ts"])
+            .Contains("constructor($typeArgs?: readonly [RuntimeType<T>])");
+        await Assert.That(files["node.ts"]).Contains("return new this()");
+        await Assert.That(Errors(diagnostics)).IsEmpty();
+
+        await AssertTypeChecks(files);
+    }
+
+    /// <summary>
+    /// A local function with no type parameters of its own reads the enclosing method's,
+    /// whose hidden parameter it captures.
+    /// </summary>
+    [Test]
+    public async Task CapturingLocalFunction_KeepsTheEnclosingMethodsHiddenParameter()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Package
+                + """
+                public static class Make
+                {
+                    internal static Prop<U> Inner<U>() => default;
+
+                    internal static Prop<U> Spelled<U>()
+                    {
+                        Prop<U> Local() => default;
+
+                        return Local();
+                    }
+
+                    internal static Prop<U> Reached<U>()
+                    {
+                        Prop<U> Local() => Inner<U>();
+
+                        return Local();
+                    }
+
+                    public static int Run() => Spelled<int>().Value + Reached<int>().Value;
+                }
+                """
+        );
+
+        var make = files["make.ts"];
+
+        await Assert.That(make).Contains("static spelled<U>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert.That(make).Contains("static reached<U>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert.That(Errors(diagnostics)).IsEmpty();
+
+        await AssertTypeChecks(files);
+
+        var driver = """
+            import { Make } from './make.ts';
+
+            console.log(Make.run());
+            """;
+
+        await Assert.That(await Support.BunTestRunner.Run(files, driver)).IsEqualTo("0");
+    }
+
+    /// <summary>
+    /// A closed method with a runtime question over one type parameter and a zero value
+    /// over another still reports the question as MS0054, and passes on the questioned
+    /// parameter alone.
+    /// </summary>
+    [Test]
+    public async Task ClosedMethodWithAQuestionAndAZeroValue_PassesOnTheQuestionAlone()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Package
+                + """
+                public static class Make
+                {
+                    internal static Prop<U> Inner<U>() => default;
+
+                    public static bool Both<A, B>(object value)
+                    {
+                        Inner<B>();
+
+                        return value is A;
+                    }
+
+                    internal static bool Caller<X, Y>(object value) => Both<X, Y>(value);
+                }
+                """
+        );
+
+        await Assert
+            .That(files["make.ts"])
+            .Contains("static caller<X, Y>(value: Object, X$type: RuntimeType<X>): boolean {");
+
+        await Assert
+            .That(Errors(diagnostics).Select(d => d.Code))
+            .IsEquivalentTo([DiagnosticCodes.UnreifiableTypeParameter]);
+
+        await Assert.That(ClosedMethodMessages(diagnostics)).IsEmpty();
+
+        await AssertTypeChecks(files);
+    }
+
+    /// <summary>
+    /// A public generic class whose constructor reaches a zero value through a closed
+    /// method gains no constructor slot, so no MS0050 either.
+    /// </summary>
+    [Test]
+    public async Task PublicGenericClassConstructorCallingAClosedMethod_ReportsNoInteropWarning()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Package
+                + """
+                public static class Make
+                {
+                    internal static Prop<U> Inner<U>() => default;
+
+                    public static Prop<U> Outer<U>() => Inner<U>();
+                }
+
+                public sealed class Holder<T>
+                {
+                    private readonly Prop<T> _value;
+
+                    public Holder()
+                    {
+                        _value = Make.Outer<T>();
+                    }
+
+                    public T Value => _value.Value;
+                }
+                """
+        );
+
+        await Assert.That(files["holder.ts"]).Contains("Make.outer<T>()");
+        await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(Errors(diagnostics)).IsEmpty();
+        await Assert.That(InteropWarnings(diagnostics)).IsEmpty();
+
+        await AssertTypeChecks(files);
+    }
+
     private static string CannotTake(string method) =>
         $"'{method}' {ClosedMethodFragment}, so the zero values it "
         + "reaches leave the fields typed by those arguments null.";
@@ -478,6 +773,10 @@ public class ZeroValuePropagationTests
         IReadOnlyList<MetanoDiagnostic> diagnostics
     ) =>
         diagnostics.Select(d => d.Message).Where(message => message.Contains(ClosedMethodFragment));
+
+    private static IEnumerable<MetanoDiagnostic> InteropWarnings(
+        IReadOnlyList<MetanoDiagnostic> diagnostics
+    ) => diagnostics.Where(d => d.Code == DiagnosticCodes.ReifiedParameterOnInteropSurface);
 
     private static IEnumerable<MetanoDiagnostic> Errors(
         IReadOnlyList<MetanoDiagnostic> diagnostics
