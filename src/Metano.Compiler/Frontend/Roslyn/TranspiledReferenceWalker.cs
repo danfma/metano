@@ -1,5 +1,8 @@
 using Metano.Annotations;
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.IR;
+using Metano.Compiler.Mappings;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -104,6 +107,9 @@ internal sealed class TranspiledReferenceWalker
         TargetLanguage target,
         GeneratedSourceTrees generatedSources,
         UnsupportedUnionRule unionRule,
+        DeclarativeMappingRegistry mappings,
+        ReifiedTypeAnalysisResult reifiedTypeAnalysis,
+        IReadOnlyList<IrRuntimeQuestion> runtimeQuestions,
         List<MetanoDiagnostic> diagnostics
     )
     {
@@ -119,6 +125,9 @@ internal sealed class TranspiledReferenceWalker
                     compilation,
                     assemblyWideTranspile,
                     target,
+                    mappings,
+                    reifiedTypeAnalysis,
+                    runtimeQuestions,
                     diagnostics
                 ),
             ]
@@ -385,6 +394,18 @@ internal sealed class TranspiledReferenceWalker
             or ImplicitElementAccessSyntax:
                 CheckMember(semantic.GetSymbolInfo(node).Symbol, node.GetLocation());
                 break;
+            case ParameterSyntax parameter
+                when parameter.Type is null
+                    && parameter.Parent
+                        is SimpleLambdaExpressionSyntax
+                            or ParameterListSyntax { Parent: ParenthesizedLambdaExpressionSyntax }
+                    && semantic.GetDeclaredSymbol(parameter) is IParameterSymbol parameterSymbol:
+                CheckType(
+                    parameterSymbol.Type,
+                    parameter.GetLocation(),
+                    inferredLambdaParameter: true
+                );
+                break;
         }
     }
 
@@ -422,7 +443,11 @@ internal sealed class TranspiledReferenceWalker
         }
     }
 
-    private void CheckType(ITypeSymbol? candidate, Location? location)
+    private void CheckType(
+        ITypeSymbol? candidate,
+        Location? location,
+        bool inferredLambdaParameter = false
+    )
     {
         if (candidate is null || location is null)
             return;
@@ -432,21 +457,30 @@ internal sealed class TranspiledReferenceWalker
         switch (candidate)
         {
             case IArrayTypeSymbol array:
-                CheckType(array.ElementType, location);
+                CheckType(array.ElementType, location, inferredLambdaParameter);
                 return;
             case INamedTypeSymbol named:
                 foreach (var argument in named.TypeArguments)
-                    CheckType(argument, location);
+                    CheckType(argument, location, inferredLambdaParameter);
 
-                CheckNamedType(named, location);
+                CheckNamedType(named, location, inferredLambdaParameter);
                 return;
         }
     }
 
-    private void CheckNamedType(INamedTypeSymbol type, Location location)
+    private void CheckNamedType(
+        INamedTypeSymbol type,
+        Location location,
+        bool inferredLambdaParameter = false
+    )
     {
         foreach (var rule in _rules)
-            rule.CheckType(type, location);
+        {
+            if (inferredLambdaParameter)
+                rule.CheckInferredLambdaParameter(type, location);
+            else
+                rule.CheckType(type, location);
+        }
     }
 
     private void CheckMember(ISymbol? candidate, Location location)

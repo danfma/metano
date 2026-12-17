@@ -90,7 +90,7 @@ internal readonly record struct TsTemplatePlaceholder(
     /// template drops.
     /// </summary>
     public static IReadOnlySet<int> ReferencedArgumentIndices(string text) =>
-        ReferencedIndices(text, TsTemplatePlaceholderKind.Argument);
+        TemplatePlaceholders.ArgumentIndicesIn(text);
 
     /// <summary>
     /// The indices of the <c>$TN</c> type-argument placeholders that occur in
@@ -98,7 +98,7 @@ internal readonly record struct TsTemplatePlaceholder(
     /// never printed.
     /// </summary>
     public static IReadOnlySet<int> ReferencedTypeArgumentIndices(string text) =>
-        ReferencedIndices(text, TsTemplatePlaceholderKind.TypeArgument);
+        TemplatePlaceholders.TypeArgumentIndicesIn(text);
 
     /// <summary>
     /// Whether <paramref name="text"/> embeds the <c>$this</c> receiver: a
@@ -140,15 +140,6 @@ internal readonly record struct TsTemplatePlaceholder(
                 || rest[ReceiverTypeText.Length] is '_' or '$'
             )
         );
-
-    private static IReadOnlySet<int> ReferencedIndices(
-        string text,
-        TsTemplatePlaceholderKind kind
-    ) =>
-        Occurrences(text)
-            .Where(placeholder => placeholder.Kind == kind)
-            .Select(placeholder => placeholder.Index)
-            .ToHashSet();
 
     private static IEnumerable<TsTemplatePlaceholder> Occurrences(string text)
     {

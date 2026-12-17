@@ -12,6 +12,12 @@ internal interface ITranspiledReferenceRule
     /// <summary>A named type referenced at <paramref name="location"/>.</summary>
     void CheckType(INamedTypeSymbol type, Location location);
 
+    /// <summary>
+    /// An inferred type of an implicitly typed lambda parameter, which targets
+    /// that print lambda parameter annotations still emit.
+    /// </summary>
+    void CheckInferredLambdaParameter(INamedTypeSymbol type, Location location) { }
+
     /// <summary>A method, property, field or event referenced at <paramref name="location"/>.</summary>
     void CheckMember(ISymbol member, Location location);
 }

@@ -38,17 +38,38 @@ public sealed partial class IrExpressionExtractor
         ExpressionSyntax literal,
         ITypeSymbol? collectionType,
         ImmutableArray<IOperation> elements
+    ) =>
+        TryDeclaredElementType(
+            _semantic,
+            _context.NumericLowering,
+            literal,
+            collectionType,
+            elements
+        )
+            is { } elementType
+            ? IrTypeRefMapper.Map(elementType, _originResolver, _target)
+            : null;
+
+    /// <summary>
+    /// The element type C# gives a list or array literal when the emitted
+    /// target cannot infer it from the literal's elements or position.
+    /// </summary>
+    internal static ITypeSymbol? TryDeclaredElementType(
+        SemanticModel semantic,
+        NumericLoweringRules numericLowering,
+        ExpressionSyntax literal,
+        ITypeSymbol? collectionType,
+        ImmutableArray<IOperation> elements
     )
     {
         if (ElementTypeOf(collectionType) is not { } elementType)
             return null;
 
         var inferredFromElements =
-            elements.Length > 0 && elements.All(element => Yields(element, elementType));
+            elements.Length > 0
+            && elements.All(element => Yields(semantic, numericLowering, element, elementType));
 
-        return inferredFromElements || IsTypedByItsPosition(literal)
-            ? null
-            : IrTypeRefMapper.Map(elementType, _originResolver, _target);
+        return inferredFromElements || IsTypedByItsPosition(semantic, literal) ? null : elementType;
     }
 
     /// <summary>The element type of a list or one-dimensional array type.</summary>
@@ -66,19 +87,24 @@ public sealed partial class IrExpressionExtractor
     /// its operand answers; a <c>default</c> is <c>null</c> unless the element
     /// type is a non-nullable value type.
     /// </summary>
-    private bool Yields(IOperation element, ITypeSymbol elementType) =>
+    private static bool Yields(
+        SemanticModel semantic,
+        NumericLoweringRules numericLowering,
+        IOperation element,
+        ITypeSymbol elementType
+    ) =>
         element switch
         {
-            ISpreadOperation spread => IsConvertedOnSpread(spread, elementType)
+            ISpreadOperation spread => IsConvertedOnSpread(numericLowering, spread, elementType)
                 || IsExactly(
                     spread.ElementType,
                     elementType,
                     spread.ElementType?.NullableAnnotation == NullableAnnotation.Annotated
                 ),
             IConversionOperation conversion => IsEmittedNumerically(conversion)
-                || Yields(conversion.Operand, elementType),
+                || Yields(semantic, numericLowering, conversion.Operand, elementType),
             IDefaultValueOperation => IsNonNullableValueType(elementType),
-            _ => IsExactly(element.Type, elementType, MayBeNull(element)),
+            _ => IsExactly(element.Type, elementType, MayBeNull(semantic, element)),
         };
 
     /// <summary>
@@ -86,10 +112,14 @@ public sealed partial class IrExpressionExtractor
     /// <paramref name="elementType"/>: a number, or a tuple converted element
     /// by element.
     /// </summary>
-    private bool IsConvertedOnSpread(ISpreadOperation spread, ITypeSymbol elementType)
+    private static bool IsConvertedOnSpread(
+        NumericLoweringRules numericLowering,
+        ISpreadOperation spread,
+        ITypeSymbol elementType
+    )
     {
         var convertedTuples = TupleElementConversions
-            .Implicit(_context.NumericLowering)
+            .Implicit(numericLowering)
             .ConvertingTuples(spread.ElementType, elementType);
 
         return spread.ElementConversion.IsNumeric
@@ -103,8 +133,8 @@ public sealed partial class IrExpressionExtractor
         return applied.IsNumeric || applied.IsConstantExpression;
     }
 
-    private bool MayBeNull(IOperation value) =>
-        _semantic.GetTypeInfo(value.Syntax).Nullability.FlowState == NullableFlowState.MaybeNull;
+    private static bool MayBeNull(SemanticModel semantic, IOperation value) =>
+        semantic.GetTypeInfo(value.Syntax).Nullability.FlowState == NullableFlowState.MaybeNull;
 
     /// <summary>
     /// The same type, nested nullability included
@@ -136,13 +166,13 @@ public sealed partial class IrExpressionExtractor
     /// infers them, and neither does an argument whose parameter is declared
     /// through a type parameter (<see cref="IsDeclaredByItsParameter"/>).
     /// </summary>
-    private bool IsTypedByItsPosition(ExpressionSyntax literal)
+    private static bool IsTypedByItsPosition(SemanticModel semantic, ExpressionSyntax literal)
     {
         var position = PositionOf(literal);
 
         return position.Parent switch
         {
-            ArgumentSyntax argument => IsDeclaredByItsParameter(argument),
+            ArgumentSyntax argument => IsDeclaredByItsParameter(semantic, argument),
             InitializerExpressionSyntax => true,
             AssignmentExpressionSyntax assignment => assignment.Right == position,
             ArrowExpressionClauseSyntax => true,
@@ -162,8 +192,8 @@ public sealed partial class IrExpressionExtractor
     /// declare it through a type parameter, which a target that infers type
     /// arguments infers from the literal itself (#614).
     /// </summary>
-    private bool IsDeclaredByItsParameter(ArgumentSyntax argument) =>
-        _semantic.GetOperation(argument) is not IArgumentOperation { Parameter: { } parameter }
+    private static bool IsDeclaredByItsParameter(SemanticModel semantic, ArgumentSyntax argument) =>
+        semantic.GetOperation(argument) is not IArgumentOperation { Parameter: { } parameter }
         || !RuntimeQuestionFacts.MentionsTypeParameter(parameter.OriginalDefinition.Type);
 
     private static SyntaxNode PositionOf(SyntaxNode node) =>

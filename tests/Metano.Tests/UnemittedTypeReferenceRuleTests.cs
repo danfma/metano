@@ -1,0 +1,524 @@
+using Metano.Annotations;
+using Metano.Compiler;
+using Metano.Compiler.Diagnostics;
+using Metano.Tests.Support;
+
+namespace Metano.Tests;
+
+/// <summary>
+/// #784: <c>MS0002</c> fires only where the emitted target code actually names or
+/// references an unemitted type (<c>file</c>-local under assembly-wide mode, or
+/// an internal type of a friend package reached via <c>[InternalsVisibleTo]</c>),
+/// and <see cref="Compiler.TypeScript.Transformation.ImportCollector"/> does not
+/// emit unused imports for template type arguments whose <c>$T</c> placeholder is
+/// absent.
+/// </summary>
+public class UnemittedTypeReferenceRuleTests
+{
+    private const string FriendLibrary = """
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("acme-lib")]
+        [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("TestConsumer")]
+
+        namespace MyLib;
+
+        internal sealed class Secret
+        {
+            public int V => 1;
+
+            public static Secret Make() => new();
+        }
+
+        [Transpile]
+        internal struct SecretStruct
+        {
+            public int A;
+        }
+
+        [Transpile]
+        internal struct SecretCtorStruct
+        {
+            public int A;
+
+            public SecretCtorStruct(int a) => A = a;
+        }
+
+        internal enum SecretEnum
+        {
+            Zero = 0,
+            One = 1,
+        }
+
+        public sealed class PublicBox<T>(T value)
+        {
+            public T Value { get; } = value;
+        }
+
+        public sealed class PhantomBox<T, U>(U value)
+        {
+            public U Value { get; } = value;
+        }
+
+        public sealed class Api
+        {
+            internal Secret Internal() => new();
+
+            internal Secret? InternalOrNull() => null;
+
+            internal System.Collections.Generic.IEnumerable<Secret> Internals() => [];
+
+            internal System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Secret>> InternalPairs() =>
+                [];
+
+            internal (Secret First, int Count) InternalTuple() => (new(), 1);
+
+            internal SecretEnum InternalEnum() => SecretEnum.One;
+
+            internal bool TryGet(out Secret value)
+            {
+                value = new();
+                return true;
+            }
+        }
+        """;
+
+    [Test]
+    public async Task SuppressedPositions_OnTypeScript_ReportNoMS0002AndTypeCheckCleanly()
+    {
+        const string consumer = """
+            using System.Collections.Generic;
+            using System.Linq;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Read()
+                {
+                    var api = new MyLib.Api();
+                    var inferred = api.Internal();
+                    MyLib.Secret explicitLocal = api.Internal();
+                    MyLib.Secret? nullableLocal = api.InternalOrNull();
+                    var items = api.Internals();
+                    var pairs = api.InternalPairs();
+
+                    var listCopy = new List<MyLib.Secret>(items);
+                    List<MyLib.Secret> implicitListCopy = new(items);
+                    var dictCopy = new Dictionary<string, MyLib.Secret>(pairs);
+                    var setCopy = new HashSet<MyLib.Secret>(items);
+                    var queueCopy = new Queue<MyLib.Secret>(items);
+                    var stackCopy = new Stack<MyLib.Secret>(items);
+
+                    var refArray = new MyLib.Secret[2];
+                    var nullableStructArray = new MyLib.SecretStruct?[2];
+                    var arrayLiteral = new MyLib.Secret[] { inferred };
+                    MyLib.Secret[] collectionExpr = [inferred];
+
+                    var defClass = default(MyLib.Secret);
+                    var defNullableStruct = default(MyLib.SecretStruct?);
+                    var box = new MyLib.PublicBox<MyLib.Secret>(inferred);
+                    var linqCount = items.Count<MyLib.Secret>();
+                    var (tFirst, tCount) = api.InternalTuple();
+                    (MyLib.Secret aFirst, int aCount) = api.InternalTuple();
+
+                    foreach (var x in listCopy)
+                    {
+                        _ = x.V;
+                    }
+
+                    foreach (MyLib.Secret x in listCopy)
+                    {
+                        _ = x.V;
+                    }
+
+                    return inferred.V
+                        + explicitLocal.V
+                        + (nullableLocal?.V ?? 0)
+                        + refArray.Length
+                        + nullableStructArray.Length
+                        + arrayLiteral.Length
+                        + collectionExpr.Length
+                        + (defClass is null ? 0 : 1)
+                        + (defNullableStruct is null ? 0 : 1)
+                        + box.Value.V
+                        + linqCount
+                        + implicitListCopy.Count
+                        + dictCopy.Count
+                        + setCopy.Count
+                        + queueCopy.Count
+                        + stackCopy.Count
+                        + tFirst.V
+                        + aFirst.V
+                        + tCount
+                        + aCount;
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+        var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+
+        var emitted = consumerFiles["app/client.ts"];
+
+        await Assert.That(emitted).DoesNotContain("Secret");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    [Test]
+    [Arguments("return new MyLib.Secret().V;", "Secret")]
+    [Arguments("MyLib.Secret s = new(); return s.V;", "Secret")]
+    [Arguments("MyLib.Secret s; s = new MyLib.Api().Internal(); return s.V;", "Secret")]
+    [Arguments("MyLib.Secret? s = null; return s?.V ?? 0;", "Secret")]
+    [Arguments("MyLib.Secret s = null!; return s.V;", "Secret")]
+    [Arguments(
+        "MyLib.Secret? s = new MyLib.Api().Internal(); s = null; return s?.V ?? 0;",
+        "Secret"
+    )]
+    [Arguments("var s = new MyLib.Api().Internal(); s = null; return s?.V ?? 0;", "Secret")]
+    [Arguments("MyLib.Secret[] a = []; return a.Length;", "Secret")]
+    [Arguments("var a = new MyLib.Secret[] { }; return a.Length;", "Secret")]
+    [Arguments(
+        "var a = new MyLib.Secret?[] { new MyLib.Api().Internal() }; return a.Length;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Generic.List<MyLib.Secret> xs = [new MyLib.Api().Internal()]; return xs.Count;",
+        "Secret"
+    )]
+    [Arguments("return new System.Collections.Generic.List<MyLib.Secret>().Count;", "Secret")]
+    [Arguments("return new System.Collections.Generic.List<MyLib.Secret>(4).Count;", "Secret")]
+    [Arguments(
+        "return new System.Collections.Generic.List<MyLib.Secret> { new MyLib.Api().Internal() }.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "return new System.Collections.Generic.Dictionary<string, MyLib.Secret>().Count;",
+        "Secret"
+    )]
+    [Arguments("return new System.Collections.Generic.HashSet<MyLib.Secret>().Count;", "Secret")]
+    [Arguments("return new System.Collections.Generic.Queue<MyLib.Secret>().Count;", "Secret")]
+    [Arguments("return new System.Collections.Generic.Stack<MyLib.Secret>().Count;", "Secret")]
+    [Arguments(
+        "return new System.Collections.Generic.KeyValuePair<string, MyLib.Secret>(\"k\", new MyLib.Api().Internal()).Key.Length;",
+        "Secret"
+    )]
+    [Arguments("return new MyLib.PhantomBox<MyLib.Secret, int>(1).Value;", "Secret")]
+    [Arguments("object o = 1; return o is MyLib.Secret ? 1 : 0;", "Secret")]
+    [Arguments("object o = 1; return o as MyLib.Secret is null ? 0 : 1;", "Secret")]
+    [Arguments("object o = 1; return ((MyLib.Secret)o).V;", "Secret")]
+    [Arguments("return typeof(MyLib.Secret).Name.Length;", "Secret")]
+    [Arguments("return MyLib.Secret.Make().V;", "Secret")]
+    [Arguments("return default(MyLib.SecretStruct).A;", "SecretStruct")]
+    [Arguments("return default(MyLib.SecretCtorStruct).A;", "SecretCtorStruct")]
+    [Arguments("return (int)default(MyLib.SecretEnum);", "SecretEnum")]
+    [Arguments("return new MyLib.SecretEnum[2].Length;", "SecretEnum")]
+    [Arguments("var e = new MyLib.Api().InternalEnum(); return (int)e;", "SecretEnum")]
+    [Arguments(
+        "return System.Linq.Enumerable.Count(new MyLib.Api().Internals(), x => x.V > 0);",
+        "Secret"
+    )]
+    [Arguments(
+        "return System.Linq.Enumerable.Count(System.Linq.Enumerable.Select<MyLib.Secret, int>(new MyLib.Api().Internals(), x => x.V));",
+        "Secret"
+    )]
+    public async Task FiringPositions_OnTypeScript_ReportMS0002(string body, string expectedType)
+    {
+        var consumer = $$"""
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .ToList();
+
+        await Assert.That(unresolved).IsNotEmpty();
+        await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
+    }
+
+    [Test]
+    public async Task QuestionedCopyCollectionConstructor_ReportsMS0002()
+    {
+        const string libraryWithTranspiledInternal = """
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+            [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("TestConsumer")]
+
+            namespace MyLib;
+
+            [Transpile]
+            internal sealed class Secret
+            {
+                public int V => 1;
+            }
+
+            public sealed class Api
+            {
+                internal System.Collections.Generic.IEnumerable<Secret> Internals() => [];
+            }
+            """;
+
+        const string consumer = """
+            using System.Collections.Generic;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run(object maybe)
+                {
+                    var copy = new List<MyLib.Secret>(new MyLib.Api().Internals());
+                    return maybe is List<int> ? copy.Count : 0;
+                }
+            }
+            """;
+
+        var libCompilation = TranspileHelper.CompileLibrary(libraryWithTranspiledInternal);
+        var consumerCompilation = TranspileHelper.CompileConsumer(consumer, libCompilation);
+
+        var diagnostics = new CSharpSourceFrontend()
+            .ExtractFromCompilation(consumerCompilation, TargetLanguage.TypeScript)
+            .Diagnostics;
+
+        await Assert
+            .That(
+                diagnostics.Where(diagnostic =>
+                    diagnostic.Code == DiagnosticCodes.UnresolvedType
+                    && diagnostic.Message.Contains("'Secret'")
+                )
+            )
+            .IsNotEmpty();
+    }
+
+    [Test]
+    public async Task ExplicitGenericCallAndImplicitNew_ReportMS0002()
+    {
+        const string consumer = """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                private static T Id<T>(T value) => value;
+
+                public static int Run(bool flag)
+                {
+                    var a = Id<MyLib.Secret>(new MyLib.Api().Internal());
+                    MyLib.Secret b = new();
+                    var c = flag && new MyLib.Api().TryGet(out var outSecret) ? outSecret.V : 0;
+                    return a.V + b.V + c;
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic =>
+                diagnostic.Code == DiagnosticCodes.UnresolvedType
+                && diagnostic.Message.Contains("'Secret'")
+            )
+            .ToList();
+
+        // Expected: Id<Secret> (1) + b = new() (1) + hoisted out var (1) = 3.
+        await Assert.That(unresolved.Count).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task FileLocalTypes_SuppressUnprintedPositionsAndReportEmittedOnes()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Linq;
+
+            [assembly: TranspileAssembly]
+
+            file sealed class Hidden
+            {
+                public int V => 1;
+            }
+
+            public static class Holder
+            {
+                public static int Suppressed()
+                {
+                    var arr = new Hidden[2];
+                    var def = default(Hidden);
+                    var copied = new List<Hidden>(Enumerable.Empty<Hidden>());
+                    return arr.Length + (def is null ? 0 : 1) + copied.Count;
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(source);
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+
+        const string emittedSource = """
+            using System.Collections.Generic;
+
+            [assembly: TranspileAssembly]
+
+            file sealed class Hidden
+            {
+                public int V => 1;
+            }
+
+            public static class Holder
+            {
+                public static int Emitted() => new List<Hidden>().Count;
+            }
+            """;
+
+        var (_, emittedDiagnostics) = TranspileHelper.TranspileWithDiagnostics(emittedSource);
+
+        await Assert
+            .That(
+                emittedDiagnostics.Where(d =>
+                    d.Code == DiagnosticCodes.UnresolvedType && d.Message.Contains("'Hidden'")
+                )
+            )
+            .Count()
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task DartTarget_ReportsMS0002OnExplicitTypedLocalAndSuppressesOnVar()
+    {
+        var libCompilation = TranspileHelper.CompileLibrary(FriendLibrary);
+
+        const string explicitConsumer = """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Read()
+                {
+                    MyLib.Secret s = new MyLib.Api().Internal();
+                    return s.V;
+                }
+            }
+            """;
+
+        var explicitDiagnostics = new CSharpSourceFrontend()
+            .ExtractFromCompilation(
+                TranspileHelper.CompileConsumer(explicitConsumer, libCompilation),
+                TargetLanguage.Dart
+            )
+            .Diagnostics;
+
+        await Assert
+            .That(
+                explicitDiagnostics.Where(d =>
+                    d.Code == DiagnosticCodes.UnresolvedType && d.Message.Contains("'Secret'")
+                )
+            )
+            .Count()
+            .IsEqualTo(1);
+
+        const string varConsumer = """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Read()
+                {
+                    var s = new MyLib.Api().Internal();
+                    return s.V;
+                }
+            }
+            """;
+
+        var varDiagnostics = new CSharpSourceFrontend()
+            .ExtractFromCompilation(
+                TranspileHelper.CompileConsumer(varConsumer, libCompilation),
+                TargetLanguage.Dart
+            )
+            .Diagnostics;
+
+        await Assert
+            .That(varDiagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task IgnoredTypes_StillReportMS0013AcrossAllPositions()
+    {
+        const string source = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            [Ignore]
+            public sealed class NetOnly
+            {
+                public int V => 1;
+            }
+
+            public static class Producer
+            {
+                [Ignore]
+                public static NetOnly Make() => new();
+            }
+
+            public static class Consumer
+            {
+                public static int Run()
+                {
+                    var a = Producer.Make();
+                    var b = new NetOnly[1];
+                    var c = default(NetOnly);
+                    return a.V + b.Length + (c is null ? 0 : 1);
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(source);
+
+        var ignoredCount = diagnostics.Count(d =>
+            d.Code == DiagnosticCodes.IgnoreReferencedByTranspiledCode
+        );
+
+        await Assert.That(ignoredCount).IsGreaterThanOrEqualTo(3);
+    }
+}

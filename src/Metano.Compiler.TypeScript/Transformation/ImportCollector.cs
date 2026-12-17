@@ -2359,10 +2359,18 @@ public sealed partial class ImportCollector(
                 foreach (var descriptor in template.TypeArgumentDescriptors)
                     CollectFromExpression(descriptor, sink);
 
+                var embeddedTypeArguments = TsTemplatePlaceholder.ReferencedTypeArgumentIndices(
+                    template.Template
+                );
+
                 // Full `TsType` placeholders (a constructor mapping's type
-                // arguments) sit in type positions: walked as type references.
-                foreach (var typeArgument in template.TypeArguments)
-                    CollectFromType(typeArgument, sink);
+                // arguments) sit in type positions: walked as type references
+                // only when the template embeds that `$T<n>` slot.
+                for (var i = 0; i < template.TypeArguments.Count; i++)
+                {
+                    if (embeddedTypeArguments.Contains(i))
+                        CollectFromType(template.TypeArguments[i], sink);
+                }
 
                 // `$T0`/`$T1` placeholders embed generic type-argument names
                 // verbatim into the template body — those names must be
@@ -2372,10 +2380,6 @@ public sealed partial class ImportCollector(
                 // nothing (a `[PlainObject]` one has no value to import, #651).
                 // PascalCase guard skips primitive type aliases (`string`,
                 // `number`, `boolean`) that don't need import lines.
-                var embeddedTypeArguments = TsTemplatePlaceholder.ReferencedTypeArgumentIndices(
-                    template.Template
-                );
-
                 foreach (var (index, typeArg) in template.TypeArgumentNames.Index())
                 {
                     if (typeArg.Length == 0 || !char.IsUpper(typeArg[0]))

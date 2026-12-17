@@ -183,58 +183,6 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             ? null
             : BuildTranspilableTypeEntries(compilation, assemblyWideTranspile, entryPoint);
 
-        if (compilation is not null)
-        {
-            ValidateOptionalAttribute(compilation, assemblyWideTranspile, diagnostics);
-            ValidateDiscriminatorAttribute(compilation, assemblyWideTranspile, diagnostics);
-            ValidateExternalAttribute(compilation, diagnostics);
-            ValidateConstantAttribute(compilation, assemblyWideTranspile, diagnostics);
-            ValidateInlineAttribute(compilation, diagnostics);
-            ValidateThisAttribute(compilation, diagnostics);
-            ValidateEmitAttribute(compilation, diagnostics);
-
-            // One rule instance so a union is reported once per file, whether the
-            // file declares it or only uses it (spec 010 FR-012a).
-            var unionRule = new UnsupportedUnionRule(diagnostics);
-
-            UnionDeclarationValidator.Validate(
-                compilation,
-                assemblyWideTranspile,
-                target,
-                unionRule
-            );
-
-            TranspiledReferenceWalker.Validate(
-                compilation,
-                assemblyWideTranspile,
-                target,
-                generatedSources,
-                unionRule,
-                diagnostics
-            );
-
-            ValidateJsTupleAttribute(compilation, assemblyWideTranspile, diagnostics);
-            ValidateJsCallableAttribute(compilation, assemblyWideTranspile, diagnostics);
-
-            ExplicitImplementationValidator.Validate(
-                compilation,
-                assemblyWideTranspile,
-                target,
-                generatedSources,
-                diagnostics
-            );
-
-            DisposableImplementationValidator.Validate(
-                compilation,
-                assemblyWideTranspile,
-                target,
-                generatedSources,
-                diagnostics
-            );
-
-            ValidateJsxRenderablePositions(compilation, assemblyWideTranspile, target, diagnostics);
-        }
-
         var packageInfo = compilation is null
             ? null
             : SymbolHelper.GetEmitPackageInfo(
@@ -276,6 +224,58 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
 
         if (compilation is not null)
         {
+            ValidateOptionalAttribute(compilation, assemblyWideTranspile, diagnostics);
+            ValidateDiscriminatorAttribute(compilation, assemblyWideTranspile, diagnostics);
+            ValidateExternalAttribute(compilation, diagnostics);
+            ValidateConstantAttribute(compilation, assemblyWideTranspile, diagnostics);
+            ValidateInlineAttribute(compilation, diagnostics);
+            ValidateThisAttribute(compilation, diagnostics);
+            ValidateEmitAttribute(compilation, diagnostics);
+
+            // One rule instance so a union is reported once per file, whether the
+            // file declares it or only uses it (spec 010 FR-012a).
+            var unionRule = new UnsupportedUnionRule(diagnostics);
+
+            UnionDeclarationValidator.Validate(
+                compilation,
+                assemblyWideTranspile,
+                target,
+                unionRule
+            );
+
+            TranspiledReferenceWalker.Validate(
+                compilation,
+                assemblyWideTranspile,
+                target,
+                generatedSources,
+                unionRule,
+                DeclarativeMappingRegistry.FromMethods(declarativeMappings.Methods),
+                reifiedTypeAnalysis,
+                runtimeQuestions,
+                diagnostics
+            );
+
+            ValidateJsTupleAttribute(compilation, assemblyWideTranspile, diagnostics);
+            ValidateJsCallableAttribute(compilation, assemblyWideTranspile, diagnostics);
+
+            ExplicitImplementationValidator.Validate(
+                compilation,
+                assemblyWideTranspile,
+                target,
+                generatedSources,
+                diagnostics
+            );
+
+            DisposableImplementationValidator.Validate(
+                compilation,
+                assemblyWideTranspile,
+                target,
+                generatedSources,
+                diagnostics
+            );
+
+            ValidateJsxRenderablePositions(compilation, assemblyWideTranspile, target, diagnostics);
+
             ValidateGenericNewConstraint(
                 compilation,
                 assemblyWideTranspile,

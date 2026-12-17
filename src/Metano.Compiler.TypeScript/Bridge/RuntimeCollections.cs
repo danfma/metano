@@ -56,148 +56,6 @@ public static class RuntimeCollections
         };
 
     /// <summary>
-    /// The runtime classes implementing each collection interface, as .NET 10
-    /// declares them (contracts/runtime-collections.md § Type tests and
-    /// dispatchers): the rows agree with the <c>interfaces</c> of each class
-    /// literal whose arguments are the class's own.
-    /// </summary>
-    private static readonly IReadOnlyDictionary<
-        IrCollectionKind,
-        IReadOnlyList<IrCollectionKind>
-    > ImplementersByInterface = new Dictionary<IrCollectionKind, IReadOnlyList<IrCollectionKind>>
-    {
-        [IrCollectionKind.IList] =
-        [
-            IrCollectionKind.List,
-            IrCollectionKind.ReadOnlyCollection,
-            IrCollectionKind.SortedListView,
-            IrCollectionKind.ImmutableListBuilder,
-            IrCollectionKind.ImmutableArrayBuilder,
-            IrCollectionKind.ImmutableList,
-            IrCollectionKind.ImmutableArray,
-        ],
-        [IrCollectionKind.IReadOnlyList] =
-        [
-            IrCollectionKind.List,
-            IrCollectionKind.ReadOnlyCollection,
-            IrCollectionKind.ImmutableList,
-            IrCollectionKind.ImmutableArray,
-            IrCollectionKind.ImmutableListBuilder,
-            IrCollectionKind.ImmutableArrayBuilder,
-        ],
-        [IrCollectionKind.ICollection] =
-        [
-            IrCollectionKind.List,
-            IrCollectionKind.HashSet,
-            IrCollectionKind.Dictionary,
-            IrCollectionKind.ReadOnlyCollection,
-            IrCollectionKind.SortedSet,
-            IrCollectionKind.SortedListView,
-            IrCollectionKind.ImmutableListBuilder,
-            IrCollectionKind.ImmutableArrayBuilder,
-            IrCollectionKind.ImmutableHashSetBuilder,
-            IrCollectionKind.ImmutableList,
-            IrCollectionKind.ImmutableArray,
-            IrCollectionKind.ImmutableHashSet,
-        ],
-        [IrCollectionKind.IReadOnlyCollection] =
-        [
-            IrCollectionKind.List,
-            IrCollectionKind.HashSet,
-            IrCollectionKind.Queue,
-            IrCollectionKind.Stack,
-            IrCollectionKind.Dictionary,
-            IrCollectionKind.KeyCollection,
-            IrCollectionKind.ValueCollection,
-            IrCollectionKind.ReadOnlyCollection,
-            IrCollectionKind.ImmutableList,
-            IrCollectionKind.ImmutableArray,
-            IrCollectionKind.ImmutableHashSet,
-            IrCollectionKind.ImmutableDictionary,
-            IrCollectionKind.ImmutableListBuilder,
-            IrCollectionKind.ImmutableArrayBuilder,
-            IrCollectionKind.ImmutableHashSetBuilder,
-            IrCollectionKind.ImmutableDictionaryBuilder,
-            IrCollectionKind.SortedSet,
-            IrCollectionKind.SortedDictionary,
-            IrCollectionKind.SortedList,
-            IrCollectionKind.ConcurrentDictionary,
-        ],
-        [IrCollectionKind.IDictionary] =
-        [
-            IrCollectionKind.Dictionary,
-            IrCollectionKind.SortedDictionary,
-            IrCollectionKind.SortedList,
-            IrCollectionKind.ConcurrentDictionary,
-            IrCollectionKind.ImmutableDictionaryBuilder,
-            IrCollectionKind.ImmutableDictionary,
-        ],
-        [IrCollectionKind.IReadOnlyDictionary] =
-        [
-            IrCollectionKind.Dictionary,
-            IrCollectionKind.SortedDictionary,
-            IrCollectionKind.SortedList,
-            IrCollectionKind.ConcurrentDictionary,
-            IrCollectionKind.ImmutableDictionaryBuilder,
-            IrCollectionKind.ImmutableDictionary,
-        ],
-        [IrCollectionKind.ISet] =
-        [
-            IrCollectionKind.HashSet,
-            IrCollectionKind.SortedSet,
-            IrCollectionKind.ImmutableHashSetBuilder,
-            IrCollectionKind.ImmutableHashSet,
-        ],
-        [IrCollectionKind.IReadOnlySet] =
-        [
-            IrCollectionKind.HashSet,
-            IrCollectionKind.SortedSet,
-            IrCollectionKind.ImmutableHashSet,
-        ],
-        [IrCollectionKind.IImmutableList] =
-        [
-            IrCollectionKind.ImmutableList,
-            IrCollectionKind.ImmutableArray,
-        ],
-        [IrCollectionKind.IImmutableSet] = [IrCollectionKind.ImmutableHashSet],
-        [IrCollectionKind.IImmutableDictionary] = [IrCollectionKind.ImmutableDictionary],
-    };
-
-    private static readonly IReadOnlyDictionary<IrCollectionKind, string> ClrNamesByKind =
-        new Dictionary<IrCollectionKind, string>
-        {
-            [IrCollectionKind.List] = "List`1",
-            [IrCollectionKind.IList] = "IList`1",
-            [IrCollectionKind.ICollection] = "ICollection`1",
-            [IrCollectionKind.IReadOnlyList] = "IReadOnlyList`1",
-            [IrCollectionKind.IReadOnlyCollection] = "IReadOnlyCollection`1",
-            [IrCollectionKind.Dictionary] = "Dictionary`2",
-            [IrCollectionKind.IDictionary] = "IDictionary`2",
-            [IrCollectionKind.IReadOnlyDictionary] = "IReadOnlyDictionary`2",
-            [IrCollectionKind.HashSet] = "HashSet`1",
-            [IrCollectionKind.ISet] = "ISet`1",
-            [IrCollectionKind.IReadOnlySet] = "IReadOnlySet`1",
-            [IrCollectionKind.Queue] = "Queue`1",
-            [IrCollectionKind.Stack] = "Stack`1",
-            [IrCollectionKind.ReadOnlyCollection] = "ReadOnlyCollection`1",
-            [IrCollectionKind.ImmutableList] = "ImmutableList`1",
-            [IrCollectionKind.ImmutableArray] = "ImmutableArray`1",
-            [IrCollectionKind.ImmutableHashSet] = "ImmutableHashSet`1",
-            [IrCollectionKind.ImmutableDictionary] = "ImmutableDictionary`2",
-            [IrCollectionKind.IImmutableList] = "IImmutableList`1",
-            [IrCollectionKind.IImmutableSet] = "IImmutableSet`1",
-            [IrCollectionKind.IImmutableDictionary] = "IImmutableDictionary`2",
-            [IrCollectionKind.ImmutableListBuilder] = "ImmutableList`1+Builder",
-            [IrCollectionKind.ImmutableArrayBuilder] = "ImmutableArray`1+Builder",
-            [IrCollectionKind.ImmutableHashSetBuilder] = "ImmutableHashSet`1+Builder",
-            [IrCollectionKind.ImmutableDictionaryBuilder] = "ImmutableDictionary`2+Builder",
-            [IrCollectionKind.SortedSet] = "SortedSet`1",
-            [IrCollectionKind.SortedDictionary] = "SortedDictionary`2",
-            [IrCollectionKind.SortedList] = "SortedList`2",
-            [IrCollectionKind.ConcurrentDictionary] = "ConcurrentDictionary`2",
-        };
-
-    /// <summary>
     /// The descriptor factory for every supported collection class and interface,
     /// including nested builders whose arguments belong to their declaring type.
     /// </summary>
@@ -294,53 +152,21 @@ public static class RuntimeCollections
 
     /// <summary>The CLR definition name (<c>System.Collections.Generic.List`1</c>) of <paramref name="kind"/>.</summary>
     public static IrCollectionKind ArrayBackedKindOf(IrCollectionKind kind) =>
-        kind
-            is IrCollectionKind.IList
-                or IrCollectionKind.ICollection
-                or IrCollectionKind.IReadOnlyList
-                or IrCollectionKind.IReadOnlyCollection
-            ? IrCollectionKind.List
-            : kind;
+        IrCollectionKinds.ArrayBackedKindOf(kind);
 
-    public static string ClrNameOf(IrCollectionKind kind) =>
-        $"{ClrNamespaceOf(kind)}.{ClrNamesByKind[kind]}";
-
-    private static string ClrNamespaceOf(IrCollectionKind kind) =>
-        kind switch
-        {
-            IrCollectionKind.ReadOnlyCollection => "System.Collections.ObjectModel",
-            IrCollectionKind.ConcurrentDictionary => "System.Collections.Concurrent",
-            IrCollectionKind.IImmutableList
-            or IrCollectionKind.IImmutableSet
-            or IrCollectionKind.IImmutableDictionary => "System.Collections.Immutable",
-            _ when IrCollectionKinds.IsImmutable(kind)
-                    || kind
-                        is IrCollectionKind.ImmutableListBuilder
-                            or IrCollectionKind.ImmutableArrayBuilder
-                            or IrCollectionKind.ImmutableHashSetBuilder
-                            or IrCollectionKind.ImmutableDictionaryBuilder =>
-                "System.Collections.Immutable",
-            _ => "System.Collections.Generic",
-        };
+    public static string ClrNameOf(IrCollectionKind kind) => IrCollectionKinds.ClrNameOf(kind);
 
     /// <summary>The CLR definition name of <paramref name="kind"/>, <c>null</c> for a kind with none (a dictionary view).</summary>
     public static string? TryClrNameOf(IrCollectionKind kind) =>
-        ClrNamesByKind.ContainsKey(kind) ? ClrNameOf(kind) : null;
+        IrCollectionKinds.TryClrNameOf(kind);
 
     /// <summary>The kind a CLR definition name names, <c>null</c> for any other type.</summary>
     public static IrCollectionKind? KindOfClrName(string clrName) =>
-        ClrNamesByKind
-            .Where(entry => ClrNameOf(entry.Key) == clrName)
-            .Select(entry => (IrCollectionKind?)entry.Key)
-            .FirstOrDefault();
+        IrCollectionKinds.KindOfClrName(clrName);
 
     /// <summary>The collection interfaces the runtime class <paramref name="kind"/> implements.</summary>
     public static IReadOnlyList<IrCollectionKind> InterfacesImplementedBy(IrCollectionKind kind) =>
-        [
-            .. ImplementersByInterface
-                .Where(entry => entry.Value.Contains(kind))
-                .Select(entry => entry.Key),
-        ];
+        IrCollectionKinds.InterfacesImplementedBy(kind);
 
     /// <summary>
     /// Whether a native array implements <paramref name="kind"/> in .NET
@@ -358,8 +184,7 @@ public static class RuntimeCollections
         kind is IrCollectionKind.ICollection or IrCollectionKind.IReadOnlyCollection;
 
     /// <summary>The runtime class kinds (every kind that is not an interface).</summary>
-    public static IEnumerable<IrCollectionKind> ClassKinds() =>
-        ClrNamesByKind.Keys.Where(kind => !IsInterface(kind));
+    public static IEnumerable<IrCollectionKind> ClassKinds() => IrCollectionKinds.ClassKinds();
 
     /// <summary>
     /// The descriptor factory (<c>listType</c>, <c>iListType</c>, …) of
@@ -401,8 +226,7 @@ public static class RuntimeCollections
             : throw new ArgumentException($"'{name}' is not a collections helper.", nameof(name));
 
     /// <summary>Whether <paramref name="kind"/> is a collection interface (no runtime value).</summary>
-    public static bool IsInterface(IrCollectionKind kind) =>
-        ImplementersByInterface.ContainsKey(kind);
+    public static bool IsInterface(IrCollectionKind kind) => IrCollectionKinds.IsInterface(kind);
 
     /// <summary>Whether elements of <paramref name="kind"/> are addressed by key (the dictionaries).</summary>
     public static bool IsKeyed(IrCollectionKind kind) => IrCollectionKinds.IsKeyed(kind);
@@ -413,7 +237,7 @@ public static class RuntimeCollections
     /// interface (a type test's answer, as .NET's).
     /// </summary>
     public static IReadOnlyList<IrCollectionKind> ClassesOf(IrCollectionKind kind) =>
-        ImplementersByInterface.TryGetValue(kind, out var implementers) ? implementers : [kind];
+        IrCollectionKinds.ClassesOf(kind);
 
     /// <summary>
     /// The runtime classes an overload dispatcher routes to a parameter of

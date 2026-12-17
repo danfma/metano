@@ -64,4 +64,226 @@ public static class IrCollectionKinds
                 or IrCollectionKind.ICollection
                 or IrCollectionKind.ISet
                 or IrCollectionKind.IDictionary;
+
+    private static readonly IReadOnlyDictionary<
+        IrCollectionKind,
+        IReadOnlyList<IrCollectionKind>
+    > ImplementersByInterface = new Dictionary<IrCollectionKind, IReadOnlyList<IrCollectionKind>>
+    {
+        [IrCollectionKind.IList] =
+        [
+            IrCollectionKind.List,
+            IrCollectionKind.ReadOnlyCollection,
+            IrCollectionKind.SortedListView,
+            IrCollectionKind.ImmutableListBuilder,
+            IrCollectionKind.ImmutableArrayBuilder,
+            IrCollectionKind.ImmutableList,
+            IrCollectionKind.ImmutableArray,
+        ],
+        [IrCollectionKind.IReadOnlyList] =
+        [
+            IrCollectionKind.List,
+            IrCollectionKind.ReadOnlyCollection,
+            IrCollectionKind.ImmutableList,
+            IrCollectionKind.ImmutableArray,
+            IrCollectionKind.ImmutableListBuilder,
+            IrCollectionKind.ImmutableArrayBuilder,
+        ],
+        [IrCollectionKind.ICollection] =
+        [
+            IrCollectionKind.List,
+            IrCollectionKind.HashSet,
+            IrCollectionKind.Dictionary,
+            IrCollectionKind.ReadOnlyCollection,
+            IrCollectionKind.SortedSet,
+            IrCollectionKind.SortedListView,
+            IrCollectionKind.ImmutableListBuilder,
+            IrCollectionKind.ImmutableArrayBuilder,
+            IrCollectionKind.ImmutableHashSetBuilder,
+            IrCollectionKind.ImmutableList,
+            IrCollectionKind.ImmutableArray,
+            IrCollectionKind.ImmutableHashSet,
+        ],
+        [IrCollectionKind.IReadOnlyCollection] =
+        [
+            IrCollectionKind.List,
+            IrCollectionKind.HashSet,
+            IrCollectionKind.Queue,
+            IrCollectionKind.Stack,
+            IrCollectionKind.Dictionary,
+            IrCollectionKind.KeyCollection,
+            IrCollectionKind.ValueCollection,
+            IrCollectionKind.ReadOnlyCollection,
+            IrCollectionKind.ImmutableList,
+            IrCollectionKind.ImmutableArray,
+            IrCollectionKind.ImmutableHashSet,
+            IrCollectionKind.ImmutableDictionary,
+            IrCollectionKind.ImmutableListBuilder,
+            IrCollectionKind.ImmutableArrayBuilder,
+            IrCollectionKind.ImmutableHashSetBuilder,
+            IrCollectionKind.ImmutableDictionaryBuilder,
+            IrCollectionKind.SortedSet,
+            IrCollectionKind.SortedDictionary,
+            IrCollectionKind.SortedList,
+            IrCollectionKind.ConcurrentDictionary,
+        ],
+        [IrCollectionKind.IDictionary] =
+        [
+            IrCollectionKind.Dictionary,
+            IrCollectionKind.SortedDictionary,
+            IrCollectionKind.SortedList,
+            IrCollectionKind.ConcurrentDictionary,
+            IrCollectionKind.ImmutableDictionaryBuilder,
+            IrCollectionKind.ImmutableDictionary,
+        ],
+        [IrCollectionKind.IReadOnlyDictionary] =
+        [
+            IrCollectionKind.Dictionary,
+            IrCollectionKind.SortedDictionary,
+            IrCollectionKind.SortedList,
+            IrCollectionKind.ConcurrentDictionary,
+            IrCollectionKind.ImmutableDictionaryBuilder,
+            IrCollectionKind.ImmutableDictionary,
+        ],
+        [IrCollectionKind.ISet] =
+        [
+            IrCollectionKind.HashSet,
+            IrCollectionKind.SortedSet,
+            IrCollectionKind.ImmutableHashSetBuilder,
+            IrCollectionKind.ImmutableHashSet,
+        ],
+        [IrCollectionKind.IReadOnlySet] =
+        [
+            IrCollectionKind.HashSet,
+            IrCollectionKind.SortedSet,
+            IrCollectionKind.ImmutableHashSet,
+        ],
+        [IrCollectionKind.IImmutableList] =
+        [
+            IrCollectionKind.ImmutableList,
+            IrCollectionKind.ImmutableArray,
+        ],
+        [IrCollectionKind.IImmutableSet] = [IrCollectionKind.ImmutableHashSet],
+        [IrCollectionKind.IImmutableDictionary] = [IrCollectionKind.ImmutableDictionary],
+    };
+
+    private static readonly IReadOnlyDictionary<IrCollectionKind, string> ClrNamesByKind =
+        new Dictionary<IrCollectionKind, string>
+        {
+            [IrCollectionKind.List] = "List`1",
+            [IrCollectionKind.IList] = "IList`1",
+            [IrCollectionKind.ICollection] = "ICollection`1",
+            [IrCollectionKind.IReadOnlyList] = "IReadOnlyList`1",
+            [IrCollectionKind.IReadOnlyCollection] = "IReadOnlyCollection`1",
+            [IrCollectionKind.Dictionary] = "Dictionary`2",
+            [IrCollectionKind.IDictionary] = "IDictionary`2",
+            [IrCollectionKind.IReadOnlyDictionary] = "IReadOnlyDictionary`2",
+            [IrCollectionKind.HashSet] = "HashSet`1",
+            [IrCollectionKind.ISet] = "ISet`1",
+            [IrCollectionKind.IReadOnlySet] = "IReadOnlySet`1",
+            [IrCollectionKind.Queue] = "Queue`1",
+            [IrCollectionKind.Stack] = "Stack`1",
+            [IrCollectionKind.ReadOnlyCollection] = "ReadOnlyCollection`1",
+            [IrCollectionKind.ImmutableList] = "ImmutableList`1",
+            [IrCollectionKind.ImmutableArray] = "ImmutableArray`1",
+            [IrCollectionKind.ImmutableHashSet] = "ImmutableHashSet`1",
+            [IrCollectionKind.ImmutableDictionary] = "ImmutableDictionary`2",
+            [IrCollectionKind.IImmutableList] = "IImmutableList`1",
+            [IrCollectionKind.IImmutableSet] = "IImmutableSet`1",
+            [IrCollectionKind.IImmutableDictionary] = "IImmutableDictionary`2",
+            [IrCollectionKind.ImmutableListBuilder] = "ImmutableList`1+Builder",
+            [IrCollectionKind.ImmutableArrayBuilder] = "ImmutableArray`1+Builder",
+            [IrCollectionKind.ImmutableHashSetBuilder] = "ImmutableHashSet`1+Builder",
+            [IrCollectionKind.ImmutableDictionaryBuilder] = "ImmutableDictionary`2+Builder",
+            [IrCollectionKind.SortedSet] = "SortedSet`1",
+            [IrCollectionKind.SortedDictionary] = "SortedDictionary`2",
+            [IrCollectionKind.SortedList] = "SortedList`2",
+            [IrCollectionKind.ConcurrentDictionary] = "ConcurrentDictionary`2",
+        };
+
+    /// <summary>The list class kind when <paramref name="kind"/> is a list interface, else <paramref name="kind"/>.</summary>
+    public static IrCollectionKind ArrayBackedKindOf(IrCollectionKind kind) =>
+        kind
+            is IrCollectionKind.IList
+                or IrCollectionKind.ICollection
+                or IrCollectionKind.IReadOnlyList
+                or IrCollectionKind.IReadOnlyCollection
+            ? IrCollectionKind.List
+            : kind;
+
+    /// <summary>The CLR definition name (<c>System.Collections.Generic.List`1</c>) of <paramref name="kind"/>.</summary>
+    public static string ClrNameOf(IrCollectionKind kind) =>
+        $"{ClrNamespaceOf(kind)}.{ClrNamesByKind[kind]}";
+
+    /// <summary>The CLR definition name of <paramref name="kind"/>, <c>null</c> for a kind with none.</summary>
+    public static string? TryClrNameOf(IrCollectionKind kind) =>
+        ClrNamesByKind.ContainsKey(kind) ? ClrNameOf(kind) : null;
+
+    /// <summary>The kind a CLR definition name names, <c>null</c> for any other type.</summary>
+    public static IrCollectionKind? KindOfClrName(string clrName) =>
+        ClrNamesByKind
+            .Where(entry => ClrNameOf(entry.Key) == clrName)
+            .Select(entry => (IrCollectionKind?)entry.Key)
+            .FirstOrDefault();
+
+    /// <summary>Whether <paramref name="kind"/> is a collection interface (no runtime value).</summary>
+    public static bool IsInterface(IrCollectionKind kind) =>
+        ImplementersByInterface.ContainsKey(kind);
+
+    /// <summary>The concrete classes whose instances a value of <paramref name="kind"/> can be.</summary>
+    public static IReadOnlyList<IrCollectionKind> ClassesOf(IrCollectionKind kind) =>
+        ImplementersByInterface.TryGetValue(kind, out var implementers) ? implementers : [kind];
+
+    /// <summary>The collection interfaces the runtime class <paramref name="kind"/> implements.</summary>
+    public static IReadOnlyList<IrCollectionKind> InterfacesImplementedBy(IrCollectionKind kind) =>
+        [
+            .. ImplementersByInterface
+                .Where(entry => entry.Value.Contains(kind))
+                .Select(entry => entry.Key),
+        ];
+
+    /// <summary>The concrete collection class kinds (every CLR-named kind that is not an interface).</summary>
+    public static IEnumerable<IrCollectionKind> ClassKinds() =>
+        ClrNamesByKind.Keys.Where(kind => !IsInterface(kind));
+
+    /// <summary>The immutable class a collection expression builds for an <c>IImmutable*</c> target; any other kind is its own.</summary>
+    public static IrCollectionKind BuiltImmutableKind(IrCollectionKind kind) =>
+        kind switch
+        {
+            IrCollectionKind.IImmutableList => IrCollectionKind.ImmutableList,
+            IrCollectionKind.IImmutableSet => IrCollectionKind.ImmutableHashSet,
+            IrCollectionKind.IImmutableDictionary => IrCollectionKind.ImmutableDictionary,
+            _ => kind,
+        };
+
+    /// <summary>
+    /// The concrete collection classes whose constructions carry their type arguments
+    /// when a compilation asks runtime questions about <paramref name="questionedCollectionTypes"/>.
+    /// </summary>
+    public static IReadOnlySet<IrCollectionKind> QuestionedClassesOf(
+        IReadOnlySet<string> questionedCollectionTypes
+    ) =>
+        questionedCollectionTypes
+            .Select(KindOfClrName)
+            .OfType<IrCollectionKind>()
+            .SelectMany(ClassesOf)
+            .ToHashSet();
+
+    private static string ClrNamespaceOf(IrCollectionKind kind) =>
+        kind switch
+        {
+            IrCollectionKind.ReadOnlyCollection => "System.Collections.ObjectModel",
+            IrCollectionKind.ConcurrentDictionary => "System.Collections.Concurrent",
+            IrCollectionKind.IImmutableList
+            or IrCollectionKind.IImmutableSet
+            or IrCollectionKind.IImmutableDictionary => "System.Collections.Immutable",
+            _ when IsImmutable(kind)
+                    || kind
+                        is IrCollectionKind.ImmutableListBuilder
+                            or IrCollectionKind.ImmutableArrayBuilder
+                            or IrCollectionKind.ImmutableHashSetBuilder
+                            or IrCollectionKind.ImmutableDictionaryBuilder =>
+                "System.Collections.Immutable",
+            _ => "System.Collections.Generic",
+        };
 }

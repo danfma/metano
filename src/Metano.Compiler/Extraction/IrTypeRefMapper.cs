@@ -714,9 +714,9 @@ public static class IrTypeRefMapper
     /// construction would not type-check; one that declares a parameterless
     /// constructor would run it, which C#'s zero value skips.
     /// </summary>
-    private static bool IsDefaultConstructible(
+    internal static bool IsDefaultConstructible(
         INamedTypeSymbol named,
-        Metano.Annotations.TargetLanguage? target
+        Metano.Annotations.TargetLanguage? target = null
     ) =>
         IsStructWithRuntimeClass(named, target)
         && named.InstanceConstructors.All(ctor => ctor.IsImplicitlyDeclared);
