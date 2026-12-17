@@ -75,7 +75,6 @@ public sealed class ReifiedTypeParameterAnalysis
         private readonly List<IMethodSymbol> _allMethods = [];
         private readonly List<INamedTypeSymbol> _allGenericTypes = [];
         private readonly HashSet<ISymbol> _unreifiableSites = new(SymbolEqualityComparer.Default);
-        private HashSet<IMethodSymbol>? _closedGroupMembers;
         private readonly Dictionary<
             INamedTypeSymbol,
             IReadOnlySet<ITypeParameterSymbol>
@@ -86,6 +85,12 @@ public sealed class ReifiedTypeParameterAnalysis
         private readonly HashSet<ITypeParameterSymbol> _newConstraintTriggers = new(
             SymbolEqualityComparer.Default
         );
+
+        private readonly Dictionary<IMethodSymbol, bool> _takesNoHiddenParameter = new(
+            SymbolEqualityComparer.Default
+        );
+
+        private HashSet<IMethodSymbol>? _closedGroupMembers;
 
         public Collector(Compilation compilation, bool assemblyWideTranspile, TargetLanguage target)
         {
@@ -410,7 +415,9 @@ public sealed class ReifiedTypeParameterAnalysis
                         break;
                     }
 
-                    case IdentifierNameSyntax
+                    // A method group, qualified or not: an unqualified generic one (Is<U>)
+                    // is a GenericNameSyntax, so every SimpleNameSyntax counts.
+                    case SimpleNameSyntax
                     or MemberAccessExpressionSyntax:
                     {
                         if (
@@ -504,9 +511,11 @@ public sealed class ReifiedTypeParameterAnalysis
             }
 
             // Local-function lowering must describe the runtime default, not merely its
-            // erased return type. Leave lambda-only legacy shapes alone.
+            // erased return type. Leave lambda-only legacy shapes alone. A generic local
+            // function's own type parameter has no descriptor to describe it with.
             if (
-                defaultType is ITypeParameterSymbol { IsReferenceType: false }
+                defaultType is ITypeParameterSymbol { IsReferenceType: false } parameter
+                && ReifiedSymbols.IsDescribable(parameter)
                 && IsInsideLocalFunction(node)
             )
                 RecordTypeTrigger(defaultType, owner, node.GetLocation(), isNewConstraint: false);
@@ -579,11 +588,14 @@ public sealed class ReifiedTypeParameterAnalysis
             && !CannotCarryHiddenParameter(method);
 
         /// <summary>
-        /// A static constructor, an operator, a conversion and the other unreifiable
-        /// methods take no hidden parameter.
+        /// A static constructor, a local function, an operator, a conversion and the
+        /// other unreifiable methods take no hidden parameter. A local function with no
+        /// type parameters of its own captures the enclosing method's; the ones a local
+        /// function declares are not <see cref="ReifiedSymbols.IsDescribable"/>.
         /// </summary>
         private bool CannotCarryHiddenParameter(IMethodSymbol method) =>
-            method.MethodKind is MethodKind.StaticConstructor || IsUnreifiableMethod(method, out _);
+            method.MethodKind is MethodKind.StaticConstructor or MethodKind.LocalFunction
+            || IsUnreifiableMethod(method, out _);
 
         /// <summary>
         /// Drops the zero-value triggers (#851) of a method that cannot carry a hidden
@@ -599,20 +611,60 @@ public sealed class ReifiedTypeParameterAnalysis
             );
 
         /// <summary>
-        /// Whether <paramref name="method"/> is reified only because a method it calls
-        /// spells a zero value (#851), yet cannot carry a hidden parameter: it passes
-        /// <c>UnknownType</c> on, and reports MS0001 where a runtime question would
-        /// report MS0054.
+        /// Whether <paramref name="method"/> is reified only for a zero value (#851), yet
+        /// cannot carry a hidden parameter: it passes <c>UnknownType</c> on, and reports
+        /// MS0001 where a runtime question would report MS0054.
         /// </summary>
         private bool IsClosedToZeroValueDescriptors(
             IMethodSymbol method,
-            Dictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByQuestions
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByQuestions
         )
         {
             if (reifiedByQuestions.TryGetValue(method, out var questioned) && questioned.Count > 0)
                 return false;
 
-            return CannotCarryHiddenParameter(method) || IsClosedByGroupOrExport(method);
+            return TakesNoHiddenParameter(method);
+        }
+
+        /// <summary>
+        /// Whether <paramref name="method"/> takes no hidden parameter for any reason:
+        /// its own kind (<see cref="CannotCarryHiddenParameter"/>), or its group or
+        /// export (<see cref="IsClosedByGroupOrExport"/>). Memoized: the propagation
+        /// asks at every call edge of every iteration.
+        /// </summary>
+        private bool TakesNoHiddenParameter(IMethodSymbol method)
+        {
+            if (_takesNoHiddenParameter.TryGetValue(method, out var known))
+                return known;
+
+            var takesNone = CannotCarryHiddenParameter(method) || IsClosedByGroupOrExport(method);
+
+            _takesNoHiddenParameter[method] = takesNone;
+
+            return takesNone;
+        }
+
+        /// <summary>
+        /// The type parameters of <paramref name="owner"/> that reach its callers: every
+        /// reified one, except that a method taking no hidden parameter takes no
+        /// descriptor for a zero value, so only its runtime questions reach them (#912).
+        /// <c>null</c> when none does.
+        /// </summary>
+        private HashSet<ITypeParameterSymbol>? TypeParametersReachingCallers(
+            ISymbol owner,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByOwner,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByQuestions
+        )
+        {
+            if (!reifiedByOwner.TryGetValue(owner, out var reified))
+                return null;
+
+            var reaching =
+                owner is IMethodSymbol method && TakesNoHiddenParameter(method)
+                    ? reifiedByQuestions.GetValueOrDefault(owner)
+                    : reified;
+
+            return reaching is { Count: > 0 } ? reaching : null;
         }
 
         /// <summary>
@@ -717,6 +769,28 @@ public sealed class ReifiedTypeParameterAnalysis
                     method.Locations.FirstOrDefault() ?? Location.None
                 )
             );
+
+        /// <summary>
+        /// Reports the local functions reified only for a zero value they cannot take.
+        /// They are not in <see cref="_allMethods"/>, so the method loop never reaches
+        /// them.
+        /// </summary>
+        private void ReportUnpassedZeroValuesOfLocalFunctions(
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByOwner,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByQuestions,
+            List<MetanoDiagnostic> diagnostics
+        )
+        {
+            var closedLocalFunctions = reifiedByOwner
+                .Keys.OfType<IMethodSymbol>()
+                .Where(method =>
+                    method.MethodKind is MethodKind.LocalFunction
+                    && IsClosedToZeroValueDescriptors(method, reifiedByQuestions)
+                );
+
+            foreach (var localFunction in closedLocalFunctions)
+                ReportUnpassedZeroValueDescriptors(localFunction, diagnostics);
+        }
 
         private bool IsExportedFromPackage(IMethodSymbol method) =>
             _isEmitPackage
@@ -907,15 +981,66 @@ public sealed class ReifiedTypeParameterAnalysis
         }
 
         /// <summary>
+        /// <see cref="Propagate"/> over the runtime questions alone, then over every
+        /// trigger <paramref name="seeds"/> keeps.
+        /// </summary>
+        private ReifiedOwners PropagateQuestionsThenZeroValues(
+            Func<TriggerSite, bool> seeds,
+            IReadOnlySet<IMethodSymbol> selfTyped
+        )
+        {
+            var byQuestions = Propagate(seeds, selfTyped, reifiedByQuestions: null);
+
+            var byOwner = _triggers.Any(trigger => trigger.IsZeroValue)
+                ? Propagate(seeds, selfTyped, byQuestions)
+                : byQuestions;
+
+            return new ReifiedOwners(byOwner, byQuestions);
+        }
+
+        /// <summary>
+        /// <see cref="TypeParametersReachingCallers"/> of every owner that has any: the
+        /// view of a caller, where a method reified only for a zero value it cannot take
+        /// is not reified.
+        /// </summary>
+        private Dictionary<ISymbol, HashSet<ITypeParameterSymbol>> ReifiedReachingCallers(
+            ReifiedOwners reified
+        )
+        {
+            var reachingByOwner = new Dictionary<ISymbol, HashSet<ITypeParameterSymbol>>(
+                SymbolEqualityComparer.Default
+            );
+
+            foreach (var owner in reified.ByOwner.Keys)
+            {
+                var reaching = TypeParametersReachingCallers(
+                    owner,
+                    reified.ByOwner,
+                    reified.ByQuestions
+                );
+
+                if (reaching is not null)
+                    reachingByOwner[owner] = reaching;
+            }
+
+            return reachingByOwner;
+        }
+
+        /// <summary>
         /// The reified type parameters of each owner: the parameters
         /// <paramref name="seeds"/> keeps among the direct triggers, propagated over
         /// override/interface groups, derived class chains, calls and generic object
         /// creations to a fixpoint. A call to a member of <paramref name="selfTyped"/>
-        /// propagates nothing: its self parameter is the receiver class (FR-113).
+        /// propagates nothing: its self parameter is the receiver class (FR-113). Any other
+        /// call propagates what reaches the caller
+        /// (<see cref="TypeParametersReachingCallers"/>), judged against
+        /// <paramref name="reifiedByQuestions"/>. A <c>null</c> one computes that result:
+        /// the run keeps the questions alone, and judges against itself.
         /// </summary>
         private Dictionary<ISymbol, HashSet<ITypeParameterSymbol>> Propagate(
             Func<TriggerSite, bool> seeds,
-            IReadOnlySet<IMethodSymbol> selfTyped
+            IReadOnlySet<IMethodSymbol> selfTyped,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>>? reifiedByQuestions
         )
         {
             var reifiedByOwner = new Dictionary<ISymbol, HashSet<ITypeParameterSymbol>>(
@@ -936,8 +1061,11 @@ public sealed class ReifiedTypeParameterAnalysis
                 return set.Add(tp);
             }
 
+            bool Seeds(TriggerSite trigger) =>
+                seeds(trigger) && (reifiedByQuestions is not null || !trigger.IsZeroValue);
+
             // Seed from direct triggers.
-            foreach (var trigger in _triggers.Where(seeds))
+            foreach (var trigger in _triggers.Where(Seeds))
                 Mark(trigger.Owner, trigger.TypeParameter);
 
             // Fixpoint propagation.
@@ -1033,62 +1161,32 @@ public sealed class ReifiedTypeParameterAnalysis
                         continue;
                     }
 
-                    if (
-                        selfTyped.Contains(calleeDef)
-                        || !reifiedByOwner.TryGetValue(calleeDef, out var calleeSet)
-                        || calleeSet.Count == 0
-                    )
+                    if (selfTyped.Contains(calleeDef))
                     {
                         continue;
                     }
 
-                    // Check method type parameters.
-                    for (
-                        var i = 0;
-                        i < calleeDef.TypeParameters.Length && i < call.Callee.TypeArguments.Length;
-                        i++
+                    var calleeSet = TypeParametersReachingCallers(
+                        calleeDef,
+                        reifiedByOwner,
+                        reifiedByQuestions ?? reifiedByOwner
+                    );
+
+                    if (calleeSet is null)
+                    {
+                        continue;
+                    }
+
+                    foreach (
+                        var argument in ReifiedSymbols.ArgumentsBoundTo(call.Callee, calleeSet)
                     )
                     {
-                        if (!calleeSet.Contains(calleeDef.TypeParameters[i]))
-                            continue;
-
-                        foreach (
-                            var tp in ReifiedSymbols.CollectTypeParameters(
-                                call.Callee.TypeArguments[i]
-                            )
-                        )
+                        foreach (var tp in ReifiedSymbols.CollectTypeParameters(argument))
                         {
                             var owner = ResolveTypeParameterOwner(tp, call.Caller);
 
                             if (Mark(owner, tp))
                                 changed = true;
-                        }
-                    }
-
-                    // Check static method using containing generic class's type parameters.
-                    if (calleeDef.IsStatic && call.Callee.ContainingType.IsGenericType)
-                    {
-                        var containingDef = calleeDef.ContainingType.OriginalDefinition;
-                        var containingArgs = call.Callee.ContainingType.TypeArguments;
-
-                        for (
-                            var i = 0;
-                            i < containingDef.TypeParameters.Length && i < containingArgs.Length;
-                            i++
-                        )
-                        {
-                            if (!calleeSet.Contains(containingDef.TypeParameters[i]))
-                                continue;
-
-                            foreach (
-                                var tp in ReifiedSymbols.CollectTypeParameters(containingArgs[i])
-                            )
-                            {
-                                var owner = ResolveTypeParameterOwner(tp, call.Caller);
-
-                                if (Mark(owner, tp))
-                                    changed = true;
-                            }
                         }
                     }
                 }
@@ -1151,18 +1249,16 @@ public sealed class ReifiedTypeParameterAnalysis
                 _target
             );
 
-            var initial = Propagate(_ => true, NoSelfTypedMembers);
-            var (selfTyped, forwarders) = classifier.Classify(initial);
+            var initial = PropagateQuestionsThenZeroValues(_ => true, NoSelfTypedMembers);
+            var (selfTyped, forwarders) = classifier.Classify(ReifiedReachingCallers(initial));
 
             bool OutsideSelfTyped(TriggerSite trigger) =>
                 trigger.Owner is not IMethodSymbol owner || !selfTyped.Contains(owner);
 
-            var reifiedByOwner =
-                selfTyped.Count > 0 ? Propagate(OutsideSelfTyped, selfTyped) : initial;
-
-            var reifiedByQuestions = _triggers.Any(trigger => trigger.IsZeroValue)
-                ? Propagate(trigger => !trigger.IsZeroValue && OutsideSelfTyped(trigger), selfTyped)
-                : reifiedByOwner;
+            var (reifiedByOwner, reifiedByQuestions) =
+                selfTyped.Count > 0
+                    ? PropagateQuestionsThenZeroValues(OutsideSelfTyped, selfTyped)
+                    : initial;
 
             // Build final IR descriptors for reified methods and classes, and validate diagnostics.
             var reifiedMethodParams = new Dictionary<
@@ -1356,6 +1452,12 @@ public sealed class ReifiedTypeParameterAnalysis
                     );
                 }
             }
+
+            ReportUnpassedZeroValuesOfLocalFunctions(
+                reifiedByOwner,
+                reifiedByQuestions,
+                diagnostics
+            );
 
             // Check static fields/properties on generic classes that cannot carry hidden params.
             foreach (var trigger in _triggers)
@@ -1636,7 +1738,7 @@ public sealed class ReifiedTypeParameterAnalysis
         }
 
         private void ValidateNewConstraintCallSites(
-            Dictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByOwner,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> reifiedByOwner,
             List<MetanoDiagnostic> diagnostics
         )
         {
@@ -1883,6 +1985,11 @@ public sealed class ReifiedTypeParameterAnalysis
         }
 
         private sealed record DerivedEdge(INamedTypeSymbol DerivedType, INamedTypeSymbol BaseType);
+
+        private sealed record ReifiedOwners(
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> ByOwner,
+            IReadOnlyDictionary<ISymbol, HashSet<ITypeParameterSymbol>> ByQuestions
+        );
     }
 }
 
