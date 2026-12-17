@@ -73,15 +73,12 @@ public sealed class ModuleVariableValidator(
         var moduleShapedTypes = transpilableTypes
             .Where(type => type.DeclaresModuleVariables(TargetLanguage.TypeScript))
             .ToList();
+
         var exporters = new Dictionary<(string Namespace, string Name), INamedTypeSymbol>();
 
         foreach (var type in moduleShapedTypes)
         {
-            var functions = type.GetMembers()
-                .OfType<IMethodSymbol>()
-                .Where(method => method.IsExportedModuleFunction(TargetLanguage.TypeScript));
-
-            foreach (var function in functions)
+            foreach (var function in ExportedFunctionsOf(type))
             {
                 exporters.TryAdd(
                     BarrelKey(type, IrToTsNamingPolicy.ToFunctionName(function)),
@@ -102,6 +99,24 @@ public sealed class ModuleVariableValidator(
             }
         }
     }
+
+    /// <summary>
+    /// The methods of <paramref name="type"/> the barrel re-exports under a name a
+    /// module variable can take: its own module functions and the methods of its
+    /// C# 14 extension blocks. A block's accessor and operator helpers carry a
+    /// <c>$</c> or <c>__</c> name no C# field has.
+    /// </summary>
+    private static IEnumerable<IMethodSymbol> ExportedFunctionsOf(INamedTypeSymbol type) =>
+        type.GetMembers()
+            .OfType<IMethodSymbol>()
+            .Where(method => method.IsExportedModuleFunction(TargetLanguage.TypeScript))
+            .Concat(
+                type.ExtensionBlockMembers().OfType<IMethodSymbol>().Where(IsExportedBlockMethod)
+            );
+
+    private static bool IsExportedBlockMethod(IMethodSymbol method) =>
+        method.MethodKind is MethodKind.Ordinary
+        && method.IsExportedExtensionBlockMember(TargetLanguage.TypeScript);
 
     private void RejectBarrelClash(
         Dictionary<(string Namespace, string Name), INamedTypeSymbol> exporters,
@@ -230,8 +245,7 @@ public sealed class ModuleVariableValidator(
         var shadow = model
             .LookupSymbols(identifier.SpanStart)
             .FirstOrDefault(candidate =>
-                IsLocalBinding(candidate)
-                && IrToTsNamingPolicy.ToLocalName(candidate.Name) == emittedName
+                ShadowsInOutput(model, identifier, candidate, emittedName)
             );
 
         if (shadow is null)
@@ -247,6 +261,35 @@ public sealed class ModuleVariableValidator(
             identifier.GetLocation()
         );
     }
+
+    /// <summary>
+    /// Whether the emitted code binds <paramref name="candidate"/> under
+    /// <paramref name="emittedName"/> where <paramref name="read"/> is.
+    /// </summary>
+    private static bool ShadowsInOutput(
+        SemanticModel model,
+        SyntaxNode read,
+        ISymbol candidate,
+        string emittedName
+    ) =>
+        IsLocalBinding(candidate)
+        && IrToTsNamingPolicy.ToLocalName(candidate.Name) == emittedName
+        && !IsUnemittedReceiver(model, read, candidate);
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/> is the receiver of an extension
+    /// block seen from one of its static members, whose function takes no
+    /// receiver: C# keeps the name in scope there, the output does not. The
+    /// block member decides, not a lambda or local function inside it.
+    /// </summary>
+    private static bool IsUnemittedReceiver(
+        SemanticModel model,
+        SyntaxNode read,
+        ISymbol candidate
+    ) =>
+        candidate is IParameterSymbol { ContainingSymbol: INamedTypeSymbol { IsExtension: true } }
+        && read.FirstAncestorOrSelf<MemberDeclarationSyntax>() is { } member
+        && model.GetDeclaredSymbol(member) is { IsStatic: true };
 
     /// <summary>
     /// A module variable assigned outside its declaring file. The write is
@@ -375,13 +418,14 @@ public sealed class ModuleVariableValidator(
     }
 
     /// <summary>
-    /// The syntax of each emitted member of <paramref name="type"/>: its fields,
-    /// properties, methods and constructors, without accessors (covered by their
-    /// property), nested types (validated as types of their own) and
-    /// <c>[Ignore]</c>d members.
+    /// The syntax of each emitted member of <paramref name="type"/> and of its
+    /// extension blocks: its fields, properties, methods and constructors,
+    /// without accessors (covered by their property), nested types (validated as
+    /// types of their own) and <c>[Ignore]</c>d members.
     /// </summary>
     private static IEnumerable<SyntaxNode> MemberSyntaxRoots(INamedTypeSymbol type) =>
         type.GetMembers()
+            .Concat(type.ExtensionBlockMembers())
             .Where(member =>
                 !member.IsImplicitlyDeclared
                 && member is not INamedTypeSymbol

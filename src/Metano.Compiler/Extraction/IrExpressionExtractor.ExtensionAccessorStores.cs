@@ -32,14 +32,18 @@ public sealed partial class IrExpressionExtractor
         var emittedSetterName = ResolvePropertySetterEmittedName(property);
         var isValueUsed = !IsValueUnused(assign);
 
-        IrExpression Accessor(string name, string? emittedName, IReadOnlyList<IrExpression> args) =>
-            BuildExtensionHelperCall(
+        IrExpression Accessor(string name, string? emittedName, IReadOnlyList<IrExpression> args)
+        {
+            var call = BuildExtensionHelperCall(
                 lowering.HelperContainer,
                 name,
                 emittedName,
                 args.Select(arg => new IrArgument(arg)).ToList(),
                 typeArguments: null
             );
+
+            return lowering.IsStatic ? StatingBlockTypeArguments(call, property) : call;
+        }
 
         IrExpression Store(IReadOnlyList<IrExpression> receiver) =>
             BuildExtensionAccessorStore(

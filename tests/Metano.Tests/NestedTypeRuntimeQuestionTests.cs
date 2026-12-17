@@ -195,12 +195,12 @@ public class NestedTypeRuntimeQuestionTests
     }
 
     /// <summary>
-    /// The targets emit only an extension block's public members, so unsupported
-    /// reflection in a private or internal one reports no <c>MS0049</c>, while the
-    /// public one beside them still does.
+    /// The targets emit an extension block's members of any accessibility (#805),
+    /// so unsupported reflection in a private or internal one reports
+    /// <c>MS0049</c> as in the public one beside them.
     /// </summary>
     [Test]
-    public async Task NonPublicExtensionBlockMember_ReportsNoUnsupportedReflection()
+    public async Task NonPublicExtensionBlockMember_ReportsUnsupportedReflection()
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -226,8 +226,10 @@ public class NestedTypeRuntimeQuestionTests
             .Where(d => d.Code == DiagnosticCodes.UnsupportedReflection)
             .ToList();
 
-        await Assert.That(unsupported).Count().IsEqualTo(1);
-        await Assert.That(unsupported[0].Message).Contains("List");
+        await Assert.That(unsupported).Count().IsEqualTo(3);
+        await Assert.That(unsupported.Any(d => d.Message.Contains("Dictionary"))).IsTrue();
+        await Assert.That(unsupported.Any(d => d.Message.Contains("HashSet"))).IsTrue();
+        await Assert.That(unsupported.Any(d => d.Message.Contains("List"))).IsTrue();
     }
 
     /// <summary>

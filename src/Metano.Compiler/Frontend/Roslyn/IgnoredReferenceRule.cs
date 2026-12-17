@@ -43,7 +43,7 @@ internal sealed class IgnoredReferenceRule(
 
     private void ReportMember(ISymbol member, Location location)
     {
-        var owner = member.ContainingType?.Name ?? "<global>";
+        var owner = member.DeclaringClass()?.Name ?? "<global>";
 
         _diagnostics.Add(
             new MetanoDiagnostic(

@@ -230,9 +230,7 @@ public sealed class TypeScriptTransformContext(
                 );
                 break;
 
-            case INamedTypeSymbol nested
-                when string.IsNullOrEmpty(nested.Name)
-                    && nested.ContainingType is { IsStatic: true }:
+            case INamedTypeSymbol { IsExtension: true } nested:
                 foreach (var nestedMember in nested.GetMembers())
                     RegisterExtensionBlockMember(
                         nestedMember,
@@ -253,11 +251,13 @@ public sealed class TypeScriptTransformContext(
         Action<MetanoDiagnostic> reportDiagnostic
     )
     {
+        // Only what other files can import.
+        if (!member.IsExportedExtensionBlockMember(TargetLanguage.TypeScript))
+            return;
+
         switch (member)
         {
-            case IMethodSymbol method
-                when method.MethodKind is MethodKind.Ordinary
-                    && method.DeclaredAccessibility == Accessibility.Public:
+            case IMethodSymbol { MethodKind: MethodKind.Ordinary } method:
                 Register(
                     IrToTsNamingPolicy.ToFunctionName(method),
                     method,
@@ -284,7 +284,7 @@ public sealed class TypeScriptTransformContext(
             // (`IrExtensionConventions.AccessorBaseName`: the `[IndexerName]`
             // override when present, default `Item`), so the registry keys
             // agree with the helper names emitted by `IrModuleFunctionExtractor`.
-            case IPropertySymbol prop when prop.DeclaredAccessibility == Accessibility.Public:
+            case IPropertySymbol prop:
                 Register(
                     ResolvePropertyHelperName(prop),
                     prop,
@@ -310,15 +310,9 @@ public sealed class TypeScriptTransformContext(
         }
     }
 
-    /// <summary>
-    /// The static class a registered member belongs to, named for a
-    /// diagnostic: an extension-block member's block is unnamed, so it is
-    /// named by the class that holds the block.
-    /// </summary>
+    /// <summary>The class a registered member belongs to, named for a diagnostic.</summary>
     private static string OwnerNameOf(ISymbol member) =>
-        member.IsExtensionBlockMember()
-            ? member.ContainingType.ContainingType.Name
-            : member.ContainingType?.Name ?? "<global>";
+        member.DeclaringClass()?.Name ?? "<global>";
 
     /// <summary>
     /// The module function name of an extension operator the TypeScript

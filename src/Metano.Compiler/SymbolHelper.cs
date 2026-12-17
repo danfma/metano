@@ -955,9 +955,7 @@ public static partial class SymbolHelper
             .Where(method => method is { IsExtensionMethod: true, MethodKind: MethodKind.Ordinary })
             .Cast<ISymbol>()
             .Concat(
-                type.GetTypeMembers()
-                    .Where(block => block.TypeKind == TypeKind.Extension)
-                    .SelectMany(block => block.GetMembers())
+                type.ExtensionBlockMembers()
                     .Where(member =>
                         member
                             is IMethodSymbol
@@ -970,6 +968,51 @@ public static partial class SymbolHelper
                     )
             )
             .ToList();
+
+    /// <summary>
+    /// The members declared inside the C# 14 <c>extension</c> blocks of
+    /// <paramref name="type"/>, which Roslyn holds on the blocks' own types.
+    /// </summary>
+    public static IEnumerable<ISymbol> ExtensionBlockMembers(this INamedTypeSymbol type) =>
+        type.GetTypeMembers()
+            .Where(block => block.IsExtension)
+            .SelectMany(block => block.GetMembers());
+
+    /// <summary>
+    /// Whether a target emits this member of an extension block: any one that is
+    /// not <c>[Ignore]</c>d, of any accessibility. An accessor is judged by its
+    /// property or indexer. Whether an operator is lowered at all is <see
+    /// cref="IsLoweredExtensionBlockMember"/>'s question.
+    /// </summary>
+    public static bool IsEmittedExtensionBlockMember(this ISymbol member, TargetLanguage? target) =>
+        !HasIgnore((member as IMethodSymbol)?.AssociatedSymbol ?? member, target);
+
+    /// <summary>
+    /// Whether an extension-block member becomes module functions: an emitted one
+    /// (<see cref="IsEmittedExtensionBlockMember"/>) that, if it is an operator,
+    /// <see cref="Extraction.ExtensionOperators"/> lowers. That depends on whether
+    /// the block's class is emitted, so the walk that computes reachability cannot
+    /// ask it.
+    /// </summary>
+    public static bool IsLoweredExtensionBlockMember(this ISymbol member, TargetLanguage? target) =>
+        member.IsEmittedExtensionBlockMember(target)
+        && (
+            member is not IMethodSymbol method
+            || Extraction.ExtensionOperators.ContainerOf(method) is not { } container
+            || Extraction.ExtensionOperators.UnsupportedReasonOf(method, container, target) is null
+        );
+
+    /// <summary>
+    /// Whether other files may import an emitted extension-block member (<see
+    /// cref="IsEmittedExtensionBlockMember"/>): any one but a private one, which
+    /// stays local to its module.
+    /// </summary>
+    public static bool IsExportedExtensionBlockMember(
+        this ISymbol member,
+        TargetLanguage? target
+    ) =>
+        member.DeclaredAccessibility is not Accessibility.Private
+        && member.IsEmittedExtensionBlockMember(target);
 
     /// <summary>
     /// Whether the method is one module function a target emits (spec 013
@@ -1040,6 +1083,16 @@ public static partial class SymbolHelper
     /// </summary>
     public static bool IsExtensionBlockMember(this ISymbol member) =>
         member.ContainingType is { Name: "", ContainingType.IsStatic: true };
+
+    /// <summary>
+    /// The class that declares <paramref name="member"/>: for a member of an
+    /// <c>extension</c> block, whose own type has no name, the class that holds
+    /// the block.
+    /// </summary>
+    public static INamedTypeSymbol? DeclaringClass(this ISymbol member) =>
+        member.IsExtensionBlockMember()
+            ? member.ContainingType.ContainingType
+            : member.ContainingType;
 
     /// <summary>
     /// Reads <c>[StrictUnionGuard]</c> from the

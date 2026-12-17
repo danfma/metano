@@ -216,123 +216,107 @@ public static class IrModuleFunctionExtractor
 
         foreach (var member in members)
         {
-            switch (member)
-            {
-                case MethodDeclarationSyntax methodSyntax:
-                    var methodSymbol = model.GetDeclaredSymbol(methodSyntax) as IMethodSymbol;
-                    if (methodSymbol is null)
-                        continue;
-                    if (methodSymbol.DeclaredAccessibility != Accessibility.Public)
-                        continue;
+            var symbol = model.GetDeclaredSymbol(member);
 
-                    // Static extension members ignore the receiver entirely —
-                    // emit them as plain module functions so call sites can
-                    // dispatch via `Type.Member(args)` without a phantom
-                    // first argument.
-                    if (methodSymbol.IsStatic)
+            if (symbol is null || !symbol.IsEmittedExtensionBlockMember(context.Target))
+                continue;
+
+            if (symbol is IPropertySymbol { IsIndexer: true } indexer)
+                ReportUnnamedSiblingIndexer(indexer, context);
+
+            // A member of any accessibility is emitted, as for a classic
+            // `this T` extension: a private one stays local to the module of
+            // the members that call it.
+            var visibility = IrVisibilityMapper.Map(symbol.DeclaredAccessibility);
+            var typeParameters = BlockMemberTypeParameters(symbol, context);
+            var functions = ExtensionBlockMemberFunctions(member, symbol, receiver, model, context);
+
+            acc.AddRange(
+                functions.Select(function =>
+                    function with
                     {
-                        acc.Add(ConvertStaticExtensionMethod(methodSymbol, context));
+                        Visibility = visibility,
+                        TypeParameters = typeParameters,
                     }
-                    else
-                    {
-                        acc.Add(ConvertExtensionMethod(methodSymbol, receiver, context));
-                    }
-                    break;
-
-                case PropertyDeclarationSyntax propSyntax:
-                    var propSymbol = model.GetDeclaredSymbol(propSyntax) as IPropertySymbol;
-                    if (propSymbol is null)
-                        continue;
-                    if (propSymbol.DeclaredAccessibility != Accessibility.Public)
-                        continue;
-
-                    if (propSymbol.IsStatic)
-                    {
-                        var staticGetterFn = ConvertStaticExtensionProperty(
-                            propSymbol,
-                            propSyntax,
-                            model,
-                            context
-                        );
-
-                        if (staticGetterFn is not null)
-                            acc.Add(staticGetterFn);
-
-                        var staticSetterFn = ConvertStaticExtensionPropertySetter(
-                            propSymbol,
-                            propSyntax,
-                            model,
-                            context
-                        );
-
-                        if (staticSetterFn is not null)
-                            acc.Add(staticSetterFn);
-
-                        break;
-                    }
-
-                    var propFn = ConvertExtensionProperty(
-                        propSymbol,
-                        propSyntax,
-                        receiver,
-                        model,
-                        context
-                    );
-
-                    if (propFn is not null)
-                        acc.Add(propFn);
-
-                    var setterFn = ConvertExtensionPropertySetter(
-                        propSymbol,
-                        propSyntax,
-                        receiver,
-                        model,
-                        context
-                    );
-
-                    if (setterFn is not null)
-                        acc.Add(setterFn);
-
-                    break;
-
-                case OperatorDeclarationSyntax
-                or ConversionOperatorDeclarationSyntax:
-                    if (ExtensionOperatorOf(member, model, context) is { } operatorFn)
-                        acc.Add(operatorFn);
-
-                    break;
-
-                case IndexerDeclarationSyntax indexerSyntax:
-                    var indexerSymbol = model.GetDeclaredSymbol(indexerSyntax) as IPropertySymbol;
-                    if (indexerSymbol is null)
-                        continue;
-                    if (indexerSymbol.DeclaredAccessibility != Accessibility.Public)
-                        continue;
-
-                    ReportUnnamedSiblingIndexer(indexerSymbol, context);
-
-                    var indexerGetter = ConvertExtensionIndexerGetter(
-                        indexerSymbol,
-                        indexerSyntax,
-                        receiver,
-                        model,
-                        context
-                    );
-                    if (indexerGetter is not null)
-                        acc.Add(indexerGetter);
-                    var indexerSetter = ConvertExtensionIndexerSetter(
-                        indexerSymbol,
-                        indexerSyntax,
-                        receiver,
-                        model,
-                        context
-                    );
-                    if (indexerSetter is not null)
-                        acc.Add(indexerSetter);
-                    break;
-            }
+                )
+            );
         }
     }
+
+    /// <summary>
+    /// A generic block (<c>extension&lt;T&gt;(Box&lt;T&gt;)</c>) declares its type
+    /// parameters on the block, which every lifted function declares before the
+    /// member's own.
+    /// </summary>
+    private static IReadOnlyList<IrTypeParameter>? BlockMemberTypeParameters(
+        ISymbol member,
+        IrExtractionContext context
+    ) =>
+        IrTypeParameterExtractor.ExtractAll(
+            [
+                .. member.ContainingType.TypeParameters,
+                .. (member as IMethodSymbol)?.TypeParameters ?? [],
+            ],
+            context.OriginResolver
+        );
+
+    /// <summary>
+    /// The module functions one member of an extension block becomes: none, one,
+    /// or the get and set helpers of a property or indexer.
+    /// </summary>
+    private static IEnumerable<IrModuleFunction> ExtensionBlockMemberFunctions(
+        MemberDeclarationSyntax member,
+        ISymbol symbol,
+        IrParameter receiver,
+        SemanticModel model,
+        IrExtractionContext context
+    )
+    {
+        switch (member)
+        {
+            // Static extension members ignore the receiver entirely — emit
+            // them as plain module functions so call sites can dispatch via
+            // `Type.Member(args)` without a phantom first argument.
+            case MethodDeclarationSyntax when symbol is IMethodSymbol { IsStatic: true } method:
+                return Present(ConvertStaticExtensionMethod(method, context));
+
+            case MethodDeclarationSyntax when symbol is IMethodSymbol method:
+                return Present(ConvertExtensionMethod(method, receiver, context));
+
+            case PropertyDeclarationSyntax syntax
+                when symbol is IPropertySymbol { IsStatic: true } property:
+                return Present(
+                    ConvertStaticExtensionProperty(property, syntax, model, context),
+                    ConvertStaticExtensionPropertySetter(property, syntax, model, context)
+                );
+
+            case PropertyDeclarationSyntax syntax when symbol is IPropertySymbol property:
+                return Present(
+                    ConvertExtensionProperty(property, syntax, receiver, model, context),
+                    ConvertExtensionPropertySetter(property, syntax, receiver, model, context)
+                );
+
+            case OperatorDeclarationSyntax
+            or ConversionOperatorDeclarationSyntax:
+                return Present(ExtensionOperatorOf(member, model, context));
+
+            case IndexerDeclarationSyntax syntax when symbol is IPropertySymbol indexer:
+                return Present(
+                    ConvertExtensionIndexerGetter(indexer, syntax, receiver, model, context),
+                    ConvertExtensionIndexerSetter(indexer, syntax, receiver, model, context)
+                );
+
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>
+    /// The functions among <paramref name="functions"/>: an accessor without a
+    /// body and an unsupported operator lower to none.
+    /// </summary>
+    private static IEnumerable<IrModuleFunction> Present(params IrModuleFunction?[] functions) =>
+        functions.OfType<IrModuleFunction>();
 
     /// <summary>
     /// Reports <c>MS0001</c> at an extension indexer that shares its metadata
@@ -347,7 +331,7 @@ public static class IrModuleFunctionExtractor
     )
     {
         if (
-            !IrExtensionConventions.SiblingIndexersOf(indexer).Any()
+            !IrExtensionConventions.SiblingIndexersOf(indexer, context.Target).Any()
             || IrExtensionConventions.PinnedIndexerSuffix(indexer, context.Target) is not null
         )
             return;
@@ -430,7 +414,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: IrTypeRefMapper.Map(indexer.Type, originResolver),
             Body: body,
             Semantics: GetterSemanticsOf(accessor),
-            TypeParameters: null,
             Attributes: IndexerHelperAttributes(indexer, context)
         );
     }
@@ -488,7 +471,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: new IrPrimitiveTypeRef(IrPrimitive.Void),
             Body: body,
             Semantics: new IrMethodSemantics(IsExtension: true),
-            TypeParameters: null,
             Attributes: IndexerHelperAttributes(indexer, context)
         );
     }
@@ -541,13 +523,6 @@ public static class IrModuleFunctionExtractor
             OperatorKind: null
         );
 
-        // A generic block (`extension<T>(T[] items)`) declares its type
-        // parameters on the block, which the lifted function declares first.
-        var typeParameters = IrTypeParameterExtractor.ExtractAll(
-            [.. method.ContainingType.TypeParameters, .. method.TypeParameters],
-            originResolver
-        );
-
         var body = TryExtractBody(method, context, localNames);
         var claim = DispatchedMethodCalls.ClaimOf(method, context);
 
@@ -557,7 +532,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: returnType,
             Body: body,
             Semantics: semantics,
-            TypeParameters: typeParameters,
             Attributes: IrAttributeExtractor.Extract(method)
         )
         {
@@ -590,7 +564,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: IrTypeRefMapper.Map(prop.Type, originResolver),
             Body: body,
             Semantics: GetterSemanticsOf(accessor),
-            TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
     }
@@ -645,7 +618,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: new IrPrimitiveTypeRef(IrPrimitive.Void),
             Body: body,
             Semantics: new IrMethodSemantics(IsExtension: true),
-            TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
     }
@@ -702,11 +674,6 @@ public static class IrModuleFunctionExtractor
             OperatorKind: null
         );
 
-        var typeParameters = IrTypeParameterExtractor.ExtractAll(
-            method.TypeParameters,
-            originResolver
-        );
-
         var body = TryExtractBody(method, context, localNames);
 
         return new IrModuleFunction(
@@ -715,7 +682,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: returnType,
             Body: body,
             Semantics: semantics,
-            TypeParameters: typeParameters,
             Attributes: IrAttributeExtractor.Extract(method)
         );
     }
@@ -725,8 +691,7 @@ public static class IrModuleFunctionExtractor
     /// <c>extension</c> block (#761): a static function the target names
     /// after its operator kind and its block's receiver, whose
     /// parameters are the operator's (the block's receiver is one of them
-    /// already) and whose type parameters are the block's and the
-    /// operator's. An operator <see cref="ExtensionOperators"/> does not lower
+    /// already). An operator <see cref="ExtensionOperators"/> does not lower
     /// reports <c>MS0001</c> here and at each application; an <c>[Ignore]</c>d
     /// one only at each application. A target that
     /// keeps user operators as the source wrote them
@@ -743,7 +708,6 @@ public static class IrModuleFunctionExtractor
             context.KeepsUserOperatorSourceForms
             || model.GetDeclaredSymbol(syntax) is not IMethodSymbol method
             || ExtensionOperators.ContainerOf(method) is not { } container
-            || SymbolHelper.HasIgnore(method, context.Target)
         )
             return null;
 
@@ -771,10 +735,6 @@ public static class IrModuleFunctionExtractor
                 IsOperator = true,
                 OperatorKind = IrMethodExtractor.OperatorKindOf(method),
             },
-            TypeParameters = IrTypeParameterExtractor.ExtractAll(
-                [.. method.ContainingType.TypeParameters, .. method.TypeParameters],
-                context.OriginResolver
-            ),
             OperatorReceiver = IrTypeRefMapper.Map(
                 ExtensionOperators.ReceiverOf(method),
                 context.OriginResolver,
@@ -815,7 +775,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: IrTypeRefMapper.Map(prop.Type, originResolver),
             Body: body,
             Semantics: GetterSemanticsOf(getter),
-            TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
     }
@@ -865,7 +824,6 @@ public static class IrModuleFunctionExtractor
             ReturnType: new IrPrimitiveTypeRef(IrPrimitive.Void),
             Body: body,
             Semantics: new IrMethodSemantics(IsExtension: true),
-            TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
     }

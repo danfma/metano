@@ -113,32 +113,7 @@ internal sealed class RuntimeQuestionScanner
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(member)
-        && (!member.IsExtensionBlockMember() || IsEmittedExtensionBlockMember(member));
-
-    /// <summary>
-    /// An extension-block member the targets emit, as
-    /// <see cref="IrModuleFunctionExtractor"/> decides it. It is public, judged by
-    /// the property or indexer for an accessor, since the targets emit both
-    /// accessors of a public one. An operator must also be one
-    /// <see cref="ExtensionOperators"/> lowers.
-    /// </summary>
-    private bool IsEmittedExtensionBlockMember(ISymbol member)
-    {
-        var accessibilitySource = (member as IMethodSymbol)?.AssociatedSymbol ?? member;
-
-        if (accessibilitySource.DeclaredAccessibility != Accessibility.Public)
-            return false;
-
-        return member is not IMethodSymbol method || IsLoweredUnlessOperator(method);
-    }
-
-    /// <summary>
-    /// An extension-block method that is not an operator, or an operator
-    /// <see cref="ExtensionOperators"/> lowers.
-    /// </summary>
-    private bool IsLoweredUnlessOperator(IMethodSymbol method) =>
-        ExtensionOperators.ContainerOf(method) is not { } container
-        || ExtensionOperators.UnsupportedReasonOf(method, container, _target) is null;
+        && (!member.IsExtensionBlockMember() || member.IsLoweredExtensionBlockMember(_target));
 
     private void ScanType(INamedTypeSymbol type)
     {
