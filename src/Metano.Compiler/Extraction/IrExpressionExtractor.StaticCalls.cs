@@ -30,11 +30,9 @@ public sealed partial class IrExpressionExtractor
     {
         var method = _semantic.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
 
-        var expression = WithSelfType(
-            ExtractInvocationUnannotatedCore(invocation),
-            method,
-            invocation
-        );
+        var extracted = ExtractInvocationUnannotatedCore(invocation);
+        var withTextOption = WithConstantTextOption(extracted, method, invocation);
+        var expression = WithSelfType(withTextOption, method, invocation);
 
         var boundCall = BoundStaticCallOf(method);
 

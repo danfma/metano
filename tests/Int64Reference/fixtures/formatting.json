@@ -38,7 +38,9 @@
     "ConvertToSingle": {"parameters":["UInt64"],"returns":"Single"},
     "ConvertToBoolean": {"parameters":["Int64"],"returns":"Boolean"},
     "ConvertFromDecimal": {"parameters":["Decimal"],"returns":"Int64"},
-    "ConvertUnsignedFromDecimal": {"parameters":["Decimal"],"returns":"UInt64"}
+    "ConvertUnsignedFromDecimal": {"parameters":["Decimal"],"returns":"UInt64"},
+    "ConvertToDecimal": {"parameters":["Int64"],"returns":"Decimal"},
+    "ConvertUnsignedToDecimal": {"parameters":["UInt64"],"returns":"Decimal"}
   },
   "cases": [
     {"case":"Format","args":["0",null],"result":"0"},
@@ -2276,6 +2278,26 @@
     {"case":"ConvertUnsignedFromDecimal","args":["-9223372036854775808"],"throws":"OverflowException","message":"Value was either too large or too small for a UInt64."},
     {"case":"ConvertUnsignedFromDecimal","args":["-9223372036854775809"],"throws":"OverflowException","message":"Value was either too large or too small for a UInt64."},
     {"case":"ConvertUnsignedFromDecimal","args":["18446744073709551615.5"],"throws":"OverflowException","message":"Value was either too large or too small for a UInt64."},
-    {"case":"ConvertUnsignedFromDecimal","args":["18446744073709551616"],"throws":"OverflowException","message":"Value was either too large or too small for a UInt64."}
+    {"case":"ConvertUnsignedFromDecimal","args":["18446744073709551616"],"throws":"OverflowException","message":"Value was either too large or too small for a UInt64."},
+    {"case":"ConvertToDecimal","args":["0"],"result":"0"},
+    {"case":"ConvertToDecimal","args":["1"],"result":"1"},
+    {"case":"ConvertToDecimal","args":["-1"],"result":"-1"},
+    {"case":"ConvertToDecimal","args":["2147483647"],"result":"2147483647"},
+    {"case":"ConvertToDecimal","args":["-2147483648"],"result":"-2147483648"},
+    {"case":"ConvertToDecimal","args":["9007199254740991"],"result":"9007199254740991"},
+    {"case":"ConvertToDecimal","args":["9007199254740993"],"result":"9007199254740993"},
+    {"case":"ConvertToDecimal","args":["9223372036854775807"],"result":"9223372036854775807"},
+    {"case":"ConvertToDecimal","args":["-9223372036854775808"],"result":"-9223372036854775808"},
+    {"case":"ConvertToDecimal","args":["4611686018427387904"],"result":"4611686018427387904"},
+    {"case":"ConvertToDecimal","args":["7"],"result":"7"},
+    {"case":"ConvertToDecimal","args":["-7"],"result":"-7"},
+    {"case":"ConvertUnsignedToDecimal","args":["0"],"result":"0"},
+    {"case":"ConvertUnsignedToDecimal","args":["1"],"result":"1"},
+    {"case":"ConvertUnsignedToDecimal","args":["2147483647"],"result":"2147483647"},
+    {"case":"ConvertUnsignedToDecimal","args":["4294967295"],"result":"4294967295"},
+    {"case":"ConvertUnsignedToDecimal","args":["9007199254740993"],"result":"9007199254740993"},
+    {"case":"ConvertUnsignedToDecimal","args":["9223372036854775807"],"result":"9223372036854775807"},
+    {"case":"ConvertUnsignedToDecimal","args":["9223372036854775808"],"result":"9223372036854775808"},
+    {"case":"ConvertUnsignedToDecimal","args":["18446744073709551615"],"result":"18446744073709551615"}
   ]
 }

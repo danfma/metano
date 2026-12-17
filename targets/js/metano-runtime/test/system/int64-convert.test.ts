@@ -22,7 +22,10 @@ import {
 
 const OVERFLOW = "Arithmetic operation resulted in an overflow.";
 
-/** Every expected value and message below was printed by `System.Convert` on .NET 10.0.12. */
+/**
+ * Every expected value and message below was printed by `System.Convert` on .NET 10.0.12,
+ * except where a test says it differs from .NET.
+ */
 describe("Convert into 64-bit integers", () => {
   test("a double rounds half to even, then checks the range", () => {
     expect(convertDoubleToInt64(2.5)).toBe(2n);
@@ -113,6 +116,13 @@ describe("Convert into 64-bit integers", () => {
     expect(convertObjectToInt64(new Decimal("3.5"))).toBe(4n);
     expect(() => convertObjectToInt64(18446744073709551615n)).toThrow(OverflowException);
     expect(() => convertObjectToInt64({})).toThrow(InvalidCastException);
+  });
+
+  // .NET answers the char code (53 for '5', 65 for 'A'): a C# char is a
+  // one-character string here, so a boxed one keeps no type to tell it apart.
+  test("a boxed char is parsed as its text, unlike .NET", () => {
+    expect(convertObjectToInt64("5")).toBe(5n);
+    expect(() => convertObjectToInt64("A")).toThrow(FormatException);
   });
 });
 

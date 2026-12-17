@@ -157,7 +157,8 @@ export function tryParseUInt64(text: string | null | undefined, style?: number):
 | `convertDoubleToInt64(d)` / `…ToUInt64` | `ToInt64(double)`, `ToInt64(float)` | round half to even, then the checked range test; NaN → `OverflowException("Arithmetic operation resulted in an overflow.")` (R2) |
 | `convertDecimalToInt64(m)` / `…ToUInt64` | `ToInt64(decimal)` | round half to even, then `int64FromDecimal`'s range test |
 | `convertStringToInt64(s, fromBase?)` / `…ToUInt64` | `ToInt64(string)`, `ToInt64(string, int)` | `null` → `0n`; base 10 → `parseInt64(s)`; bases 2, 8, 16 → digits of that base, two's complement for 16 (`"FFFFFFFFFFFFFFFF"` → `-1n`); other bases → `ArgumentException` † |
-| `convertObjectToInt64(o)` / `…ToUInt64` | `ToInt64(object)` | dispatches on the runtime value (`bigint`, `number`, `string`, `boolean`, decimal.js) |
+| `convertObjectToInt64(o)` / `…ToUInt64` | `ToInt64(object)` | dispatches on the runtime value (`bigint`, `number`, `string`, `boolean`, decimal.js); a boxed `char` is a `string`, so its text is parsed (.NET answers its code) |
+| inline `new Decimal(v.toString())` | `ToDecimal(long)` / `ToDecimal(ulong)` | exact; the cast's lowering (no runtime helper) |
 | inline `b ? 1n : 0n` | `ToInt64(bool)` | — |
 | inline `BigInt(c.charCodeAt(0))` | `ToInt64(char)` | — |
 | `convertNarrow(x, target)` | `ToInt32(long)` and the other narrowing overloads | see above |
