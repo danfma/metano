@@ -670,32 +670,74 @@ public class ExternalAmbientTranspileTests
     [Test]
     public async Task OmittedDefaultArgumentOnNestedExternalType_PassesExplicitDefault()
     {
-        var result = TranspileHelper.Transpile(
+        var local = TranspileHelper.Transpile(
             """
+            using System.Runtime.CompilerServices;
             using Metano.Annotations;
             using Metano.Annotations.TypeScript;
 
             [assembly: TranspileAssembly]
 
             [External]
-            public abstract class Outer
+            public abstract class Window
             {
-                public class Inner
+                public class Pt
                 {
-                    public int Scroll(int x = 10, int y = 20) => x + y;
+                    public void Check(
+                        bool cond,
+                        string? message = "dflt",
+                        [CallerArgumentExpression(nameof(cond))] string expr = ""
+                    ) { }
                 }
             }
 
-            public class Scroller
+            public class Checker
             {
-                public int Go(Outer.Inner inner) => inner.Scroll(y: 5);
+                public void Run(Window.Pt pt, int a) => pt.Check(a > 1);
             }
             """
         );
 
-        var output = result["scroller.ts"];
-        await Assert.That(output).Contains("inner.scroll(10, 5)");
-        await Assert.That(output).DoesNotContain("undefined");
+        var referenced = TranspileHelper.TranspileWithLibrary(
+            """
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("dom-lib")]
+
+            namespace DomLib.Dom;
+
+            [External]
+            public abstract class Window
+            {
+                public class Pt
+                {
+                    public void Check(
+                        bool cond,
+                        string? message = "dflt",
+                        [CallerArgumentExpression(nameof(cond))] string expr = ""
+                    ) { }
+                }
+            }
+            """,
+            """
+            using DomLib.Dom;
+
+            [Transpile]
+            public class Checker
+            {
+                public void Run(Window.Pt pt, int a) => pt.Check(a > 1);
+            }
+            """
+        );
+
+        foreach (var output in new[] { local["checker.ts"], referenced["checker.ts"] })
+        {
+            await Assert.That(output).Contains("pt.check(a > 1, \"dflt\", \"a > 1\")");
+            await Assert.That(output).DoesNotContain("undefined");
+        }
     }
 
     [Test]
