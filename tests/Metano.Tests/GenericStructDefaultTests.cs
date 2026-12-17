@@ -1097,11 +1097,15 @@ public class GenericStructDefaultTests
 
         await Assert
             .That(reached)
-            .Contains("specialize(Outer$Inner.$runtimeType, [A$type, StringType])");
+            .Contains(
+                "specialize<Outer$Inner<A, string>>(Outer$Inner.$runtimeType, [A$type, StringType])"
+            );
 
         await Assert
             .That(reached)
-            .Contains("specialize(Deep$Mid$Leaf.$runtimeType, [Int32Type, Int64Type, DoubleType])");
+            .Contains(
+                "specialize<Deep$Mid$Leaf<number, bigint, number>>(Deep$Mid$Leaf.$runtimeType, [Int32Type, Int64Type, DoubleType])"
+            );
 
         await Assert.That(reached).Contains("typeParameters: [\"T\", \"M\", \"U\"],");
         await Assert.That(reached).Contains("containerArity: 2,");

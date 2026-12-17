@@ -110,7 +110,7 @@ public static partial class IrToTsExpressionBridge
             && IrToTsRuntimeTypeReferences.Of(constant, "GetType()", context.RuntimeTypes)
                 is { } folded
         )
-            return folded;
+            return IrToTsRuntimeTypeReferences.WithoutClosedTypes(folded);
 
         if (FoldedPlainObjectOf(getType, context) is { } plain)
             return FoldedPlainObjectRead(getType.Receiver, plain, context);
@@ -205,13 +205,19 @@ public static partial class IrToTsExpressionBridge
     /// <c>typeof(T)</c>: the type's descriptor, or the throwing placeholder for
     /// a type the reachability phase reported as having none.
     /// </summary>
-    private static TsExpression MapTypeOf(IrTypeOfExpression typeOf, IrToTsBridgeContext context) =>
-        IrToTsRuntimeTypeReferences.Of(
+    private static TsExpression MapTypeOf(IrTypeOfExpression typeOf, IrToTsBridgeContext context)
+    {
+        var descriptor = IrToTsRuntimeTypeReferences.Of(
             typeOf.Type,
             "typeof",
             context.RuntimeTypes,
             context.TypeParameters
-        ) ?? MapUnsupported(new IrUnsupportedExpression("TypeOfExpression"));
+        );
+
+        return descriptor is null
+            ? MapUnsupported(new IrUnsupportedExpression("TypeOfExpression"))
+            : IrToTsRuntimeTypeReferences.WithoutClosedTypes(descriptor);
+    }
 
     private static TsExpression MapReifiedDefault(
         IrReifiedDefaultExpression def,

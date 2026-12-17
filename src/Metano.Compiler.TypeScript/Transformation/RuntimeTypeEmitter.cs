@@ -644,7 +644,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             .. interfaces
                 .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
                 .Where(HasDescriptor)
-                .Select(iface => DescriptorOf(iface, site))
+                .Select(iface => InterfaceListEntryOf(iface, site))
                 .OfType<TsExpression>()
                 .Select(Thunk),
         ]);
@@ -661,8 +661,10 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     private bool IsRuntimeDeclared(INamedTypeSymbol iface) =>
         ReferenceTo(iface) is IrNamedTypeRef { Semantics.IsRuntimeDeclared: true };
 
-    private TsExpression? DescriptorOf(INamedTypeSymbol type, string site) =>
-        IrToTsRuntimeTypeReferences.Of(ReferenceTo(type), site, RuntimeTypes);
+    private TsExpression? InterfaceListEntryOf(INamedTypeSymbol type, string site) =>
+        IrToTsRuntimeTypeReferences.Of(ReferenceTo(type), site, RuntimeTypes) is { } descriptor
+            ? IrToTsRuntimeTypeReferences.WithoutClosedTypes(descriptor)
+            : null;
 
     private IrTypeRef ReferenceTo(INamedTypeSymbol type) =>
         IrTypeRefMapper.Map(
