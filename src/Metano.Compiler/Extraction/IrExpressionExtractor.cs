@@ -1892,6 +1892,9 @@ public sealed partial class IrExpressionExtractor
             id,
             symbol,
             new IrIdentifier(IdentifierNameOf(id, symbol))
+            {
+                ReceiverRead = ReceiverReadOf(id, symbol),
+            }
         );
     }
 

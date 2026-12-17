@@ -265,7 +265,7 @@ public static partial class IrToTsExpressionBridge
             IrSequenceExpression sequence => MapSequence(sequence, context),
             IrOutArgumentCall outCall => MapOutArgumentCall(outCall, context),
             IrNullConditionalAccess access => MapNullConditionalAccess(access, context),
-            IrConditionalReceiver => CurrentConditionalReceiver(),
+            IrConditionalReceiver => CurrentConditionalReceiver().Reference,
             IrUnsupportedExpression u => MapUnsupported(u),
             IrInlineCodeExpression inlineCode => IrToTsInlineCodeBridge.MapExpression(
                 inlineCode,
@@ -1259,9 +1259,46 @@ public static partial class IrToTsExpressionBridge
             : BoundBefore(ordered.Bindings, template, context);
     }
 
+    /// <summary>
+    /// C# passes a value-typed receiver by reference, so a call whose
+    /// arguments assign it sees the new value, while a JS member call reads
+    /// its receiver before them (#598). Such a call binds its arguments ahead,
+    /// in source order, and reads the receiver after.
+    /// </summary>
+    private static IrCallExpression WithArgumentsBoundFirst(IrCallExpression call)
+    {
+        if (!ReadsReceiverAfterRebinding(call))
+            return call;
+
+        // Any recorded order, the parameter order included, sends the call
+        // through the binding fallback, which binds every argument before the
+        // call reads its receiver.
+        var parameterOrder = Enumerable.Range(0, call.Arguments.Count).ToList();
+
+        var overload = call.Overload is { } selected
+            ? selected with
+            {
+                EvaluationOrder = selected.EvaluationOrder ?? parameterOrder,
+            }
+            : null;
+
+        return call with
+        {
+            EvaluationOrder = call.EvaluationOrder ?? parameterOrder,
+            Overload = overload,
+        };
+    }
+
+    private static bool ReadsReceiverAfterRebinding(IrCallExpression call) =>
+        call.Target
+            is IrMemberAccess
+            {
+                Target: IrIdentifier { ReceiverRead: IrReceiverRead.AfterRebinding },
+            };
+
     private static TsExpression MapCall(IrCallExpression call, IrToTsBridgeContext context)
     {
-        call = SelfTypedStatics.OnSelfClass(call);
+        call = WithArgumentsBoundFirst(SelfTypedStatics.OnSelfClass(call));
 
         // TS doesn't support named arguments at the call site — the receiver's
         // parameter list defines positional order. At this layer we drop the
@@ -1300,9 +1337,10 @@ public static partial class IrToTsExpressionBridge
     /// <summary>
     /// A call bound to no overload whose named arguments C# evaluates out of
     /// parameter order (spec 013 FR-017): the receiver — or the callee, when
-    /// the call invokes a delegate value — binds first when it is a
-    /// computation, then the arguments in source order, and the call lowers
-    /// as any other over the bound names.
+    /// the call invokes a delegate value — binds first unless it may be read
+    /// after them (<see cref="MayBeReadAfterArguments"/>), then the
+    /// arguments in source order, and the call lowers as any other over the
+    /// bound names.
     /// </summary>
     private static TsExpression MapCallInSourceOrder(
         IrCallExpression call,
@@ -1315,7 +1353,7 @@ public static partial class IrToTsExpressionBridge
         var method = MethodAccessOf(call);
         var computed = method is null ? call.Target : method.Target;
 
-        if (RemapsPurely(computed))
+        if (MayBeReadAfterArguments(computed))
             return InSourceOrder(ordered.Bindings, call, ordered.Arguments, context);
 
         var reference = new IrIdentifier(ReceiverArgumentPrefix);
@@ -2888,10 +2926,8 @@ public static partial class IrToTsExpressionBridge
         // The argument bindings evaluate first, in the source's order — an
         // instance receiver with a side effect must evaluate before them, as
         // C# reads it, so it binds first too. Without out-of-order arguments
-        // the receiver stays inline, evaluated before them in place. A
-        // receiver that reads a plain value (this, a local, base, the
-        // conditional receiver placeholder, a type) never binds: mapping it
-        // again is pure.
+        // the receiver stays inline, evaluated before them in place. One that
+        // may be read after them (MayBeReadAfterArguments) never binds.
         var boundReceiver = ordered.Bindings.Count > 0 ? BoundReceiverOf(call, context) : null;
 
         var callee = fastPath is null
@@ -2916,10 +2952,12 @@ public static partial class IrToTsExpressionBridge
 
     /// <summary>
     /// The receiver binding an out-of-order argument list needs: C# evaluates
-    /// the receiver before every argument, so a receiver whose lowering is
-    /// more than a plain value read — a call, a <c>new</c>, a member chain —
-    /// binds first. <c>null</c> for a static or module callee, whose target
-    /// is a type, and for a receiver that re-maps purely.
+    /// the receiver before every argument, so a receiver that is a
+    /// computation — a call, a <c>new</c>, a member chain — binds first, and
+    /// so does a variable C# copies before the arguments assign it.
+    /// <c>null</c> for a static or module callee, whose target is a type, and
+    /// for a receiver that may be read after them
+    /// (<see cref="MayBeReadAfterArguments"/>).
     /// </summary>
     private static (TsImmediateBinding Binding, TsIdentifier Reference)? BoundReceiverOf(
         IrCallExpression call,
@@ -2929,7 +2967,7 @@ public static partial class IrToTsExpressionBridge
         if (call.Target is not IrMemberAccess { Target: { } receiver })
             return null;
 
-        if (RemapsPurely(receiver))
+        if (MayBeReadAfterArguments(receiver))
             return null;
 
         var reference = TsEvaluationOrder.NameOf(ReceiverArgumentPrefix, context);
@@ -2941,17 +2979,21 @@ public static partial class IrToTsExpressionBridge
     }
 
     /// <summary>
-    /// A receiver or callee that reads a plain value: mapping it again is
-    /// pure, so an out-of-order argument list never binds it.
+    /// A receiver or callee the call may read after its arguments and see what
+    /// C# sees. Not one: a computation; a variable C# copies before the
+    /// arguments assign it (<see cref="IrReceiverRead.BeforeRebinding"/>); a
+    /// conditional receiver repeated as such a read
+    /// (<c>holder.child?.M(…)</c>).
     /// </summary>
-    private static bool RemapsPurely(IrExpression expression) =>
-        expression
-            is IrThisExpression
-                or IrBaseExpression
-                or IrIdentifier
-                or IrConditionalReceiver
-                or IrTypeReference
-                or IrLiteral;
+    private static bool MayBeReadAfterArguments(IrExpression expression) =>
+        expression switch
+        {
+            IrIdentifier identifier => identifier.ReceiverRead != IrReceiverRead.BeforeRebinding,
+            IrConditionalReceiver => CurrentConditionalReceiver().Repeated is not { } repeated
+                || MayBeReadAfterArguments(repeated),
+            IrThisExpression or IrBaseExpression or IrTypeReference or IrLiteral => true,
+            _ => false,
+        };
 
     /// <summary>
     /// The dispatcher-form callee of a bound call whose claims are missing:
