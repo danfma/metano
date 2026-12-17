@@ -452,11 +452,20 @@ public sealed partial class IrExpressionExtractor
         if (operation.Target.Type is not IDynamicTypeSymbol)
             return null;
 
-        return new IrBinaryExpression(
-            Extract(assign.Left),
-            MapAssignmentOp(assign.Kind()),
-            DynamicOperand(assign.Right)
-        );
+        var target = Extract(assign.Left);
+        var value = DynamicOperand(assign.Right);
+
+        if (
+            ReadsThroughGetterAndWritesPastIt(assign.Left)
+            && TryMapCompoundAssignmentToBinary(assign.Kind()) is { } op
+        )
+            return BuildReadModifyWrite(target, assign, current => new IrBinaryExpression(
+                current,
+                op,
+                value
+            ));
+
+        return new IrBinaryExpression(target, MapAssignmentOp(assign.Kind()), value);
     }
 
     /// <summary>

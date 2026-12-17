@@ -17,21 +17,25 @@ namespace Metano.Compiler.IR;
 /// <param name="IsSealed">Declared <c>sealed override</c>.</param>
 /// <param name="IsRequired">Declared <c>required</c>: every object creation sets it
 /// through an object initializer (or a <c>[SetsRequiredMembers]</c> constructor).</param>
-/// <param name="OwnsPerClassStorage">A <c>virtual</c> or <c>override</c> auto-property, or one that
-/// hides such a property (<c>new</c>); decided from the property alone, so a library and
-/// its consumers agree. C# keeps a separate private backing field per declaring class, so a backend
+/// <param name="OwnsPerClassStorage">An instance property that keeps storage of its own in
+/// every class of its chain: a field-backed one (<see cref="IsFieldBacked"/>), a
+/// <c>virtual</c> or <c>override</c> auto-property, or one that hides such a property
+/// (<c>new</c>). Decided from the property alone, so a library and its consumers agree,
+/// except for a field-backed property with two written accessors read from a referenced
+/// binary. C# keeps a separate private backing field per declaring class, so a backend
 /// that lowers an auto-property to one field named after it must keep the storage apart
 /// per class instead (the shared field would hide a derived accessor and a
 /// <c>base.P</c> read).</param>
-/// <param name="EmitsPerClassStorage">The property owns per-class storage and is a member
-/// the target emits — not <c>private protected</c> and not <c>[Ignore]</c>d for it —
-/// so the backend declares the backing field. The core-computed single source of that
-/// decision (<c>OverrideChains.EmitsPerClassStorage</c>).</param>
+/// <param name="DeclaresBackingField">The backend declares a backing field for the
+/// property, which is not <c>[Ignore]</c>d for the target: a field-backed one, static or
+/// instance, or an auto-property that owns per-class storage and is not
+/// <c>private protected</c>. The core-computed single source of that decision
+/// (<c>BackingFieldDeclarations.Declares</c>).</param>
 /// <param name="InheritedAccessor">The accessor of the nearest overridden property up the chain, declared by a class the toolchain emits (this compilation or a transpiled package), that this override leaves to its base.</param>
-/// <param name="IsAssignedByStaticConstructor">A static get-only auto-property that the static
-/// constructor of its type writes. C# allows that write; a backend whose lowering of the
-/// constructor writes the property from outside its declaration keeps a way to write
-/// it.</param>
+/// <param name="IsAssignedByStaticConstructor">A static get-only auto-property or
+/// field-backed property that the static constructor of its type writes. C# allows that
+/// write; a backend whose lowering of the constructor writes the property from outside
+/// its declaration keeps a way to write it.</param>
 public sealed record IrPropertySemantics(
     bool HasGetterBody = false,
     bool HasSetterBody = false,
@@ -42,7 +46,7 @@ public sealed record IrPropertySemantics(
     bool IsSealed = false,
     bool IsRequired = false,
     bool OwnsPerClassStorage = false,
-    bool EmitsPerClassStorage = false,
+    bool DeclaresBackingField = false,
     IrInheritedAccessor InheritedAccessor = IrInheritedAccessor.None,
     bool IsAssignedByStaticConstructor = false
 )
@@ -59,6 +63,22 @@ public sealed record IrPropertySemantics(
     /// with <see cref="IrMethodSemantics.IsGenerator"/>.
     /// </summary>
     public bool IsIteratorGetter { get; init; }
+
+    /// <summary>
+    /// The compiler synthesized a backing field that an accessor with a body computes
+    /// over: C# 14's <c>field</c> keyword, or a body beside an auto accessor. A
+    /// <c>null</c> accessor body on such a property is the auto one, which reads or
+    /// writes the field; an accessor body reaches it through an
+    /// <see cref="IrMemberAccess.IsBackingFieldAccess"/> access. The initializer is the
+    /// field's, and never runs the setter.
+    /// </summary>
+    public bool IsFieldBacked { get; init; }
+
+    /// <summary>
+    /// The property holds a value of its own: it is not abstract, and it is
+    /// field-backed or neither accessor has a body.
+    /// </summary>
+    public bool HoldsState => !IsAbstract && (IsFieldBacked || (!HasGetterBody && !HasSetterBody));
 
     /// <summary>
     /// The property only re-publishes a less accessible property of the same name that
@@ -88,7 +108,7 @@ public enum IrRepublishedProperty
 
     /// <summary>
     /// Accessors: the inherited property has accessor bodies, or per-class storage behind
-    /// its accessors (<see cref="IrPropertySemantics.EmitsPerClassStorage"/>).
+    /// its accessors (<see cref="IrPropertySemantics.DeclaresBackingField"/>).
     /// </summary>
     Accessors,
 }

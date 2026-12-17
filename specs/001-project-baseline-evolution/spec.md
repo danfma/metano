@@ -2370,6 +2370,19 @@ Product requirements added after the migration (normative; each one is traced by
   kept comment's words never count as code (identifier reads, the disposal-helpers dependency).
   Dart is unchanged. Tests: `tests/Metano.Tests/EmptyBlockCommentTests.cs` (golden
   `empty-block-comments.ts`).
+- **FR-119** (C# 14 `field` keyword, #803): TypeScript MUST lower the backing field the
+  compiler synthesizes for a property that has an accessor body to a private field of the
+  declaring class, named as the per-class backing fields are (`name$Person_<hash>`).
+  `field` in an accessor MUST read and write that field, an auto accessor beside a written
+  one MUST use the same field, and `publicJsonShape` MUST expose the property, not the
+  field. The property initializer MUST be stored in the field without running the setter;
+  for a static property it MUST run in textual order with the other static initializers,
+  inside the lazy type initializer when the type has a static constructor. A constructor
+  write to a get-only field-backed property MUST write the field, and a compound,
+  increment or `??=` write MUST read the current value through the getter first. `default` of a struct
+  MUST hold the zero value in it, and record equality MUST compare it, not the getter.
+  Where no accessor runs (`[PlainObject]`) or the target declares no backing field (Dart),
+  the compiler MUST report MS0001.
 
 ### Key Entities
 

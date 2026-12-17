@@ -437,7 +437,7 @@ public class PerClassBackingFieldTests
     [Test]
     public async Task PrivateProtectedAndIgnoredVirtualProperties_GetNoBackingField()
     {
-        // The core predicate (OverrideChains.EmitsPerClassStorage) drops
+        // The core predicate (BackingFieldDeclarations.Declares) drops
         // `private protected` and `[Ignore]`d overridable auto-properties;
         // only the emitted members declare a backing field.
         var result = TranspileHelper.Transpile(

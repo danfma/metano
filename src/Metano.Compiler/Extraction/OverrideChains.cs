@@ -32,22 +32,28 @@ internal static class OverrideChains
         && OverriddenPropertiesIn(compilation).Contains(property.OriginalDefinition);
 
     /// <summary>
-    /// Whether the auto-property keeps a backing field of its own in every class of the
-    /// chain it belongs to. C# gives each declaring class a private backing field, so a
-    /// base value stays reachable through <c>base.P</c> while a derived class overrides it;
-    /// a target that lowers the auto-property to one field of the property's name would
-    /// share a single slot across the hierarchy, and that field would hide the override's
-    /// accessor.
+    /// Whether the property keeps a backing field of its own in every class of the
+    /// chain it belongs to. A <see cref="FieldBackedProperty">field-backed</see> one
+    /// always does: its accessors stay on the class, over the field the compiler
+    /// synthesized for that class. For an auto-property, C# gives each declaring class a
+    /// private backing field, so a base value stays reachable through <c>base.P</c> while
+    /// a derived class overrides it; a target that lowers the auto-property to one field
+    /// of the property's name would share a single slot across the hierarchy, and that
+    /// field would hide the override's accessor.
     /// <para>
     /// Decided from the property alone, so every package that compiles it (the declaring
     /// library and a consumer that overrides it) agrees without seeing the other: a
-    /// <c>virtual</c> or <c>override</c> (sealed or not) auto-property that is not static,
-    /// abstract (it has no storage) or an indexer.
+    /// field-backed property, or a <c>virtual</c> or <c>override</c> (sealed or not)
+    /// auto-property, that is not static, abstract (it has no storage) or an indexer.
     /// </para>
     /// </summary>
     public static bool OwnsPerClassStorage(IPropertySymbol property) =>
         property is { IsStatic: false, IsAbstract: false, IsIndexer: false }
-        && (property.IsVirtual || property.IsOverride || HidesPerClassStorage(property))
+        && (FieldBackedProperty.Is(property) || IsOverridableAutoProperty(property));
+
+    /// <summary>An auto-property that takes part in an override or hiding chain.</summary>
+    private static bool IsOverridableAutoProperty(IPropertySymbol property) =>
+        (property.IsVirtual || property.IsOverride || HidesPerClassStorage(property))
         && IsAutoProperty(property);
 
     /// <summary>
@@ -142,43 +148,8 @@ internal static class OverrideChains
     private static string EmittedNameOf(IMethodSymbol method, OverloadGroupingPolicy policy) =>
         OverloadEmittedName.NameOverrideOf(method, policy) ?? SymbolHelper.ToCamelCase(method.Name);
 
-    /// <summary>
-    /// Whether a class the compilation declares, among the ancestors of
-    /// <paramref name="type"/>, emits an auto-property with per-class storage
-    /// (<see cref="EmitsPerClassStorage(IPropertySymbol, Metano.Annotations.TargetLanguage?)"/>).
-    /// </summary>
-    public static bool AncestorEmitsPerClassStorage(
-        INamedTypeSymbol type,
-        Compilation? compilation,
-        Metano.Annotations.TargetLanguage? target
-    ) =>
-        compilation is not null
-        && AncestorsOf(type)
-            .Any(ancestor =>
-                IsEmittedByToolchain(ancestor, compilation)
-                && ancestor
-                    .GetMembers()
-                    .OfType<IPropertySymbol>()
-                    .Any(property => EmitsPerClassStorage(property, target))
-            );
-
-    /// <summary>
-    /// Whether the property's per-class storage reaches the emitted output: it
-    /// <see cref="OwnsPerClassStorage">owns storage</see> and is a member a backend
-    /// emits — neither <c>private protected</c> nor <c>[Ignore]</c>d for
-    /// <paramref name="target"/>. The one predicate both the core and the backends
-    /// apply to decide that a backing field is declared.
-    /// </summary>
-    public static bool EmitsPerClassStorage(
-        IPropertySymbol property,
-        Metano.Annotations.TargetLanguage? target
-    ) =>
-        OwnsPerClassStorage(property)
-        && property.DeclaredAccessibility is not Accessibility.ProtectedAndInternal
-        && !SymbolHelper.HasIgnore(property, target);
-
     /// <summary>The type's base classes, nearest first, without the type itself.</summary>
-    private static IEnumerable<INamedTypeSymbol> AncestorsOf(INamedTypeSymbol type)
+    internal static IEnumerable<INamedTypeSymbol> AncestorsOf(INamedTypeSymbol type)
     {
         for (var ancestor = type.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
             yield return ancestor;
@@ -197,7 +168,7 @@ internal static class OverrideChains
     /// The class's declaration is emitted by the toolchain: the compilation itself or a
     /// transpiled package it references.
     /// </summary>
-    private static bool IsEmittedByToolchain(INamedTypeSymbol type, Compilation compilation) =>
+    internal static bool IsEmittedByToolchain(INamedTypeSymbol type, Compilation compilation) =>
         SymbolHelper.IsToolchainDeclared(type, compilation.Assembly);
 
     /// <summary>

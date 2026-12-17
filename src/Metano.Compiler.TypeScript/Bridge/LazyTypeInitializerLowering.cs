@@ -14,6 +14,8 @@ namespace Metano.Compiler.TypeScript.Bridge;
 ///   <item>Each static field and auto-property becomes a <c>#name$</c> slot holding a
 ///     literal default, behind a <c>static get</c> / <c>static set</c> pair that calls
 ///     <c>Name.#$init()</c> first.</item>
+///   <item>A static field-backed property already is such a pair over its own backing
+///     field; only its initializer moves into <c>#$init</c>.</item>
 ///   <item>Every static user member, and every instance user member of a struct,
 ///     starts with the guard; the constructor runs it before anything the instance
 ///     runs.</item>
@@ -68,7 +70,13 @@ internal sealed partial class LazyTypeInitializerLowering(
         IReadOnlyList<TsClassMember> built
     )
     {
-        if (!property.IsStatic || built is not [TsFieldMember { Abstract: false } storage])
+        if (!property.IsStatic)
+            return built;
+
+        if (property.Semantics?.IsFieldBacked == true)
+            return DeferInitializerOfBuiltMembers(property, built);
+
+        if (built is not [TsFieldMember { Abstract: false } storage])
             return built;
 
         return LowerStaticStorage(

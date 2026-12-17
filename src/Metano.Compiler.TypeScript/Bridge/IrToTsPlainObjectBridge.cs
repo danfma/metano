@@ -107,7 +107,8 @@ public static class IrToTsPlainObjectBridge
     /// is tagged <c>/** @internal *&#47;</c> like a class member (FR-049), and
     /// one that is not <c>required</c> is optional, since a construction may
     /// leave it out (#474). <c>private</c> and <c>protected</c> members have no
-    /// interface form; computed properties carry no data.
+    /// interface form; computed properties carry no data, while a field-backed one
+    /// does, whatever its accessor bodies.
     /// </summary>
     private static IEnumerable<TsProperty> DataProperties(
         IrClassDeclaration ir,
@@ -144,12 +145,20 @@ public static class IrToTsPlainObjectBridge
     private static bool IsInterfaceData(IrPropertyDeclaration property) =>
         !property.IsStatic
         && property.Semantics is not { IsIndexer: true }
-        && property.GetterBody is null
-        && property.Semantics is not { HasGetterBody: true }
+        && BelongsToTheShape(property)
         && property.Visibility
             is IrVisibility.Public
                 or IrVisibility.Internal
                 or IrVisibility.ProtectedInternal;
+
+    /// <summary>
+    /// The wire shape has a member for a property that is field-backed or has no computed
+    /// getter; unlike <see cref="IrPropertySemantics.HoldsState"/>, that keeps a set-only
+    /// property, which an object initializer assigns.
+    /// </summary>
+    private static bool BelongsToTheShape(IrPropertyDeclaration property) =>
+        property.Semantics?.IsFieldBacked == true
+        || (property.GetterBody is null && property.Semantics is not { HasGetterBody: true });
 
     /// <summary>
     /// Emits a record's <c>static readonly</c> field as a top-level

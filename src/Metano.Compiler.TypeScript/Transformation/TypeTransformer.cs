@@ -3264,6 +3264,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         IteratorProtocolDiagnostics.ReportPlainObjectIteration(type, ir, ReportDiagnostic);
         IndexerDiagnostics.Report(type, ir, ReportDiagnostic);
         PlainObjectOverloads.ReportCollisions(type, ir, ReportDiagnostic);
+        PlainObjectAccessorDiagnostics.Report(type, ir, ReportDiagnostic);
 
         if (IrConstructorExtractor.ObjectArgsProblem(type) is { } objectArgsProblem)
             ReportUnsupportedBody(type, objectArgsProblem);

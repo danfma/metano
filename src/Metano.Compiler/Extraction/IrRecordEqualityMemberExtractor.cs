@@ -1,4 +1,5 @@
 using Metano.Annotations;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 
@@ -51,8 +52,18 @@ public static class IrRecordEqualityMemberExtractor
             ? FieldBackedMembers(record)
             : SettableProperties(record);
 
-        return members.Where(member => !SymbolHelper.HasIgnore(member, target));
+        return members.Where(member =>
+            !SymbolHelper.HasIgnore(member, target) && !IsDroppedImplementation(member, target)
+        );
     }
+
+    /// <summary>
+    /// An explicit interface implementation the target never declares, so the emitted
+    /// object holds no member to compare.
+    /// </summary>
+    private static bool IsDroppedImplementation(ISymbol member, TargetLanguage? target) =>
+        ExplicitImplementationLowering.Resolve(member, target) is { } lowering
+        && lowering.Fate != ExplicitImplementationFate.EmittedUnderInterfaceName;
 
     private static bool IsFromSource(INamedTypeSymbol record) =>
         record.Locations.Any(location => location.IsInSource);
@@ -79,12 +90,18 @@ public static class IrRecordEqualityMemberExtractor
         ISymbol member,
         IrTypeOriginResolver? originResolver,
         TargetLanguage? target
-    ) =>
-        new(
-            member.Name,
+    )
+    {
+        // An explicit implementation is declared under the interface member's name
+        // and attributes, so equality reads it under them too.
+        var declared = ExplicitImplementationLowering.ImplementedInterfaceMember(member) ?? member;
+
+        return new(
+            declared.Name,
             IrTypeRefMapper.Map(MemberType(member), originResolver, target),
-            SymbolHelper.GetNameOverride(member, target)
+            SymbolHelper.GetNameOverride(declared, target)
         );
+    }
 
     private static ITypeSymbol MemberType(ISymbol member) =>
         member switch

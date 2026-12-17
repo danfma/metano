@@ -90,7 +90,7 @@ internal sealed class IrToTsClassEmitter(
         var backingFields = PerClassBackingFields.For(type);
         var lowering = _groupLowering with
         {
-            ClassFields = backingFields.ScopeFor(ir),
+            ClassFields = backingFields.ScopeFor(ir, closedSelf?.RuntimeClassName ?? typeName),
             TypeOverrides = BclOverrides,
             KeepsBaseMessage = keepsBaseMessage,
             ClosedSelf = closedSelf,
@@ -484,7 +484,7 @@ internal sealed class IrToTsClassEmitter(
                         promotedNames,
                         classMembers,
                         keepsBaseMessage,
-                        lowerings.Constructor,
+                        lowerings.ForMember(irMember, lowerings.Constructor),
                         typeInitializer
                     )
                 );
@@ -496,7 +496,7 @@ internal sealed class IrToTsClassEmitter(
                     promotedNames,
                     classMembers,
                     keepsBaseMessage,
-                    lowerings.For(irMember),
+                    lowerings.ForMember(irMember, lowerings.For(irMember)),
                     typeInitializer
                 );
             }
@@ -526,7 +526,21 @@ internal sealed class IrToTsClassEmitter(
         /// </summary>
         public IrToTsBridgeContext For(IrMemberDeclaration member) =>
             OutsideTheConstructorScope(member.IsStatic ? Constructor : Instance);
+
+        /// <summary>
+        /// The pair <paramref name="member"/> is emitted with, from the
+        /// <paramref name="bodyLowering"/> its body reads in. An instance member's
+        /// initializer reads in the constructor lowering whatever its accessors
+        /// read in, because the constructor is what stores it.
+        /// </summary>
+        public MemberLowering ForMember(
+            IrMemberDeclaration member,
+            IrToTsBridgeContext bodyLowering
+        ) => new(bodyLowering, member.IsStatic ? bodyLowering : Constructor);
     }
+
+    /// <summary>The lowering of one member's body and of its initializer.</summary>
+    private sealed record MemberLowering(IrToTsBridgeContext Body, IrToTsBridgeContext Initializer);
 
     /// <summary>
     /// An instance field or auto-property, whose initializer the constructor
@@ -559,7 +573,7 @@ internal sealed class IrToTsClassEmitter(
         IReadOnlySet<string> promotedNames,
         List<TsClassMember> classMembers,
         bool keepsBaseMessage,
-        IrToTsBridgeContext lowering,
+        MemberLowering lowering,
         TypeInitializerLowering typeInitializer
     )
     {
@@ -569,7 +583,7 @@ internal sealed class IrToTsClassEmitter(
                 var field = IrToTsClassBridge.BuildField(
                     irField,
                     IrToTsTypeMapper.Map(irField.Type, BclOverrides),
-                    lowering
+                    lowering.Body
                 );
 
                 classMembers.AddRange(typeInitializer.LowerField(irField, field));
@@ -588,7 +602,8 @@ internal sealed class IrToTsClassEmitter(
                     IrToTsClassBridge.BuildProperty(
                         irProp,
                         IrToTsTypeMapper.Map(irProp.Type, BclOverrides),
-                        lowering
+                        lowering.Body,
+                        lowering.Initializer
                     )
                 );
 
@@ -947,7 +962,7 @@ internal sealed class IrToTsClassEmitter(
                 IrToTsRecordSynthesisBridge.Generate(
                     ir,
                     userMembers,
-                    PerClassBackingFields.For(type).ScopeFor(ir),
+                    PerClassBackingFields.For(type).InstanceScopeFor(ir),
                     lowering.ClosedSelf
                 )
             );
@@ -1519,7 +1534,7 @@ internal sealed class IrToTsClassEmitter(
         IReadOnlyList<IrTypeParameter>? describedTypeParameters
     )
     {
-        var backingFields = PerClassBackingFields.For(type).ScopeFor(ir);
+        var backingFields = PerClassBackingFields.For(type).InstanceScopeFor(ir);
         var properties = new List<TsObjectProperty>();
 
         foreach (var storage in IrToTsStructDefaultConstructorBridge.StorageOf(ir))

@@ -948,9 +948,9 @@ public class SwitchPatternTranspileTests
     }
 
     [Test]
-    public async Task WithOverFieldKeywordInitAccessor_ReportsWarning()
+    public async Task WithOverFieldKeywordInitAccessor_AssignsThroughTheSetter()
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var (result, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             [Transpile, NoContainer]
             public record Slugged
@@ -972,10 +972,12 @@ public class SwitchPatternTranspileTests
             """
         );
 
-        var warnings = diagnostics.Where(d => d.Code == "MS0001").ToList();
-        await Assert.That(warnings.Count).IsEqualTo(1);
-        await Assert.That(warnings[0].Message).Contains("'Slug'");
-        await Assert.That(warnings[0].Message).Contains("custom init accessor is not transpiled");
+        await Assert.That(diagnostics.Where(d => d.Code == "MS0001")).IsEmpty();
+        await Assert.That(result["slugged.ts"]).Contains("set slug(value: string) {");
+
+        await Assert
+            .That(result["slugged.ts"])
+            .Matches(@"this\.slug\$Slugged_[0-9a-z]+ = value\.trim\(\)\.toLowerCase\(\);");
     }
 
     [Test]

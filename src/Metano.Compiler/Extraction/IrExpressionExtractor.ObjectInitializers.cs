@@ -101,9 +101,8 @@ public sealed partial class IrExpressionExtractor
     /// initializer to the member's current value without replacing it. A C# 14
     /// extension property is written through its <c>$set</c> helper. A
     /// custom <c>init</c> accessor body is written through the setter it lowers
-    /// to; one that is not transpiled (see <see cref="CustomInitAccessor"/>)
-    /// leaves the property without a setter, so writing it is reported as
-    /// unsupported, as is a nested initializer on an extension property.
+    /// to (see <see cref="CustomInitAccessor"/>). A nested initializer on an
+    /// extension property is reported as unsupported.
     /// </summary>
     private IEnumerable<IrExpression> MemberInitializerEffects(
         IrExpression receiver,
@@ -112,18 +111,6 @@ public sealed partial class IrExpressionExtractor
     )
     {
         var symbol = _semantic.GetSymbolInfo(member).Symbol;
-
-        if (
-            symbol is IPropertySymbol initProperty
-            && CustomInitAccessor.HasUnsupportedBody(initProperty)
-        )
-            return
-            [
-                ReportUnsupportedInitializerElement(
-                    member,
-                    "a custom init accessor, which is not transpiled"
-                ),
-            ];
 
         if (
             symbol is IPropertySymbol property

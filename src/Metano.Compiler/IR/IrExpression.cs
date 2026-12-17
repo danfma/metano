@@ -251,6 +251,13 @@ public sealed record IrMemberAccess(
     public IrTypeRef? TargetType { get; init; }
 
     /// <summary>
+    /// The access reads or writes the backing field the compiler synthesized for the
+    /// property <see cref="MemberName"/> (C# 14's <c>field</c>), not the property: a
+    /// backend names its own field and calls no accessor.
+    /// </summary>
+    public bool IsBackingFieldAccess { get; init; }
+
+    /// <summary>
     /// The dispatched overload a method-group reference resolved to (spec 013
     /// FR-018): a target renames the access to the overload's claimed fast
     /// path, keeping the receiver binding (<c>b.addX.bind(b)</c>). The

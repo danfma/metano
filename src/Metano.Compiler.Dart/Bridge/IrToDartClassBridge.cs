@@ -217,7 +217,9 @@ public static class IrToDartClassBridge
             IrToDartTypeMapper.Map(prop.Type),
             IsStatic: prop.IsStatic,
             IsAbstract: false,
-            Body: rewriter.Rewrite(prop.GetterBody)
+            // A body over a backing field the class does not declare would read itself:
+            // without a body the getter is a stub that throws (reported per property).
+            Body: prop.Semantics?.IsFieldBacked == true ? null : rewriter.Rewrite(prop.GetterBody)
         );
     }
 

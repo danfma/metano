@@ -2,6 +2,7 @@ using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -44,9 +45,17 @@ public sealed partial class IrExpressionExtractor
         if (MapCompoundAssignmentOperator(assign) is { } charOp && IsCharStoreTarget(assign.Left))
             return BuildCharCompoundAssignment(target, assign, charOp, right);
 
-        if (MapCompoundAssignmentOperator(assign) is { } op && RequiresReadModifyWrite(op, assign))
+        var readsThroughGetter = ReadsThroughGetterAndWritesPastIt(assign.Left);
+
+        if (readsThroughGetter && assign.IsKind(SyntaxKind.CoalesceAssignmentExpression))
+            return BuildCoalescingStore(target, assign, right);
+
+        if (
+            MapCompoundAssignmentOperator(assign) is { } op
+            && (readsThroughGetter || RequiresReadModifyWrite(op, assign))
+        )
         {
-            if (NativeCompoundShiftKindOf(target, op, assign) is { } kind)
+            if (!readsThroughGetter && NativeCompoundShiftKindOf(target, op, assign) is { } kind)
                 return new IrBinaryExpression(target, MapAssignmentOp(assign.Kind()), right, kind);
 
             return BuildReadModifyWrite(target, assign, readTarget =>
@@ -56,6 +65,28 @@ public sealed partial class IrExpressionExtractor
 
         return new IrBinaryExpression(target, MapAssignmentOp(assign.Kind()), right);
     }
+
+    /// <summary>
+    /// A get-only field-backed instance property, which only its constructor writes: C#
+    /// reads it through the getter and stores past it, into the backing field, so no
+    /// compound operator or increment of the target can stand for the pair.
+    /// </summary>
+    private bool ReadsThroughGetterAndWritesPastIt(ExpressionSyntax target) =>
+        _semantic.GetSymbolInfo(target).Symbol
+            is IPropertySymbol { IsStatic: false, SetMethod: null } property
+        && FieldBackedProperty.Is(property);
+
+    /// <summary><c>target ??= right</c> as <c>target ?? (target = right)</c>.</summary>
+    private IrExpression BuildCoalescingStore(
+        IrExpression target,
+        ExpressionSyntax operation,
+        IrExpression right
+    ) =>
+        BindTargetOnce(target, operation, readTarget => new IrBinaryExpression(
+            readTarget,
+            IrBinaryOp.NullCoalescing,
+            WriteInPlace(readTarget, _ => right)
+        ));
 
     private bool RequiresReadModifyWrite(IrBinaryOp op, AssignmentExpressionSyntax assign) =>
         HasNoTargetCompoundOperator(op)

@@ -196,7 +196,7 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private static bool IsAutoProperty(IPropertySymbol property) =>
         IsDeclaredInSource(property)
-        && HasBackingField(property)
+        && property.HasSynthesizedBackingField()
         && property.GetMethod is { } getter
         && !AccessorBodies.HasBody(getter);
 
@@ -207,12 +207,6 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private static bool IsDeclaredInSource(IPropertySymbol property) =>
         !property.DeclaringSyntaxReferences.IsEmpty;
-
-    private static bool HasBackingField(IPropertySymbol property) =>
-        property
-            .ContainingType.GetMembers()
-            .OfType<IFieldSymbol>()
-            .Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property));
 
     /// <summary>A derived type may override the getter with one that computes.</summary>
     private static bool IsOverridable(IPropertySymbol property) =>

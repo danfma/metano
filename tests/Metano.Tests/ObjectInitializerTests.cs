@@ -376,11 +376,9 @@ public class ObjectInitializerTests
     }
 
     [Test]
-    public async Task FieldKeywordInitAccessor_ReportsUnsupportedFeature()
+    public async Task FieldKeywordInitAccessor_IsWrittenThroughItsSetter()
     {
-        // The `field` keyword stores the value in a synthesized backing field the
-        // output does not declare, so the init body is not transpiled.
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var (result, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             [Transpile]
             public class Doubled
@@ -396,7 +394,16 @@ public class ObjectInitializerTests
             """
         );
 
-        await AssertSingleUnsupported(diagnostics, "a custom init accessor");
+        var output = result["doubled.ts"];
+        await Assert.That(output).Contains("set value(value: number) {");
+
+        await Assert
+            .That(output)
+            .Matches(@"this\.value\$Doubled_[0-9a-z]+ = Math\.imul\(value, 2\);");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsEmpty();
     }
 
     [Test]

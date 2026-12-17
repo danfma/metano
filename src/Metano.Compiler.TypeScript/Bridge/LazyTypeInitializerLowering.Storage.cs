@@ -56,6 +56,50 @@ internal sealed partial class LazyTypeInitializerLowering
     }
 
     /// <summary>
+    /// The backing field of a static field-backed property is its slot, and the
+    /// accessors over it are already built: only the field's initializer moves into the
+    /// type initializer, at the property's textual position.
+    /// </summary>
+    private IReadOnlyList<TsClassMember> DeferInitializerOfBuiltMembers(
+        IrPropertyDeclaration property,
+        IReadOnlyList<TsClassMember> built
+    )
+    {
+        var members = new List<TsClassMember>(built.Count);
+
+        foreach (var member in built)
+        {
+            members.Add(
+                member is TsFieldMember backingField
+                    ? DeferBackingFieldInitializer(backingField, property)
+                    : member
+            );
+        }
+
+        return members;
+    }
+
+    private TsFieldMember DeferBackingFieldInitializer(
+        TsFieldMember backingField,
+        IrPropertyDeclaration property
+    )
+    {
+        var slot = Access(backingField.Name);
+        var defaultValue = IrToTsClassBridge.ComputeDefaultInitializer(property.Type);
+        var slotDefault = defaultValue is null ? null : SlotDefault(defaultValue, slot);
+
+        // Without a C# initializer the field holds its zero value, which the slot
+        // default above already covers: only a declared one runs in textual order.
+        if (property.Initializer is not null && backingField.Initializer is { } initializer)
+            _staticInitializers.Add(Assignment(slot, initializer));
+
+        return backingField with
+        {
+            Initializer = slotDefault,
+        };
+    }
+
+    /// <summary>
     /// The value a slot holds at class definition: a literal token, or <c>null</c>
     /// for a reference type. Any other default (a struct, an enum's zero member,
     /// <c>UUID.empty</c>) reads or constructs something, so the initializer assigns

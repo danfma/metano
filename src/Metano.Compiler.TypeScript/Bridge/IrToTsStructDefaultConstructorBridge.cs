@@ -55,7 +55,7 @@ internal static class IrToTsStructDefaultConstructorBridge
         }
 
         var typeParameters = ir.TypeParameters ?? [];
-        var backingFields = PerClassBackingFields.For(type).ScopeFor(ir);
+        var backingFields = PerClassBackingFields.For(type).InstanceScopeFor(ir);
 
         return StorageOf(ir)
             .Select(storage =>
@@ -200,7 +200,7 @@ internal static class IrToTsStructDefaultConstructorBridge
 
     /// <summary>
     /// The struct's instance storage, in declaration order: its promoted
-    /// members, then its instance fields and auto-properties.
+    /// members, then its instance fields and the properties that hold state.
     /// </summary>
     internal static IEnumerable<StructStorage> StorageOf(IrClassDeclaration ir)
     {
@@ -233,7 +233,7 @@ internal static class IrToTsStructDefaultConstructorBridge
                 field.Name,
                 field.Type
             ),
-            IrPropertyDeclaration { IsStatic: false } property when IsAutoProperty(property) =>
+            IrPropertyDeclaration { IsStatic: false } property when HoldsStorage(property) =>
                 new StructStorage(
                     IrToTsNamingPolicy.ToDeclaredDataMemberName(property.Name, property.Attributes),
                     property.Name,
@@ -242,14 +242,9 @@ internal static class IrToTsStructDefaultConstructorBridge
             _ => null,
         };
 
-    /// <summary>
-    /// A property the class emitter declares as a field: not abstract, with
-    /// neither a getter nor a setter body.
-    /// </summary>
-    private static bool IsAutoProperty(IrPropertyDeclaration property) =>
-        property.Semantics is not { IsAbstract: true }
-        && property.Semantics?.HasGetterBody != true
-        && property.Semantics?.HasSetterBody != true;
+    /// <summary>A property the zero value holds state for: not abstract, not computed.</summary>
+    private static bool HoldsStorage(IrPropertyDeclaration property) =>
+        property.Semantics is null or { HoldsState: true };
 
     /// <summary>
     /// One instance member that holds a struct's state: its emitted name, its

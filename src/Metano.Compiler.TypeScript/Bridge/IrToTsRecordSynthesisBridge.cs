@@ -189,7 +189,10 @@ public static class IrToTsRecordSynthesisBridge
         IrToTsBridgeContext context
     )
     {
-        var fields = (ir.EqualityMembers ?? []).Select(member => ToRecordField(member)).ToList();
+        var fields = (ir.EqualityMembers ?? [])
+            .Select(member => ToRecordField(member, context.ClassFields.FieldOf(member.Name)))
+            .ToList();
+
         var isAnchored = IrMethodGroup.IsOverride(member);
         var superMember = SuperMemberOf(ir, member, fastPathName);
 

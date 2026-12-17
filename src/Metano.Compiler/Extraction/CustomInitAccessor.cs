@@ -4,14 +4,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Metano.Compiler.Extraction;
 
 /// <summary>
-/// Classifies a property's <c>init</c> accessor that has a body
-/// (<c>init =&gt; _x = value;</c> / <c>init { … }</c>). Such an accessor is
-/// transpiled like a custom <c>set</c> body — as the target's setter — when the
-/// property has no compiler-generated backing field: its getter and accessor bodies
-/// read and write declared state only. A property backed by a synthesized field (an
-/// auto <c>get;</c>, or a C# 14 <c>field</c> keyword in either accessor) has no
-/// declared storage to lower the accessor onto, so its body is not transpiled and
-/// writing it is reported as MS0001.
+/// An <c>init</c> accessor that has a body (<c>init =&gt; _x = value;</c> /
+/// <c>init { … }</c>) is transpiled like a custom <c>set</c> body, as the target's
+/// setter. Over a <see cref="FieldBackedProperty">field-backed</see> property the
+/// body writes the backing field the class declares.
 /// </summary>
 internal static class CustomInitAccessor
 {
@@ -19,14 +15,7 @@ internal static class CustomInitAccessor
     /// The property's <c>init</c> accessor has a body that is transpiled as a setter.
     /// </summary>
     public static bool HasTranspiledBody(IPropertySymbol property) =>
-        HasInitBody(property) && !HasSynthesizedBackingField(property);
-
-    /// <summary>
-    /// The property's <c>init</c> accessor has a body that is not transpiled: writing
-    /// the property through an object initializer or <c>with</c> is unsupported.
-    /// </summary>
-    public static bool HasUnsupportedBody(IPropertySymbol property) =>
-        HasInitBody(property) && HasSynthesizedBackingField(property);
+        property.SetMethod is { IsInitOnly: true } init && AccessorBodies.HasBody(init);
 
     /// <summary>
     /// A transpiled <c>init</c> accessor of <paramref name="field"/>'s type assigns
@@ -48,13 +37,4 @@ internal static class CustomInitAccessor
                     compilation.GetSemanticModel(accessor.SyntaxTree)
                 )
             );
-
-    private static bool HasInitBody(IPropertySymbol property) =>
-        property.SetMethod is { IsInitOnly: true } init && AccessorBodies.HasBody(init);
-
-    private static bool HasSynthesizedBackingField(IPropertySymbol property) =>
-        property
-            .ContainingType.GetMembers()
-            .OfType<IFieldSymbol>()
-            .Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property));
 }
