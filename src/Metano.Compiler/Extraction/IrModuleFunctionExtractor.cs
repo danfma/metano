@@ -954,9 +954,7 @@ public static class IrModuleFunctionExtractor
 
     private static bool DetectYield(IMethodSymbol method)
     {
-        var syntax =
-            method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-            as MethodDeclarationSyntax;
+        var syntax = method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
 
         return IteratorFacts.HasYield(syntax);
     }

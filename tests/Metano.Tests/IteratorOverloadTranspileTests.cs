@@ -470,6 +470,59 @@ public class IteratorOverloadTranspileTests
     }
 
     [Test]
+    public async Task ExtensionOperatorIterators_KeepTheGeneratorMarker()
+    {
+        var files = Transpile(
+            """
+            public class ExtVec
+            {
+                public int X = 5;
+            }
+
+            public static class ExtVecOps
+            {
+                extension(ExtVec)
+                {
+                    [Name("plusCount")]
+                    public static IEnumerable<int> operator +(ExtVec a, int b) { yield return a.X + b; }
+
+                    [Name("plusFlag")]
+                    public static IEnumerable<string> operator +(ExtVec a, bool b) { yield return b ? "on" : "off"; }
+
+                    public static IEnumerable<int> operator -(ExtVec a) { yield return -a.X; }
+                }
+            }
+
+            public static class Demo
+            {
+                public static string Run()
+                {
+                    var vec = new ExtVec();
+
+                    return string.Join(",", vec + 1)
+                        + ";" + string.Join(",", vec + true)
+                        + ";" + string.Join(",", -vec);
+                }
+            }
+            """
+        );
+
+        await Assert.That(files["ext-vec-ops.ts"]).Contains("export function* __plusCount");
+        await Assert.That(files["ext-vec-ops.ts"]).Contains("export function* __plusFlag");
+        await Assert.That(files["ext-vec-ops.ts"]).Contains("export function* __negate");
+
+        await AssertRuns(
+            files,
+            """
+            import { Demo } from "./demo.ts";
+
+            console.log(Demo.run());
+            """,
+            "6;on;-5"
+        );
+    }
+
+    [Test]
     public async Task ConstructedRootDispatcher_DelegatesToGeneratorMembers()
     {
         var files = Transpile(
