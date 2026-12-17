@@ -69,7 +69,7 @@ public sealed record TranspilationCache(
 )
 {
     public const int CurrentFormatVersion = 6;
-    public const string FileName = ".metano-cache.json";
+    public const string FileName = BuildStateFiles.Prefix + "cache.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

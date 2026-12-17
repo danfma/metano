@@ -45,7 +45,7 @@ public sealed record GroupCacheFile(
     // whether a file holds only reached internal types (`isPackageInternal`, #770):
     // a v8 file read without it would be re-exported from its barrel.
     public const int CurrentFormatVersion = 9;
-    public const string FileName = ".metano-cache-groups-typescript.json";
+    public const string FileName = BuildStateFiles.Prefix + "cache-groups-typescript.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

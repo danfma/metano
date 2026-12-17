@@ -102,6 +102,16 @@ public class Commands
         {
             var result = await TranspilerHost.RunAsync(options, target);
 
+            var outputDir = Path.GetFullPath(output);
+
+            // #789: before the success check, since a failed run can leave caches behind.
+            if (!dryRun && !TryIgnoreBuildState(outputDir))
+            {
+                ExitUnlessWatching();
+
+                return;
+            }
+
             if (!result.Success)
             {
                 ExitUnlessWatching();
@@ -113,13 +123,34 @@ public class Commands
             // generated barrels are exposed via subpath imports/exports.
             // Dry-run skips the disk write to keep "no files modified" honest.
             if (!skipPackageJson && !dryRun)
-                UpdatePackageJson();
+                UpdatePackageJson(outputDir);
         }
 
-        void UpdatePackageJson()
+        // Fails the run rather than leave absolute paths publishable. Without the stamp,
+        // the next incremental MSBuild build re-runs the target and tries again.
+        bool TryIgnoreBuildState(string outputDir)
         {
-            var outputDir = Path.GetFullPath(output);
+            try
+            {
+                BuildStateExclusion.AddToOutputIgnoreFiles(outputDir);
 
+                return true;
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine(
+                    $"Metano : error : could not ignore the build state in '{outputDir}': {exception.Message}"
+                );
+
+                TranspilerHost.DeleteStamp(outputDir);
+
+                return false;
+            }
+        }
+
+        void UpdatePackageJson(string outputDir)
+        {
             var packageRootResolution = PackageRootResolver.Resolve(
                 outputDir,
                 project,
