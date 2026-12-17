@@ -113,24 +113,17 @@ internal sealed class RuntimeQuestionScanner
     private bool IsScannedMember(ISymbol member) =>
         !SymbolHelper.HasIgnore(member, _target)
         && !_generatedSources.DeclaresOnlyGeneratedCode(member)
-        && (!member.IsExtensionBlockMember() || IsEmittedExtensionBlockMember(member));
+        && (!member.IsExtensionBlockMember() || IsLoweredExtensionBlockMember(member));
 
     /// <summary>
     /// An extension-block member the targets emit, as
-    /// <see cref="IrModuleFunctionExtractor"/> decides it. It is public, judged by
-    /// the property or indexer for an accessor, since the targets emit both
-    /// accessors of a public one. An operator must also be one
-    /// <see cref="ExtensionOperators"/> lowers.
+    /// <see cref="IrModuleFunctionExtractor"/> decides it: <see
+    /// cref="SymbolHelper.IsEmittedExtensionBlockMember"/>, and for an operator
+    /// one <see cref="ExtensionOperators"/> lowers.
     /// </summary>
-    private bool IsEmittedExtensionBlockMember(ISymbol member)
-    {
-        var accessibilitySource = (member as IMethodSymbol)?.AssociatedSymbol ?? member;
-
-        if (accessibilitySource.DeclaredAccessibility != Accessibility.Public)
-            return false;
-
-        return member is not IMethodSymbol method || IsLoweredUnlessOperator(method);
-    }
+    private bool IsLoweredExtensionBlockMember(ISymbol member) =>
+        member.IsEmittedExtensionBlockMember(_target)
+        && (member is not IMethodSymbol method || IsLoweredUnlessOperator(method));
 
     /// <summary>
     /// An extension-block method that is not an operator, or an operator

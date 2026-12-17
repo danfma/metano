@@ -36,6 +36,90 @@ public class ExtensionHostModuleStateTests
         }
         """;
 
+    private const string Counter = """
+        [Transpile]
+        public sealed class Counter(int value)
+        {
+            public int Value { get; } = value;
+        }
+
+        """;
+
+    /// <summary>
+    /// The statics of an extension host whose members are declared in a C# 14
+    /// <c>extension(Counter c)</c> block (#805).
+    /// </summary>
+    private const string BlockHost =
+        Counter
+        + """
+            [Transpile]
+            public static class CounterExtensions
+            {
+                private static int _calls;
+                private static readonly int _seed = Compute();
+                private const int Step = 10;
+                private static int Last { get; set; }
+                public static int Hits = 7;
+                public static readonly string Label = "h";
+                public const int Max = 9;
+
+                private static int Compute() => 100;
+
+                extension(Counter c)
+                {
+                    public int Bump() => ++_calls + c.Value;
+
+                    public int Seeded => _seed + _calls;
+
+                    public int Tracked
+                    {
+                        get => Last + _calls;
+                        set
+                        {
+                            _calls += Step;
+                            Last = value;
+                        }
+                    }
+
+                    public static int Total => _calls;
+
+                    public static void Reset() => _calls = 0;
+
+                    public static Counter operator +(Counter a, Counter b)
+                    {
+                        _calls++;
+
+                        return new Counter(a.Value + b.Value);
+                    }
+                }
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static string Run()
+                {
+                    var a = new Counter(1);
+                    var seeded = a.Seeded;
+                    var bumped = a.Bump();
+                    a.Tracked = 5;
+                    var tracked = a.Tracked;
+                    var sum = (a + a).Value;
+                    var total = Counter.Total;
+                    Counter.Reset();
+                    var after = Counter.Total;
+
+                    return $"{seeded}:{bumped}:{tracked}:{sum}:{total}:{after}:{a.Bump()}";
+                }
+            }
+            """;
+
+    private const string UseDriver = """
+        import { Use } from './use.ts';
+
+        console.log(`${Use.run()}`);
+        """;
+
     [Test]
     public async Task StaticFieldsAndAutoProperties_EmitModuleVariables()
     {
@@ -96,15 +180,7 @@ public class ExtensionHostModuleStateTests
     [Test]
     public async Task Output_TypeChecksUnderStrict()
     {
-        var files = TranspileHelper.Transpile(Host + Reader);
-
-        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
-            files,
-            new Dictionary<string, string>()
-        );
-
-        await Assert.That(errors).IsEmpty();
-        await Assert.That(exitCode).IsEqualTo(0);
+        await AssertTypeChecks(TranspileHelper.Transpile(Host + Reader));
     }
 
     [Test]
@@ -350,6 +426,558 @@ public class ExtensionHostModuleStateTests
                 )
             )
             .IsTrue();
+    }
+
+    [Test]
+    public async Task ExtensionBlock_PrivateStatics_StayModuleLocal()
+    {
+        var files = TranspileHelper.Transpile(BlockHost);
+
+        var host = files["counter-extensions.ts"];
+        await Assert.That(host).Contains("let _calls: number = 0;");
+        await Assert.That(host).Contains("const _seed: number = compute();");
+        await Assert.That(host).Contains("const Step: number = 10;");
+        await Assert.That(host).Contains("let last: number = 0;");
+        await Assert.That(host).DoesNotContain("export let _calls");
+        await Assert.That(host).DoesNotContain("export const _seed");
+        await Assert.That(host).DoesNotContain("export const Step");
+        await Assert.That(host).DoesNotContain("export let last");
+        await Assert.That(host).Contains("export let hits: number = 7;");
+        await Assert.That(host).Contains("export const label: string = \"h\";");
+        await Assert.That(host).Contains("export const Max: number = 9;");
+        await Assert.That(host).DoesNotContain("export class CounterExtensions");
+
+        await Assert
+            .That(files["index.ts"])
+            .Contains(
+                "export { __add$Counter, bump, hits, label, Max, reset, seeded$get, total$get, "
+                    + "tracked$get, tracked$set } from \"./counter-extensions.js\";"
+            );
+    }
+
+    /// <summary>
+    /// The expected text is what the same program prints on .NET: <c>Seeded</c>,
+    /// <c>Bump</c>, <c>Tracked</c>, the sum, <c>Total</c> before and after
+    /// <c>Reset</c>, and a last <c>Bump</c>.
+    /// </summary>
+    [Test]
+    public async Task ExtensionBlock_ModuleState_TypeChecksAndRunsAsInCSharp()
+    {
+        var files = TranspileHelper.Transpile(BlockHost);
+
+        await AssertTypeChecks(files);
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, UseDriver))
+            .IsEqualTo("100:2:16:2:12:0:2");
+    }
+
+    [Test]
+    public async Task ExtensionBlock_NonPublicMembers_AreEmittedAndOnlyPrivateOnesStayLocal()
+    {
+        var files = TranspileHelper.Transpile(
+            Counter
+                + """
+                [Transpile]
+                public static class Hidden
+                {
+                    private static int _calls;
+
+                    extension(Counter c)
+                    {
+                        public int ReadAll() =>
+                            c.Next() + c.Doubled + c[1] + Counter.Peek() + Counter.Grand;
+
+                        private int Next() => ++_calls;
+
+                        private int Doubled => _calls * 2;
+
+                        private int this[int i] => _calls + i;
+
+                        private static int Peek() => _calls;
+
+                        internal static int Grand => _calls + 100;
+                    }
+                }
+
+                [Transpile]
+                public static class Use
+                {
+                    public static int Run() => new Counter(1).ReadAll();
+                }
+                """
+        );
+
+        var host = files["hidden.ts"];
+        await Assert.That(host).Contains("function next(c: Counter): number {");
+        await Assert.That(host).Contains("function doubled$get(c: Counter): number {");
+        await Assert.That(host).Contains("function item$get(c: Counter, i: number): number {");
+        await Assert.That(host).Contains("function peek(): number {");
+        await Assert.That(host).DoesNotContain("export function next(");
+        await Assert.That(host).DoesNotContain("export function doubled$get(");
+        await Assert.That(host).DoesNotContain("export function item$get(");
+        await Assert.That(host).DoesNotContain("export function peek(");
+        await Assert.That(host).Contains("export function grand$get(): number {");
+
+        await Assert
+            .That(files["index.ts"])
+            .Contains("export { grand$get, readAll } from \"./hidden.js\";");
+
+        await AssertTypeChecks(files);
+        await Assert.That(await Support.BunTestRunner.Run(files, UseDriver)).IsEqualTo("107");
+    }
+
+    [Test]
+    public async Task GenericExtensionBlock_LiftedFunctions_DeclareTheBlockTypeParameters()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [Transpile]
+            public sealed class Box<T>(T value)
+            {
+                public T Value { get; } = value;
+            }
+
+            [Transpile]
+            public static class BoxExtensions
+            {
+                private static int _made;
+
+                extension<T>(Box<T> box)
+                {
+                    public T Peek
+                    {
+                        get
+                        {
+                            _made++;
+
+                            return box.Value;
+                        }
+                    }
+
+                    public static Box<T> Make(T value)
+                    {
+                        _made++;
+
+                        return new Box<T>(value);
+                    }
+
+                    public static int Total => _made;
+                }
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static string Run()
+                {
+                    var box = new Box<int>(4);
+
+                    return $"{box.Peek}:{Box<int>.Make(5).Value}:{Box<int>.Total}";
+                }
+            }
+            """
+        );
+
+        var host = files["box-extensions.ts"];
+        await Assert.That(host).Contains("export function peek$get<T>(box: Box<T>): T {");
+        await Assert.That(host).Contains("export function make<T>(value: T): Box<T> {");
+
+        await AssertTypeChecks(files);
+        await Assert.That(await Support.BunTestRunner.Run(files, UseDriver)).IsEqualTo("4:5:2");
+    }
+
+    /// <summary>
+    /// A static member of a generic block has no receiver argument for
+    /// TypeScript to infer the block's type parameter from, so the call states it.
+    /// </summary>
+    [Test]
+    public async Task GenericExtensionBlock_StaticMembersReturningTheBlockType_StateItAtTheCall()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System.Collections.Generic;
+
+            [Transpile]
+            public sealed class Item(int size)
+            {
+                public int Size { get; } = size;
+            }
+
+            [Transpile]
+            public sealed class Box<T>(T value)
+            {
+                public T Value { get; } = value;
+            }
+
+            [Transpile]
+            public static class BoxExtensions
+            {
+                private static int _writes;
+
+                extension<T>(Box<T>)
+                {
+                    public static List<T> Empty => new List<T>();
+
+                    public static List<T> Fresh() => new List<T>();
+
+                    public static List<T>? Cache
+                    {
+                        get => null;
+                        set => _writes++;
+                    }
+                }
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static int Run()
+                {
+                    var read = Box<Item>.Empty;
+                    var called = Box<Item>.Fresh();
+                    var stored = Box<Item>.Cache ??= new List<Item>();
+                    read.Add(new Item(1));
+                    called.Add(new Item(2));
+                    stored.Add(new Item(4));
+
+                    return read[0].Size + called[0].Size + stored[0].Size;
+                }
+            }
+            """
+        );
+
+        var use = files["use.ts"];
+        await Assert.That(use).Contains("empty$get<Item>()");
+        await Assert.That(use).Contains("fresh<Item>()");
+        await Assert.That(use).Contains("cache$get<Item>()");
+
+        await AssertTypeChecks(files);
+        await Assert.That(await Support.BunTestRunner.Run(files, UseDriver)).IsEqualTo("7");
+    }
+
+    [Test]
+    public async Task ExtensionBlock_StaticConstructor_ReportsUnsupported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    private static readonly int _seed;
+
+                    static Host()
+                    {
+                        _seed = 42;
+                    }
+
+                    extension(Counter c)
+                    {
+                        public int Seeded() => _seed;
+                    }
+                }
+                """
+        );
+
+        var rejected = UnsupportedFeatures(diagnostics);
+        await Assert.That(rejected.Count).IsEqualTo(1);
+        await Assert.That(rejected[0].Message).Contains("static constructor");
+    }
+
+    [Test]
+    [Arguments("c", "public int Add(int hits) => hits + Hits;")]
+    [Arguments("hits", "public int Add() => hits.Value + Hits;")]
+    [Arguments("c", "public int Add() { var hits = 1; return hits + Hits; }")]
+    [Arguments("c", "public int Spot { get => 0; set => Value = value; }")]
+    [Arguments("c", "public int this[int hits] => hits + Hits;")]
+    [Arguments("c", "public static int Add(int hits) => hits + Hits;")]
+    [Arguments("c", "public static int operator *(Counter hits, Counter b) => Hits + b.Value;")]
+    public async Task ExtensionBlock_LocalShadowingModuleVariable_ReportsUnsupported(
+        string receiver,
+        string member
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            ShadowingHost(receiver, member)
+        );
+
+        var rejected = UnsupportedFeatures(diagnostics);
+        await Assert.That(rejected.Count).IsEqualTo(1);
+        await Assert.That(rejected[0].Message).Contains("shadows here");
+    }
+
+    /// <summary>A static block member gets no receiver parameter, so nothing shadows.</summary>
+    [Test]
+    public async Task ExtensionBlock_StaticMember_IsNotShadowedByTheReceiverName()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            ShadowingHost("hits", "public static int Read() => Hits;")
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+        await Assert.That(files["host.ts"]).Contains("return hits;");
+    }
+
+    [Test]
+    [Arguments("public static int Read() => Apply(() => Hits);")]
+    [Arguments("public static int Read() { int Get() => Hits; return Get(); }")]
+    public async Task ExtensionBlock_LambdaInAStaticMember_IsNotShadowedByTheReceiverName(
+        string member
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            ShadowingHost("hits", member)
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("public int Read() => Apply(static () => Hits);")]
+    [Arguments("public int Read() { static int Get() => Hits; return Get(); }")]
+    public async Task ExtensionBlock_StaticLambdaInAnInstanceMember_IsShadowedByTheReceiverName(
+        string member
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            ShadowingHost("hits", member)
+        );
+
+        var rejected = UnsupportedFeatures(diagnostics);
+        await Assert.That(rejected.Count).IsEqualTo(1);
+        await Assert.That(rejected[0].Message).Contains("shadows here");
+    }
+
+    [Test]
+    public async Task ExtensionBlock_UnnamedPrivateSiblingIndexers_ReportUnsupported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        private int this[int i] => i;
+                    }
+
+                    extension(Counter c)
+                    {
+                        internal int this[string k] => 0;
+                    }
+                }
+                """
+        );
+
+        var rejected = UnsupportedFeatures(diagnostics);
+
+        // One per indexer, then the error for the two functions of one name.
+        await Assert
+            .That(rejected.Count(d => d.Message.Contains("shares its helper name")))
+            .IsEqualTo(2);
+
+        await Assert
+            .That(rejected.Count(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task ExtensionBlock_IndexerOfANestedClass_IsNotASiblingOfTheBlockIndexer()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        public int this[int i] => i;
+                    }
+
+                    private sealed class Table
+                    {
+                        public int this[int i] => i;
+                    }
+                }
+                """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Message.Contains("shares its helper name")))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task ExtensionBlock_MethodNamedAsAModuleVariableOfItsHost_ReportsUnsupported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    private static int reset;
+
+                    extension(Counter c)
+                    {
+                        public static void Reset() => reset = 0;
+                    }
+                }
+                """
+        );
+
+        var rejected = UnsupportedFeatures(diagnostics);
+        await Assert.That(rejected.Count).IsEqualTo(1);
+        await Assert.That(rejected[0].Message).Contains("emitted under the same name");
+    }
+
+    [Test]
+    public async Task ExtensionBlock_WriteFromAnotherHost_ReportsUnsupported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Other
+                {
+                    public static int Hits;
+
+                    public static int Twice(this int x) => x * 2;
+                }
+
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        public void Poke() => Other.Hits = 3;
+                    }
+                }
+                """
+        );
+
+        var rejected = UnsupportedFeatures(diagnostics);
+        await Assert.That(rejected.Count).IsEqualTo(1);
+        await Assert.That(rejected[0].Message).Contains("assigned outside the file");
+    }
+
+    [Test]
+    public async Task ExtensionBlock_FunctionClashingWithAModuleVariable_ReportsNameClash()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    public static int Reset;
+
+                    public static int Twice(this int x) => x * 2;
+                }
+
+                [Transpile]
+                public static class Other
+                {
+                    extension(Counter c)
+                    {
+                        public static void Reset() { }
+                    }
+                }
+                """
+        );
+
+        await Assert
+            .That(
+                diagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.NoContainerFactoryNameClash
+                    && d.Message.Contains("'reset'")
+                )
+            )
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task ExtensionBlock_IgnoredMember_IsNotEmittedAndAReferenceReports()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Counter
+                + """
+                [Transpile]
+                public static class Host
+                {
+                    extension(Counter c)
+                    {
+                        [Ignore]
+                        public int Skipped => 2;
+
+                        [Ignore]
+                        public static int Gone() => 3;
+
+                        public int Kept => 1;
+                    }
+                }
+
+                [Transpile]
+                public static class Use
+                {
+                    public static int Run(Counter a) => a.Skipped + Counter.Gone();
+                }
+                """
+        );
+
+        await Assert.That(files["host.ts"]).Contains("export function kept$get(c: Counter)");
+        await Assert.That(files["host.ts"]).DoesNotContain("function skipped$get(");
+        await Assert.That(files["host.ts"]).DoesNotContain("function gone(");
+
+        var referenced = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.IgnoreReferencedByTranspiledCode)
+            .ToList();
+
+        await Assert.That(referenced.Count).IsEqualTo(2);
+        await Assert.That(referenced.Any(d => d.Message.Contains("Skipped"))).IsTrue();
+        await Assert.That(referenced.Any(d => d.Message.Contains("Gone"))).IsTrue();
+    }
+
+    [Test]
+    public async Task Dart_KeepsTheBlockHostClass()
+    {
+        var (files, _) = DartTranspileHelper.Transpile(BlockHost);
+
+        var dart = string.Join("\n", files.Values);
+        await Assert.That(dart).Contains("class CounterExtensions");
+    }
+
+    private static string ShadowingHost(string receiver, string member) =>
+        "using System;\n"
+        + Counter
+        + $$"""
+            [Transpile]
+            public static class Host
+            {
+                public static int Hits = 7;
+                public static int Value;
+
+                private static int Apply(Func<int> read) => read();
+
+                extension(Counter {{receiver}})
+                {
+                    {{member}}
+                }
+            }
+            """;
+
+    private static async Task AssertTypeChecks(IReadOnlyDictionary<string, string> files)
+    {
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     private static List<MetanoDiagnostic> UnsupportedFeatures(

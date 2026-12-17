@@ -2892,13 +2892,18 @@ public sealed partial class IrExpressionExtractor
             var propArgs = propLowering.IsStatic
                 ? Array.Empty<IrArgument>()
                 : new[] { new IrArgument(Extract(member.Receiver)) };
-            return BuildExtensionHelperCall(
+
+            var propCall = BuildExtensionHelperCall(
                 propLowering.HelperContainer,
                 propLowering.HelperName,
                 propLowering.EmittedName,
                 propArgs,
                 typeArguments: null
             );
+
+            return propLowering.IsStatic
+                ? StatingBlockTypeArguments(propCall, propSymbol)
+                : propCall;
         }
 
         // A qualified name naming a type — `Outer.Inner` (receiver of
@@ -4683,7 +4688,7 @@ public sealed partial class IrExpressionExtractor
 
         if (extLowering.IsStatic)
         {
-            return BuildExtensionHelperCall(
+            var staticCall = BuildExtensionHelperCall(
                 extLowering.HelperContainer,
                 extLowering.HelperName,
                 extLowering.EmittedName,
@@ -4693,6 +4698,8 @@ public sealed partial class IrExpressionExtractor
             {
                 EvaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), extensionArgs),
             };
+
+            return StatingBlockTypeArguments(staticCall, extensionCallee);
         }
 
         var receiverType = _semantic.GetTypeInfo(extensionAccess.Receiver).Type;
@@ -4717,6 +4724,32 @@ public sealed partial class IrExpressionExtractor
         ) with
         {
             EvaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), helperArgs),
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="call"/> stating the type arguments of a static member of a
+    /// generic extension block: the call passes no receiver for TypeScript to
+    /// infer the block's type parameters from, so it names them all, the block's
+    /// first as the lifted function declares them. Any other call is returned as
+    /// it is.
+    /// </summary>
+    private IrCallExpression StatingBlockTypeArguments(IrCallExpression call, ISymbol staticMember)
+    {
+        if (staticMember.ContainingType.TypeArguments is not { Length: > 0 } blockArguments)
+            return call;
+
+        var memberArguments = staticMember is IMethodSymbol method
+            ? method.TypeArguments
+            : ImmutableArray<ITypeSymbol>.Empty;
+
+        return call with
+        {
+            TypeArguments = blockArguments
+                .Concat(memberArguments)
+                .Select(t => IrTypeRefMapper.Map(t, _originResolver, _target))
+                .ToList(),
+            HasExplicitTypeArguments = true,
         };
     }
 
@@ -4792,14 +4825,18 @@ public sealed partial class IrExpressionExtractor
         IrExpression Step(IrExpression current) =>
             ExtensionIncrementValue(node, property, current, binaryOp, one);
 
-        IrExpression Accessor(string name, string? emittedName, IReadOnlyList<IrArgument> args) =>
-            BuildExtensionHelperCall(
+        IrExpression Accessor(string name, string? emittedName, IReadOnlyList<IrArgument> args)
+        {
+            var call = BuildExtensionHelperCall(
                 propLowering.HelperContainer,
                 name,
                 emittedName,
                 args,
                 typeArguments: null
             );
+
+            return propLowering.IsStatic ? StatingBlockTypeArguments(call, property) : call;
+        }
 
         // Static increment: no receiver to capture — emit
         // `prop$set(prop$get() ± 1)` directly.

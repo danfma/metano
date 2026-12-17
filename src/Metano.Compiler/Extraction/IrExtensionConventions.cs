@@ -73,7 +73,8 @@ public static class IrExtensionConventions
     /// other property or indexer, whose <c>[Name]</c> renames the whole helper.
     /// </summary>
     public static string? PinnedIndexerSuffix(IPropertySymbol property, TargetLanguage? target) =>
-        SiblingIndexersOf(property).Any() && property.GetNameOverride(target) is { Length: > 0 } pin
+        SiblingIndexersOf(property, target).Any()
+        && property.GetNameOverride(target) is { Length: > 0 } pin
             ? char.ToUpperInvariant(pin[0]) + pin[1..]
             : null;
 
@@ -88,11 +89,14 @@ public static class IrExtensionConventions
     ) => PinnedIndexerSuffix(property, target) is null ? property.GetNameOverride(target) : null;
 
     /// <summary>
-    /// The other public indexers of <paramref name="indexer"/>'s extension
+    /// The other emitted indexers of <paramref name="indexer"/>'s extension
     /// class with the same metadata name, across all of its extension blocks:
     /// their helpers would share one module function name.
     /// </summary>
-    public static IEnumerable<IPropertySymbol> SiblingIndexersOf(IPropertySymbol indexer)
+    public static IEnumerable<IPropertySymbol> SiblingIndexersOf(
+        IPropertySymbol indexer,
+        TargetLanguage? target
+    )
     {
         if (
             !indexer.IsIndexer
@@ -103,11 +107,11 @@ public static class IrExtensionConventions
         var declared = indexer.OriginalDefinition;
 
         return owner
-            .GetTypeMembers()
-            .SelectMany(block => block.GetMembers())
+            .ExtensionBlockMembers()
             .OfType<IPropertySymbol>()
             .Where(other =>
-                other is { IsIndexer: true, DeclaredAccessibility: Accessibility.Public }
+                other.IsIndexer
+                && other.IsEmittedExtensionBlockMember(target)
                 && other.MetadataName == indexer.MetadataName
                 && !SymbolEqualityComparer.Default.Equals(other.OriginalDefinition, declared)
             );
