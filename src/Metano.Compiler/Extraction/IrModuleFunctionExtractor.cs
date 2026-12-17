@@ -174,7 +174,7 @@ public static class IrModuleFunctionExtractor
             Parameters: parameters,
             ReturnType: IrTypeRefMapper.Map(prop.Type, originResolver),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: GetterSemanticsOf(syntax),
             TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
@@ -409,12 +409,8 @@ public static class IrModuleFunctionExtractor
         if (getter is null)
             return null;
 
-        var body = ExtractGetterBody(
-            syntax.ExpressionBody,
-            GetAccessorOf(syntax.AccessorList),
-            model,
-            context
-        );
+        var accessor = GetAccessorOf(syntax.AccessorList);
+        var body = ExtractGetterBody(syntax.ExpressionBody, accessor, model, context);
 
         if (body is null)
             return null;
@@ -433,7 +429,7 @@ public static class IrModuleFunctionExtractor
             Parameters: parameters,
             ReturnType: IrTypeRefMapper.Map(indexer.Type, originResolver),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: GetterSemanticsOf(accessor),
             TypeParameters: null,
             Attributes: IndexerHelperAttributes(indexer, context)
         );
@@ -491,7 +487,7 @@ public static class IrModuleFunctionExtractor
             Parameters: parameters,
             ReturnType: new IrPrimitiveTypeRef(IrPrimitive.Void),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: new IrMethodSemantics(IsExtension: true),
             TypeParameters: null,
             Attributes: IndexerHelperAttributes(indexer, context)
         );
@@ -582,12 +578,8 @@ public static class IrModuleFunctionExtractor
     {
         var originResolver = context.OriginResolver;
 
-        var body = ExtractGetterBody(
-            syntax.ExpressionBody,
-            GetAccessorOf(syntax.AccessorList),
-            model,
-            context
-        );
+        var accessor = GetAccessorOf(syntax.AccessorList);
+        var body = ExtractGetterBody(syntax.ExpressionBody, accessor, model, context);
 
         if (body is null)
             return null;
@@ -597,7 +589,7 @@ public static class IrModuleFunctionExtractor
             Parameters: [receiver],
             ReturnType: IrTypeRefMapper.Map(prop.Type, originResolver),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: GetterSemanticsOf(accessor),
             TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
@@ -652,7 +644,7 @@ public static class IrModuleFunctionExtractor
             Parameters: [receiver, valueParameter],
             ReturnType: new IrPrimitiveTypeRef(IrPrimitive.Void),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: new IrMethodSemantics(IsExtension: true),
             TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
@@ -822,7 +814,7 @@ public static class IrModuleFunctionExtractor
             Parameters: [],
             ReturnType: IrTypeRefMapper.Map(prop.Type, originResolver),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: GetterSemanticsOf(getter),
             TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
@@ -872,7 +864,7 @@ public static class IrModuleFunctionExtractor
             Parameters: [valueParameter],
             ReturnType: new IrPrimitiveTypeRef(IrPrimitive.Void),
             Body: body,
-            Semantics: new IrMethodSemantics(false, false, IsExtension: true, false, null),
+            Semantics: new IrMethodSemantics(IsExtension: true),
             TypeParameters: null,
             Attributes: IrAttributeExtractor.Extract(prop)
         );
@@ -952,12 +944,19 @@ public static class IrModuleFunctionExtractor
         };
     }
 
+    /// <summary>
+    /// The semantics of a getter-shaped module function: a get accessor that
+    /// yields is an iterator, so its function is a generator, of the property's
+    /// declared type.
+    /// </summary>
+    private static IrMethodSemantics GetterSemanticsOf(SyntaxNode? getterSyntax) =>
+        new(IsExtension: true, IsGenerator: IteratorFacts.HasYield(getterSyntax));
+
     private static bool DetectYield(IMethodSymbol method)
     {
-        var syntax =
-            method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
-            as MethodDeclarationSyntax;
-        return syntax is not null && LocalFunctionFacts.HasYield(syntax);
+        var syntax = method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
+
+        return IteratorFacts.HasYield(syntax);
     }
 
     private static IReadOnlyList<IrStatement>? TryExtractBody(

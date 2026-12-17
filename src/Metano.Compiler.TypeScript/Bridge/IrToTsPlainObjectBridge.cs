@@ -250,11 +250,10 @@ public static class IrToTsPlainObjectBridge
                 IrToTsTypeMapper.Map(method.ReturnType),
                 loweredBody,
                 Exported: true,
-                Async: method.Semantics.IsAsync,
                 TypeParameters: self.WithMethodTypeParameters(
                     IrToTsTypeParameterMapper.Convert(method.TypeParameters)
                 )
-            )
+            ).MarkedBy(method.Semantics)
         );
     }
 

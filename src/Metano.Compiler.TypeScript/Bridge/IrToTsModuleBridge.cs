@@ -425,13 +425,9 @@ public static class IrToTsModuleBridge
             IrToTsTypeMapper.Map(fn.ReturnType),
             body,
             Exported: IsExported(fn),
-            // Generators can't also be async under this backend; the extractor
-            // already forced Async off when IsGenerator is on.
-            Async: fn.Semantics.IsAsync,
-            Generator: fn.Semantics.IsGenerator,
             TypeParameters: MapTypeParameters(fn.TypeParameters),
             JSDoc: IrToTsVisibilityMapper.Map(fn.Visibility).JSDoc
-        );
+        ).MarkedBy(fn.Semantics);
     }
 
     private static TsFunction ConvertObjectArgsFunction(
@@ -454,11 +450,9 @@ public static class IrToTsModuleBridge
             IrToTsTypeMapper.Map(fn.ReturnType),
             body,
             Exported: IsExported(fn),
-            Async: fn.Semantics.IsAsync,
-            Generator: fn.Semantics.IsGenerator,
             TypeParameters: MapTypeParameters(fn.TypeParameters),
             JSDoc: IrToTsVisibilityMapper.Map(fn.Visibility).JSDoc
-        );
+        ).MarkedBy(fn.Semantics);
     }
 
     /// <summary>

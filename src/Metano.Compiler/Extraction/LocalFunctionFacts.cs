@@ -17,15 +17,6 @@ internal static class LocalFunctionFacts
         ConcurrentDictionary<SimpleNameSyntax, string?>
     > References = new();
 
-    public static bool HasYield(SyntaxNode syntax) =>
-        syntax
-            .DescendantNodes(node =>
-                node == syntax
-                || node is not (LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)
-            )
-            .OfType<YieldStatementSyntax>()
-            .Any();
-
     public static bool IsReferencedBeforeDeclaration(
         SemanticModel model,
         LocalFunctionStatementSyntax function

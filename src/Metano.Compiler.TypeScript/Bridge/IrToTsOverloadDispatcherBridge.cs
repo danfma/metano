@@ -337,8 +337,8 @@ public static class IrToTsOverloadDispatcherBridge
             )
             .Where(entry => entry.Root is not null)
             .GroupBy(entry => entry.Root!)
-            .Select(implementations =>
-                IrToTsConstructedRootDispatcherBridge.Build(
+            .SelectMany(implementations =>
+                IrToTsConstructedRootDispatcherBridge.BuildMembers(
                     names.FastPathNameOf(implementations.First().Overload),
                     implementations.Key,
                     implementations.Select(entry => entry.Overload).ToList(),
@@ -358,8 +358,8 @@ public static class IrToTsOverloadDispatcherBridge
         TsOverloadClaims names,
         IrToTsBridgeContext context
     ) =>
-        names.ForwardingRoots.Select(root =>
-            IrToTsConstructedRootDispatcherBridge.Build(
+        names.ForwardingRoots.SelectMany(root =>
+            IrToTsConstructedRootDispatcherBridge.BuildMembers(
                 root.Name,
                 root.Root,
                 implementations: [],
@@ -896,7 +896,6 @@ public static class IrToTsOverloadDispatcherBridge
             IrToTsTypeMapper.Map(method.ReturnType, context.TypeOverrides),
             isAbstract ? [] : IrToTsStatementBridge.MapBody(method.Body ?? [], context),
             Static: isStatic,
-            Async: method.Semantics.IsAsync && !isAbstract,
             Accessibility: visibility.Accessibility,
             // Propagate method type parameters so a generic overload like
             // `Identity<T>(T value)` emits as `identityT<T>(value: T): T`
@@ -905,7 +904,7 @@ public static class IrToTsOverloadDispatcherBridge
             Abstract: isAbstract,
             Override: IrMethodGroup.IsOverride(method) || overridesInheritedFastPath,
             JSDoc: visibility.JSDoc
-        );
+        ).MarkedBy(method.Semantics);
     }
 
     /// <summary>
@@ -962,16 +961,15 @@ public static class IrToTsOverloadDispatcherBridge
             groupAccessibility
         );
 
-        return new(
+        return new TsFunction(
             fastPath.Name,
             FastPathParameters(method, context),
             IrToTsTypeMapper.Map(method.ReturnType),
             IrToTsBodyHelpers.LowerOrNotImplemented(method.Body, method.Name, context),
             Exported: true,
-            Async: method.Semantics.IsAsync,
             TypeParameters: MapTypeParameters(method.TypeParameters),
             JSDoc: jsDoc
-        );
+        ).MarkedBy(method.Semantics);
     }
 
     /// <summary>Maps a method's parameters to TS parameters (local-binding names, rest for <c>params</c>).</summary>

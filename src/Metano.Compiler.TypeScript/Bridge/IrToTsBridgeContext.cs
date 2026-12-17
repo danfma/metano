@@ -71,6 +71,13 @@ internal sealed record IrToTsBridgeContext(
     /// </summary>
     public ClosedSelfLowering? ClosedSelf { get; init; }
 
+    /// <summary>
+    /// The number of types on the <c>BaseType</c> chain of the class being
+    /// emitted, <c>System.Object</c> included; only its uniqueness along one
+    /// chain matters (<see cref="TsIteratorMember.NameOf"/>).
+    /// </summary>
+    public int InheritanceDepth { get; init; }
+
     /// <summary>The exact access being mapped as a call target: its invocation already
     /// reports an unmapped Temporal member. Cleared before mapping its receiver, so receiver
     /// and method-group reads still report.</summary>

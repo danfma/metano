@@ -54,6 +54,13 @@ public sealed record IrPropertySemantics(
     public bool IsIndexer { get; init; }
 
     /// <summary>
+    /// The get accessor is an iterator block (<c>yield</c>). The property keeps
+    /// its declared type; the module-function form of a getter says the same
+    /// with <see cref="IrMethodSemantics.IsGenerator"/>.
+    /// </summary>
+    public bool IsIteratorGetter { get; init; }
+
+    /// <summary>
     /// The property only re-publishes a less accessible property of the same name that
     /// the type inherits (a pure explicit forwarder of a public interface property,
     /// #822), and how that inherited property keeps its value. The declaration then

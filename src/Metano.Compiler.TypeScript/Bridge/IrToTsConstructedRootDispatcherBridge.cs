@@ -10,7 +10,9 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// <c>Conv(int x)</c> and <c>Conv(string x)</c>, so <c>convX</c> is a runtime
 /// dispatcher over the class's implementations, with one signature per
 /// construction. Each branch holds its implementation's body (NFR-003): no
-/// per-implementation fast path is emitted. A construction implemented
+/// per-implementation fast path is emitted. An iterator implementation is the
+/// exception, since a branch cannot hold its <c>yield</c>: its body lives in a
+/// private generator member the branch returns (#808). A construction implemented
 /// outside the dispatcher, by an inherited method or an override of a base
 /// method (<see cref="IrConstructedRoot.Forwards"/>, #594), gets a branch that
 /// calls that method by its own name. A class whose base already
@@ -24,7 +26,9 @@ internal static class IrToTsConstructedRootDispatcherBridge
     /// <param name="implementations">The class's methods anchored on the root.</param>
     /// <param name="classTypeParameters">The class's type parameters, which a
     /// parameter's type check resolves against.</param>
-    public static TsMethodMember Build(
+    /// <returns>The private generator member of each iterator implementation
+    /// (<see cref="TsIteratorMember"/>), then the dispatcher.</returns>
+    public static IReadOnlyList<TsMethodMember> BuildMembers(
         string name,
         IrConstructedRoot root,
         IReadOnlyList<IrMethodDeclaration> implementations,
@@ -38,9 +42,11 @@ internal static class IrToTsConstructedRootDispatcherBridge
             RuntimeTypes = context.RuntimeTypes,
         }.WithDelegateAritiesOf(implementations.Select(method => method.Parameters));
 
+        var iteratorNames = IteratorNamesOf(name, implementations, context);
+
         var branches = implementations
             .Select(method => new RootBranch(method, () =>
-                BuildBranch(method, classScope, context)
+                BuildImplementationBranch(method, iteratorNames, classScope, context)
             ))
             .Concat(ForwardBranchesOf(root, classScope));
 
@@ -56,7 +62,7 @@ internal static class IrToTsConstructedRootDispatcherBridge
             )
             .ToList();
 
-        return new TsMethodMember(
+        var dispatcher = new TsMethodMember(
             name,
             IrToTsOverloadDispatcherBridge.DispatcherParameters(),
             IrToTsOverloadDispatcherBridge.ResolveCommonReturnType(
@@ -72,7 +78,73 @@ internal static class IrToTsConstructedRootDispatcherBridge
                 .ToList(),
             Override: root.IsInherited
         );
+
+        return
+        [
+            .. iteratorNames.Select(entry => BuildIteratorMember(entry.Key, entry.Value, context)),
+            dispatcher,
+        ];
     }
+
+    /// <summary>
+    /// The branch of one implementation: a call into its private generator
+    /// member when it is an iterator, else its inlined body.
+    /// </summary>
+    private static TsIfStatement BuildImplementationBranch(
+        IrMethodDeclaration method,
+        IReadOnlyDictionary<IrMethodDeclaration, string> iteratorNames,
+        TypeCheckScope classScope,
+        IrToTsBridgeContext context
+    ) =>
+        iteratorNames.TryGetValue(method, out var iteratorName)
+            ? IrToTsOverloadDispatcherBridge.BuildDelegatingBranch(
+                method,
+                iteratorName,
+                new TsIdentifier("this"),
+                classScope
+            )
+            : BuildBranch(method, classScope, context);
+
+    /// <summary>
+    /// The private member name of each iterator implementation, whose <c>yield</c>
+    /// a branch of the dispatcher cannot hold. Keyed by instance: two
+    /// implementations may be equal as records.
+    /// </summary>
+    private static OrderedDictionary<IrMethodDeclaration, string> IteratorNamesOf(
+        string dispatcherName,
+        IReadOnlyList<IrMethodDeclaration> implementations,
+        IrToTsBridgeContext context
+    ) =>
+        new(
+            implementations
+                .Where(method => method.Semantics.IsGenerator)
+                .Select(
+                    (method, ordinal) =>
+                        KeyValuePair.Create(
+                            method,
+                            TsIteratorMember.NameOf(
+                                dispatcherName,
+                                context.InheritanceDepth,
+                                ordinal
+                            )
+                        )
+                ),
+            ReferenceEqualityComparer.Instance
+        );
+
+    private static TsMethodMember BuildIteratorMember(
+        IrMethodDeclaration method,
+        string name,
+        IrToTsBridgeContext context
+    ) =>
+        TsIteratorMember.Build(
+            name,
+            IrToTsOverloadDispatcherBridge.FastPathParameters(method, context),
+            IrToTsTypeMapper.Map(method.ReturnType, context.TypeOverrides),
+            IrToTsStatementBridge.MapBody(method.Body ?? [], context),
+            isStatic: false,
+            IrToTsOverloadDispatcherBridge.MapTypeParameters(method.TypeParameters)
+        );
 
     /// <summary>
     /// One branch per construction implemented outside the dispatcher: it

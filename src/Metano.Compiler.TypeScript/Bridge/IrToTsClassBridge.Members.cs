@@ -85,15 +85,7 @@ internal static partial class IrToTsClassBridge
         var members = new List<TsClassMember>();
 
         if (hasGetterBody)
-        {
-            var body = prop.GetterBody is null
-                ? new List<TsStatement>()
-                : IrToTsStatementBridge.MapBody(prop.GetterBody, context).ToList();
-
-            members.Add(
-                new TsGetterMember(name, tsType, body, Static: prop.IsStatic, JSDoc: jsdoc)
-            );
-        }
+            members.AddRange(BuildBodiedGetter(prop, name, tsType, jsdoc, context));
 
         if (hasSetterBody)
         {
@@ -113,6 +105,43 @@ internal static partial class IrToTsClassBridge
         }
 
         return WithInheritedAccessor(members, prop, name, tsType);
+    }
+
+    /// <summary>
+    /// The getter of a property with a get body. JavaScript has no generator
+    /// getter, so an iterator body moves into a private generator member that
+    /// the getter returns (<see cref="TsIteratorMember"/>).
+    /// </summary>
+    private static IReadOnlyList<TsClassMember> BuildBodiedGetter(
+        IrPropertyDeclaration prop,
+        string name,
+        TsType tsType,
+        TsJSDoc? jsdoc,
+        IrToTsBridgeContext context
+    )
+    {
+        var body = prop.GetterBody is null
+            ? new List<TsStatement>()
+            : IrToTsStatementBridge.MapBody(prop.GetterBody, context).ToList();
+
+        if (prop.Semantics is not { IsIteratorGetter: true })
+            return [GetterReturning(body)];
+
+        var iteratorName = TsIteratorMember.NameOf(name, context.InheritanceDepth, ordinal: 0);
+
+        var iteratorMemberCall = new TsCallExpression(
+            new TsPropertyAccess(new TsIdentifier("this"), iteratorName),
+            []
+        );
+
+        return
+        [
+            TsIteratorMember.Build(iteratorName, [], tsType, body, prop.IsStatic),
+            GetterReturning([new TsReturnStatement(iteratorMemberCall)]),
+        ];
+
+        TsGetterMember GetterReturning(IReadOnlyList<TsStatement> getterBody) =>
+            new(name, tsType, getterBody, Static: prop.IsStatic, JSDoc: jsdoc);
     }
 
     /// <summary>
@@ -297,13 +326,11 @@ internal static partial class IrToTsClassBridge
             returnType,
             body,
             Static: method.IsStatic,
-            Async: method.Semantics.IsAsync,
-            Generator: method.Semantics.IsGenerator,
             Accessibility: accessibility,
             TypeParameters: typeParameters,
             Abstract: method.Semantics.IsAbstract,
             JSDoc: jsdoc
-        );
+        ).MarkedBy(method.Semantics);
     }
 
     internal static List<TsParameter> InsertReifiedParameters(

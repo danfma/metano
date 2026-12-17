@@ -44,7 +44,7 @@ internal static partial class IrToTsClassBridge
             body,
             Static: true,
             TypeParameters: owner.TypeParameters
-        );
+        ).MarkedBy(method.Semantics);
 
         if (!method.Semantics.TakesDeclaringTypeFirst)
             return [helper];
@@ -194,7 +194,7 @@ internal static partial class IrToTsClassBridge
                     body,
                     Static: true,
                     TypeParameters: owner.TypeParameters
-                )
+                ).MarkedBy(overloads[i].Semantics)
             );
         }
 
