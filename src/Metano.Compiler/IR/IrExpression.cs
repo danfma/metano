@@ -80,7 +80,44 @@ public enum IrLiteralKind
 /// normalized by the target backend (C#'s PascalCase properties become camelCase in
 /// JS/Dart, but type references preserve PascalCase — see <see cref="IrTypeReference"/>).
 /// </summary>
-public sealed record IrIdentifier(string Name) : IrExpression;
+public sealed record IrIdentifier(string Name) : IrExpression
+{
+    /// <summary>
+    /// Set by extraction on a local or parameter read as the receiver, or
+    /// delegate callee, of a call whose later code can assign it (#598).
+    /// Losing it reorders evaluation with no diagnostic: a pass that rewrites
+    /// this node must copy it (<c>with</c>), never build a new one. An
+    /// <c>[Inline]</c> substitution carries the caller's node, whose value
+    /// describes the caller's position.
+    /// </summary>
+    public IrReceiverRead ReceiverRead { get; init; }
+}
+
+/// <summary>
+/// Where C# reads a receiver variable relative to the code it evaluates later
+/// (the arguments, or the steps after <c>?.</c>) when that code can assign it.
+/// </summary>
+public enum IrReceiverRead
+{
+    /// <summary>
+    /// No target action needed: nothing later assigns it, or it is already
+    /// read where C# reads it (an extension receiver, which binds as the
+    /// helper's first argument).
+    /// </summary>
+    Anywhere,
+
+    /// <summary>
+    /// C# copies it first (a reference, or a nullable value under
+    /// <c>?.</c>): the call sees the value from before the assignment.
+    /// </summary>
+    BeforeRebinding,
+
+    /// <summary>
+    /// C# passes the variable by reference (a value type): the call sees the
+    /// assigned value.
+    /// </summary>
+    AfterRebinding,
+}
 
 /// <summary>
 /// A reference to a <em>type</em> used as an expression (e.g., the <c>Counter</c> in

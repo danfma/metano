@@ -29,7 +29,7 @@ public static partial class IrToTsExpressionBridge
     /// access on top, while that access's <c>WhenNotNull</c> is mapped.
     /// </summary>
     [ThreadStatic]
-    private static Stack<TsExpression>? _conditionalReceivers;
+    private static Stack<ConditionalReceiver>? _conditionalReceivers;
 
     /// <summary>
     /// Lowers a null-conditional access (<c>a?.B.C(x)</c>). When every mapped
@@ -177,7 +177,11 @@ public static partial class IrToTsExpressionBridge
     ) =>
         (
             loweredReceiver,
-            MapWithConditionalReceiver(access.WhenNotNull, loweredReceiver, context),
+            MapWithConditionalReceiver(
+                access.WhenNotNull,
+                new ConditionalReceiver(loweredReceiver, Repeated: access.Receiver),
+                context
+            ),
             null,
             false
         );
@@ -203,7 +207,11 @@ public static partial class IrToTsExpressionBridge
                 temporaries.Claim(ConditionalReceiverParameter, context.ReservedLocals)
             );
 
-            var steps = MapWithConditionalReceiver(access.WhenNotNull, temporary, context);
+            var steps = MapWithConditionalReceiver(
+                access.WhenNotNull,
+                new ConditionalReceiver(temporary),
+                context
+            );
 
             if (!CapturesABinding([steps], [temporary.Name]))
                 return (temporary, steps, temporary.Name, true);
@@ -213,7 +221,7 @@ public static partial class IrToTsExpressionBridge
 
         var arrowSteps = MapWithConditionalReceiver(
             access.WhenNotNull,
-            parameter,
+            new ConditionalReceiver(parameter),
             context with
             {
                 Temporaries = null,
@@ -252,12 +260,12 @@ public static partial class IrToTsExpressionBridge
 
     private static TsExpression MapWithConditionalReceiver(
         IrExpression whenNotNull,
-        TsExpression receiverReference,
+        ConditionalReceiver receiver,
         IrToTsBridgeContext context
     )
     {
-        var receivers = _conditionalReceivers ??= new Stack<TsExpression>();
-        receivers.Push(receiverReference);
+        var receivers = _conditionalReceivers ??= new Stack<ConditionalReceiver>();
+        receivers.Push(receiver);
 
         try
         {
@@ -269,7 +277,7 @@ public static partial class IrToTsExpressionBridge
         }
     }
 
-    private static TsExpression CurrentConditionalReceiver() =>
+    private static ConditionalReceiver CurrentConditionalReceiver() =>
         _conditionalReceivers is { Count: > 0 } receivers
             ? receivers.Peek()
             : throw new InvalidOperationException(
@@ -442,4 +450,13 @@ public static partial class IrToTsExpressionBridge
     /// <summary><c>value ?? null</c>: the C# <c>null</c> for an <c>undefined</c> result.</summary>
     private static TsBinaryExpression NormalizedToNull(TsExpression value) =>
         new(value, "??", NullLiteral);
+
+    /// <summary>What a conditional receiver placeholder reads.</summary>
+    /// <param name="Reference">What the placeholder maps to.</param>
+    /// <param name="Repeated">The receiver the steps repeat textually;
+    /// <c>null</c> when they read it from a temporary or a parameter.</param>
+    private sealed record ConditionalReceiver(
+        TsExpression Reference,
+        IrExpression? Repeated = null
+    );
 }

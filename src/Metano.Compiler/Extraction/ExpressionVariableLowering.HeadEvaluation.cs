@@ -9,10 +9,11 @@ internal sealed partial class ExpressionVariableLowering
     /// each out-argument call ahead of the statement while nothing evaluated
     /// before it could observe the move: literals, <c>this</c>, type names,
     /// lambdas and reads of locals the call does not assign. Anything else (a
-    /// member or element read, a call, an assignment, an <c>await</c>, a
-    /// short-circuit or conditional operand) stops the binding for the rest of
-    /// the expression; the calls after it stay in place. Member reads are
-    /// treated as order-sensitive even when they are plain fields.
+    /// receiver C# reads before code that assigns it, a member or element
+    /// read, a call, an assignment, an <c>await</c>, a short-circuit or
+    /// conditional operand) stops the binding for the rest of the expression;
+    /// the calls after it stay in place. Member reads are treated as
+    /// order-sensitive even when they are plain fields.
     /// </summary>
     private sealed class HeadEvaluation(
         ExpressionVariableLowering lowering,
@@ -39,6 +40,11 @@ internal sealed partial class ExpressionVariableLowering
             {
                 case IrOutArgumentCall call:
                     return BindCall(call);
+
+                // Hoisting a call ahead of this read would run the
+                // assignment first (#598).
+                case IrIdentifier { ReceiverRead: IrReceiverRead.BeforeRebinding }:
+                    return StopAfter(expression);
 
                 case IrIdentifier identifier:
                     _localsRead.Add(identifier.Name);
@@ -225,12 +231,12 @@ internal sealed partial class ExpressionVariableLowering
         /// </summary>
         public IrCallExpression BindCallParts(IrCallExpression call)
         {
-            var target = call.Target is IrMemberAccess access
-                ? access with
-                {
-                    Target = Bind(access.Target),
-                }
-                : call.Target;
+            var target = call.Target switch
+            {
+                IrMemberAccess access => access with { Target = Bind(access.Target) },
+                IrIdentifier callee => Bind(callee),
+                _ => call.Target,
+            };
 
             // Binding hoists a call ahead of the statement, so the arguments
             // are visited in the order the source evaluates them.

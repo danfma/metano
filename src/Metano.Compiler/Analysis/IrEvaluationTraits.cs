@@ -114,10 +114,15 @@ public static class IrEvaluationTraits
     /// (<c>$receiver.next</c> inside another guard) or is itself a
     /// null-conditional access is always bound, so the bound value is
     /// computed as the guard's argument, in the enclosing scope, and never
-    /// re-read under a guard that rebinds the same parameter name.
+    /// re-read under a guard that rebinds the same parameter name. A variable
+    /// C# copies before the steps assign it
+    /// (<see cref="IrReceiverRead.BeforeRebinding"/>) is bound too: a repeat
+    /// would read the assigned value.
     /// </summary>
     public static bool IsReusableNullConditionalReceiver(IrExpression expression) =>
-        IsReusableReceiver(expression) && CountConditionalReceiverReads(expression) == 0;
+        expression is not IrIdentifier { ReceiverRead: IrReceiverRead.BeforeRebinding }
+        && IsReusableReceiver(expression)
+        && CountConditionalReceiverReads(expression) == 0;
 
     /// <summary>
     /// Whether the expression awaits outside any nested lambda — a lambda's

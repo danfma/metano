@@ -24,6 +24,8 @@ internal static class DartEvaluationOrder
 
         var order = call.Overload?.EvaluationOrder ?? call.EvaluationOrder;
 
+        ReportIfReceiverReadIsLost(call.Target, isReordered: order is not null);
+
         if (order is null)
             return PlainCall(call);
 
@@ -121,6 +123,37 @@ internal static class DartEvaluationOrder
         };
 
         return WrapInClosure(parameters, bindings, innerConstruction);
+    }
+
+    /// <summary>
+    /// Reports a call Dart makes on another value than C# (#598): a
+    /// value-typed receiver its arguments assign, which C# passes by reference
+    /// and Dart reads before them, or a delegate variable they assign, which
+    /// the closure of a reordered call reads after them.
+    /// </summary>
+    private static void ReportIfReceiverReadIsLost(IrExpression target, bool isReordered)
+    {
+        var isLost = target switch
+        {
+            IrMemberAccess { Target: IrIdentifier receiver } => receiver.ReceiverRead
+                is IrReceiverRead.AfterRebinding,
+            IrIdentifier callee => isReordered
+                && callee.ReceiverRead is IrReceiverRead.BeforeRebinding,
+            _ => false,
+        };
+
+        if (!isLost)
+            return;
+
+        ExtractionDiagnostics.Report(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                "A call whose arguments assign its value-typed receiver, or the delegate "
+                    + "variable of a reordered call, is not supported by this target: it reads "
+                    + "the variable at another point than C# does (spec 013 NFR-004)."
+            )
+        );
     }
 
     private static IrCallExpression PlainCall(IrCallExpression call) =>
