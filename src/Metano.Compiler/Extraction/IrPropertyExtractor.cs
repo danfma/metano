@@ -137,6 +137,7 @@ public static class IrPropertyExtractor
         )
         {
             IsIndexer = prop.IsIndexer,
+            IsIteratorGetter = IteratorFacts.HasYield(GetterSyntaxOf(syntax)),
         };
     }
 
@@ -154,12 +155,13 @@ public static class IrPropertyExtractor
             return false;
         if (syntax.ExpressionBody is not null)
             return true;
-        return syntax.AccessorList?.Accessors.Any(a =>
-            a.IsKind(SyntaxKind.GetAccessorDeclaration)
-            && (a.Body is not null || a.ExpressionBody is not null)
-        )
-            ?? false;
+        return GetterSyntaxOf(syntax) is { Body: not null } or { ExpressionBody: not null };
     }
+
+    private static AccessorDeclarationSyntax? GetterSyntaxOf(PropertyDeclarationSyntax? syntax) =>
+        syntax?.AccessorList?.Accessors.FirstOrDefault(accessor =>
+            accessor.IsKind(SyntaxKind.GetAccessorDeclaration)
+        );
 
     /// <summary>
     /// The accessor whose body lowers to the target's setter: a <c>set</c> with a

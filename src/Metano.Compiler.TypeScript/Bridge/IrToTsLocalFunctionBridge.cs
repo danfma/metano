@@ -13,7 +13,7 @@ internal static class IrToTsLocalFunctionBridge
 
         if (
             local.UsesContainingInstance
-            && (local.IsReferencedBeforeDeclaration || function.Semantics?.IsGenerator == true)
+            && (local.IsReferencedBeforeDeclaration || function.Semantics.IsGenerator)
         )
         {
             DroppedCodeDiagnostics.Report(
@@ -57,12 +57,10 @@ internal static class IrToTsLocalFunctionBridge
                 IrToTsTypeMapper.Map(function.ReturnType, context.TypeOverrides),
                 body,
                 Exported: false,
-                Async: function.Semantics?.IsAsync == true,
-                Generator: function.Semantics?.IsGenerator == true,
                 TypeParameters: IrToTsOverloadDispatcherBridge.MapTypeParameters(
                     function.TypeParameters
                 )
-            ),
+            ).MarkedBy(function.Semantics),
             LexicalThis: local.UsesContainingInstance
         );
     }

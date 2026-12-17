@@ -94,6 +94,7 @@ internal sealed class IrToTsClassEmitter(
             TypeOverrides = BclOverrides,
             KeepsBaseMessage = keepsBaseMessage,
             ClosedSelf = closedSelf,
+            InheritanceDepth = InheritanceDepthOf(type),
         };
 
         var extendsType = IrToTsClassBridge.BuildExtends(ir);
@@ -1844,6 +1845,9 @@ internal sealed class IrToTsClassEmitter(
         method.Body is { } body
             ? IrBodyCoverageProbe.IsFullyCovered(body)
             : method.Semantics.IsAbstract || method.SynthesizedKind is not null;
+
+    private static int InheritanceDepthOf(INamedTypeSymbol type) =>
+        type.BaseType is { } baseType ? InheritanceDepthOf(baseType) + 1 : 0;
 
     // ─── Constructor helpers ────────────────────────────────────
 

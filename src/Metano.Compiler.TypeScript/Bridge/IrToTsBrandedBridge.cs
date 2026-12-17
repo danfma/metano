@@ -237,12 +237,11 @@ public static class IrToTsBrandedBridge
         string functionName,
         IrToTsBridgeContext context
     ) =>
-        new(
+        new TsFunction(
             functionName,
             IrToTsOverloadDispatcherBridge.FastPathParameters(method, context),
             IrToTsTypeMapper.Map(method.ReturnType),
             IrToTsBodyHelpers.LowerOrNotImplemented(method.Body, method.Name, context),
-            Exported: true,
-            Async: method.Semantics.IsAsync
-        );
+            Exported: true
+        ).MarkedBy(method.Semantics);
 }

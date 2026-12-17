@@ -158,7 +158,7 @@ public static class IrMethodExtractor
     private static bool DetectYield(IMethodSymbol method)
     {
         var syntax = method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-        return syntax is not null && LocalFunctionFacts.HasYield(syntax);
+        return IteratorFacts.HasYield(syntax);
     }
 
     /// <summary>

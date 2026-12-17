@@ -45,13 +45,11 @@ internal static partial class IrToTsClassBridge
             returnType,
             body,
             Static: method.IsStatic,
-            Async: method.Semantics.IsAsync,
-            Generator: method.Semantics.IsGenerator,
             Accessibility: accessibility,
             TypeParameters: typeParameters,
             Abstract: false,
             JSDoc: jsdoc
-        );
+        ).MarkedBy(method.Semantics);
     }
 
     /// <summary>

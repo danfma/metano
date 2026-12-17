@@ -10,6 +10,18 @@
 
 ## Context
 
+### Iterator members amendment (#808)
+
+TypeScript MUST emit every function that holds the body of a C# iterator
+(`yield`) as a generator: methods, each overload's fast path, operator helpers,
+`[Branded]` companion functions, `[PlainObject]` helpers and module functions.
+A dispatcher or forwarder of an iterator overload is a plain function that
+returns the generator object of the member it calls. A body whose emitted member
+cannot be a generator (a property getter, or an implementation behind a
+multiply-constructed dispatcher, spec 013 FR-036) MUST live in a private
+generator member that the getter or dispatcher returns. No IIFEs are
+introduced. Async iterators keep the unsupported-protocol diagnostic.
+
 ### Wave 16 amendment — local functions (#782, FR-056 / FR-099)
 
 TypeScript MUST emit supported C# local functions as block-scoped, hoisted
