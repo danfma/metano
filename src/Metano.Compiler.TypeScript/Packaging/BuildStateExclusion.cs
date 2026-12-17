@@ -9,10 +9,14 @@ namespace Metano.Packaging;
 /// absolute developer paths.
 /// <para>
 /// Two mechanisms, because neither npm nor Bun applies one in every layout. An ignore file
-/// in the output directory covers a package without <c>package.json#files</c>; a list with
-/// globs makes Bun skip ignore files, so the list carries its own negation. A list is never
-/// created, nor a root <c>.npmignore</c> beside a <c>.gitignore</c>: the first would change
-/// what the package publishes, the second would publish what git ignores, secrets included.
+/// in the output directory covers a package without <c>package.json#files</c>. As observed
+/// in Bun 1.4.5, that file is skipped when a <c>files</c> glob directly matches the output
+/// directory's entries (<c>src/domain/**</c>, or <c>*</c> at the root; not
+/// <c>src/**/*</c> for an output in <c>src/domain</c>, reached only by recursion). At the
+/// root, a <c>files</c> list overrides it in npm too. So the list carries its own negation.
+/// A list is never created, nor a root <c>.npmignore</c> beside a <c>.gitignore</c>: the
+/// first would change what the package publishes, the second would publish what git
+/// ignores, secrets included.
 /// </para>
 /// </summary>
 public static class BuildStateExclusion

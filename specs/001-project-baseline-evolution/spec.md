@@ -1720,10 +1720,13 @@ Product requirements added after the migration (normative; each one is traced by
   that holds them gets the `.metano-*` rule in its `.gitignore` (created if missing) and in
   its `.npmignore` when it has one, and no `.npmignore` is created, so no existing ignore
   file is shadowed; a rule that cannot be written fails the run and removes the stamp. A
-  non-empty `package.json#files` gets `!**/.metano-*` as its last entry, because Bun skips
-  ignore files for a list with globs (it may then publish that `.gitignore` too, which holds
-  no path). A missing `files` list is never created, since it would change what the package
-  publishes, and `--skip-package-json` leaves `package.json` untouched.
+  non-empty `package.json#files` gets `!**/.metano-*` as its last entry, because Bun
+  (observed in 1.4.5) skips ignore files when a `files` glob directly matches the output
+  directory's entries (`src/domain/**`, or `*` at the root), not for every list with globs
+  (it then publishes that `.gitignore` too, which holds no path), and at the root a `files`
+  list overrides the ignore file in npm as well. A missing `files` list is never created,
+  since it would change what the package publishes, and `--skip-package-json` leaves
+  `package.json` untouched.
 
 - **FR-107** (TypeScript 7 and the Temporal polyfill types, #786): `metano-runtime`'s
   declarations of the Temporal-typed API reference `@js-temporal/polyfill`, and so do the

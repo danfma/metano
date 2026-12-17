@@ -169,8 +169,9 @@ paths of your machine. The TypeScript compiler keeps them out of git and of the 
   creates the list.
 
 With `--skip-package-json` the `files` list is yours: add `"!**/.metano-*"` as its last entry.
-Bun skips ignore files for a `files` list with globs, so it may also publish the output
-directory's `.gitignore`; the file holds no path of yours.
+Bun (observed in 1.4.5) skips ignore files when a `files` glob directly matches the output
+directory's entries (`src/domain/**`, or `*` at the root), not for every list with globs; it
+then also publishes the output directory's `.gitignore`, which holds no path of yours.
 
 Every `Metano*` property can be overridden for the TypeScript target alone
 with its `MetanoTs*` form (`MetanoTsOutputDir`, `MetanoTsImportAlias`, ...);

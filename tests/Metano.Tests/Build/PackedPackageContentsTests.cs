@@ -44,11 +44,15 @@ public class PackedPackageContentsTests
             ]);
     }
 
+    /// <summary>
+    /// The glob matches the output directory's entries, so Bun skips its <c>.gitignore</c>
+    /// (and publishes it): only the negation in <c>files</c> keeps the build state out.
+    /// </summary>
     [Test]
     public async Task ExecutableWithNestedOutputAndGlobFiles_PublishesNoBuildState()
     {
         WriteProject(
-            manifest: """{ "name": "app", "version": "1.0.0", "files": ["dist", "src/**/*"] }"""
+            manifest: """{ "name": "app", "version": "1.0.0", "files": ["dist", "src/domain/**"] }"""
         );
 
         await Transpile("src/domain", executable: true);
@@ -62,6 +66,7 @@ public class PackedPackageContentsTests
             .IsEquivalentTo([
                 "dist/compiled.js",
                 "package.json",
+                "src/domain/.gitignore",
                 "src/domain/acme/note.ts",
                 "src/domain/acme/index.ts",
                 "src/domain/program.ts",
@@ -74,8 +79,7 @@ public class PackedPackageContentsTests
     {
         WriteProject(manifest: """{ "name": "app", "version": "1.0.0" }""");
 
-        // --clean on the package root would delete the whole fixture.
-        await Transpile(".", clean: false);
+        await TranspileAtThePackageRoot();
 
         var packed = await PackedFiles();
 
@@ -83,6 +87,23 @@ public class PackedPackageContentsTests
         await Assert.That(packed.Where(IsBuildState)).IsEmpty();
         await Assert.That(packed).Contains("acme/note.ts");
         await Assert.That(packed).DoesNotContain(GitIgnoredSecret);
+    }
+
+    /// <summary>
+    /// A <c>files</c> list overrides the root ignore file, in npm as in Bun.
+    /// </summary>
+    [Test]
+    public async Task OutputAtThePackageRootWithAStarFilesList_PublishesNoBuildState()
+    {
+        WriteProject(manifest: """{ "name": "app", "version": "1.0.0", "files": ["*"] }""");
+
+        await TranspileAtThePackageRoot();
+
+        var packed = await PackedFiles();
+
+        await Assert.That(BuildStateOnDisk(".")).IsNotEmpty();
+        await Assert.That(packed.Where(IsBuildState)).IsEmpty();
+        await Assert.That(packed).Contains("acme/note.ts");
     }
 
     [Test]
@@ -159,6 +180,9 @@ public class PackedPackageContentsTests
 
     private void Write(string relativePath, string content) =>
         File.WriteAllText(Path.Combine(_root, relativePath), content);
+
+    /// <summary><c>--clean</c> on the package root would delete the whole fixture.</summary>
+    private Task<string> TranspileAtThePackageRoot() => Transpile(".", clean: false);
 
     private async Task<string> Transpile(
         string outputDir,
