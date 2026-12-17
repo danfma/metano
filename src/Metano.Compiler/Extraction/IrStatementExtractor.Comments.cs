@@ -2,6 +2,7 @@ using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Metano.Compiler.Extraction;
 
@@ -15,7 +16,7 @@ public sealed partial class IrStatementExtractor
     /// <summary>
     /// The statements of <paramref name="block"/>; for one with none, its comments.
     /// </summary>
-    private List<IrStatement> ExtractBlockStatements(BlockSyntax block)
+    private List<IrStatement> ExtractBlockStatementsOrComments(BlockSyntax block)
     {
         var statements = ExtractStatementSequence(block.Statements);
 
@@ -33,7 +34,7 @@ public sealed partial class IrStatementExtractor
             .. block
                 .DescendantTrivia()
                 .Where(trivia => IsBetweenBraces(trivia, block) && IsComment(trivia))
-                .Select(trivia => new IrCommentStatement(TextOf(trivia))),
+                .Select(trivia => new IrCommentStatement(LinesOf(trivia))),
         ];
 
     private static bool IsBetweenBraces(SyntaxTrivia trivia, BlockSyntax block) =>
@@ -48,23 +49,35 @@ public sealed partial class IrStatementExtractor
                 or SyntaxKind.MultiLineDocumentationCommentTrivia;
 
     /// <summary>
-    /// The comment as written, delimiters included. The continuation lines of a
-    /// multi-line one lose the indentation of its first line, so a target can indent
-    /// the whole comment again.
+    /// The lines of the comment as written, delimiters included. The continuation lines
+    /// lose the indentation they share with the comment's position, up to its column, so
+    /// a target can indent the whole comment again without flattening its layout. Lines
+    /// end where C# ends them: a form feed stays inside its <c>//</c> comment.
     /// </summary>
-    private static string TextOf(SyntaxTrivia trivia)
+    private static IReadOnlyList<string> LinesOf(SyntaxTrivia trivia)
     {
-        var column = trivia.SyntaxTree!.GetLineSpan(trivia.FullSpan).StartLinePosition.Character;
+        var lines = SourceText
+            .From(trivia.ToFullString().TrimEnd())
+            .Lines.Select(line => line.ToString())
+            .ToList();
 
-        var lines = trivia.ToFullString().TrimEnd().ReplaceLineEndings("\n").Split('\n');
+        var firstLineColumn = trivia
+            .SyntaxTree!.GetLineSpan(trivia.FullSpan)
+            .StartLinePosition.Character;
 
-        return string.Join(
-            "\n",
-            lines.Select((line, index) => index == 0 ? line : Outdented(line, column))
-        );
+        var sharedIndentation = lines
+            .Skip(1)
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .Select(IndentationOf)
+            .Append(firstLineColumn)
+            .Min();
+
+        return
+        [
+            lines[0],
+            .. lines.Skip(1).Select(line => line[Math.Min(sharedIndentation, line.Length)..]),
+        ];
     }
 
-    /// <summary><paramref name="line"/> without up to <paramref name="width"/> leading blanks.</summary>
-    private static string Outdented(string line, int width) =>
-        line[line.Take(width).TakeWhile(char.IsWhiteSpace).Count()..];
+    private static int IndentationOf(string line) => line.TakeWhile(char.IsWhiteSpace).Count();
 }

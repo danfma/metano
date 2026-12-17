@@ -2350,14 +2350,13 @@ Product requirements added after the migration (normative; each one is traced by
   statement MUST keep its comments inside the emitted block, in source order: an empty `try`,
   `catch` (also as an arm of a catch chain), `finally`, `if` / `else`, loop body, nested,
   `checked` / `unchecked` or `using` block, and an empty method, constructor, accessor, local
-  function or lambda body. `//`, `/* */`, `///` and `/** */` comments are kept as written; the
-  continuation lines of a multi-line comment are indented again with the block. Preprocessor
-  directives and the text they disable are not comments. A block that holds a statement, and a
-  comment outside a block, keep today's output (the comment is not emitted). The core carries the
-  comments as `IrCommentStatement`, for a target that sets
-  `IrExtractionContext.KeepsEmptyBlockComments`; the TypeScript AST as `TsCommentStatement`, a
-  node of the statement list, since an empty block has no statement to hang trivia on. Dart is
-  unchanged. Tests: `tests/Metano.Tests/EmptyBlockCommentTests.cs` (golden
+  function or lambda body. `//`, `/* */`, `///` and `/** */` comments are kept as written (except
+  the private-use characters U+E000 and U+E001, which the printer reserves); the continuation
+  lines of a multi-line comment are indented again with the block, keeping their layout.
+  Preprocessor directives and the text they disable are not comments. Comments of a block that
+  holds a statement, and comments outside the braces (`catch { } // note`), are not emitted. A
+  kept comment's words never count as code (identifier reads, the disposal-helpers dependency).
+  Dart is unchanged. Tests: `tests/Metano.Tests/EmptyBlockCommentTests.cs` (golden
   `empty-block-comments.ts`).
 
 ### Key Entities

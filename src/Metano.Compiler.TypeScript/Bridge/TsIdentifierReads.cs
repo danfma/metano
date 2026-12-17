@@ -12,9 +12,10 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// the raw code it carries as text (<see cref="TsLiteral"/>,
 /// <see cref="TsRawStatement"/>, <see cref="TsTemplate"/>,
 /// <see cref="TsInlineCodeText"/>). A member name after a dot or a string
-/// literal's value is not an identifier. The answer errs toward "read" (a
-/// shadowing declaration counts too), so a caller that drops what is not
-/// mentioned never drops a binding the fragment needs.
+/// literal's value is not an identifier, and neither is a word of a comment
+/// baked into a raw statement. The answer errs toward "read" (a shadowing
+/// declaration counts too), so a caller that drops what is not mentioned never
+/// drops a binding the fragment needs.
 /// </summary>
 internal sealed class TsIdentifierReads
 {
@@ -69,7 +70,7 @@ internal sealed class TsIdentifierReads
         node switch
         {
             TsLiteral literal => literal.Raw,
-            TsRawStatement raw => raw.Text,
+            TsRawStatement raw => PrintedComments.RemoveFrom(raw.Text),
             TsTemplate template => template.Template,
             TsInlineCodeText text => text.Text,
             _ => null,

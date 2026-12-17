@@ -21,6 +21,13 @@ internal static class DeferredHelperNames
     internal static string Wrap(string name) => $"{Open}{name}{Close}";
 
     /// <summary>
+    /// <paramref name="text"/> without the marker characters, for source text copied into
+    /// the output (a comment), which must not open or close a deferred name.
+    /// </summary>
+    internal static string RemoveMarkers(string text) =>
+        text.Replace(Open.ToString(), "").Replace(Close.ToString(), "");
+
+    /// <summary>
     /// Replaces every wrapped helper name in <paramref name="text"/> with the
     /// file's alias, or the plain name when the module has no alias for it.
     /// </summary>

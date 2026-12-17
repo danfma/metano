@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Metano.Compiler;
+using Metano.Compiler.TypeScript;
 
 namespace Metano;
 
@@ -34,7 +35,7 @@ public static partial class DisposalHelpersPeerDependency
     /// declaration at the start of its own line.
     /// </summary>
     public static bool IsNeededBy(IEnumerable<GeneratedFile> files) =>
-        files.Any(file => UsingDeclaration().IsMatch(file.Content));
+        files.Any(file => UsingDeclaration().IsMatch(PrintedComments.RemoveFrom(file.Content)));
 
     [GeneratedRegex(@"^[ \t]*using [A-Za-z_$][\w$]*(?:: [^=\n]+)? = ", RegexOptions.Multiline)]
     private static partial Regex UsingDeclaration();

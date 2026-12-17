@@ -1408,19 +1408,23 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         PrintBindingTarget(property.Value);
     }
 
-    /// <summary>Writes each line of a comment at the current indentation.</summary>
-    private void PrintComment(TsCommentStatement comment)
+    /// <summary>
+    /// Writes each line at the current indentation; a blank one stays empty instead of
+    /// carrying the indent. The caller ends the last line.
+    /// </summary>
+    private void PrintIndentedLines(IEnumerable<string> lines)
     {
-        var lines = comment.Text.Split('\n');
+        var isFirst = true;
 
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var line in lines)
         {
-            if (i > 0)
+            if (!isFirst)
                 _sb.WriteLn();
 
-            // A blank line stays empty instead of carrying the indent.
-            if (lines[i].Length > 0)
-                _sb.Write(lines[i]);
+            if (line.Length > 0)
+                _sb.Write(line);
+
+            isFirst = false;
         }
     }
 
@@ -1472,7 +1476,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsCommentStatement comment:
-                PrintComment(comment);
+                PrintIndentedLines(comment.Lines.Select(DeferredHelperNames.RemoveMarkers));
                 break;
 
             case TsThrowStatement throwStmt:
@@ -1490,24 +1494,9 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsRawStatement raw:
-                // Multi-line raw text needs explicit re-indent on every line:
-                // the underlying builder only applies the indent prefix at the
-                // start of a line, and a `\n` inside `raw.Text` would emit the
-                // following content at column 0 otherwise. Split on `\n`,
-                // then emit each line with `Write` (which re-indents) and a
-                // `WriteLn` between lines. The trailing newline still comes
-                // from `PrintStatementList`, so we don't emit one ourselves
-                // after the last line.
-                var rawLines = raw.Text.Split('\n');
-                for (var i = 0; i < rawLines.Length; i++)
-                {
-                    if (i > 0)
-                        _sb.WriteLn();
-
-                    // A blank line stays empty instead of carrying the indent.
-                    if (rawLines[i].Length > 0)
-                        _sb.Write(rawLines[i]);
-                }
+                // The builder indents only at the start of a line, so multi-line raw
+                // text is written line by line.
+                PrintIndentedLines(raw.Text.Split('\n'));
                 break;
 
             case TsVariableDeclaration varDecl:

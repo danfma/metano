@@ -1,3 +1,6 @@
+using Metano.Compiler;
+using Metano.Compiler.TypeScript;
+
 namespace Metano.Tests;
 
 /// <summary>
@@ -198,9 +201,9 @@ public class EmptyBlockCommentTests
         await Assert.That(ts).Contains("    while (more) {\n      /* while */\n    }\n");
         await Assert.That(ts).Contains("    do {\n      /* do */\n    } while (more);\n");
         await Assert.That(ts).Contains("i++) {\n      /* for */\n    }\n");
-        await Assert.That(ts).Contains("        /* list */\n");
+        await Assert.That(ts).Contains("const item = $a[$i]!;\n        /* list */\n      }\n");
         await Assert.That(ts).Contains("      /* array */\n    }\n");
-        await Assert.That(ts).Contains("        /* text */\n");
+        await Assert.That(ts).Contains("const letter = $s[$i]!;\n        /* text */\n      }\n");
     }
 
     [Test]
@@ -291,7 +294,9 @@ public class EmptyBlockCommentTests
             """
         );
 
-        await Assert.That(ts).Contains("      /* held for the duration */\n");
+        await Assert
+            .That(ts)
+            .Contains("using $using0 = resource;\n      /* held for the duration */\n    }\n");
     }
 
     [Test]
@@ -378,6 +383,108 @@ public class EmptyBlockCommentTests
     }
 
     [Test]
+    public async Task FormFeedInALineComment_DoesNotEndTheComment()
+    {
+        var ts = Transpile("public void Run()\n{\n    // keep going\fprocess.exit(1);\n}");
+
+        await Assert.That(ts).Contains("    // keep going\fprocess.exit(1);\n  }\n");
+    }
+
+    [Test]
+    public async Task CommentAfterCode_KeepsTheRelativeIndentationOfItsLines()
+    {
+        var ts = Transpile(
+            """
+            public void Run()
+            {
+                try { Work(); } catch (Exception) { /* cases:
+                  first
+                    nested */ }
+            }
+            """
+        );
+
+        await Assert
+            .That(ts)
+            .Contains("    } catch {\n      /* cases:\n      first\n        nested */\n    }\n");
+    }
+
+    [Test]
+    public async Task StaticConstructor_KeepsItsComment()
+    {
+        var ts = Transpile("static Probe() { /* nothing to warm up */ }");
+
+        await Assert
+            .That(ts)
+            .Contains("() => {\n    /* nothing to warm up */\n  }) as () => void;");
+    }
+
+    [Test]
+    public async Task OverloadedConstructor_ParameterNamedInACommentIsNotBound()
+    {
+        var ts = Transpile(
+            """
+            public Probe(int code) { _code = code; }
+
+            public Probe(string name, int retries)
+            {
+                while (name.Length > 0) { /* retries are handled upstream */ }
+            }
+
+            private int _code;
+            """
+        );
+
+        await Assert.That(ts).Contains("/* retries are handled upstream */");
+        await Assert.That(ts).DoesNotContain("const retries");
+    }
+
+    [Test]
+    public async Task CommentedOutUsing_NeedsNoDisposalHelpers()
+    {
+        var ts = Transpile(
+            """
+            public void Run()
+            {
+                /*
+                using Json = System.Text.Json;
+                */
+            }
+            """
+        );
+
+        var needsHelpers = DisposalHelpersPeerDependency.IsNeededBy([
+            new GeneratedFile("probe.ts", ts),
+        ]);
+
+        await Assert.That(ts).Contains("using Json = System.Text.Json;");
+        await Assert.That(needsHelpers).IsFalse();
+    }
+
+    [Test]
+    public async Task HelperMarkerCharacters_AreDroppedFromAComment()
+    {
+        var ts = Transpile("public void Run()\n{\n    // a\uE000b\uE001c\n}");
+
+        await Assert.That(ts).Contains("    // abc\n");
+    }
+
+    [Test]
+    public async Task PrivateUseCharacters_InAStringLiteralSurvive()
+    {
+        var ts = Transpile(
+            """
+            public string Icon()
+            {
+                return "\uE002\uE003";
+            }
+            """
+        );
+
+        await Assert.That(ts).Contains("return \"\uE002\uE003\";");
+    }
+
+    [Test]
     public async Task DartTarget_IsUnaffected()
     {
         var (files, diagnostics) = DartTranspileHelper.Transpile(
@@ -393,8 +500,11 @@ public class EmptyBlockCommentTests
             """
         );
 
+        var dart = files.Values.Single();
+
         await Assert.That(diagnostics).IsEmpty();
-        await Assert.That(files.Values.Single()).DoesNotContain("already done");
+        await Assert.That(dart).Contains("if (ready) {");
+        await Assert.That(dart).DoesNotContain("already done");
     }
 
     private static string Transpile(string members)
