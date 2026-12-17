@@ -369,6 +369,79 @@ public class SpecializedDescriptorTypingTests
     public async Task UnnameableTypeArguments_TypeCheckUnderStrict() =>
         await AssertTypeChecksUnderStrict(TranspileHelper.Transpile(UnnameableTypes));
 
+    private const string StructConstrained = """
+        using System;
+        using System.Collections.Generic;
+
+        [Transpile, EmitInFile("constrained")]
+        public enum Color
+        {
+            Red,
+        }
+
+        [Transpile, EmitInFile("constrained")]
+        public class Required<T>
+            where T : notnull
+        {
+            public T? V;
+        }
+
+        [Transpile, EmitInFile("constrained")]
+        public struct Prop<T>
+        {
+            private T _value;
+
+            public T Value => _value;
+        }
+
+        [Transpile, EmitInFile("constrained")]
+        public class Holder<T>
+            where T : struct
+        {
+            public bool Holds(object o) => o is List<Required<T>>;
+        }
+
+        [Transpile, EmitInFile("constrained")]
+        public static class Use
+        {
+            static T Make<T>()
+                where T : new() => new T();
+
+            static bool Tests<U>(object o)
+                where U : struct, Enum => o is List<Required<U>>;
+
+            static bool Made<U>()
+                where U : unmanaged => Make<Required<U>>() is not null;
+
+            static Prop<Required<U>> Open<U>()
+                where U : struct => default(Prop<Required<U>>);
+
+            public static string Run() =>
+                $"{new Holder<int>().Holds(new List<Required<int>>())}"
+                + $"|{Tests<Color>(new List<Required<Color>>())}|{Made<int>()}"
+                + $"|{Open<int>().Value is null}";
+        }
+        """;
+
+    /// <summary>
+    /// A <c>struct</c> constrained type parameter is never null, so it satisfies the
+    /// <c>T extends {}</c> of a <c>notnull</c> class it is an argument of (TS2344).
+    /// </summary>
+    [Test]
+    public async Task StructConstrainedArguments_TypeCheckUnderStrict()
+    {
+        var files = TranspileHelper.Transpile(StructConstrained);
+
+        await Assert.That(files["constrained.ts"]).Contains("tests<U extends {}>(");
+        await AssertTypeChecksUnderStrict(files);
+    }
+
+    [Test]
+    public async Task StructConstrainedArguments_MatchTheCSharpValues() =>
+        await Assert
+            .That(await RunUse(TranspileHelper.Transpile(StructConstrained), "constrained"))
+            .IsEqualTo("True|True|True|True");
+
     /// <summary>
     /// A <c>Temporal</c> type only a body names imports the polyfill, rather than
     /// binding to whatever global the consumer's <c>lib</c> declares.

@@ -44,6 +44,9 @@ internal static class IrToTsTypeParameterMapper
     /// declaration is dropped, as the heritage clauses drop it
     /// (<see cref="IrToTsClassBridge.ConvertHeritageList"/>): naming it would
     /// leave an unresolved type (<c>where T : IComparable&lt;T&gt;</c>, #547).
+    /// A constraint that keeps <c>null</c> out in C# (<c>notnull</c>, <c>class</c>,
+    /// <c>struct</c>, <c>unmanaged</c>) does so here too (<c>extends {}</c>), so such a
+    /// parameter satisfies another's bound (TS2344, #910).
     /// Open runtime descriptors use this same mapping for their erased arguments.
     /// </summary>
     public static TsType? ConstraintOf(
@@ -60,10 +63,7 @@ internal static class IrToTsTypeParameterMapper
 
         var bounds = mappedBounds.Select(bound => bound.Ts).ToList();
 
-        if (
-            typeParameter.HasNotNullConstraint
-            || typeParameter.KindConstraint == IrTypeKindConstraint.ReferenceType
-        )
+        if (ConstraintExcludesNull(typeParameter))
         {
             var allowsNull = typeParameter.ReferenceTypeConstraintIsNullable;
 
@@ -90,6 +90,12 @@ internal static class IrToTsTypeParameterMapper
             _ => new TsIntersectionType(bounds),
         };
     }
+
+    private static bool ConstraintExcludesNull(IrTypeParameter typeParameter) =>
+        typeParameter.HasNotNullConstraint
+        || typeParameter.KindConstraint
+            is IrTypeKindConstraint.ReferenceType
+                or IrTypeKindConstraint.ValueType;
 
     private static bool ExcludesNull(IrTypeRef constraint, TsType mapped) =>
         constraint is not (IrNullableTypeRef or IrTypeParameterRef or IrUnknownTypeRef)

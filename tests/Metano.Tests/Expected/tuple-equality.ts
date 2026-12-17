@@ -131,11 +131,11 @@ export class Comparisons {
     return false;
   }
 
-  static structTypeParameter<T>(a: [[number, number], number], b: T): boolean {
+  static structTypeParameter<T extends {}>(a: [[number, number], number], b: T): boolean {
     return tupleEquals(a, b, [[], null]);
   }
 
-  static nullableStructTypeParameter<T>(a: [[number, number], number], b: T | null): boolean {
+  static nullableStructTypeParameter<T extends {}>(a: [[number, number], number], b: T | null): boolean {
     return tupleEquals(a, b, [[], null]);
   }
 

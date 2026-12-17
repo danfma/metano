@@ -2246,8 +2246,10 @@ Product requirements added after the migration (normative; each one is traced by
   `InheritedIgnoreProbes` (Bun and Node).
 
 - **FR-115** (generic constraint nullability, #842, TypeScript): the IR MUST retain
-  the declared `class`, `class?` and `notnull` constraint facts. The TypeScript backend MUST
-  emit `T extends {}` for `class` or `notnull`, and `T extends {} | null` for `class?`,
+  the declared `class`, `class?`, `notnull`, `struct` and `unmanaged` constraint facts. The
+  TypeScript backend MUST emit `T extends {}` for `class`, `notnull`, `struct` or `unmanaged`
+  (#910: a value type is never null, so it satisfies a `notnull` or `class` bound it is passed
+  to), and `T extends {} | null` for `class?`,
   unless existing named bounds already exclude null and undefined. An unconstrained parameter
   MUST remain unconstrained. Dependent bounds MUST intersect the required nullability bound
   with correct precedence (`U & {}` or `U & ({} | null)`); named bounds MUST use the target's
@@ -2256,7 +2258,7 @@ Product requirements added after the migration (normative; each one is traced by
   closed-family descriptor erasure MUST retain its existing `any` rule.
   This is a static assignability constraint, not a runtime reference-type test: TypeScript's
   `{}` also admits non-null primitives. Emitting this bound is a breaking change for TS callers
-  that previously supplied null or undefined to a `class`/`notnull` constrained API.
+  that previously supplied null or undefined to such a constrained API.
   Tests: `GenericNullabilityConstraintTests`, `Wave16ConstraintReviewTests`,
   `Wave16SharedExtractionReviewTests`; conformance `Wave16ReviewProbes` (Bun and Node).
 

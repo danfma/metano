@@ -521,7 +521,7 @@ public class GenericStructDefaultTests
 
         await Assert
             .That(sites)
-            .Contains("static param<U>(p: Prop<U> = Prop.$default<U>()): number {");
+            .Contains("static param<U extends {}>(p: Prop<U> = Prop.$default<U>()): number {");
 
         await Assert.That(sites).Contains("return Prop.$default<[number, number]>().value;");
 
@@ -641,7 +641,7 @@ public class GenericStructDefaultTests
             """
         );
 
-        await Assert.That(files["uses.ts"]).Contains("static make<U>(): Prop<U> {");
+        await Assert.That(files["uses.ts"]).Contains("static make<U extends {}>(): Prop<U> {");
         await Assert.That(files["uses.ts"]).Contains("return Prop.$default<U>();");
 
         await Assert
@@ -707,11 +707,15 @@ public class GenericStructDefaultTests
 
         var make = files["make.ts"];
 
-        await Assert.That(make).Contains("static zero<U>(): Prop<U> {");
-        await Assert.That(make).Contains("static inner<U>(U$type: RuntimeType<U>): Prop<U> {");
-        await Assert.That(make).Contains("static outer<U>(): Prop<U> {");
-        await Assert.That(files["factory.ts"]).Contains("zero<U>(): Object {");
-        await Assert.That(files["hidden-factory.ts"]).Contains("zero<U>(): Object {");
+        await Assert.That(make).Contains("static zero<U extends {}>(): Prop<U> {");
+
+        await Assert
+            .That(make)
+            .Contains("static inner<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+
+        await Assert.That(make).Contains("static outer<U extends {}>(): Prop<U> {");
+        await Assert.That(files["factory.ts"]).Contains("zero<U extends {}>(): Object {");
+        await Assert.That(files["hidden-factory.ts"]).Contains("zero<U extends {}>(): Object {");
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
@@ -776,7 +780,7 @@ public class GenericStructDefaultTests
 
         var probes = files["probes.ts"];
 
-        await Assert.That(probes).Contains("static of<U>(): string {");
+        await Assert.That(probes).Contains("static of<U extends {}>(): string {");
         await Assert.That(probes).Contains("pair: Prop.$default<[T, number]>([UnknownType]),");
         await Assert
             .That(probes)
