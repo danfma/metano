@@ -1,4 +1,5 @@
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.Bridge;
 using Microsoft.CodeAnalysis;
@@ -99,6 +100,31 @@ internal static class IteratorProtocolDiagnostics
                 $"[PlainObject] '{type.Name}' implements an enumeration contract, but its "
                     + "instances are object literals that cannot iterate: it is not emitted as "
                     + "an Iterable or Iterator, so foreach, spread and LINQ cannot consume it.",
+                type.Locations.FirstOrDefault()
+            )
+        );
+    }
+
+    /// <summary>
+    /// Reports MS0001 when <paramref name="type"/> implements <c>IAsyncEnumerator</c>
+    /// itself: no <c>next()</c> is synthesized over its <c>MoveNextAsync()</c>,
+    /// <c>Current</c> and <c>DisposeAsync()</c>, so <c>for await</c> cannot consume it
+    /// (#625). An <c>async</c> iterator method needs no hand-written cursor.
+    /// </summary>
+    public static void ReportHandWrittenAsyncEnumerator(
+        INamedTypeSymbol type,
+        Action<MetanoDiagnostic> report
+    )
+    {
+        if (!InterfaceAdoption.TakesOn(type, AsyncStreamTypes.IsCursor))
+            return;
+
+        report(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                $"'{type.Name}' implements IAsyncEnumerator, which is not emitted as an "
+                    + "AsyncIterator: write the sequence as an 'async' iterator method.",
                 type.Locations.FirstOrDefault()
             )
         );

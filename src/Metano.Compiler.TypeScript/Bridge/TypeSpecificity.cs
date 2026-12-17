@@ -16,7 +16,10 @@ internal static class TypeSpecificity
         /// <summary>The same type (nullability and type arguments aside).</summary>
         Same,
 
-        /// <summary>The first type derives from, or implements, the second.</summary>
+        /// <summary>
+        /// The first type derives from, or implements, the second, or its runtime
+        /// test is the narrower of two overlapping ones.
+        /// </summary>
         MoreDerived,
     }
 
@@ -35,6 +38,9 @@ internal static class TypeSpecificity
 
         if (right.IsObject)
             return left.IsObject ? Relation.Same : Relation.MoreDerived;
+
+        if (IsAsynchronousSequence(left) && IsSynchronousSequence(right))
+            return Relation.MoreDerived;
 
         if (left is IrFunctionTypeRef leftFunction && right is IrFunctionTypeRef rightFunction)
             return CompareArities(leftFunction, rightFunction);
@@ -63,6 +69,17 @@ internal static class TypeSpecificity
             > 0 => Relation.MoreDerived,
             _ => Relation.Unrelated,
         };
+
+    private static bool IsAsynchronousSequence(IrTypeRef type) =>
+        type is IrIterableTypeRef { IsAsync: true } or IrIteratorTypeRef { IsAsync: true };
+
+    /// <summary>
+    /// Whether <paramref name="type"/> has the <see cref="IrRuntimeTypeTest.Iterable"/>
+    /// test, <c>typeof value === "object"</c> (<see cref="IrToTsRuntimeTestBridge"/>),
+    /// which asynchronous sequences pass too: their narrower test must come first.
+    /// </summary>
+    private static bool IsSynchronousSequence(IrTypeRef type) =>
+        type is IrIterableTypeRef { IsAsync: false } or IrIteratorTypeRef { IsAsync: false };
 
     private static IrTypeRef WithoutNullability(IrTypeRef type) =>
         type is IrNullableTypeRef nullable ? WithoutNullability(nullable.Inner) : type;

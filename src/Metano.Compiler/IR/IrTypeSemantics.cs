@@ -64,4 +64,12 @@ public sealed record IrTypeSemantics(
     /// and when the target declares no member for <c>Dispose()</c>.
     /// </summary>
     public IrDisposableContract? Disposable { get; init; }
+
+    /// <summary>
+    /// The <c>IAsyncEnumerable&lt;T&gt;</c> contract the type takes on itself, with the
+    /// member that implements <c>GetAsyncEnumerator()</c>, for a backend whose
+    /// asynchronous iteration protocol differs (JavaScript:
+    /// <c>[Symbol.asyncIterator]()</c>). Null for every other type.
+    /// </summary>
+    public IrEnumerableContract? AsyncEnumerable { get; init; }
 }

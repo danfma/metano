@@ -90,7 +90,9 @@ public static class IrToTsInterfaceBridge
     /// (class) clauses.
     /// </summary>
     public static IReadOnlyList<TsType>? BuildExtends(IReadOnlyList<IrTypeRef>? baseInterfaces) =>
-        IrToTsClassBridge.ConvertHeritageList(baseInterfaces);
+        IrToTsClassBridge.ConvertHeritageList(
+            IrToTsIterationProtocolBridge.ExtendedInterfaces(baseInterfaces)
+        );
 
     private static TsProperty ConvertProperty(IrPropertyDeclaration prop)
     {

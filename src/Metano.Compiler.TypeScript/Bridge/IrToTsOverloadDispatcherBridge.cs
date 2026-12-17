@@ -771,7 +771,7 @@ public static class IrToTsOverloadDispatcherBridge
     )
     {
         var sorted = sort ? OverloadDispatchOrder.Sort(overloads, m => m.Parameters) : overloads;
-        var isAsync = sorted.Any(m => m.Semantics.IsAsync);
+        var isAsync = DispatchesAsAsync(sorted.Select(m => (m.Semantics, m.ReturnType)));
 
         var accessibility = IrToTsVisibilityMapper.MostPermissiveOf(
             sorted.Select(method => IrToTsVisibilityMapper.Map(method.Visibility).Accessibility)
@@ -787,6 +787,26 @@ public static class IrToTsOverloadDispatcherBridge
             accessibility
         );
     }
+
+    /// <summary>
+    /// Whether the dispatcher over <paramref name="overloads"/> is <c>async</c>:
+    /// some overload is an <c>async</c> method and every overload answers a
+    /// promise. Otherwise it returns what its branch returns, since an
+    /// <c>async</c> dispatcher would wrap the generator of an <c>async</c>
+    /// iterator (#625), or any other synchronous result, in a <c>Promise</c>.
+    /// </summary>
+    internal static bool DispatchesAsAsync(
+        IEnumerable<(IrMethodSemantics Semantics, IrTypeRef ReturnType)> overloads
+    )
+    {
+        var candidates = overloads.ToList();
+
+        return candidates.Any(overload => overload.Semantics.IsAsyncNonIterator)
+            && candidates.All(overload => AnswersPromise(overload.Semantics, overload.ReturnType));
+    }
+
+    private static bool AnswersPromise(IrMethodSemantics semantics, IrTypeRef returnType) =>
+        semantics.IsAsyncNonIterator || returnType is IrPromiseTypeRef;
 
     /// <summary>
     /// The implementation signature takes <c>...args: unknown[]</c> and can't

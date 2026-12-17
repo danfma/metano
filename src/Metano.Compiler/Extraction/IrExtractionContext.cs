@@ -155,6 +155,13 @@ public sealed record IrExtractionContext(
     public bool EmitsStructZeroValue { get; init; }
 
     /// <summary>
+    /// A target capability: whether the target erases <c>CancellationToken</c>, so
+    /// <c>default(CancellationToken)</c> needs no literal there (#625). <c>false</c>,
+    /// the default, keeps the placeholder and its MS0001 warning (Dart).
+    /// </summary>
+    public bool ErasesCancellationToken { get; init; }
+
+    /// <summary>
     /// A target capability: whether the target lowers an interpolated string
     /// converted to a custom interpolated-string handler to the handler pattern
     /// Roslyn bound (FR-112): the construction, one <c>Append*</c> call per
@@ -313,12 +320,14 @@ public sealed record IrExtractionContext(
     /// none of them. <see cref="EmitsStructZeroValue"/> is kept: a <c>default</c>
     /// parameter value of a struct is exactly the zero value it answers for, and
     /// so is <see cref="ReifiedTypeAnalysis"/>, which says which type arguments that
-    /// zero value reads (#851).
+    /// zero value reads (#851). <see cref="ErasesCancellationToken"/> is kept
+    /// too: <c>CancellationToken token = default</c> is such a parameter.
     /// </summary>
     public IrExtractionContext ForConstantDefault() =>
         new(OriginResolver)
         {
             EmitsStructZeroValue = EmitsStructZeroValue,
+            ErasesCancellationToken = ErasesCancellationToken,
             ReifiedTypeAnalysis = ReifiedTypeAnalysis,
         };
 

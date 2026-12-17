@@ -38,9 +38,18 @@ public static class IrToDartTypeMapper
                 Map(f.ReturnType)
             ),
             IrPromiseTypeRef pr => new DartNamedType("Future", [Map(pr.ResultType)]),
-            IrGeneratorTypeRef g => new DartNamedType("Iterable", [Map(g.YieldType)]),
-            IrIterableTypeRef i => new DartNamedType("Iterable", [Map(i.ElementType)]),
-            IrIteratorTypeRef i => new DartNamedType("Iterator", [Map(i.ElementType)]),
+            IrGeneratorTypeRef g => new DartNamedType(
+                g.IsAsync ? "Stream" : "Iterable",
+                [Map(g.YieldType)]
+            ),
+            IrIterableTypeRef i => new DartNamedType(
+                i.IsAsync ? "Stream" : "Iterable",
+                [Map(i.ElementType)]
+            ),
+            IrIteratorTypeRef i => new DartNamedType(
+                i.IsAsync ? "StreamIterator" : "Iterator",
+                [Map(i.ElementType)]
+            ),
             IrGroupingTypeRef gr => new DartNamedType(
                 "MapEntry",
                 [Map(gr.KeyType), new DartNamedType("List", [Map(gr.ElementType)])]

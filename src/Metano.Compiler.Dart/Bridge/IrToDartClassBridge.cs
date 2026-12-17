@@ -281,7 +281,7 @@ public static class IrToDartClassBridge
             TypeParameters: IrToDartTypeParameterMapper.Map(method.TypeParameters),
             IsStatic: method.IsStatic,
             IsAbstract: method.Semantics.IsAbstract,
-            IsAsync: method.Semantics.IsAsync,
+            IsAsync: method.Semantics.IsAsyncNonIterator,
             Body: rewriter.Rewrite(method.Body),
             OperatorSymbol: method.Semantics.IsOperator
                 ? MapOperatorToDart(method.Semantics.OperatorKind?.Name)

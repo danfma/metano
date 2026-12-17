@@ -3262,6 +3262,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         IteratorProtocolDiagnostics.ReportConflictingNext(type, ir, ReportDiagnostic);
         IteratorProtocolDiagnostics.ReportPlainObjectIteration(type, ir, ReportDiagnostic);
+        IteratorProtocolDiagnostics.ReportHandWrittenAsyncEnumerator(type, ReportDiagnostic);
         IndexerDiagnostics.Report(type, ir, ReportDiagnostic);
         PlainObjectOverloads.ReportCollisions(type, ir, ReportDiagnostic);
         PlainObjectAccessorDiagnostics.Report(type, ir, ReportDiagnostic);

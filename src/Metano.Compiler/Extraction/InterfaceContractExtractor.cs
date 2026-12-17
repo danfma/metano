@@ -20,6 +20,7 @@ namespace Metano.Compiler.Extraction;
 internal static class InterfaceContractExtractor
 {
     private const string GetEnumeratorName = "GetEnumerator";
+    private const string GetAsyncEnumeratorName = "GetAsyncEnumerator";
     private const string CurrentName = "Current";
     private const string MoveNextName = "MoveNext";
     private const string DisposeName = "Dispose";
@@ -43,6 +44,28 @@ internal static class InterfaceContractExtractor
 
         return new IrEnumerableContract(
             ElementType(generic, context?.OriginResolver),
+            getEnumerator
+        );
+    }
+
+    public static IrEnumerableContract? ExtractAsyncEnumerable(
+        INamedTypeSymbol type,
+        IrExtractionContext? context
+    )
+    {
+        if (!InterfaceAdoption.TakesOn(type, AsyncStreamTypes.IsSequence))
+            return null;
+
+        var contract = type.AllInterfaces.First(AsyncStreamTypes.IsSequence);
+
+        if (
+            Implementation(type, contract, GetAsyncEnumeratorName, context?.Target)
+            is not { } getEnumerator
+        )
+            return null;
+
+        return new IrEnumerableContract(
+            ElementType(contract, context?.OriginResolver),
             getEnumerator
         );
     }
@@ -100,18 +123,8 @@ internal static class InterfaceContractExtractor
         contract.GetMembers(memberName).FirstOrDefault() is { } interfaceMember
         && type.FindImplementationForInterfaceMember(interfaceMember)?.HasEmit() == true;
 
-    private static bool TakesOnContract(INamedTypeSymbol type, SpecialType contract)
-    {
-        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct))
-            return false;
-
-        var inheritsContract = type.BaseType is { } baseType && Implements(baseType, contract);
-
-        return Implements(type, contract) && !inheritsContract;
-    }
-
-    private static bool Implements(INamedTypeSymbol type, SpecialType contract) =>
-        type.AllInterfaces.Any(i => i.SpecialType == contract);
+    private static bool TakesOnContract(INamedTypeSymbol type, SpecialType contract) =>
+        InterfaceAdoption.TakesOn(type, candidate => candidate.SpecialType == contract);
 
     private static INamedTypeSymbol Interface(INamedTypeSymbol type, SpecialType contract) =>
         type.AllInterfaces.First(i => i.SpecialType == contract);

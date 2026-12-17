@@ -1,3 +1,4 @@
+using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
 
@@ -75,9 +76,21 @@ public static class IrToTsTypeMapper
                 c.Signatures.Select(s => (TsType)MapFunctionType(s, overrides)).ToList()
             ),
             IrPromiseTypeRef pr => new TsPromiseType(Map(pr.ResultType, overrides)),
-            IrGeneratorTypeRef g => new TsNamedType("Generator", [Map(g.YieldType, overrides)]),
-            IrIterableTypeRef i => new TsNamedType("Iterable", [Map(i.ElementType, overrides)]),
-            IrIteratorTypeRef i => new TsNamedType("Iterator", [Map(i.ElementType, overrides)]),
+            IrGeneratorTypeRef g => IterationType(
+                "Generator",
+                g.IsAsync,
+                Map(g.YieldType, overrides)
+            ),
+            IrIterableTypeRef i => IterationType(
+                "Iterable",
+                i.IsAsync,
+                Map(i.ElementType, overrides)
+            ),
+            IrIteratorTypeRef i => IterationType(
+                "Iterator",
+                i.IsAsync,
+                Map(i.ElementType, overrides)
+            ),
             // A KeyValuePair is immutable, and the runtime dictionaries yield
             // `readonly [K, V]`: the read-only tuple accepts both shapes.
             IrKeyValuePairTypeRef kv => new TsTupleType(
@@ -95,6 +108,10 @@ public static class IrToTsTypeMapper
             OutResultTypeRef outResult => MapOutResult(outResult, overrides),
             _ => new TsAnyType(),
         };
+
+    /// <summary>A JavaScript iteration type, or its <c>Async</c> counterpart.</summary>
+    private static TsNamedType IterationType(string name, bool isAsync, TsType elementType) =>
+        new(isAsync ? "Async" + name : name, [elementType]);
 
     /// <summary>
     /// A BCL collection as its <c>metano-runtime</c> class or interface
@@ -187,6 +204,12 @@ public static class IrToTsTypeMapper
         if (BclExceptionClasses.IsBclException(named))
             return ExceptionClasses.ClassOf(named).TypeReference();
 
+        // A `CancellationToken` has no JavaScript counterpart: the parameter an
+        // asynchronous sequence requires is accepted and nothing can be read
+        // from it (#625).
+        if (IsCancellationToken(named))
+            return new TsNamedType("unknown");
+
         // `System.Type` is a runtime type descriptor (spec 011 FR-025).
         if (IsSystemType(named))
             return new TsNamedType("RuntimeType", RuntimeHelperBinding: "RuntimeType");
@@ -241,6 +264,14 @@ public static class IrToTsTypeMapper
 
         return new TsNamedType(name, args, origin, originalName);
     }
+
+    private static bool IsCancellationToken(IrNamedTypeRef named) =>
+        named
+            is {
+                Namespace: AsyncStreamTypes.CancellationTokenNamespace,
+                Name: AsyncStreamTypes.CancellationTokenName,
+                Origin: null,
+            };
 
     /// <summary>
     /// The type arguments a reference to <paramref name="named"/> passes: those of

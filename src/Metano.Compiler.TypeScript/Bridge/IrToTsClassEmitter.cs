@@ -989,6 +989,11 @@ internal sealed class IrToTsClassEmitter(
 
         IteratorProtocolDiagnostics.ReportConflictingNext(type, ir, _context.ReportDiagnostic);
 
+        IteratorProtocolDiagnostics.ReportHandWrittenAsyncEnumerator(
+            type,
+            _context.ReportDiagnostic
+        );
+
         IteratorProtocolDiagnostics.ReportNextOverridingInheritedStep(
             type,
             ir,

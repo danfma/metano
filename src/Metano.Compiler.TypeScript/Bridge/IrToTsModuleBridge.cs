@@ -272,7 +272,10 @@ public static class IrToTsModuleBridge
     )
     {
         var sorted = OverloadDispatchOrder.Sort(overloads, fn => fn.Parameters);
-        var isAsync = sorted.Any(fn => fn.Semantics.IsAsync);
+
+        var isAsync = IrToTsOverloadDispatcherBridge.DispatchesAsAsync(
+            sorted.Select(fn => (fn.Semantics, fn.ReturnType))
+        );
 
         var signatures = sorted
             .Where(fn => !shadowed.Contains(fn))

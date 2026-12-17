@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Metano.Compiler.Extraction;
 
@@ -17,6 +18,23 @@ public sealed partial class IrExpressionExtractor
     private const string HashCodeReason =
         "the runtime HashCode accumulates single values through add(value) only";
 
+    private const string WithCancellationReason =
+        "a CancellationToken is not supported, so it would never reach the sequence";
+
+    private const string CancellationTokenMemberReason =
+        "a CancellationToken is not supported, so nothing can be read from it";
+
+    private const string CancellationSourceReason = "cancellation is not supported";
+
+    private const string BlockingEnumerationReason =
+        "the emitted code cannot block on an asynchronous sequence; enumerate with 'await foreach'";
+
+    private const string AsyncLinqReason =
+        "the runtime has no LINQ over IAsyncEnumerable; enumerate with 'await foreach'";
+
+    private const string AsyncCursorReason =
+        "manual enumeration of an asynchronous sequence is not supported; use 'await foreach'";
+
     private static readonly IReadOnlyDictionary<
         (string Type, string Member),
         string
@@ -27,29 +45,97 @@ public sealed partial class IrExpressionExtractor
         [("System.DateTime", "ToLocalTime")] = DateTimeKindReason,
         [("System.DateTime", "SpecifyKind")] = DateTimeKindReason,
         [("System.HashCode", "AddBytes")] = HashCodeReason,
+        [(AsyncStreamTypes.ExtensionsTypeName, "WithCancellation")] = WithCancellationReason,
+        [(AsyncStreamTypes.ExtensionsTypeName, "ToBlockingEnumerable")] = BlockingEnumerationReason,
+        [(AsyncStreamTypes.ConfiguredSequenceTypeName, "WithCancellation")] =
+            WithCancellationReason,
+        [(AsyncStreamTypes.ConfiguredSequenceTypeName, "GetAsyncEnumerator")] = AsyncCursorReason,
+        [(AsyncStreamTypes.CursorTypeName, "MoveNextAsync")] = AsyncCursorReason,
+        [(AsyncStreamTypes.CursorTypeName, "Current")] = AsyncCursorReason,
+    };
+
+    /// <summary>
+    /// BCL types none of whose members can be modeled: every member of a static class,
+    /// every instance member of the others.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> UnmodeledBclTypes = new Dictionary<
+        string,
+        string
+    >
+    {
+        [AsyncStreamTypes.CancellationTokenTypeName] = CancellationTokenMemberReason,
+        [AsyncStreamTypes.CancellationTokenSourceTypeName] = CancellationSourceReason,
+        [AsyncStreamTypes.ConfiguredCursorTypeName] = AsyncCursorReason,
+        ["System.Linq.AsyncEnumerable"] = AsyncLinqReason,
     };
 
     /// <summary>
     /// Reports MS0001 at <paramref name="node"/> when <paramref name="symbol"/> is one of the
-    /// <see cref="UnmodeledBclMembers"/>, or the <c>HashCode.Add(value, comparer)</c> overload.
+    /// <see cref="UnmodeledBclMembers"/>, a member of one of the <see cref="UnmodeledBclTypes"/>,
+    /// or the <c>HashCode.Add(value, comparer)</c> overload.
     /// </summary>
     private static void ReportUnmodeledBclMember(SyntaxNode node, ISymbol? symbol)
     {
         if (symbol?.ContainingType is not { } owner)
             return;
 
-        var key = (owner.ToDisplayString(), symbol.Name);
-
-        if (UnmodeledBclMembers.TryGetValue(key, out var reason))
+        if (UnmodeledReasonOf(owner, symbol) is { } reason)
             ReportUnsupportedFeature(
                 node,
-                $"'{owner.Name}.{symbol.Name}' is not supported: {reason}."
+                $"'{MemberDisplayName(owner, symbol)}' is not supported: {reason}."
             );
         else if (IsHashCodeAddWithComparer(owner, symbol))
             ReportUnsupportedFeature(
                 node,
                 $"'HashCode.Add' with an IEqualityComparer is not supported: {HashCodeReason}."
             );
+    }
+
+    private static string? UnmodeledReasonOf(INamedTypeSymbol owner, ISymbol symbol)
+    {
+        var type = owner.OriginalDefinition.ToDisplayString();
+
+        if (UnmodeledBclMembers.TryGetValue((type, symbol.Name), out var memberReason))
+            return memberReason;
+
+        return
+            IsCoveredByTypeEntry(owner, symbol)
+            && UnmodeledBclTypes.TryGetValue(type, out var typeReason)
+            ? typeReason
+            : null;
+    }
+
+    private static string MemberDisplayName(INamedTypeSymbol owner, ISymbol symbol) =>
+        symbol is IMethodSymbol { MethodKind: MethodKind.Constructor }
+            ? $"new {owner.Name}"
+            : $"{owner.Name}.{symbol.Name}";
+
+    /// <summary>
+    /// A type-wide entry covers instance members and the members of static classes; a
+    /// static member of an instance type (<c>CancellationToken.None</c>) is left to its
+    /// declarative mapping.
+    /// </summary>
+    private static bool IsCoveredByTypeEntry(INamedTypeSymbol owner, ISymbol symbol) =>
+        owner.IsStatic || !symbol.IsStatic;
+
+    /// <summary>
+    /// <c>DisposeAsync</c> is declared on <c>IAsyncDisposable</c>, so a cursor's is told
+    /// by the receiver's type: a JavaScript <c>AsyncIterator</c> has no such member.
+    /// </summary>
+    private void ReportAsyncCursorDisposal(InvocationExpressionSyntax call, IMethodSymbol? method)
+    {
+        if (
+            method is not { Name: "DisposeAsync" }
+            || QualifiedMemberSyntax.From(call.Expression) is not { } access
+            || _semantic.GetTypeInfo(access.Receiver).Type is not INamedTypeSymbol receiver
+            || !AsyncStreamTypes.IsCursor(receiver)
+        )
+            return;
+
+        ReportUnsupportedFeature(
+            call,
+            $"'IAsyncEnumerator.DisposeAsync' is not supported: {AsyncCursorReason}."
+        );
     }
 
     private static bool IsHashCodeAddWithComparer(INamedTypeSymbol owner, ISymbol symbol) =>

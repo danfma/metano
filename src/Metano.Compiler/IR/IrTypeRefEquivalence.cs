@@ -32,15 +32,12 @@ public static class IrTypeRefEquivalence
             (IrArrayTypeRef l, IrArrayTypeRef r) => l.IsReadOnly == r.IsReadOnly
                 && AreEquivalent(l.ElementType, r.ElementType),
             (IrSetTypeRef l, IrSetTypeRef r) => AreEquivalent(l.ElementType, r.ElementType),
-            (IrIterableTypeRef l, IrIterableTypeRef r) => AreEquivalent(
-                l.ElementType,
-                r.ElementType
-            ),
-            (IrIteratorTypeRef l, IrIteratorTypeRef r) => AreEquivalent(
-                l.ElementType,
-                r.ElementType
-            ),
-            (IrGeneratorTypeRef l, IrGeneratorTypeRef r) => AreEquivalent(l.YieldType, r.YieldType),
+            (IrIterableTypeRef l, IrIterableTypeRef r) => l.IsAsync == r.IsAsync
+                && AreEquivalent(l.ElementType, r.ElementType),
+            (IrIteratorTypeRef l, IrIteratorTypeRef r) => l.IsAsync == r.IsAsync
+                && AreEquivalent(l.ElementType, r.ElementType),
+            (IrGeneratorTypeRef l, IrGeneratorTypeRef r) => l.IsAsync == r.IsAsync
+                && AreEquivalent(l.YieldType, r.YieldType),
             (IrPromiseTypeRef l, IrPromiseTypeRef r) => l.IsValueType == r.IsValueType
                 && AreEquivalent(l.ResultType, r.ResultType),
             (IrMapTypeRef l, IrMapTypeRef r) => AreEquivalent(l.KeyType, r.KeyType)

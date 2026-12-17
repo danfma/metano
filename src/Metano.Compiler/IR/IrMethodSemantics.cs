@@ -51,4 +51,11 @@ public sealed record IrMethodSemantics(
     /// method.
     /// </summary>
     public bool TakesDeclaringTypeFirst { get; init; }
+
+    /// <summary>
+    /// Whether the method is <c>async</c> and not an iterator, so a call answers
+    /// an awaitable result. An <c>async</c> iterator is <c>IsAsync</c> too, but
+    /// its call answers the sequence.
+    /// </summary>
+    public bool IsAsyncNonIterator => IsAsync && !IsGenerator;
 }
