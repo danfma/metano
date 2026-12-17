@@ -1,4 +1,4 @@
-import { isInt32, isType } from "metano-runtime";
+import { isInt32, isType, type InterfaceType } from "metano-runtime";
 import { IRank$runtimeType, type IRank } from "./i-rank.js";
 
 export class Box<T extends IRank<T>> {
@@ -39,7 +39,7 @@ export class Box<T extends IRank<T>> {
       return;
     }
 
-    if (args.length === 1 && isType(args[0], IRank$runtimeType)) {
+    if (args.length === 1 && isType(args[0], IRank$runtimeType as InterfaceType<IRank<any>>)) {
       const value = args[0] as T;
       this.value = null;
       this.n = 0;
@@ -60,7 +60,7 @@ export class Box<T extends IRank<T>> {
   }
 }
 
-import { isInt32, isType } from "metano-runtime";
+import { isInt32, isType, type InterfaceType } from "metano-runtime";
 import { Box } from "./box.js";
 import { IRank$runtimeType, type IRank } from "./i-rank.js";
 
@@ -94,7 +94,7 @@ export class RankedBox<T extends IRank<T>> extends Box<T> {
       return;
     }
 
-    if (args.length === 1 && isType(args[0], IRank$runtimeType)) {
+    if (args.length === 1 && isType(args[0], IRank$runtimeType as InterfaceType<IRank<any>>)) {
       const value = args[0] as T;
       super(Box.byBoxValue, value);
 

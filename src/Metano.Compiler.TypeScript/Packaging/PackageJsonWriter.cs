@@ -15,7 +15,8 @@ namespace Metano.Packaging;
 /// Strategy: non-destructive merge. The user's hand-written fields (name, dependencies,
 /// scripts, etc.) are preserved. Transpiler-managed entries inside <c>imports</c> and
 /// <c>exports</c> are merged into the existing objects — user-defined entries for other
-/// subpaths survive untouched.
+/// subpaths survive untouched. A hand-written <c>files</c> list gains the exclusion of
+/// Metano's build state (<see cref="BuildStateExclusion"/>).
 /// </summary>
 public static class PackageJsonWriter
 {
@@ -275,6 +276,8 @@ public static class PackageJsonWriter
             DeclareDisposalHelpersPeerDependency(root);
         else
             RemoveOwnDisposalHelpersPeerDependency(root);
+
+        BuildStateExclusion.ExcludeFromPublishedFiles(root);
 
         Directory.CreateDirectory(packageRoot);
         File.WriteAllText(packageJsonPath, root.ToJsonString(WriteOptions) + "\n");

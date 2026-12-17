@@ -23,12 +23,24 @@ let memo: MemoNode<ClassType<unknown>> | undefined;
  * descriptor, even when the call site and the descriptor come from compilers that disagree on
  * whether the containers' arguments are written (`contracts/runtime-types.md`,
  * "Compatibility").
+ *
+ * The result describes `T`, the open descriptor's type, unless the call site states the
+ * closed type (`specialize<Box<number>>(Box.$runtimeType, [Int32Type])`, which generated
+ * code does): TypeScript cannot derive it from `open` and `args` (#910).
  */
-export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T> {
+export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>;
+export function specialize<Closed>(
+  open: ClassType<unknown>,
+  args: ReadonlyArray<RuntimeType>,
+): ClassType<Closed>;
+export function specialize(
+  open: ClassType<unknown>,
+  args: ReadonlyArray<RuntimeType>,
+): ClassType<unknown> {
   const root = (memo ??= {});
   const asGiven = memoNodeFor(root, [open, ...args]);
 
-  return (asGiven.value ??= canonicalSpecialization(root, asGiven, open, args)) as ClassType<T>;
+  return (asGiven.value ??= canonicalSpecialization(root, asGiven, open, args));
 }
 
 function canonicalSpecialization(

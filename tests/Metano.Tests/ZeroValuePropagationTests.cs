@@ -49,10 +49,12 @@ public class ZeroValuePropagationTests
 
         var make = files["make.ts"];
 
-        await Assert.That(make).Contains("static inner<U>(U$type: RuntimeType<U>): Prop<U> {");
-        await Assert.That(make).Contains("static outer<U>(): Prop<U> {");
+        await Assert
+            .That(make)
+            .Contains("static inner<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert.That(make).Contains("static outer<U extends {}>(): Prop<U> {");
         await Assert.That(make).Contains("Make.inner<U>(unsupportedType(\"tp:U\"))");
-        await Assert.That(make).Contains("static caller<U>(): Prop<U> {");
+        await Assert.That(make).Contains("static caller<U extends {}>(): Prop<U> {");
         await Assert.That(make).Contains("return Make.outer<U>();");
         await Assert.That(make).Contains("Make.caller<number>().value");
 
@@ -110,10 +112,10 @@ public class ZeroValuePropagationTests
 
         var make = files["make.ts"];
 
-        await Assert.That(make).Contains("static caller1<U>(): Prop<U> {");
-        await Assert.That(make).Contains("static caller2<U>(): Prop<U> {");
-        await Assert.That(make).Contains("static group<U>(): (arg: U) => Prop<U> {");
-        await Assert.That(make).Contains("static nested<U>(): Prop<U> {");
+        await Assert.That(make).Contains("static caller1<U extends {}>(): Prop<U> {");
+        await Assert.That(make).Contains("static caller2<U extends {}>(): Prop<U> {");
+        await Assert.That(make).Contains("static group<U extends {}>(): (arg: U) => Prop<U> {");
+        await Assert.That(make).Contains("static nested<U extends {}>(): Prop<U> {");
 
         await Assert
             .That(ClosedMethodMessages(diagnostics))
@@ -181,12 +183,22 @@ public class ZeroValuePropagationTests
 
         var make = files["make.ts"];
 
-        await Assert.That(make).Contains("static asks<U>(o: Object, U$type: RuntimeType<U>)");
-        await Assert.That(make).Contains("static defaults<U>(U$type: RuntimeType<U>): Prop<U> {");
-        await Assert.That(make).Contains("static callsOpen<U>(U$type: RuntimeType<U>): Prop<U> {");
-        await Assert.That(make).Contains("static forwards<U>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert
+            .That(make)
+            .Contains("static asks<U extends {}>(o: Object, U$type: RuntimeType<U>)");
+        await Assert
+            .That(make)
+            .Contains("static defaults<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert
+            .That(make)
+            .Contains("static callsOpen<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+        await Assert
+            .That(make)
+            .Contains("static forwards<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
         await Assert.That(make).Contains("Make.forwards<number>(Int32Type)");
-        await Assert.That(make).Contains("static mixed<A, B>(B$type: RuntimeType<B>): number {");
+        await Assert
+            .That(make)
+            .Contains("static mixed<A extends {}, B extends {}>(B$type: RuntimeType<B>): number {");
 
         await Assert
             .That(ClosedMethodMessages(diagnostics))
@@ -258,10 +270,16 @@ public class ZeroValuePropagationTests
 
         var zeros = files["zeros.ts"];
 
-        await Assert.That(zeros).Contains("static throughInterface<U>(source: IZero): Prop<U> {");
+        await Assert
+            .That(zeros)
+            .Contains("static throughInterface<U extends {}>(source: IZero): Prop<U> {");
 
-        await Assert.That(zeros).Contains("static throughBase<U>(source: Base): Prop<U> {");
-        await Assert.That(zeros).Contains("static throughOverride<U>(source: Derived): Prop<U> {");
+        await Assert
+            .That(zeros)
+            .Contains("static throughBase<U extends {}>(source: Base): Prop<U> {");
+        await Assert
+            .That(zeros)
+            .Contains("static throughOverride<U extends {}>(source: Derived): Prop<U> {");
 
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
@@ -302,7 +320,7 @@ public class ZeroValuePropagationTests
             """
         );
 
-        await Assert.That(files["make.ts"]).Contains("static caller<U>(): Prop<U> {");
+        await Assert.That(files["make.ts"]).Contains("static caller<U extends {}>(): Prop<U> {");
 
         await Assert.That(Errors(diagnostics)).IsEmpty();
     }
