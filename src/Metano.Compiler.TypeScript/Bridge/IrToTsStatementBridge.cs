@@ -748,6 +748,7 @@ public static class IrToTsStatementBridge
                 )
             ),
             IrBlockStatement block => new TsBlockStatement(MapBody(block.Statements, context)),
+            IrCommentStatement comment => new TsCommentStatement(comment.Lines),
             IrLocalFunctionStatement local => IrToTsLocalFunctionBridge.Map(local, context),
             IrBreakStatement jump => Jump("break", jump.Label),
             IrContinueStatement jump => Jump("continue", jump.Label),

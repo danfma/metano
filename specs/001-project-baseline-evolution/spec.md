@@ -2346,6 +2346,19 @@ Product requirements added after the migration (normative; each one is traced by
   lower than the runtime's version (W17-11). Equal or higher ranges MUST NOT be downgraded.
   Pins/custom ranges and declarations in other sections MUST NOT be replaced or duplicated.
 
+- **FR-118** (comments of empty blocks, #815, TypeScript): A C# `{ }` block that extracts to no
+  statement MUST keep its comments inside the emitted block, in source order: an empty `try`,
+  `catch` (also as an arm of a catch chain), `finally`, `if` / `else`, loop body, nested,
+  `checked` / `unchecked` or `using` block, and an empty method, constructor, accessor, local
+  function or lambda body. `//`, `/* */`, `///` and `/** */` comments are kept as written (except
+  the private-use characters U+E000 and U+E001, which the printer reserves); the continuation
+  lines of a multi-line comment are indented again with the block, keeping their layout.
+  Preprocessor directives and the text they disable are not comments. Comments of a block that
+  holds a statement, and comments outside the braces (`catch { } // note`), are not emitted. A
+  kept comment's words never count as code (identifier reads, the disposal-helpers dependency).
+  Dart is unchanged. Tests: `tests/Metano.Tests/EmptyBlockCommentTests.cs` (golden
+  `empty-block-comments.ts`).
+
 ### Key Entities
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.

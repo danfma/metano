@@ -56,6 +56,7 @@ public static class IrBodyCoverageProbe
             IrSwitchStatement sw => IsCoveredExpression(sw.Expression)
                 && sw.Cases.All(c => c.Labels.All(IsCoveredCaseLabel) && IsFullyCovered(c.Body)),
             IrBreakStatement or IrContinueStatement or IrRethrowStatement => true,
+            IrCommentStatement => true,
             IrInlineCodeStatement inlineCode => IrInlineCodeParts
                 .HolesOf(inlineCode.Parts)
                 .All(IsCoveredExpression),

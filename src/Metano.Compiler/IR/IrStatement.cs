@@ -321,3 +321,14 @@ public sealed record IrYieldBreakStatement() : IrStatement;
 /// A block of statements (scoped).
 /// </summary>
 public sealed record IrBlockStatement(IReadOnlyList<IrStatement> Statements) : IrStatement;
+
+/// <summary>
+/// A comment of a C# block that holds no statement (#815). It runs nothing. Extraction
+/// emits it only in place of such a block's statements, for a target that sets
+/// <c>IrExtractionContext.KeepsEmptyBlockComments</c>; later lowering may put statements
+/// beside it (constructor field stores, the <c>foreach</c> element binding).
+/// </summary>
+/// <param name="Lines">The lines of the comment as the source wrote it. The delimiters are
+/// C#'s (<c>//</c>, <c>/* */</c> and their documentation forms), which TypeScript and Dart
+/// share.</param>
+public sealed record IrCommentStatement(IReadOnlyList<string> Lines) : IrStatement;

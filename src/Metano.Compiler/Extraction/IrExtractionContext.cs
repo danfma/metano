@@ -166,6 +166,13 @@ public sealed record IrExtractionContext(
     /// </summary>
     public bool LowersInterpolatedStringHandlers { get; init; }
 
+    /// <summary>
+    /// Whether the target prints the comments of an empty block (#815), which extraction
+    /// then carries as <see cref="Metano.Compiler.IR.IrCommentStatement"/>s. <c>false</c>,
+    /// the default, leaves the block without statements (Dart).
+    /// </summary>
+    public bool KeepsEmptyBlockComments { get; init; }
+
     /// <summary>The target lowers statically satisfied pattern filters without runtime type tests.</summary>
     public bool LowersStaticallySatisfiedPatterns { get; init; }
 
