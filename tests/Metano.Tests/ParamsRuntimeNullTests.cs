@@ -166,6 +166,30 @@ public class ParamsRuntimeNullTests
     }
 
     [Test]
+    public async Task ClassLevelInlineSubstitutedParams_IsNotProved()
+    {
+        var output = TranspileHelper.Transpile(
+            Callees
+                + """
+                [Transpile]
+                [Inline(InlineMode.Substitute)]
+                public static class Forwarding
+                {
+                    public static int Forward(params string[]? xs) => Box.Total("i", xs);
+                }
+
+                [Transpile]
+                public sealed class Caller
+                {
+                    public int Run(string[]? arr) => Forwarding.Forward(arr);
+                }
+                """
+        )["app/caller.ts"];
+
+        await Assert.That(output).Contains("Box.total(\"i\", ...arr ?? [])");
+    }
+
+    [Test]
     public async Task ForgivenNullableArray_IsAnAssertionNotAProof()
     {
         var output = Caller("public int Run(string[]? arr) => Box.Total(\"a\", arr!);");
@@ -180,7 +204,7 @@ public class ParamsRuntimeNullTests
         "((Func<string[], int>)((params string[]? ys) => Box.Total(\"l\", ys)))([])",
         "...ys ?? []"
     )]
-    public async Task ValueThatOnlyLooksNonNull_IsNotProved(
+    public async Task NullableConversionAndLambdaParams_KeepTheFallback(
         string parameter,
         string call,
         string expected
@@ -335,6 +359,30 @@ public class ParamsRuntimeNullTests
 
         await Assert.That(output).Contains("Tags.create({ name: \"a\", items: arr ?? [] })");
         await Assert.That(output).Contains("Tags.create({ name: \"b\", items: arr })");
+    }
+
+    [Test]
+    public async Task ObjectArgsSurfaces_TypeTheParamsPropertyAsTheyReadIt()
+    {
+        var result = TranspileHelper.Transpile(
+            Callees
+                + """
+                [Transpile]
+                public sealed class Caller
+                {
+                    [ObjectArgs]
+                    public static int Run(string name, params string[]? items) => items?.Length ?? -1;
+                }
+                """
+        );
+
+        await Assert
+            .That(result["app/tags.ts"])
+            .Contains("args: { name: string; items?: string[] }");
+
+        await Assert
+            .That(result["app/caller.ts"])
+            .Contains("args: { name: string; items?: string[] | null }");
     }
 
     [Test]
@@ -544,39 +592,73 @@ public class ParamsRuntimeNullTests
         "var local = new[] { \"a\" }; local = w; return Box.Total(\"a\", local);",
         "...local ?? []"
     )]
-    [Arguments("class", "return Box.Total(\"a\", flag ? w : new[] { \"a\" });", "?? [])")]
+    [Arguments("struct", "var v = new Wrap(); return Box.Total(\"a\", v);", "...v ?? []")]
+    [Arguments("class", "var v = new Wrap(); return Box.Total(\"a\", v);", "...v ?? []")]
+    [Arguments(
+        "struct",
+        "var v = new Wrap(); var local = new[] { \"a\" }; local = v; return Box.Total(\"a\", local);",
+        "...local ?? []"
+    )]
+    [Arguments(
+        "class",
+        "var v = new Wrap(); var local = new[] { \"a\" }; local = v; return Box.Total(\"a\", local);",
+        "...local ?? []"
+    )]
+    [Arguments(
+        "class",
+        "return Box.Total(\"a\", flag ? w : new[] { \"a\" });",
+        "...(flag ? w : [\"a\"]) ?? []"
+    )]
     [Arguments(
         "class",
         "return Box.Total(\"a\", flag switch { true => w, _ => new[] { \"a\" } });",
-        "?? [])"
+        "...(flag === true ? w : [\"a\"]) ?? []"
     )]
-    public async Task UserDefinedConversion_IsJudgedByItsOperator(
+    [Arguments("class", "return Box.Total(\"a\", w ?? new[] { \"a\" });", "...w ?? [\"a\"] ?? []")]
+    public async Task ConversionToANullableArray_KeepsTheFallback(
         string kind,
         string body,
         string expected
     )
     {
+        var output = Caller(WrapSource(kind, "string[]?", body));
+
+        await Assert.That(output).Contains($"Box.total(\"a\", {expected})");
+    }
+
+    [Test]
+    [Arguments("struct")]
+    [Arguments("class")]
+    public async Task ConversionToANonNullableArray_IsProved(string kind)
+    {
         var output = Caller(
-            $$"""
+            WrapSource(kind, "string[]", "var v = new Wrap(); return Box.Total(\"a\", v);")
+        );
+
+        await Assert.That(output).Contains("Box.total(\"a\", ...v)");
+        await Assert.That(output).DoesNotContain("?? []");
+    }
+
+    private static string WrapSource(string kind, string result, string body) =>
+        $$"""
             public {{kind}} Wrap
             {
-                public static implicit operator string[]?(Wrap w) => null;
+                public static implicit operator {{result}}(Wrap w) => [];
             }
 
             public int Run(Wrap w, bool flag)
             {
                 {{body}}
             }
-            """
-        );
-
-        await Assert.That(output).Contains(expected);
-    }
+            """;
 
     [Test]
     [Arguments("Box.Total(\"a\", Maybe!)", "...this.maybe ?? []")]
     [Arguments("Box.Total(\"a\", Get()!)", "...Caller.get() ?? []")]
     [Arguments("Box.Total(\"a\", field!)", "...this.field ?? []")]
+    [Arguments("Box.Total(\"a\", Getter!)", "...this.getter ?? []")]
+    [Arguments("Take(null)", "...xs ?? []")]
+    [Arguments("TakeAllowed(null)", "...xs ?? []")]
     public async Task MaybeNullDeclaration_IsNotProved(string call, string expected)
     {
         var output = Caller(
@@ -590,6 +672,19 @@ public class ParamsRuntimeNullTests
             [return: System.Diagnostics.CodeAnalysis.MaybeNull]
             private static string[] Get() => null!;
 
+            public string[] Getter
+            {
+                [return: System.Diagnostics.CodeAnalysis.MaybeNull]
+                get;
+                set;
+            } = [];
+
+            private static int Take([System.Diagnostics.CodeAnalysis.MaybeNull] string[] xs) =>
+                Box.Total("a", xs);
+
+            private static int TakeAllowed([System.Diagnostics.CodeAnalysis.AllowNull] string[] xs) =>
+                Box.Total("a", xs);
+
             public int Run() => {{call}};
             """
         );
@@ -598,9 +693,9 @@ public class ParamsRuntimeNullTests
     }
 
     [Test]
-    public async Task ImportedAndExternalCallees_KeepTheArrayAsItIs()
+    public async Task CalleesProvidedElsewhere_KeepTheArrayAsItIs()
     {
-        var output = TranspileHelper.Transpile(
+        var (result, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             #nullable enable
             using Metano.Annotations.TypeScript;
@@ -623,12 +718,41 @@ public class ParamsRuntimeNullTests
             public sealed class Caller
             {
                 public int Run(string[]? arr) => Lib.Count(arr) + Host.Count(arr);
+
+                public int Constant() => Lib.Count(null) + Host.Count(null);
             }
             """
-        )["app/caller.ts"];
+        );
 
-        await Assert.That(output).Contains("count(...arr)");
+        var output = result["app/caller.ts"];
+
+        await Assert.That(output).Contains("return (Lib.count(...arr) + Host.count(...arr)) | 0;");
+        await Assert.That(output).Contains("return (Lib.count() + Host.count()) | 0;");
         await Assert.That(output).DoesNotContain("?? []");
+        await Assert.That(diagnostics.Any(IsNullParamsArrayWarning)).IsFalse();
+    }
+
+    [Test]
+    public async Task IgnoredCallee_KeepsTheArrayAsItIs()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Callees
+                + """
+                public static class Hidden
+                {
+                    [Ignore]
+                    public static int Count(params string[]? xs) => 0;
+                }
+
+                [Transpile]
+                public sealed class Caller
+                {
+                    public int Constant() => Hidden.Count(null);
+                }
+                """
+        );
+
+        await Assert.That(diagnostics.Any(IsNullParamsArrayWarning)).IsFalse();
     }
 
     [Test]
@@ -681,16 +805,20 @@ public class ParamsRuntimeNullTests
 
         await Assert.That(result["app/caller.ts"]).Contains("return tallyPadXs(box, 1);");
 
-        await Assert
-            .That(diagnostics.Count(d => d.Message.Contains("params parameter")))
-            .IsEqualTo(1);
+        await Assert.That(diagnostics.Count(IsNullParamsArrayWarning)).IsEqualTo(1);
     }
 
     private static bool HasNullParamsArrayWarning(IEnumerable<MetanoDiagnostic> diagnostics) =>
-        diagnostics.Any(d =>
-            d.Severity == MetanoDiagnosticSeverity.Warning
-            && d.Code == DiagnosticCodes.UnsupportedFeature
-            && d.Message.Contains("params parameter")
-            && d.Location is not null
-        );
+        diagnostics.Any(IsNullParamsArrayWarning);
+
+    private static bool IsNullParamsArrayWarning(MetanoDiagnostic diagnostic)
+    {
+        if (diagnostic.Severity != MetanoDiagnosticSeverity.Warning)
+            return false;
+
+        if (diagnostic.Code != DiagnosticCodes.UnsupportedFeature)
+            return false;
+
+        return diagnostic.Message.Contains("params parameter") && diagnostic.Location is not null;
+    }
 }

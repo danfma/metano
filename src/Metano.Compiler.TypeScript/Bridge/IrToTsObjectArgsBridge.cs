@@ -44,6 +44,7 @@ internal static class IrToTsObjectArgsBridge
         // collector can recurse into the field's TsType node.
         var fields = new List<TsObjectTypeField>();
         var destructuringFragments = new List<string>();
+
         foreach (var p in parameters)
         {
             var (field, destructuringFragment) = BuildArgsObjectField(
@@ -51,6 +52,7 @@ internal static class IrToTsObjectArgsBridge
                 bclRegistry,
                 spreadsParams
             );
+
             fields.Add(field);
             destructuringFragments.Add(destructuringFragment);
         }

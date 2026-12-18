@@ -4752,30 +4752,6 @@ public sealed partial class IrExpressionExtractor
     /// not a value, so the helper takes only the syntactic
     /// arguments.
     /// </summary>
-    /// <summary>
-    /// The source arguments of an extension call the helper rewrite lowers, in the
-    /// parameter order of the reduced <paramref name="extensionCallee"/>: the
-    /// receiver-less view of the method, whose parameter count matches the written
-    /// arguments, so params spreading and named-argument normalization key off the
-    /// right parameter list. A dispatched group's call binds Roslyn's arguments
-    /// instead and never extracts these, so its diagnostics are reported once.
-    /// </summary>
-    private IReadOnlyList<IrArgument> ExtensionSourceArgumentsOf(
-        InvocationExpressionSyntax inv,
-        IMethodSymbol extensionCallee
-    )
-    {
-        var extensionArgs = inv.ArgumentList.Arguments.Select(ExtractArgument).ToList();
-
-        ApplyParamsSpread(extensionArgs, extensionCallee, inv.ArgumentList.Arguments);
-
-        return WithCallerArgumentExpressions(
-            _semantic.GetOperation(inv),
-            InParameterOrder(extensionArgs, extensionCallee),
-            extensionCallee
-        );
-    }
-
     internal IrExpression? TryRewriteExtensionCall(
         InvocationExpressionSyntax inv,
         IMethodSymbol extensionCallee
@@ -4863,6 +4839,30 @@ public sealed partial class IrExpressionExtractor
         {
             EvaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), helperArgs),
         };
+    }
+
+    /// <summary>
+    /// The source arguments of an extension call the helper rewrite lowers, in the
+    /// parameter order of the reduced <paramref name="extensionCallee"/>: the
+    /// receiver-less view of the method, whose parameter count matches the written
+    /// arguments, so params spreading and named-argument normalization key off the
+    /// right parameter list. A dispatched group's call binds Roslyn's arguments
+    /// instead and never extracts these, so its diagnostics are reported once.
+    /// </summary>
+    private IReadOnlyList<IrArgument> ExtensionSourceArgumentsOf(
+        InvocationExpressionSyntax inv,
+        IMethodSymbol extensionCallee
+    )
+    {
+        var extensionArgs = inv.ArgumentList.Arguments.Select(ExtractArgument).ToList();
+
+        ApplyParamsSpread(extensionArgs, extensionCallee, inv.ArgumentList.Arguments);
+
+        return WithCallerArgumentExpressions(
+            _semantic.GetOperation(inv),
+            InParameterOrder(extensionArgs, extensionCallee),
+            extensionCallee
+        );
     }
 
     /// <summary>

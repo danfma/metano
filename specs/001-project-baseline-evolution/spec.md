@@ -2600,28 +2600,30 @@ Product requirements added after the migration (normative; each one is traced by
   unless it is provably non-null, and MUST spread as it is then. The proofs are those of
   `ReferenceNullability` and MUST NOT rest on C# flow state: an array creation or collection
   expression, a local, parameter, field, property or call result declared non-nullable in a
-  nullable-enabled context (not `[MaybeNull]` / `[return: MaybeNull]`), a `var` local only ever
-  assigned such values, a conditional, switch, cast or `??` whose result is one of these, a
-  value a user-defined conversion produces judged by the operator's declared result, and a rest
-  parameter its body never writes (not a lambda's, a primary constructor's or an `[Inline]`
-  method's). A `!` the source writes is an assertion, not a proof; a `var` local reached again
-  while it is being judged (an assignment cycle) may be null. The rule covers instance, static
-  and extension calls, constructions, `base(...)` and `this(...)` initializers, delegate
-  invocations, collection-initializer `Add` calls and the `[ObjectArgs]` construction path,
-  whose `create` factory spreads the argument object's `params` property (typed without `|
-  null`, as the rest parameter is) into the constructor (`T.create({ items: arr ?? [] })`; a
-  constant `null` omits the property and reports `MS0001`), from one lowering point
-  (`NormalizeNullParamsArray`), enabled by the target capability
-  `IrExtractionContext.LowersParamsToRestParameters`. A callee whose `params` array binds to a
-  property that holds `null` keeps the array as it is with no diagnostic: a `[PlainObject]`
-  construction, and an `[ObjectArgs]` method (which still omits a constant `null` for its `= []`
-  default, #739). So do a `params` collection (the call site constructs it), an `[Emit]`
-  template (it addresses the array by position), a BCL callee and a callee the target does not
-  transpile (`[Import]`, `[External]`, `[Ignore]`). A `this(...)` initializer binds the array it
-  passes in normal form to the target's parameter through the same point (`const xs = ys ?? []`;
-  a constant `null` binds `[] as T[]` and reports `MS0001`), so the target body, which reads a
-  rest parameter elsewhere, never sees `null`. Dart lowers `params` to a list parameter that
-  holds `null`, so it keeps the value and the callee sees `null` as in .NET, with no diagnostic.
+  nullable-enabled context (not `[MaybeNull]`, a parameter's `[AllowNull]`, nor `[return:
+  MaybeNull]` on a method or getter), a `var` local only ever assigned such values, a
+  conditional, switch, cast or `??` whose result is one of these, a value a user-defined
+  conversion produces (an argument, a write, a branch, the left of `??`) judged by the
+  operator's declared result, and a rest parameter its body never writes (not a lambda's, a
+  primary constructor's or an `[Inline]` member's, the attribute on it or its static class). A
+  `!` the source writes is an assertion, not a proof; a `var` local reached again while it is
+  being judged (an assignment cycle) may be null. The rule covers instance, static and extension
+  calls, constructions, `base(...)` and `this(...)` initializers, delegate invocations,
+  collection-initializer `Add` calls and the `[ObjectArgs]` construction path, whose `create`
+  factory spreads the argument object's `params` property (typed without `| null`, as the rest
+  parameter is) into the constructor (`T.create({ items: arr ?? [] })`; a constant `null` omits
+  the property and reports `MS0001`), from one lowering point (`NormalizeNullParamsArray`),
+  enabled by the target capability `IrExtractionContext.LowersParamsToRestParameters`. A callee
+  whose `params` array binds to a property that holds `null` keeps the array as it is with no
+  diagnostic: a `[PlainObject]` construction, and an `[ObjectArgs]` method (which still omits a
+  constant `null` for its `= []` default, #739). So do a `params` collection (the call site
+  constructs it), an `[Emit]` template (it addresses the array by position), a BCL callee and a
+  callee the target does not transpile (`[Import]`, `[External]` or `[Ignore]` on it or on a
+  containing type). A `this(...)` initializer binds the array it passes in normal form to the
+  target's parameter through the same point (`const xs = ys ?? []`; a constant `null` binds `[]
+  as T[]` and reports `MS0001`), so the target body, which reads a rest parameter elsewhere,
+  never sees `null`. Dart lowers `params` to a list parameter that holds `null`, so it keeps the
+  value and the callee sees `null` as in .NET, with no diagnostic.
   - Tests: `tests/Metano.Tests/ParamsRuntimeNullTests.cs`; conformance
     `ParamsRuntimeNullProbes` (the `null` row is a recorded, accepted divergence).
 

@@ -157,10 +157,11 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Whether the call does not reach a transpiled declaration of
-    /// <paramref name="callee"/>: an <c>[Emit]</c> template takes its place, an
-    /// <c>[Import]</c> or <c>[External]</c> binding (on it or its type) provides it
-    /// from JavaScript, or <c>[Ignore]</c> leaves it out (as
-    /// <see cref="HasTranspiledDeclaration"/> decides for defaults).
+    /// <paramref name="callee"/>, as <see cref="HasTranspiledDeclaration"/> decides for
+    /// defaults: an <c>[Emit]</c> template takes its place, an <c>[Import]</c> or
+    /// <c>[External]</c> binding provides it from JavaScript, or <c>[Ignore]</c> leaves
+    /// it out, on the member or on any type that contains it (an ambient type
+    /// included).
     /// </summary>
     private bool IsProvidedElsewhere(IMethodSymbol callee)
     {
@@ -170,8 +171,17 @@ public sealed partial class IrExpressionExtractor
         if (callee.HasImport() || callee.HasExternal())
             return true;
 
-        var type = callee.ContainingType;
+        for (var type = callee.ContainingType; type is not null; type = type.ContainingType)
+        {
+            if (IsTypeProvidedElsewhere(type))
+                return true;
+        }
 
+        return false;
+    }
+
+    private bool IsTypeProvidedElsewhere(INamedTypeSymbol type)
+    {
         if (type.HasImport() || type.IsAmbient())
             return true;
 
@@ -200,7 +210,8 @@ public sealed partial class IrExpressionExtractor
     /// <see cref="NormalizeNullParamsArray"/>, a <c>: this(...)</c> chain included
     /// (<see cref="WithChainedParamsArray"/>). A lambda's <c>params</c> does not
     /// count (a delegate type without <c>params</c> calls it with the array itself),
-    /// nor an <c>[Inline]</c> method's (its body takes the caller's argument as it is).
+    /// nor an <c>[Inline]</c> member's, the attribute on it or its static class (its
+    /// body takes the caller's argument as it is).
     /// </summary>
     private bool IsUnwrittenRestParameter(ExpressionSyntax syntax)
     {
@@ -216,7 +227,7 @@ public sealed partial class IrExpressionExtractor
         )
             return false;
 
-        if (method.HasInline() || !ReceivesParamsAsRestParameter(method))
+        if (method.IsInlineMember() || !ReceivesParamsAsRestParameter(method))
             return false;
 
         return !ReferenceNullability.IsWrittenInItsMember(_semantic, parameter);

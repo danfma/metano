@@ -92,6 +92,10 @@ internal static class ReferenceNullability
         if (!MayBeNull(model, expression))
             return false;
 
+        // The conversion's result may be null, whatever the local it converts holds.
+        if (UserDefinedConversionOf(model, expression) is not null)
+            return true;
+
         if (
             model.GetSymbolInfo(expression).Symbol is not ILocalSymbol local
             || judging.Contains(local)
@@ -327,7 +331,7 @@ internal static class ReferenceNullability
                 expression
             ),
             BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } coalesce =>
-                DeclaredAnnotation(model, coalesce.Right),
+                CoalesceAnnotation(model, coalesce),
             ConditionalExpressionSyntax conditional => Either(
                 DeclaredAnnotation(model, conditional.WhenTrue),
                 DeclaredAnnotation(model, conditional.WhenFalse)
@@ -362,6 +366,38 @@ internal static class ReferenceNullability
             ? AnnotationOf(conversion.ReturnType, conversion.GetReturnTypeAttributes())
             : DeclaredAnnotation(model, cast.Expression);
 
+    /// <summary>
+    /// <c>a ?? b</c>: <c>b</c>'s annotation, or either when a user-defined conversion
+    /// turns a non-null <c>a</c> into the result (its operator may return <c>null</c>).
+    /// </summary>
+    private static NullableAnnotation CoalesceAnnotation(
+        SemanticModel model,
+        BinaryExpressionSyntax coalesce
+    )
+    {
+        var right = DeclaredAnnotation(model, coalesce.Right);
+
+        if (LeftConversionOf(model, coalesce) is not { } conversion)
+            return right;
+
+        return Either(
+            AnnotationOf(conversion.ReturnType, conversion.GetReturnTypeAttributes()),
+            right
+        );
+    }
+
+    private static IMethodSymbol? LeftConversionOf(
+        SemanticModel model,
+        BinaryExpressionSyntax coalesce
+    ) =>
+        model.GetOperation(coalesce)
+            is ICoalesceOperation
+            {
+                ValueConversion: { IsUserDefined: true, MethodSymbol: { } method }
+            }
+            ? method
+            : UserDefinedConversionOf(model, coalesce.Left);
+
     private static NullableAnnotation Either(NullableAnnotation first, NullableAnnotation second) =>
         first == NullableAnnotation.NotAnnotated ? second : first;
 
@@ -377,9 +413,9 @@ internal static class ReferenceNullability
         model.GetSymbolInfo(expression).Symbol switch
         {
             ILocalSymbol local => local.Type.NullableAnnotation,
-            IParameterSymbol parameter => parameter.Type.NullableAnnotation,
+            IParameterSymbol parameter => ParameterAnnotation(parameter),
             IFieldSymbol field => AnnotationOf(field.Type, field.GetAttributes()),
-            IPropertySymbol property => AnnotationOf(property.Type, property.GetAttributes()),
+            IPropertySymbol property => PropertyAnnotation(property),
             IMethodSymbol method => AnnotationOf(
                 method.ReturnType,
                 method.GetReturnTypeAttributes()
@@ -392,14 +428,46 @@ internal static class ReferenceNullability
         ImmutableArray<AttributeData> attributes
     ) => HasMaybeNull(attributes) ? NullableAnnotation.Annotated : type.NullableAnnotation;
 
+    /// <summary>
+    /// A parameter: <c>[MaybeNull]</c> or <c>[AllowNull]</c> lets it hold <c>null</c>
+    /// whatever its type says.
+    /// </summary>
+    private static NullableAnnotation ParameterAnnotation(IParameterSymbol parameter)
+    {
+        var attributes = parameter.GetAttributes();
+
+        if (HasCodeAnalysisAttribute(attributes, "AllowNullAttribute"))
+            return NullableAnnotation.Annotated;
+
+        return AnnotationOf(parameter.Type, attributes);
+    }
+
+    /// <summary>
+    /// A property: <c>[MaybeNull]</c> on it or <c>[return: MaybeNull]</c> on its getter
+    /// lets a read yield <c>null</c> whatever its type says.
+    /// </summary>
+    private static NullableAnnotation PropertyAnnotation(IPropertySymbol property)
+    {
+        if (property.GetMethod is { } getter && HasMaybeNull(getter.GetReturnTypeAttributes()))
+            return NullableAnnotation.Annotated;
+
+        return AnnotationOf(property.Type, property.GetAttributes());
+    }
+
     private static bool MayBeNullAsReturnOf(IMethodSymbol method) =>
         HasMaybeNull(method.GetReturnTypeAttributes()) || MayBeNull(method.ReturnType);
 
     private static bool HasMaybeNull(ImmutableArray<AttributeData> attributes) =>
-        attributes.Any(attribute =>
-            attribute.AttributeClass is { Name: "MaybeNullAttribute" } attributeClass
-            && attributeClass.ContainingNamespace.ToDisplayString() == CodeAnalysisNamespace
-        );
+        HasCodeAnalysisAttribute(attributes, "MaybeNullAttribute");
+
+    private static bool HasCodeAnalysisAttribute(
+        ImmutableArray<AttributeData> attributes,
+        string name
+    ) => attributes.Any(attribute => IsCodeAnalysisAttribute(attribute.AttributeClass, name));
+
+    private static bool IsCodeAnalysisAttribute(INamedTypeSymbol? attributeClass, string name) =>
+        attributeClass?.Name == name
+        && attributeClass.ContainingNamespace.ToDisplayString() == CodeAnalysisNamespace;
 
     /// <summary>
     /// The operator of the user-defined conversion C# applies to
