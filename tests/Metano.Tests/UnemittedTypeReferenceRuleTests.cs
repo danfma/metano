@@ -63,6 +63,10 @@ public class UnemittedTypeReferenceRuleTests
 
         public sealed class Api
         {
+            internal bool FlagProp => true;
+
+            internal bool GetFlag() => true;
+
             internal Secret Internal() => new();
 
             internal Secret? InternalOrNull() => null;
@@ -579,6 +583,196 @@ public class UnemittedTypeReferenceRuleTests
                         + classDefault
                         + (refFirst is null ? 0 : 1)
                         + structWithFallback.A;
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+        var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+
+        var emitted = consumerFiles["app/client.ts"];
+
+        await Assert.That(emitted).DoesNotContain("Secret");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    [Test]
+    [Arguments(
+        "var api = new MyLib.Api(); if (api.TryGet(out var x) && api.TryGet(out var y)) { return x.V + y.V; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (flag && api.TryGet(out var x) && api.TryGet(out var y)) { return x.V + y.V; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (!(flag && api.TryGet(out var x))) { return 0; } return 1;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; var flag2 = false; if ((flag && api.TryGet(out var x)) || flag2) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; var flag2 = false; if (flag && (api.TryGet(out var x) || flag2)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (flag && (api.TryGet(out var x) == true)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); if (api.GetFlag() == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); if (api.FlagProp == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var ok = api.GetFlag() == api.TryGet(out var x); return ok ? 1 : 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return (api.GetFlag() == api.TryGet(out var x)) ? x.V : 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "object a = new[] { new MyLib.Api().Internal(), null }; return a is null ? 0 : 1;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Array a = new[] { new MyLib.Api().Internal(), null }; return a.Length;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Generic.IEnumerable<object?> a = new[] { new MyLib.Api().Internal(), null }; return a.Count();",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Generic.IReadOnlyList<object?> a = new[] { new MyLib.Api().Internal(), null }; return a.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Generic.ICollection<object?> a = new[] { new MyLib.Api().Internal(), null }; return a.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "return System.Collections.Immutable.ImmutableList<MyLib.Secret>.Empty.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "return System.Collections.Immutable.ImmutableArray<MyLib.Secret>.Empty.Length;",
+        "Secret"
+    )]
+    [Arguments(
+        "return System.Collections.Immutable.ImmutableHashSet<MyLib.Secret>.Empty.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "return System.Collections.Immutable.ImmutableDictionary<string, MyLib.Secret>.Empty.Count;",
+        "Secret"
+    )]
+    public async Task Round2FalseNegatives_OnTypeScript_ReportMS0002(
+        string body,
+        string expectedType
+    )
+    {
+        var consumer = $$"""
+            using System.Linq;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .ToList();
+
+        await Assert.That(unresolved).IsNotEmpty();
+        await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
+    }
+
+    [Test]
+    public async Task Round2FalsePositives_OnTypeScript_SuppressMS0002AndTypeCheckCleanly()
+    {
+        const string consumer = """
+            using System.Collections.Generic;
+            using MyLib;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    var api = new Api();
+                    var total = 0;
+
+                    api.TryGet(out var discarded);
+                    var ok = api.TryGet(out var boundLocal);
+
+                    if (ok)
+                    {
+                        total += boundLocal.V;
+                    }
+
+                    if (api.TryGet(out var ifOut))
+                    {
+                        total += ifOut.V;
+                    }
+
+                    if (!api.TryGet(out var notOut))
+                    {
+                        total += 1;
+                    }
+                    else
+                    {
+                        total += notOut.V;
+                    }
+
+                    while (api.TryGet(out var whileOut))
+                    {
+                        total += whileOut.V;
+                        break;
+                    }
+
+                    var staticCount = PublicBox<Secret>.StaticCount();
+                    var eq = EqualityComparer<Secret>.Default;
+                    var eqQualified = EqualityComparer<MyLib.Secret>.Default;
+                    object?[] explicitArray = new[] { api.Internal(), null };
+
+                    return total
+                        + staticCount
+                        + (eq is not null && eqQualified is not null ? 1 : 0)
+                        + explicitArray.Length
+                        + (discarded is null ? 0 : 1);
                 }
             }
             """;

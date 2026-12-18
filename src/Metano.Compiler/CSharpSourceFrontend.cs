@@ -249,7 +249,10 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                 target,
                 generatedSources,
                 unionRule,
-                DeclarativeMappingRegistry.FromMethods(declarativeMappings.Methods),
+                DeclarativeMappingRegistry.FromMappings(
+                    declarativeMappings.Methods,
+                    declarativeMappings.Properties
+                ),
                 reifiedTypeAnalysis,
                 runtimeQuestions,
                 diagnostics

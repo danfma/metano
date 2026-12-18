@@ -154,7 +154,8 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             DeclarationExpressionSyntax declarationExpression
                 when declarationExpression.Type == varNode => DeclarationExpressionEmitsType(
                 declarationExpression,
-                isVar: true
+                isVar: true,
+                semantic
             ),
             _ => false,
         };
@@ -175,7 +176,8 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             DeclarationExpressionSyntax declarationExpression
                 when declarationExpression.Type == rootType => DeclarationExpressionEmitsType(
                 declarationExpression,
-                isVar: false
+                isVar: false,
+                semantic
             ),
             DefaultExpressionSyntax defaultExpression when defaultExpression.Type == rootType =>
                 DefaultExpressionEmitsType(defaultExpression, semantic),
@@ -204,10 +206,27 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             MemberAccessExpressionSyntax access
                 when outermostTypeArg is { Index: var typeArgIndex }
                     && StaticContainerAccessOf(access, rootType) is { } staticAccess =>
-                StaticMemberContainerTypeArgumentEmitsType(
+                StaticMemberContainerTypeArgumentsEmitType(
                     staticAccess,
                     type,
-                    typeArgIndex,
+                    new HashSet<int> { typeArgIndex },
+                    semantic
+                ),
+            MemberAccessExpressionSyntax access
+                when outermostTypeArg is null
+                    && StaticContainerAccessOf(access, rootType) is { } staticAccess
+                    && semantic.GetSymbolInfo(rootType).Symbol is INamedTypeSymbol containerType
+                    && !SymbolEqualityComparer.Default.Equals(
+                        containerType.OriginalDefinition,
+                        type.OriginalDefinition
+                    ) => rootType
+                is GenericNameSyntax
+                    or QualifiedNameSyntax { Right: GenericNameSyntax }
+                ? false
+                : StaticMemberContainerTypeArgumentsEmitType(
+                    staticAccess,
+                    type,
+                    TypeArgumentIndicesMatching(containerType.TypeArguments, type),
                     semantic
                 ),
             _ => true,
@@ -309,8 +328,9 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         if (
             init
-            is ImplicitArrayCreationExpressionSyntax
-                or ArrayCreationExpressionSyntax { Initializer: not null }
+                is ImplicitArrayCreationExpressionSyntax
+                    or ArrayCreationExpressionSyntax { Initializer: not null }
+            && localType is IArrayTypeSymbol
         )
         {
             return semantic.GetOperation(init) is IArrayCreationOperation arrayOp
@@ -345,7 +365,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             if (_target is TargetLanguage.Dart)
             {
                 return (IrCollectionKinds.IsSet(builtKind) || IrCollectionKinds.IsKeyed(builtKind))
-                    && !IsInitializerOfExplicitLocal(collection);
+                    && !IsDirectInitializerOfExplicitLocal(collection, out _, out _);
             }
 
             if (
@@ -372,7 +392,10 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         if (
             _target is TargetLanguage.Dart
-            || (targetType is IArrayTypeSymbol && IsInitializerOfExplicitLocal(collection))
+            || (
+                targetType is IArrayTypeSymbol
+                && IsInitializerOfExplicitArrayLocal(collection, semantic)
+            )
         )
             return false;
 
@@ -392,7 +415,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         SemanticModel semantic
     )
     {
-        if (_target is TargetLanguage.Dart || IsInitializerOfExplicitLocal(array))
+        if (_target is TargetLanguage.Dart || IsInitializerOfExplicitArrayLocal(array, semantic))
             return false;
 
         return semantic.GetOperation(array) is IArrayCreationOperation arrayOp
@@ -411,7 +434,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         SemanticModel semantic
     )
     {
-        if (IsInitializerOfExplicitLocal(literal))
+        if (IsDirectInitializerOfExplicitLocal(literal, out _, out _))
             return false;
 
         var type = semantic.GetTypeInfo(literal).Type
@@ -422,7 +445,8 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
     private bool DeclarationExpressionEmitsType(
         DeclarationExpressionSyntax declarationExpression,
-        bool isVar
+        bool isVar,
+        SemanticModel semantic
     )
     {
         if (declarationExpression.Designation is ParenthesizedVariableDesignationSyntax)
@@ -440,7 +464,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         if (_target is TargetLanguage.Dart)
             return true;
 
-        return !IsBoundAheadOutArgument(argument);
+        return !IsBoundAheadOutArgument(argument, semantic);
     }
 
     private bool DefaultExpressionEmitsType(
@@ -780,27 +804,104 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         return false;
     }
 
-    private bool StaticMemberContainerTypeArgumentEmitsType(
+    private bool StaticMemberContainerTypeArgumentsEmitType(
         MemberAccessExpressionSyntax access,
         INamedTypeSymbol type,
-        int typeArgIndex,
+        IReadOnlySet<int> typeArgIndices,
         SemanticModel semantic
     )
     {
         if (_target is TargetLanguage.Dart)
             return false;
 
-        if (semantic.GetSymbolInfo(access).Symbol is not IMethodSymbol staticMethod)
-            return false;
+        var symbol = semantic.GetSymbolInfo(access).Symbol;
 
-        if (
-            _reifiedTypeAnalysis.ReifiedTypeArgumentSymbolsForCall(staticMethod) is { } reifiedArgs
-            && reifiedArgs.Any(arg => ContainsType(arg, type))
-        )
-            return true;
+        if (symbol is IMethodSymbol staticMethod)
+        {
+            if (
+                _reifiedTypeAnalysis.ReifiedTypeArgumentSymbolsForCall(staticMethod)
+                    is { } reifiedArgs
+                && reifiedArgs.Any(arg => ContainsType(arg, type))
+            )
+                return true;
 
-        return staticMethod.GetEmitTemplate() is { } emitTemplate
-            && TemplatePlaceholders.TypeArgumentIndicesIn(emitTemplate).Contains(typeArgIndex);
+            if (
+                staticMethod.GetEmitTemplate() is { } emitTemplate
+                && TemplatePlaceholders
+                    .TypeArgumentIndicesIn(emitTemplate)
+                    .Any(typeArgIndices.Contains)
+            )
+                return true;
+
+            var argCount = access.Parent is InvocationExpressionSyntax invocation
+                ? invocation.ArgumentList.Arguments.Count
+                : 0;
+
+            return _mappings
+                .FindJsMethodMappings(staticMethod, argCount)
+                .Any(entry =>
+                    entry.HasTemplate
+                    && TemplatePlaceholders
+                        .TypeArgumentIndicesIn(entry.JsTemplate!)
+                        .Any(typeArgIndices.Contains)
+                );
+        }
+
+        if (symbol is IFieldSymbol field)
+        {
+            if (
+                field.IsStatic
+                && field.Name == "Empty"
+                && CollectionKindResolver.KindOf(field.ContainingType) is { } kind
+                && IrCollectionKinds.IsImmutable(kind)
+            )
+                return true;
+
+            if (
+                field.GetEmitTemplate() is { } fieldTemplate
+                && TemplatePlaceholders
+                    .TypeArgumentIndicesIn(fieldTemplate)
+                    .Any(typeArgIndices.Contains)
+            )
+                return true;
+
+            return _mappings.TryGetPropertyByFullName(
+                    field.ContainingType.GetStableFullName(),
+                    field.Name,
+                    out var fieldMapping
+                )
+                && fieldMapping.HasTemplate
+                && fieldMapping.HasJsMapping
+                && TemplatePlaceholders
+                    .TypeArgumentIndicesIn(fieldMapping.JsTemplate!)
+                    .Any(typeArgIndices.Contains);
+        }
+
+        if (symbol is IPropertySymbol property)
+        {
+            var emitTemplate = property.GetEmitTemplate() ?? property.GetMethod?.GetEmitTemplate();
+
+            if (
+                emitTemplate is not null
+                && TemplatePlaceholders
+                    .TypeArgumentIndicesIn(emitTemplate)
+                    .Any(typeArgIndices.Contains)
+            )
+                return true;
+
+            return _mappings.TryGetPropertyByFullName(
+                    property.ContainingType.GetStableFullName(),
+                    property.Name,
+                    out var propMapping
+                )
+                && propMapping.HasTemplate
+                && propMapping.HasJsMapping
+                && TemplatePlaceholders
+                    .TypeArgumentIndicesIn(propMapping.JsTemplate!)
+                    .Any(typeArgIndices.Contains);
+        }
+
+        return false;
     }
 
     private bool LinqOperatorEmitsDefaultValue(
@@ -1125,7 +1226,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             : null;
     }
 
-    private static bool IsBoundAheadOutArgument(ArgumentSyntax argument)
+    private static bool IsBoundAheadOutArgument(ArgumentSyntax argument, SemanticModel semantic)
     {
         if (
             argument.Parent
@@ -1135,20 +1236,11 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         )
             return false;
 
-        var topExpression = WalkToStatementExpression(
-            invocationOrCreation,
-            out var guardedByAnd,
-            out var guardedByOther
-        );
+        if (TrySplitAtSingleGuardedCall(invocationOrCreation, argument))
+            return true;
 
-        if (guardedByOther || topExpression is null)
+        if (!IsDirectStatementHeadExpression(invocationOrCreation, semantic, out var topExpression))
             return false;
-
-        if (guardedByAnd)
-        {
-            return topExpression.Parent is IfStatementSyntax { Else: null }
-                && !ReadsDeclaredOutLocalAfter(topExpression.Parent, argument);
-        }
 
         return topExpression.Parent
             is ExpressionStatementSyntax
@@ -1171,60 +1263,200 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 or ForEachStatementSyntax;
     }
 
-    private static ExpressionSyntax? WalkToStatementExpression(
+    private static bool IsDirectStatementHeadExpression(
         ExpressionSyntax call,
-        out bool guardedByAnd,
-        out bool guardedByOther
+        SemanticModel semantic,
+        out ExpressionSyntax topExpression
     )
     {
         var current = call;
-        guardedByAnd = false;
-        guardedByOther = false;
 
         while (current.Parent is ExpressionSyntax parent)
         {
             switch (parent)
             {
-                case ParenthesizedExpressionSyntax
-                or PrefixUnaryExpressionSyntax
-                or PostfixUnaryExpressionSyntax
-                or CastExpressionSyntax:
+                case ParenthesizedExpressionSyntax or CastExpressionSyntax:
                     current = parent;
                     continue;
-                case MemberAccessExpressionSyntax access when access.Expression == current:
-                    current = access;
+                case PrefixUnaryExpressionSyntax prefix
+                    when prefix.Kind()
+                        is not (
+                            SyntaxKind.PreIncrementExpression
+                            or SyntaxKind.PreDecrementExpression
+                        ):
+                    current = parent;
                     continue;
-                case BinaryExpressionSyntax binary
-                    when binary.IsKind(SyntaxKind.LogicalAndExpression):
-                    if (binary.Right == current)
-                        guardedByAnd = true;
-                    current = binary;
+                case PostfixUnaryExpressionSyntax postfix
+                    when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                    current = parent;
                     continue;
                 case BinaryExpressionSyntax binary
                     when binary.Kind()
-                        is SyntaxKind.LogicalOrExpression
+                        is SyntaxKind.LogicalAndExpression
+                            or SyntaxKind.LogicalOrExpression
                             or SyntaxKind.CoalesceExpression:
                     if (binary.Right == current)
-                        guardedByOther = true;
+                    {
+                        topExpression = current;
+                        return false;
+                    }
+
                     current = binary;
                     continue;
-                case ConditionalExpressionSyntax conditional when conditional.Condition != current:
-                    guardedByOther = true;
-                    current = conditional;
-                    continue;
-                case ConditionalExpressionSyntax conditional:
-                    current = conditional;
-                    continue;
-                case BinaryExpressionSyntax binary:
+                case BinaryExpressionSyntax binary when !IsAssignmentExpression(binary):
+                    if (binary.Right == current && !IsStrictlyPureExpression(binary.Left, semantic))
+                    {
+                        topExpression = current;
+                        return false;
+                    }
+
                     current = binary;
+                    continue;
+                case ConditionalExpressionSyntax conditional when conditional.Condition == current:
+                    current = conditional;
                     continue;
                 default:
-                    return null;
+                    topExpression = current;
+                    return false;
             }
         }
 
-        return current;
+        topExpression = current;
+        return true;
     }
+
+    private static bool TrySplitAtSingleGuardedCall(ExpressionSyntax call, ArgumentSyntax argument)
+    {
+        var conjunct =
+            call.Parent is PrefixUnaryExpressionSyntax negation
+            && negation.IsKind(SyntaxKind.LogicalNotExpression)
+                ? (ExpressionSyntax)negation
+                : call;
+
+        if (conjunct.Parent is not BinaryExpressionSyntax currentAnd)
+            return false;
+
+        if (!currentAnd.IsKind(SyntaxKind.LogicalAndExpression) || currentAnd.Right != conjunct)
+            return false;
+
+        var topAnd = currentAnd;
+
+        while (topAnd.Parent is BinaryExpressionSyntax outerAnd)
+        {
+            if (!outerAnd.IsKind(SyntaxKind.LogicalAndExpression))
+                return false;
+
+            topAnd = outerAnd;
+        }
+
+        if (topAnd.Parent is not IfStatementSyntax { Else: null } ifStatement)
+            return false;
+
+        if (ifStatement.Condition != topAnd)
+            return false;
+
+        if (HasPrecedingExpressionVariables(currentAnd, conjunct))
+            return false;
+
+        return !ReadsDeclaredOutLocalAfter(ifStatement, argument);
+    }
+
+    private static bool HasPrecedingExpressionVariables(
+        BinaryExpressionSyntax enclosingAnd,
+        ExpressionSyntax guardedConjunct
+    )
+    {
+        var conjuncts = CollectAndConjuncts(enclosingAnd);
+
+        foreach (var conjunct in conjuncts)
+        {
+            if (conjunct == guardedConjunct)
+                return false;
+
+            if (ContainsExpressionVariable(conjunct))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static List<ExpressionSyntax> CollectAndConjuncts(ExpressionSyntax expression)
+    {
+        if (
+            expression is BinaryExpressionSyntax binary
+            && binary.IsKind(SyntaxKind.LogicalAndExpression)
+        )
+        {
+            var items = CollectAndConjuncts(binary.Left);
+            items.Add(binary.Right);
+            return items;
+        }
+
+        return [expression];
+    }
+
+    private static bool ContainsExpressionVariable(SyntaxNode node) =>
+        node.DescendantNodesAndSelf(n => n is not AnonymousFunctionExpressionSyntax)
+            .Any(child =>
+                child
+                    is ArgumentSyntax { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword }
+                        or DeclarationPatternSyntax
+                        or RecursivePatternSyntax { Designation: not null }
+                        or VarPatternSyntax
+            );
+
+    private static bool IsAssignmentExpression(BinaryExpressionSyntax binary) =>
+        binary.Kind()
+            is SyntaxKind.SimpleAssignmentExpression
+                or SyntaxKind.AddAssignmentExpression
+                or SyntaxKind.SubtractAssignmentExpression
+                or SyntaxKind.MultiplyAssignmentExpression
+                or SyntaxKind.DivideAssignmentExpression
+                or SyntaxKind.ModuloAssignmentExpression
+                or SyntaxKind.AndAssignmentExpression
+                or SyntaxKind.ExclusiveOrAssignmentExpression
+                or SyntaxKind.OrAssignmentExpression
+                or SyntaxKind.LeftShiftAssignmentExpression
+                or SyntaxKind.RightShiftAssignmentExpression
+                or SyntaxKind.UnsignedRightShiftAssignmentExpression
+                or SyntaxKind.CoalesceAssignmentExpression;
+
+    private static bool IsStrictlyPureExpression(
+        ExpressionSyntax expression,
+        SemanticModel semantic
+    ) =>
+        expression switch
+        {
+            LiteralExpressionSyntax => true,
+            ThisExpressionSyntax => true,
+            IdentifierNameSyntax identifier => semantic.GetSymbolInfo(identifier).Symbol
+                is ILocalSymbol
+                    or IParameterSymbol,
+            ParenthesizedExpressionSyntax parenthesized => IsStrictlyPureExpression(
+                parenthesized.Expression,
+                semantic
+            ),
+            CastExpressionSyntax cast => IsStrictlyPureExpression(cast.Expression, semantic),
+            PrefixUnaryExpressionSyntax prefix
+                when prefix.Kind()
+                    is not (
+                        SyntaxKind.PreIncrementExpression
+                        or SyntaxKind.PreDecrementExpression
+                    ) => IsStrictlyPureExpression(prefix.Operand, semantic),
+            PostfixUnaryExpressionSyntax postfix
+                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) =>
+                IsStrictlyPureExpression(postfix.Operand, semantic),
+            BinaryExpressionSyntax binary
+                when !IsAssignmentExpression(binary)
+                    && binary.Kind()
+                        is not (
+                            SyntaxKind.LogicalAndExpression
+                            or SyntaxKind.LogicalOrExpression
+                            or SyntaxKind.CoalesceExpression
+                        ) => IsStrictlyPureExpression(binary.Left, semantic)
+                && IsStrictlyPureExpression(binary.Right, semantic),
+            _ => false,
+        };
 
     private static bool ReadsDeclaredOutLocalAfter(SyntaxNode ifStatement, ArgumentSyntax argument)
     {
@@ -1288,9 +1520,14 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 or [{ Type: INamedTypeSymbol { Name: "IEqualityComparer" or "IComparer" } }];
     }
 
-    private static bool IsInitializerOfExplicitLocal(ExpressionSyntax expression) =>
-        expression.Parent
-            is EqualsValueClauseSyntax
+    private static bool IsDirectInitializerOfExplicitLocal(
+        ExpressionSyntax expression,
+        out VariableDeclarationSyntax? declaration,
+        out VariableDeclaratorSyntax? declarator
+    )
+    {
+        if (
+            expression.Parent is EqualsValueClauseSyntax
             {
                 Parent: VariableDeclaratorSyntax
                 {
@@ -1300,9 +1537,36 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                         Parent: LocalDeclarationStatementSyntax
                             or ForStatementSyntax
                             or UsingStatementSyntax
-                    }
-                }
-            };
+                    } decl
+                } varDeclarator
+            }
+        )
+        {
+            declaration = decl;
+            declarator = varDeclarator;
+            return true;
+        }
+
+        declaration = null;
+        declarator = null;
+        return false;
+    }
+
+    private static bool IsInitializerOfExplicitArrayLocal(
+        ExpressionSyntax expression,
+        SemanticModel semantic
+    )
+    {
+        if (
+            !IsDirectInitializerOfExplicitLocal(expression, out var declaration, out var declarator)
+        )
+            return false;
+
+        var localType = (semantic.GetDeclaredSymbol(declarator!) as ILocalSymbol)?.Type
+            ?? semantic.GetTypeInfo(declaration!.Type).Type;
+
+        return localType is IArrayTypeSymbol;
+    }
 
     private static bool HasExplicitNonDefaultFallback(
         InvocationExpressionSyntax invocation,
@@ -1333,7 +1597,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         return !unwrapped.IsKind(SyntaxKind.DefaultLiteralExpression);
     }
 
-    private static IReadOnlySet<int> TypeArgumentIndicesMatching(
+    private static HashSet<int> TypeArgumentIndicesMatching(
         IReadOnlyList<ITypeSymbol> typeArguments,
         INamedTypeSymbol targetType
     )

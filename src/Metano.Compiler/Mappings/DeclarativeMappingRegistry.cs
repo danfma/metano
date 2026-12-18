@@ -92,6 +92,15 @@ public sealed class DeclarativeMappingRegistry
         );
 
     /// <summary>
+    /// A registry over the method and property mappings collected by
+    /// <see cref="CSharpSourceFrontend"/>.
+    /// </summary>
+    public static DeclarativeMappingRegistry FromMappings(
+        IReadOnlyDictionary<(string, string), IReadOnlyList<DeclarativeMappingEntry>> methods,
+        IReadOnlyDictionary<(string, string), DeclarativeMappingEntry> properties
+    ) => new(methods, properties, new Dictionary<string, IReadOnlySet<string>>());
+
+    /// <summary>
     /// Returns the set of JS method names registered for a given
     /// <c>WrapReceiver</c> value. Used by the BCL mapper to recognize
     /// "already wrapped" sources when applying a mapping with a wrapping
