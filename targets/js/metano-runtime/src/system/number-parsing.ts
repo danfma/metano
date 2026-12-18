@@ -41,6 +41,9 @@ const SPECIAL_FLOATS = /* @__PURE__ */ new Map<string, number>([
   ["-∞", -Infinity],
 ]);
 
+/** Halfway between `float.MaxValue` and the next power of two: the tie that overflows. */
+const SINGLE_OVERFLOW_TIE = 3.4028235677973366e38;
+
 /** The integer type of `bits` bits, signed or not, named `typeName` in .NET's overflow message. */
 function integerRange(bits: number, signed: boolean, typeName: string): IntegerRange {
   const span = 1n << BigInt(bits);
@@ -160,6 +163,23 @@ function numberResult(result: readonly [found: boolean, value: bigint]): ParseRe
  * an infinity, as it does since .NET Core 3.0.
  */
 export function tryParseFloat64(text: string | null | undefined): ParseResult<number> {
+  return tryParseRounded(text, Number);
+}
+
+/**
+ * Mirrors `float.TryParse(string, out float)`: {@link tryParseFloat64}'s grammar, the value
+ * rounded to single precision as .NET's parser rounds it (#695). A value beyond the
+ * `float` range parses to an infinity.
+ */
+export function tryParseFloat32(text: string | null | undefined): ParseResult<number> {
+  return tryParseRounded(text, roundToSingle);
+}
+
+/** `text` read by the float grammar, its digits rounded to the target precision by `round`. */
+function tryParseRounded(
+  text: string | null | undefined,
+  round: (number: string) => number,
+): ParseResult<number> {
   const trimmed = trimNumberWhitespace(text);
 
   if (trimmed === null) {
@@ -172,18 +192,57 @@ export function tryParseFloat64(text: string | null | undefined): ParseResult<nu
     return [true, special];
   }
 
-  return FLOAT.test(trimmed) ? [true, Number(trimmed.replace(/,/g, ""))] : [false, 0];
+  return FLOAT.test(trimmed) ? [true, round(trimmed.replace(/,/g, ""))] : [false, 0];
 }
 
 /**
- * Mirrors `float.TryParse(string, out float)`: {@link tryParseFloat64}'s grammar, the value
- * rounded to single precision as .NET's parser rounds it (#695). A value beyond the
- * `float` range parses to an infinity.
+ * The single nearest the decimal `number`. `Math.fround` of the nearest `double` rounds
+ * twice, which differs only when that `double` is exactly halfway between two singles and
+ * the text is not.
  */
-export function tryParseFloat32(text: string | null | undefined): ParseResult<number> {
-  const [found, value] = tryParseFloat64(text);
+function roundToSingle(number: string): number {
+  const value = Number(number);
+  const nearest = Math.fround(value);
 
-  return [found, Math.fround(value)];
+  if (!isSingleTie(value, nearest)) {
+    return nearest;
+  }
+
+  const side = compareMagnitude(number, value);
+
+  // One step toward the text's side of the tie leaves `fround` a single answer.
+  return side === 0 ? nearest : Math.fround(value * (1 + side * Number.EPSILON));
+}
+
+/** Whether `value` lies exactly halfway between `nearest` and another single. */
+function isSingleTie(value: number, nearest: number): boolean {
+  if (!Number.isFinite(nearest)) {
+    return Math.abs(value) === SINGLE_OVERFLOW_TIE;
+  }
+
+  const opposite = 2 * value - nearest;
+
+  return nearest !== value && Math.fround(opposite) === opposite;
+}
+
+/** The sign of `|number| - |value|`, exact: both sides scaled to integers. */
+function compareMagnitude(number: string, value: number): number {
+  const [mantissa = "", exponent = "0"] = number.replace(/^[+-]/, "").split(/e/i);
+  const [whole = "", fraction = ""] = mantissa.split(".");
+  const scale = Number(exponent) - fraction.length;
+  let binary = Math.abs(value);
+  let halvings = 0;
+
+  while (!Number.isInteger(binary)) {
+    binary *= 2;
+    halvings++;
+  }
+
+  const written =
+    (BigInt(whole + fraction) * 10n ** BigInt(Math.max(scale, 0))) << BigInt(halvings);
+  const exact = BigInt(binary) * 10n ** BigInt(Math.max(-scale, 0));
+
+  return written === exact ? 0 : written > exact ? 1 : -1;
 }
 
 /**
@@ -207,28 +266,32 @@ export function tryParseBoolean(text: string | null | undefined): ParseResult<bo
  * @throws FormatException for text outside the grammar of {@link tryParseFloat64}.
  */
 export function parseFloat64(text: string | null | undefined): number {
+  return parseRounded(text, Number);
+}
+
+/**
+ * Mirrors `float.Parse(string)`: {@link parseFloat64}'s grammar, the value rounded to single
+ * precision as .NET's parser rounds it (#695).
+ *
+ * @throws ArgumentNullException for `null`.
+ * @throws FormatException for text outside the grammar of {@link tryParseFloat64}.
+ */
+export function parseFloat32(text: string | null | undefined): number {
+  return parseRounded(text, roundToSingle);
+}
+
+function parseRounded(text: string | null | undefined, round: (number: string) => number): number {
   if (text == null) {
     throw new ArgumentNullException("s");
   }
 
-  const [found, value] = tryParseFloat64(text);
+  const [found, value] = tryParseRounded(text, round);
 
   if (!found) {
     throw new FormatException(`The input string '${text}' was not in a correct format.`);
   }
 
   return value;
-}
-
-/**
- * Mirrors `float.Parse(string)`: {@link parseFloat64}, the value rounded to single precision
- * as .NET's parser rounds it (#695).
- *
- * @throws ArgumentNullException for `null`.
- * @throws FormatException for text outside the grammar of {@link tryParseFloat64}.
- */
-export function parseFloat32(text: string | null | undefined): number {
-  return Math.fround(parseFloat64(text));
 }
 
 /**

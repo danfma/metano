@@ -193,4 +193,21 @@ public static class TimeConvertMathProbes
             + "|"
             + Convert.ToBoolean("true", System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    public static string SingleRounding()
+    {
+        float.TryParse("1.00000005960464477539062500000001", out var above);
+
+        return (double)above
+            + "|"
+            + (double)float.Parse("1.000000059604644775390625")
+            + "|"
+            + (double)float.Parse("1.00000017881393432617187499999999")
+            + "|"
+            + (double)Convert.ToSingle("-1.00000005960464477539062500000001")
+            + "|"
+            + (double)Convert.ToSingle("1,000.000030517578125000000001")
+            + "|"
+            + (double)float.Parse("340282356779733661637539395458142568447");
+    }
 }
