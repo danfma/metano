@@ -52,6 +52,8 @@ internal sealed class InternalTypeReachability : ITranspiledReferenceRule
 
     public void CheckType(INamedTypeSymbol type, Location location) => Reach(type);
 
+    public void CheckInferredType(INamedTypeSymbol type, Location location) => Reach(type);
+
     public void CheckMember(ISymbol member, Location location)
     {
         if (member.ContainingType is { } owner)

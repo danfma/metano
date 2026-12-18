@@ -109,6 +109,12 @@ public sealed class TypeScriptTransformContext(
         new Dictionary<INamedTypeSymbol, Json.JsonContextPlan?>(SymbolEqualityComparer.Default);
 
     /// <summary>
+    /// Emitted-TypeScript <c>MS0002</c> backstop tracking unemitted types and
+    /// deduplicating against frontend diagnostics and per-file emissions.
+    /// </summary>
+    internal UnemittedTypeBackstop? UnemittedBackstop { get; init; }
+
+    /// <summary>
     /// The keys of the top-level <c>[StrictUnionGuard]</c> bases whose guards
     /// live in their own <c>&lt;base-file&gt;.guard</c> module (spec 011
     /// FR-029), so a guard reference to one imports it from there.
@@ -757,3 +763,78 @@ public sealed record NoContainerExport(
     IrTranspilableTypeRef Owner,
     TsTypeOrigin? CrossPackageOrigin = null
 );
+
+/// <summary>
+/// Thread-safe emitted-TypeScript <c>MS0002</c> backstop shared across
+/// <see cref="TypeScriptTransformContext"/> passes for a single transpilation.
+/// </summary>
+internal sealed class UnemittedTypeBackstop(
+    IReadOnlyDictionary<string, IrUnemittedType> unemittedTypes,
+    IReadOnlyList<MetanoDiagnostic> frontendDiagnostics
+)
+{
+    private readonly IReadOnlyDictionary<string, IrUnemittedType> _unemittedTypes = unemittedTypes;
+
+    private readonly HashSet<(string FilePath, string Message)> _frontendByFile =
+        frontendDiagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnresolvedType)
+            .Select(d => (d.Location?.SourceTree?.FilePath ?? string.Empty, d.Message))
+            .ToHashSet();
+
+    private readonly HashSet<string> _frontendMessages = frontendDiagnostics
+        .Where(d => d.Code == DiagnosticCodes.UnresolvedType)
+        .Select(d => d.Message)
+        .ToHashSet(StringComparer.Ordinal);
+
+    private readonly ConcurrentDictionary<(string OutputFileKey, string TsName), byte> _reported =
+        new();
+
+    public bool TryReport(
+        INamedTypeSymbol currentType,
+        IReadOnlyList<INamedTypeSymbol> moduleTypes,
+        string outputFileKey,
+        string typeName,
+        [NotNullWhen(true)] out MetanoDiagnostic? diagnostic
+    )
+    {
+        var rootName = ImportCollectionSink.RootOf(typeName);
+
+        if (
+            !_unemittedTypes.TryGetValue(rootName, out var unemitted)
+            || IsReportedByFrontend(moduleTypes, unemitted.Message)
+            || !_reported.TryAdd((outputFileKey, unemitted.TsName), 0)
+        )
+        {
+            diagnostic = null;
+            return false;
+        }
+
+        diagnostic = new MetanoDiagnostic(
+            MetanoDiagnosticSeverity.Warning,
+            DiagnosticCodes.UnresolvedType,
+            unemitted.Message,
+            currentType.Locations.FirstOrDefault()
+        );
+        return true;
+    }
+
+    /// <summary>
+    /// An <c>[EmitInFile]</c> module merges types from several source files, and the
+    /// frontend reports at whichever file spells the reference, so every type of the
+    /// module is checked.
+    /// </summary>
+    private bool IsReportedByFrontend(
+        IReadOnlyList<INamedTypeSymbol> moduleTypes,
+        string message
+    ) => moduleTypes.Any(type => IsReportedInFilesOf(type, message));
+
+    private bool IsReportedInFilesOf(INamedTypeSymbol type, string message)
+    {
+        if (type.DeclaringSyntaxReferences.IsDefaultOrEmpty)
+            return _frontendMessages.Contains(message);
+
+        return type.DeclaringSyntaxReferences.Any(reference =>
+            _frontendByFile.Contains((reference.SyntaxTree.FilePath ?? string.Empty, message))
+        );
+    }
+}

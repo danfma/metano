@@ -1,5 +1,8 @@
 using Metano.Annotations;
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.IR;
+using Metano.Compiler.Mappings;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -104,6 +107,9 @@ internal sealed class TranspiledReferenceWalker
         TargetLanguage target,
         GeneratedSourceTrees generatedSources,
         UnsupportedUnionRule unionRule,
+        DeclarativeMappingRegistry mappings,
+        ReifiedTypeAnalysisResult reifiedTypeAnalysis,
+        IReadOnlyList<IrRuntimeQuestion> runtimeQuestions,
         List<MetanoDiagnostic> diagnostics
     )
     {
@@ -119,6 +125,9 @@ internal sealed class TranspiledReferenceWalker
                     compilation,
                     assemblyWideTranspile,
                     target,
+                    mappings,
+                    reifiedTypeAnalysis,
+                    runtimeQuestions,
                     diagnostics
                 ),
             ]
@@ -377,6 +386,35 @@ internal sealed class TranspiledReferenceWalker
             case ImplicitObjectCreationExpressionSyntax creation:
                 CheckType(semantic.GetTypeInfo(creation).Type, node.GetLocation());
                 break;
+            case CollectionExpressionSyntax collection:
+                if (TargetCollectionTypeOf(collection, semantic) is { } collectionTarget)
+                    CheckType(collectionTarget, collection.GetLocation(), inferredType: true);
+                break;
+            case ImplicitArrayCreationExpressionSyntax array:
+                if (semantic.GetOperation(array) is IArrayCreationOperation { Type: { } arrayType })
+                    CheckType(arrayType, array.GetLocation(), inferredType: true);
+                break;
+            case LiteralExpressionSyntax literal
+                when literal.IsKind(SyntaxKind.DefaultLiteralExpression):
+                var defaultType = semantic.GetTypeInfo(literal).Type
+                    ?? semantic.GetTypeInfo(literal).ConvertedType;
+
+                if (defaultType is not null)
+                    CheckType(defaultType, literal.GetLocation(), inferredType: true);
+                break;
+            case DeclarationExpressionSyntax
+            {
+                Type.IsVar: true,
+                Designation: ParenthesizedVariableDesignationSyntax
+            } deconstruction when semantic.GetSymbolInfo(deconstruction.Type).Symbol is null:
+                CheckType(
+                    semantic.GetTypeInfo(deconstruction).Type,
+                    deconstruction.Type.GetLocation()
+                );
+                break;
+            case InvocationExpressionSyntax invocation:
+                InspectInvocation(invocation, semantic);
+                break;
             case MemberAccessExpressionSyntax access:
                 InspectMemberReceiver(access, semantic);
                 break;
@@ -385,6 +423,58 @@ internal sealed class TranspiledReferenceWalker
             or ImplicitElementAccessSyntax:
                 CheckMember(semantic.GetSymbolInfo(node).Symbol, node.GetLocation());
                 break;
+            case ParameterSyntax parameter
+                when parameter.Type is null
+                    && parameter.Parent
+                        is SimpleLambdaExpressionSyntax
+                            or ParameterListSyntax { Parent: ParenthesizedLambdaExpressionSyntax }
+                    && semantic.GetDeclaredSymbol(parameter) is IParameterSymbol parameterSymbol:
+                CheckType(parameterSymbol.Type, parameter.GetLocation(), inferredType: true);
+                break;
+        }
+    }
+
+    private void InspectInvocation(InvocationExpressionSyntax invocation, SemanticModel semantic)
+    {
+        if (semantic.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method)
+            return;
+
+        if (
+            method.IsGenericMethod
+            && invocation.Expression is not GenericNameSyntax
+            && invocation.Expression is not MemberAccessExpressionSyntax { Name: GenericNameSyntax }
+        )
+        {
+            foreach (var argument in method.TypeArguments)
+                CheckType(argument, invocation.GetLocation(), inferredType: true);
+        }
+
+        if (
+            invocation.ArgumentList.Arguments.Any(a =>
+                a.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword)
+            )
+        )
+        {
+            foreach (var parameter in method.Parameters)
+            {
+                if (parameter.RefKind == RefKind.Out)
+                    CheckType(parameter.Type, invocation.GetLocation(), inferredType: true);
+            }
+        }
+
+        if (UnemittedTypeReferenceRule.IsListFindMethod(method, out var findElementType))
+            CheckType(findElementType, invocation.GetLocation(), inferredType: true);
+
+        foreach (
+            var elementType in UnemittedTypeReferenceRule.StringTextElementTypesOf(
+                invocation,
+                method,
+                semantic
+            )
+        )
+        {
+            if (elementType.UnwrapNullableValueType() is { TypeKind: TypeKind.Enum } enumType)
+                CheckType(enumType, invocation.GetLocation(), inferredType: true);
         }
     }
 
@@ -422,7 +512,7 @@ internal sealed class TranspiledReferenceWalker
         }
     }
 
-    private void CheckType(ITypeSymbol? candidate, Location? location)
+    private void CheckType(ITypeSymbol? candidate, Location? location, bool inferredType = false)
     {
         if (candidate is null || location is null)
             return;
@@ -432,21 +522,26 @@ internal sealed class TranspiledReferenceWalker
         switch (candidate)
         {
             case IArrayTypeSymbol array:
-                CheckType(array.ElementType, location);
+                CheckType(array.ElementType, location, inferredType);
                 return;
             case INamedTypeSymbol named:
                 foreach (var argument in named.TypeArguments)
-                    CheckType(argument, location);
+                    CheckType(argument, location, inferredType);
 
-                CheckNamedType(named, location);
+                CheckNamedType(named, location, inferredType);
                 return;
         }
     }
 
-    private void CheckNamedType(INamedTypeSymbol type, Location location)
+    private void CheckNamedType(INamedTypeSymbol type, Location location, bool inferredType = false)
     {
         foreach (var rule in _rules)
-            rule.CheckType(type, location);
+        {
+            if (inferredType)
+                rule.CheckInferredType(type, location);
+            else
+                rule.CheckType(type, location);
+        }
     }
 
     private void CheckMember(ISymbol? candidate, Location location)
@@ -457,6 +552,13 @@ internal sealed class TranspiledReferenceWalker
         foreach (var rule in _rules)
             rule.CheckMember(candidate, location);
     }
+
+    private static ITypeSymbol? TargetCollectionTypeOf(
+        CollectionExpressionSyntax collection,
+        SemanticModel semantic
+    ) =>
+        (semantic.GetOperation(collection) as ICollectionExpressionOperation)?.Type
+        ?? semantic.GetTypeInfo(collection).ConvertedType;
 
     private static bool IsMemberKind(ISymbol symbol) =>
         symbol.Kind

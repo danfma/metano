@@ -50,12 +50,7 @@ public sealed class EmitOrImportRewriter(InvocationLoweringHelpers helpers) : II
     /// attribute. Returns <see langword="null"/> when the attribute
     /// is absent so the caller falls back to the next rewriter.
     /// </summary>
-    private static string? GetEmitTemplate(ISymbol symbol) =>
-        symbol
-            .GetAttributes()
-            .FirstOrDefault(a => a.AttributeClass?.Name is "EmitAttribute" or "Emit")
-            ?.ConstructorArguments.FirstOrDefault()
-            .Value as string;
+    private static string? GetEmitTemplate(ISymbol symbol) => symbol.GetEmitTemplate();
 
     private IrTemplateExpression BuildEmitTemplate(
         InvocationRewriteContext context,

@@ -155,4 +155,26 @@ internal static class ReifiedSymbols
         && method.ContainingType.DeclaredAccessibility
             is Accessibility.Public
                 or Accessibility.Protected;
+
+    /// <summary>
+    /// Whether <paramref name="constructor"/> leaves any of its containing
+    /// type's own type parameters unreferenced by its parameter types.
+    /// </summary>
+    public static bool HasUnreferencedConstructorTypeParameter(IMethodSymbol? constructor)
+    {
+        if (constructor is null)
+            return false;
+
+        var definition = constructor.OriginalDefinition;
+
+        var referenced = definition
+            .Parameters.SelectMany(parameter => CollectTypeParameters(parameter.Type))
+            .ToHashSet(SymbolEqualityComparer.Default);
+
+        // Only the constructed type's own parameters need this occurrence check;
+        // TypeScript's KeepsTypeArguments separately retains container arguments.
+        return definition.ContainingType.TypeParameters.Any(parameter =>
+            !referenced.Contains(parameter)
+        );
+    }
 }

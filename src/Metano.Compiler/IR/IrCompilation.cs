@@ -135,6 +135,10 @@ namespace Metano.Compiler.IR;
 /// <param name="PackageSubpathRoot">Validated <c>[EmitPackage(SubpathRoot = …)]</c>
 /// for the target; <see cref="Compiler.PackageSubpathRoot.None"/> (the default) when omitted or invalid. Backends that publish
 /// package subpaths strip this namespace prefix from them (spec 008).</param>
+/// <param name="UnemittedTypes">Map of bare TypeScript names of unemitted
+/// types (file-local or non-public friend-package types that never emit or
+/// export in output, excluding any colliding transpilable/imported/JS-global
+/// names) for backend MS0002 backstop checks.</param>
 public sealed record IrCompilation(
     string AssemblyName,
     string? PackageName,
@@ -161,7 +165,8 @@ public sealed record IrCompilation(
     IReadOnlyDictionary<string, IrTranspilableTypeRef>? TranspilableTypes = null,
     IReadOnlyList<IrTranspilableTypeEntry>? TranspilableTypeEntries = null,
     IrEntryPointInfo? EntryPoint = null,
-    PackageSubpathRoot PackageSubpathRoot = default
+    PackageSubpathRoot PackageSubpathRoot = default,
+    IReadOnlyDictionary<string, IrUnemittedType>? UnemittedTypes = null
 )
 {
     /// <summary>
@@ -201,3 +206,9 @@ public sealed record IrCompilation(
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
 }
+
+/// <summary>
+/// Metadata for an unemitted user type (file-local or unexported friend-package
+/// type) used by the TypeScript backend's emitted-AST <c>MS0002</c> backstop.
+/// </summary>
+public sealed record IrUnemittedType(string TsName, string CSharpName, string Message);

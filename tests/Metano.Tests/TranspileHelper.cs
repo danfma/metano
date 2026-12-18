@@ -674,6 +674,39 @@ public static class TranspileHelper
         TranspileWithLibraryCore(librarySource, consumerSource);
 
     /// <summary>
+    /// <see cref="TranspileWithLibraryAndDiagnostics(string, string)"/> for a consumer
+    /// of several files, each compiled under its own path and as written: no
+    /// <c>using</c> is prepended.
+    /// </summary>
+    public static (
+        Dictionary<string, string> Files,
+        IReadOnlyList<Metano.Compiler.Diagnostics.MetanoDiagnostic> Diagnostics
+    ) TranspileWithLibraryAndDiagnostics(
+        string librarySource,
+        params (string Path, string Source)[] consumerFiles
+    )
+    {
+        var trees = consumerFiles.Select(file =>
+            CSharpSyntaxTree.ParseText(
+                file.Source,
+                new CSharpParseOptions(LanguageVersion.Preview),
+                file.Path
+            )
+        );
+
+        var compilation = CSharpCompilation.Create(
+            "TestConsumer",
+            trees,
+            BaseReferences.Append(CompileLibrary(librarySource).ToMetadataReference()),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        ThrowOnErrors(compilation.GetDiagnostics(), "C# compilation (TestConsumer)");
+
+        return TranspileCore(compilation);
+    }
+
+    /// <summary>
     /// Cross-package variant that references the library as a compiled PE image, the way
     /// the build does (no source symbols or syntax): the full implementation assembly, or a
     /// reference assembly that strips private members (<paramref name="referenceAssembly"/>).

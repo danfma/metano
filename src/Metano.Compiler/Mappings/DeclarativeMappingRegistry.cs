@@ -92,6 +92,15 @@ public sealed class DeclarativeMappingRegistry
         );
 
     /// <summary>
+    /// A registry over the method and property mappings collected by
+    /// <see cref="CSharpSourceFrontend"/>.
+    /// </summary>
+    public static DeclarativeMappingRegistry FromMappings(
+        IReadOnlyDictionary<(string, string), IReadOnlyList<DeclarativeMappingEntry>> methods,
+        IReadOnlyDictionary<(string, string), DeclarativeMappingEntry> properties
+    ) => new(methods, properties, new Dictionary<string, IReadOnlySet<string>>());
+
+    /// <summary>
     /// Returns the set of JS method names registered for a given
     /// <c>WrapReceiver</c> value. Used by the BCL mapper to recognize
     /// "already wrapped" sources when applying a mapping with a wrapping
@@ -200,12 +209,89 @@ public sealed class DeclarativeMappingRegistry
             method.ContainingType.GetStableFullName(),
             method.Name,
             argumentCount,
-            [
-                .. method.OriginalDefinition.Parameters.Select(parameter =>
-                    parameter.Type.GetStableFullName()
-                ),
-            ]
+            ParameterTypesOf(method)
         );
+
+    /// <summary>
+    /// All JavaScript mapping entries matching <paramref name="method"/> called
+    /// with <paramref name="argumentCount"/> arguments by overload filter.
+    /// </summary>
+    public IReadOnlyList<DeclarativeMappingEntry> FindJsMethodMappings(
+        IMethodSymbol method,
+        int argumentCount
+    )
+    {
+        if (
+            !TryGetMethodsByFullName(
+                method.ContainingType.GetStableFullName(),
+                method.Name,
+                out var candidates
+            )
+        )
+            return [];
+
+        var parameterTypes = ParameterTypesOf(method);
+
+        return
+        [
+            .. candidates.Where(candidate =>
+                candidate.HasJsMapping && candidate.MatchesOverload(argumentCount, parameterTypes)
+            ),
+        ];
+    }
+
+    /// <summary>
+    /// Tries to match <paramref name="constructor"/> called with
+    /// <paramref name="argumentCount"/> arguments to the JavaScript
+    /// constructor template that <c>IrToTsBclMapper.TryMapConstruction</c>
+    /// applies.
+    /// </summary>
+    public bool TryFindJsConstruction(
+        IMethodSymbol constructor,
+        int argumentCount,
+        out DeclarativeMappingEntry entry
+    )
+    {
+        if (
+            !TryGetMethodsByFullName(
+                constructor.ContainingType.GetStableFullName(),
+                constructor.Name,
+                out var candidates
+            )
+        )
+        {
+            entry = default!;
+            return false;
+        }
+
+        var parameterTypes = ParameterTypesOf(constructor);
+
+        foreach (var candidate in candidates)
+        {
+            if (
+                candidate.HasTemplate
+                && candidate.HasJsMapping
+                && candidate.MatchesOverload(argumentCount, parameterTypes)
+                && TemplatePlaceholders
+                    .ArgumentIndicesIn(candidate.JsTemplate!)
+                    .All(index => index < argumentCount)
+            )
+            {
+                entry = candidate;
+                return true;
+            }
+        }
+
+        entry = default!;
+        return false;
+    }
+
+    private static IReadOnlyList<string> ParameterTypesOf(IMethodSymbol method) =>
+        [
+            .. method.OriginalDefinition.Parameters.Select(parameter =>
+                parameter.Type.GetStableFullName()
+            ),
+        ];
 
     /// <summary>
     /// Looks up a declarative property mapping by the declaring type's
