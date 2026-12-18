@@ -537,7 +537,8 @@ A `DateTime` member that reads or converts by `DateTimeKind` (`Kind`, `ToUnivers
 `ToLocalTime`, `SpecifyKind`), as well as `HashCode.AddBytes`, `HashCode.Add(value, comparer)`
 and the unsupported cancellation and async-stream members, reports `MS0001`, called or passed
 as a method group (`Func<DateTime> f = d.ToUniversalTime;`). A call or a read is emitted by
-name; a method group lowers to a placeholder that throws.
+name; a method group lowers to a function that throws when the delegate is invoked, not where it
+is created.
 
 ### IGrouping and other LINQ shapes
 
@@ -654,9 +655,10 @@ selector (#648). Only `Distinct` takes a comparer (#687), so any other comparer 
 (`IEqualityComparer<T>` / `IComparer<T>`, as in `OrderBy(k, comparer)`,
 `ToDictionary(k, comparer)`, `Contains(x, comparer)`,
 `Min(comparer)`) reports `MS0001` at the argument, unless it is the `null`
-constant (`null`, `default`, `(IComparer<int>?)null`): that asks for the
-default comparison and lowers as the comparer-less overload. A comparer that is
-`null` only at run time still reports. A queryable stage passes its expression
+constant (`null`, `default`, `(IComparer<int>?)null`) or
+`EqualityComparer<T>.Default`: that asks for the default comparison and lowers
+as the comparer-less overload. A comparer that is `null` only at run time still
+reports. A queryable stage passes its expression
 tree to an operator that reads one, drops it for an operator that reads none
 (`queryable.Aggregate(seed, func)` runs `aggregate(seed, func)`), and reports
 when the tree would land in another argument's slot

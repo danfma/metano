@@ -11,6 +11,10 @@ namespace Metano.Compiler.Extraction;
 /// </summary>
 public static class UnmodeledBclCatalog
 {
+    private const string DateTimeTypeName = "System.DateTime";
+
+    private const string HashCodeTypeName = "System.HashCode";
+
     private const string DateTimeKindReason =
         "a DateTime lowers to a Temporal.PlainDateTime, which carries no DateTimeKind";
 
@@ -47,11 +51,11 @@ public static class UnmodeledBclCatalog
     private static readonly IReadOnlyDictionary<(string Type, string Member), string> Members =
         new Dictionary<(string, string), string>
         {
-            [("System.DateTime", "Kind")] = DateTimeKindReason,
-            [("System.DateTime", "ToUniversalTime")] = DateTimeKindReason,
-            [("System.DateTime", "ToLocalTime")] = DateTimeKindReason,
-            [("System.DateTime", "SpecifyKind")] = DateTimeKindReason,
-            [("System.HashCode", "AddBytes")] = HashCodeReason,
+            [(DateTimeTypeName, "Kind")] = DateTimeKindReason,
+            [(DateTimeTypeName, "ToUniversalTime")] = DateTimeKindReason,
+            [(DateTimeTypeName, "ToLocalTime")] = DateTimeKindReason,
+            [(DateTimeTypeName, "SpecifyKind")] = DateTimeKindReason,
+            [(HashCodeTypeName, "AddBytes")] = HashCodeReason,
             [(AsyncStreamTypes.ExtensionsTypeName, "WithCancellation")] = WithCancellationReason,
             [(AsyncStreamTypes.ExtensionsTypeName, "ToBlockingEnumerable")] =
                 BlockingEnumerationReason,
@@ -136,6 +140,6 @@ public static class UnmodeledBclCatalog
         owner.IsStatic || !symbol.IsStatic;
 
     private static bool IsHashCodeAddWithComparer(INamedTypeSymbol owner, ISymbol symbol) =>
-        owner.ToDisplayString() == "System.HashCode"
+        owner.ToDisplayString() == HashCodeTypeName
         && symbol is IMethodSymbol { Name: "Add", Parameters.Length: 2 };
 }

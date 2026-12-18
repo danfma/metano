@@ -56,6 +56,40 @@ public class LinqTupleComparisonTests
         await Assert.That(report.Message).Contains("compares C# tuples by value");
     }
 
+    /// <summary>
+    /// <c>EqualityComparer&lt;T&gt;.Default</c> means the comparer-less overload, so the only
+    /// report left is the tuple comparison: no ignored comparer and no placeholder.
+    /// </summary>
+    [Test]
+    [Arguments(
+        "items.ToDictionary(comparer: EqualityComparer<(int, int)>.Default, keySelector: item => item).Count"
+    )]
+    [Arguments("items.ToHashSet(EqualityComparer<(int, int)>.Default).Count")]
+    public async Task TupleCollections_WithTheDefaultComparerReportOnlyTheTupleComparison(
+        string expression
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System.Collections.Generic;
+            using System.Linq;
+
+            [Transpile]
+            public class Queries
+            {
+                public object Run(List<(int, int)> items) => {{expression}};
+            }
+            """
+        );
+
+        var report = diagnostics.Single(diagnostic =>
+            diagnostic.Code == DiagnosticCodes.UnsupportedFeature
+        );
+
+        await Assert.That(report.Message).Contains("compares C# tuples by value");
+        await Assert.That(files["queries.ts"]).DoesNotContain("throwError");
+    }
+
     [Test]
     [Arguments("items.Distinct(same).Count()")]
     [Arguments("items.Distinct(comparer: same).Count()")]

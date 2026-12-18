@@ -544,7 +544,8 @@ Product requirements added after the migration (normative; each one is traced by
 - **FR-057** (LINQ set operators, #657): `Union`, `Intersect` and `Except` MUST lower to the
   pipe operators `union`, `intersect` and `except` of `metano-runtime/system/linq`, comparing
   elements by value as `HashSet` does and yielding distinct elements in .NET's order. The overloads
-  that take a comparer report MS0001 unless the comparer is `null`.
+  that take a comparer report MS0001 unless the comparer is `null` or
+  `EqualityComparer<T>.Default`.
 
 - **FR-058** (LINQ static call form, #619, #657): `Enumerable.X(xs, ...)` /
   `Queryable.X(xs, ...)` for a method that has a pipe operator MUST lower to the same pipe as

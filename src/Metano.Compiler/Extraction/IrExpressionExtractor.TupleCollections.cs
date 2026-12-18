@@ -22,9 +22,6 @@ public sealed partial class IrExpressionExtractor
     private const string EqualityComparerInterfaceName =
         "System.Collections.Generic.IEqualityComparer<T>";
 
-    private const string EqualityComparerClassName =
-        "System.Collections.Generic.EqualityComparer<T>";
-
     /// <summary>
     /// The members, per generic collection type, that compare their first
     /// type argument (the element, or the dictionary key) by equality; the
@@ -174,26 +171,6 @@ public sealed partial class IrExpressionExtractor
         argument.Parameter is { } parameter
         && parameter.Type.OriginalDefinition.ToDisplayString() == EqualityComparerInterfaceName
         && !IsDefaultComparer(argument.Value);
-
-    /// <summary>
-    /// The default comparer: the <c>null</c> constant (<c>null</c>, <c>default</c>, cast to the
-    /// comparer type or not) or <c>EqualityComparer&lt;T&gt;.Default</c>.
-    /// </summary>
-    private static bool IsDefaultComparer(IOperation value) =>
-        value switch
-        {
-            { ConstantValue: { HasValue: true, Value: null } } => true,
-            IConversionOperation { OperatorMethod: null } conversion => IsDefaultComparer(
-                conversion.Operand
-            ),
-            IPropertyReferenceOperation reference => IsEqualityComparerDefault(reference.Property),
-            _ => false,
-        };
-
-    private static bool IsEqualityComparerDefault(IPropertySymbol property) =>
-        property.Name == "Default"
-        && property.ContainingType.OriginalDefinition.ToDisplayString()
-            == EqualityComparerClassName;
 
     private static string LookupOwnerOf(IMethodSymbol method) =>
         IsMemoryExtensionsCall(method) ? "an array or span"

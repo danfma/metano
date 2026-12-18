@@ -107,13 +107,51 @@ public class UnmodeledBclMemberTests
 
         await Assert.That(report.Code).IsEqualTo(DiagnosticCodes.UnsupportedFeature);
         await Assert.That(report.Message).Contains(message);
-        await Assert.That(files["stamps.ts"]).Contains("UnmodeledBclMethodGroup");
-        await Assert.That(files["stamps.ts"]).DoesNotContain(".bind(");
+        await Assert
+            .That(files["stamps.ts"])
+            .Contains(
+                "(() => throwError(new Error(\"Unsupported expression: UnmodeledBclMethodGroup\"))) as "
+            );
 
         var dartReport = await Assert.That(dartDiagnostics).HasSingleItem();
 
         await Assert.That(dartReport.Message).Contains(message);
-        await Assert.That(dartFiles.Values.Single()).Contains("UnmodeledBclMethodGroup");
+        await Assert
+            .That(dartFiles.Values.Single())
+            .Contains(
+                "=> (throw UnsupportedError('Unsupported expression: UnmodeledBclMethodGroup')))"
+            );
+    }
+
+    [Test]
+    public async Task StaticFieldMethodGroup_ThrowsWhenInvokedNotWhenLoaded()
+    {
+        const string source = """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile]
+            public class Stamps
+            {
+                public static readonly Func<DateTime, DateTimeKind, DateTime> Specify =
+                    DateTime.SpecifyKind;
+            }
+            """;
+
+        var (files, _) = TranspileHelper.TranspileWithDiagnostics(source);
+        var (dartFiles, _) = TranspileHelper.TranspileDart(source);
+
+        await Assert
+            .That(files["stamps.ts"])
+            .Contains(
+                "(() => throwError(new Error(\"Unsupported expression: UnmodeledBclMethodGroup\"))) "
+                    + "as (arg1: Temporal.PlainDateTime, arg2: DateTimeKind) => Temporal.PlainDateTime"
+            );
+        await Assert
+            .That(dartFiles.Values.Single())
+            .Contains(
+                "((arg1, arg2) => (throw UnsupportedError('Unsupported expression: UnmodeledBclMethodGroup')))"
+            );
     }
 
     [Test]

@@ -256,7 +256,7 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// One stage of a chain, with its arguments bound to the parameters of
-    /// its method and the queryable tree it captures. A <c>null</c> comparer
+    /// its method and the queryable tree it captures. A default comparer
     /// is dropped, as the comparer-less overload means the same (#648). The
     /// tree is kept even when the target's operator reads none: whether to
     /// pass it is the target's decision.
@@ -264,9 +264,9 @@ public sealed partial class IrExpressionExtractor
     private IrLinqStage ExtractLinqStage(LinqStageSite site)
     {
         var (call, method, op, _, arguments) = site;
-        var nullComparer = NullComparerArgumentOf(site);
-        var written = StageArguments(call, arguments, method, op, nullComparer);
-        var args = nullComparer is null ? written : WithoutComparer(written, method);
+        var defaultComparer = DefaultComparerArgumentOf(site);
+        var written = StageArguments(call, arguments, method, op, defaultComparer);
+        var args = defaultComparer is null ? written : WithoutComparer(written, method);
 
         if (args.HasUnrepresentableMissValue && LowersLinqChains)
             DefaultValuePolicy.ReportUnrepresentable(call, method, method.TypeArguments[0]);

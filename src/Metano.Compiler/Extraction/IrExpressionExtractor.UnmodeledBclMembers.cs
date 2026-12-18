@@ -30,9 +30,10 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// A method group over an unmodeled method (<c>Func&lt;DateTime&gt; f =
-    /// d.ToUniversalTime</c>) reports as a call to it does, and lowers to the throwing
-    /// placeholder: there is no member to bind. Returns <c>null</c> when the method is
-    /// modeled, or when the expression is the target of a call (the invocation reports it).
+    /// d.ToUniversalTime</c>) reports as a call to it does, and lowers to a function that
+    /// throws when invoked: there is no member to bind, and creating the delegate (a static
+    /// field initializer) must not fail. Returns <c>null</c> when the method is modeled, or
+    /// when the expression is the target of a call (the invocation reports it).
     /// </summary>
     private IrUnsupportedExpression? ReportAndLowerUnmodeledMethodGroup(
         ExpressionSyntax expression,
@@ -50,23 +51,24 @@ public sealed partial class IrExpressionExtractor
         return new IrUnsupportedExpression(UnmodeledMethodGroupKind)
         {
             ResultType = DelegateTypeOf(expression),
+            ThunkArity = method.Parameters.Length,
         };
     }
 
-    private string? UnmodeledMethodMessageOf(
-        ExpressionSyntax memberAccess,
-        IMethodSymbol? method
-    ) =>
-        UnmodeledBclCatalog.MessageFor(method)
-        ?? (
-            IsAsyncCursorDisposal(memberAccess, method)
-                ? UnmodeledBclCatalog.AsyncCursorDisposalMessage
-                : null
-        );
+    private string? UnmodeledMethodMessageOf(ExpressionSyntax callee, IMethodSymbol? method)
+    {
+        if (UnmodeledBclCatalog.MessageFor(method) is { } message)
+            return message;
 
-    private bool IsAsyncCursorDisposal(ExpressionSyntax memberAccess, IMethodSymbol? method) =>
+        if (IsAsyncCursorDisposal(callee, method))
+            return UnmodeledBclCatalog.AsyncCursorDisposalMessage;
+
+        return null;
+    }
+
+    private bool IsAsyncCursorDisposal(ExpressionSyntax callee, IMethodSymbol? method) =>
         method is { Name: "DisposeAsync" }
-        && QualifiedMemberSyntax.From(memberAccess) is { } access
+        && QualifiedMemberSyntax.From(callee) is { } access
         && _semantic.GetTypeInfo(access.Receiver).Type is INamedTypeSymbol receiver
         && AsyncStreamTypes.IsCursor(receiver);
 

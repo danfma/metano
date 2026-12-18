@@ -3116,15 +3116,6 @@ public sealed partial class IrExpressionExtractor
             : boundReference;
     }
 
-    /// <summary>Whether <paramref name="expression"/>, parentheses aside, is a callee.</summary>
-    private static bool IsInvokedExpression(ExpressionSyntax expression) =>
-        expression.Parent switch
-        {
-            ParenthesizedExpressionSyntax parenthesized => IsInvokedExpression(parenthesized),
-            InvocationExpressionSyntax invocation => invocation.Expression == expression,
-            _ => false,
-        };
-
     private static IrExpression WrapReifiedMethodGroupForDelegate(
         IrExpression target,
         IMethodSymbol method,
@@ -6158,4 +6149,10 @@ public sealed record IrUnsupportedExpression(string Kind) : IrExpression
 {
     /// <summary>The expected result type of rejected source code, so unreachable uses remain typed.</summary>
     public IrTypeRef? ResultType { get; init; }
+
+    /// <summary>
+    /// When set, the placeholder stands for a delegate of that many parameters: a function that
+    /// throws when invoked, not where it is written. <see cref="ResultType"/> is the delegate type.
+    /// </summary>
+    public int? ThunkArity { get; init; }
 }
