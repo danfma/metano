@@ -33,6 +33,125 @@ namespace Metano.Compiler.Frontend.Roslyn;
 /// </summary>
 internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 {
+    private static readonly HashSet<string> ReservedJsTsNames = new(StringComparer.Ordinal)
+    {
+        "Array",
+        "ArrayBuffer",
+        "ArrayLike",
+        "AsyncIterable",
+        "AsyncIterator",
+        "BigInt",
+        "BigInt64Array",
+        "BigUint64Array",
+        "Boolean",
+        "Buffer",
+        "ClassType",
+        "ConcurrentDictionary",
+        "Console",
+        "DataView",
+        "Date",
+        "Decimal",
+        "DelegateType",
+        "Dictionary",
+        "EnumType",
+        "Enumerable",
+        "Error",
+        "EvalError",
+        "Float32Array",
+        "Float64Array",
+        "Function",
+        "Generator",
+        "Grouping",
+        "HashSet",
+        "ImmutableArray",
+        "ImmutableDictionary",
+        "ImmutableHashSet",
+        "ImmutableList",
+        "ImmutableQueue",
+        "ImmutableSortedDictionary",
+        "ImmutableSortedSet",
+        "ImmutableStack",
+        "Infinity",
+        "Int16Array",
+        "Int32Array",
+        "Int8Array",
+        "InterfaceType",
+        "Intl",
+        "Iterable",
+        "Iterator",
+        "JSON",
+        "LinkedList",
+        "List",
+        "Lookup",
+        "Map",
+        "Math",
+        "NaN",
+        "Number",
+        "Object",
+        "Omit",
+        "Partial",
+        "Pick",
+        "Promise",
+        "Proxy",
+        "Queue",
+        "RangeError",
+        "Readonly",
+        "ReadonlyArray",
+        "ReadonlyMap",
+        "ReadonlySet",
+        "Record",
+        "ReferenceError",
+        "Reflect",
+        "RegExp",
+        "Required",
+        "ReturnType",
+        "RuntimeType",
+        "Set",
+        "SharedArrayBuffer",
+        "SortedDictionary",
+        "SortedList",
+        "SortedSet",
+        "Stack",
+        "String",
+        "Symbol",
+        "SyntaxError",
+        "TypeError",
+        "URIError",
+        "URL",
+        "URLSearchParams",
+        "UUID",
+        "Uint16Array",
+        "Uint32Array",
+        "Uint8Array",
+        "Uint8ClampedArray",
+        "UnknownType",
+        "WeakKey",
+        "WeakMap",
+        "WeakRef",
+        "WeakSet",
+        "any",
+        "bigint",
+        "boolean",
+        "console",
+        "crypto",
+        "document",
+        "false",
+        "globalThis",
+        "never",
+        "null",
+        "number",
+        "object",
+        "process",
+        "string",
+        "symbol",
+        "true",
+        "typeof",
+        "undefined",
+        "unknown",
+        "void",
+        "window",
+    };
+
     private readonly Compilation _compilation;
     private readonly IAssemblySymbol _assembly;
     private readonly bool _assemblyWideTranspile;
@@ -723,6 +842,12 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 .TypeArgumentIndicesIn(emitTemplate)
                 .Contains(typeArgumentIndex);
 
+        if (GetValueOrDefaultEmitsType(method, type))
+            return true;
+
+        if (StringTextInvocationEmitsType(invocation, method, type, semantic))
+            return true;
+
         var mappedEntries = _mappings.FindJsMethodMappings(
             method,
             InvocationArgumentCount(invocation, method)
@@ -795,6 +920,15 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         )
             return true;
 
+        if (GetValueOrDefaultEmitsType(method, type))
+            return true;
+
+        if (IsListFindMethod(method, out var findElementType))
+            return ContainsType(findElementType, type) && DefaultValueEmitsType(findElementType);
+
+        if (StringTextInvocationEmitsType(invocation, method, type, semantic))
+            return true;
+
         var mappedEntries = _mappings.FindJsMethodMappings(
             method,
             InvocationArgumentCount(invocation, method)
@@ -827,6 +961,65 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         return false;
     }
 
+    private bool GetValueOrDefaultEmitsType(IMethodSymbol method, INamedTypeSymbol targetType)
+    {
+        if (method.Name != "GetValueOrDefault")
+            return false;
+
+        var ownerName = method.ContainingType.GetStableFullName();
+
+        if (
+            ownerName
+            is not (
+                "System.Collections.Generic.CollectionExtensions"
+                or "System.Collections.Immutable.ImmutableDictionary"
+            )
+        )
+            return false;
+
+        if (
+            ownerName != "System.Collections.Generic.CollectionExtensions"
+            && IrExtractionContext.KeepsNativeCollectionsFor(_target)
+        )
+            return false;
+
+        var original = method.ReducedFrom ?? method;
+
+        return original.Parameters.Length == 2
+            && method.TypeArguments.Length >= 2
+            && ContainsType(method.TypeArguments[1], targetType)
+            && DefaultValueEmitsType(method.TypeArguments[1]);
+    }
+
+    private bool StringTextInvocationEmitsType(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        INamedTypeSymbol targetType,
+        SemanticModel semantic
+    )
+    {
+        if (method.ContainingType.SpecialType != SpecialType.System_String)
+            return false;
+
+        var policy = new DefaultTextConversionPolicy(
+            _target,
+            (m, arity) => _mappings.HasJsMappingFor(m, arity),
+            DefaultTextSite.Implicit
+        );
+
+        foreach (var element in StringTextElementTypesOf(invocation, method, semantic))
+        {
+            if (
+                element.UnwrapNullableValueType() is { TypeKind: TypeKind.Enum } enumType
+                && ContainsType(enumType, targetType)
+                && DefaultTextConversion.MappedToString(enumType, policy) is not null
+            )
+                return true;
+        }
+
+        return false;
+    }
+
     private bool MappedOutParameterDefaultEmitsType(
         InvocationExpressionSyntax invocation,
         IMethodSymbol method,
@@ -844,14 +1037,6 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             && ContainsType(parameter.Type, type)
             && DefaultValueEmitsType(parameter.Type)
         );
-
-    private static int InvocationArgumentCount(
-        InvocationExpressionSyntax invocation,
-        IMethodSymbol method
-    ) =>
-        method.MethodKind == MethodKind.ReducedExtension && method.ReducedFrom is { } reduced
-            ? reduced.Parameters.Length
-            : invocation.ArgumentList.Arguments.Count;
 
     private bool StaticMemberContainerTypeArgumentsEmitType(
         MemberAccessExpressionSyntax access,
@@ -988,39 +1173,263 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         && CollectionKindResolver.KindOf(named) is { } kind
         && _questionedCollectionClasses.Contains(IrCollectionKinds.BuiltImmutableKind(kind));
 
-    private bool IsUnemitted(INamedTypeSymbol type)
-    {
-        var isUserType =
-            type is { IsImplicitlyDeclared: false, IsAnonymousType: false }
-            && !string.IsNullOrEmpty(type.Name)
-            && !SymbolHelper.HasIgnore(type, _target)
-            && !type.IsAmbient()
-            && !SymbolHelper.HasJsCallable(type);
-
-        if (!isUserType)
-            return false;
-
-        return SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _assembly)
-            ? IsUnemittedOwnType(type)
-            : IsUnexportedPackageType(type);
-    }
-
-    private bool IsUnemittedOwnType(INamedTypeSymbol type) =>
-        _assemblyWideTranspile
-        && type.Locations.Any(location => location.IsInSource)
-        && !SymbolHelper.IsTranspilable(type, assemblyWideTranspile: true, _assembly);
+    private bool IsUnemitted(INamedTypeSymbol type) =>
+        IsUnemitted(type, _assembly, _assemblyWideTranspile, _target);
 
     private void Report(INamedTypeSymbol type, Location location) =>
         _diagnostics.Add(
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
                 DiagnosticCodes.UnresolvedType,
-                $"Transpiled code references '{type.Name}', which the output never declares "
-                    + "or imports (a file-local type, or an internal type of another package). "
-                    + "Make the type transpilable and public, or remove the reference.",
+                FormatMessage(type),
                 location
             )
         );
+
+    public static string FormatMessage(INamedTypeSymbol type) =>
+        $"Transpiled code references '{type.Name}', which the output never declares "
+        + "or imports (a file-local type, or an internal type of another package). "
+        + "Make the type transpilable and public, or remove the reference.";
+
+    public static bool IsUnemitted(
+        INamedTypeSymbol type,
+        IAssemblySymbol assembly,
+        bool assemblyWideTranspile,
+        TargetLanguage target
+    )
+    {
+        var isUserType =
+            type is { IsImplicitlyDeclared: false, IsAnonymousType: false }
+            && !string.IsNullOrEmpty(type.Name)
+            && !SymbolHelper.HasIgnore(type, target)
+            && !type.IsAmbient()
+            && !SymbolHelper.HasJsCallable(type);
+
+        if (!isUserType)
+            return false;
+
+        return SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly)
+            ? IsUnemittedOwnType(type, assembly, assemblyWideTranspile)
+            : IsUnexportedPackageType(type);
+    }
+
+    public static IReadOnlyDictionary<string, IrUnemittedType> CollectUnemittedTypes(
+        Compilation compilation,
+        bool assemblyWideTranspile,
+        TargetLanguage target
+    )
+    {
+        var reservedNames = new HashSet<string>(ReservedJsTsNames, StringComparer.Ordinal);
+        var currentAssembly = compilation.Assembly;
+
+        foreach (var type in EnumerateAllNamedTypes(currentAssembly.GlobalNamespace))
+        {
+            var isReserved =
+                SymbolHelper.HasImport(type)
+                || SymbolHelper.HasExternal(type)
+                || type.IsAmbient()
+                || SymbolHelper.HasJsCallable(type)
+                || (
+                    !SymbolHelper.HasIgnore(type, target)
+                    && SymbolHelper.IsTranspilable(type, assemblyWideTranspile, currentAssembly)
+                );
+
+            if (isReserved)
+                AddReservedTypeNames(reservedNames, type, target);
+        }
+
+        foreach (var referenced in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (SymbolEqualityComparer.Default.Equals(referenced, currentAssembly))
+                continue;
+
+            if (referenced.IsBclAssembly())
+                continue;
+
+            var hasPackageTranspile = referenced.HasTranspileAssembly();
+
+            foreach (var type in EnumerateAllNamedTypes(referenced.GlobalNamespace))
+            {
+                var isReserved =
+                    SymbolHelper.HasImport(type)
+                    || SymbolHelper.HasExternal(type)
+                    || type.IsAmbient()
+                    || SymbolHelper.HasJsCallable(type)
+                    || (
+                        !SymbolHelper.HasIgnore(type, target)
+                        && (hasPackageTranspile || SymbolHelper.HasTranspile(type))
+                        && IsEffectivelyPublic(type)
+                    );
+
+                if (isReserved)
+                    AddReservedTypeNames(reservedNames, type, target);
+            }
+        }
+
+        var result = new Dictionary<string, IrUnemittedType>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+
+        void Consider(INamedTypeSymbol type)
+        {
+            if (!IsUnemitted(type, currentAssembly, assemblyWideTranspile, target))
+                return;
+
+            var tsName = SymbolHelper.GetNameOverride(type, target) ?? type.Name;
+
+            if (reservedNames.Contains(tsName) || ambiguous.Contains(tsName))
+                return;
+
+            var entry = new IrUnemittedType(tsName, type.Name, FormatMessage(type));
+
+            if (result.TryGetValue(tsName, out var existing))
+            {
+                if (existing.CSharpName != entry.CSharpName)
+                {
+                    ambiguous.Add(tsName);
+                    result.Remove(tsName);
+                }
+
+                return;
+            }
+
+            result[tsName] = entry;
+        }
+
+        foreach (var type in EnumerateAllNamedTypes(currentAssembly.GlobalNamespace))
+            Consider(type);
+
+        foreach (var referenced in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (SymbolEqualityComparer.Default.Equals(referenced, currentAssembly))
+                continue;
+
+            if (!referenced.HasTranspileAssembly() && !referenced.GivesAccessTo(currentAssembly))
+                continue;
+
+            foreach (var type in EnumerateAllNamedTypes(referenced.GlobalNamespace))
+                Consider(type);
+        }
+
+        return result;
+    }
+
+    internal static bool IsListFindMethod(
+        IMethodSymbol method,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ITypeSymbol? elementType
+    )
+    {
+        if (
+            method.Name is "Find" or "FindLast"
+            && method.ContainingType.GetStableFullName()
+                is "System.Collections.Generic.List<T>"
+                    or "System.Collections.Immutable.ImmutableList<T>"
+            && method.ContainingType.TypeArguments is [var element]
+        )
+        {
+            elementType = element;
+            return true;
+        }
+
+        elementType = null;
+        return false;
+    }
+
+    internal static IEnumerable<ITypeSymbol> StringTextElementTypesOf(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        SemanticModel semantic
+    )
+    {
+        if (method.ContainingType.SpecialType != SpecialType.System_String)
+            yield break;
+
+        if (method.Name == "Join" && DefaultTextSites.IsJoin(method))
+        {
+            if (
+                semantic.GetOperation(invocation) is IInvocationOperation joinOp
+                && joinOp.Arguments.Length == 2
+            )
+            {
+                var valuesArg = joinOp.Arguments[1];
+
+                if (valuesArg.ArgumentKind != ArgumentKind.Explicit)
+                {
+                    foreach (var arg in invocation.ArgumentList.Arguments.Skip(1))
+                    {
+                        if (semantic.GetTypeInfo(arg.Expression).Type is { } argType)
+                            yield return argType;
+                    }
+
+                    yield break;
+                }
+
+                if (method is { IsGenericMethod: true, TypeArguments: [var joinArg] })
+                {
+                    yield return joinArg;
+                    yield break;
+                }
+
+                if (
+                    CollectionElementTypeOf(method.Parameters.LastOrDefault()?.Type) is
+                    { } paramElem
+                )
+                {
+                    yield return paramElem;
+                    yield break;
+                }
+
+                if (CollectionElementTypeOf(UnconvertedTypeOf(valuesArg.Value)) is { } exprElem)
+                    yield return exprElem;
+            }
+
+            yield break;
+        }
+
+        if (
+            method.Name == "Concat"
+            && method.IsStatic
+            && !method.Parameters.Any(IsCharSpanParameter)
+        )
+        {
+            if (
+                method.Parameters is [var only]
+                && only.Type.SpecialType
+                    is not (SpecialType.System_String or SpecialType.System_Object)
+            )
+            {
+                if (
+                    DefaultTextSites.IsGenericConcat(method)
+                    && method.TypeArguments is [var concatArg]
+                )
+                {
+                    yield return concatArg;
+                    yield break;
+                }
+
+                if (CollectionElementTypeOf(only.Type) is { } onlyElem)
+                {
+                    yield return onlyElem;
+                    yield break;
+                }
+
+                if (
+                    semantic.GetOperation(invocation) is IInvocationOperation concatOp
+                    && concatOp.Arguments.Length == 1
+                    && CollectionElementTypeOf(UnconvertedTypeOf(concatOp.Arguments[0].Value))
+                        is { } exprElem
+                )
+                    yield return exprElem;
+
+                yield break;
+            }
+
+            foreach (var arg in invocation.ArgumentList.Arguments)
+            {
+                if (semantic.GetTypeInfo(arg.Expression).Type is { } argType)
+                    yield return argType;
+            }
+        }
+    }
 
     public static UnemittedTypeReferenceRule For(
         Compilation compilation,
@@ -1661,6 +2070,91 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         return true;
     }
+
+    private static int InvocationArgumentCount(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method
+    ) =>
+        method.MethodKind == MethodKind.ReducedExtension && method.ReducedFrom is { } reduced
+            ? reduced.Parameters.Length
+            : invocation.ArgumentList.Arguments.Count;
+
+    private static bool IsUnemittedOwnType(
+        INamedTypeSymbol type,
+        IAssemblySymbol assembly,
+        bool assemblyWideTranspile
+    ) =>
+        assemblyWideTranspile
+        && type.Locations.Any(location => location.IsInSource)
+        && !SymbolHelper.IsTranspilable(type, assemblyWideTranspile: true, assembly);
+
+    private static IEnumerable<INamedTypeSymbol> EnumerateAllNamedTypes(
+        INamespaceSymbol rootNamespace
+    )
+    {
+        var namespaces = new Stack<INamespaceSymbol>();
+        var types = new Stack<INamedTypeSymbol>();
+
+        namespaces.Push(rootNamespace);
+
+        while (namespaces.Count > 0)
+        {
+            var ns = namespaces.Pop();
+
+            foreach (var nestedNamespace in ns.GetNamespaceMembers())
+                namespaces.Push(nestedNamespace);
+
+            foreach (var topType in ns.GetTypeMembers())
+                types.Push(topType);
+        }
+
+        while (types.Count > 0)
+        {
+            var current = types.Pop();
+
+            yield return current;
+
+            foreach (var nestedType in current.GetTypeMembers())
+                types.Push(nestedType);
+        }
+    }
+
+    private static void AddReservedTypeNames(
+        HashSet<string> reservedNames,
+        INamedTypeSymbol type,
+        TargetLanguage target
+    )
+    {
+        reservedNames.Add(type.Name);
+
+        if (SymbolHelper.GetNameOverride(type, target) is { } overrideName)
+            reservedNames.Add(overrideName);
+
+        if (SymbolHelper.GetImport(type)?.Name is { } importName)
+            reservedNames.Add(importName);
+    }
+
+    private static ITypeSymbol? CollectionElementTypeOf(ITypeSymbol? collection) =>
+        collection switch
+        {
+            IArrayTypeSymbol array => array.ElementType,
+            INamedTypeSymbol { TypeArguments: [var element] } spanOrSeq
+                when spanOrSeq.GetStableFullName()
+                    is "System.ReadOnlySpan<T>"
+                        or "System.Span<T>"
+                        or "System.Collections.Generic.IEnumerable<T>" => element,
+            _ => null,
+        };
+
+    private static bool IsCharSpanParameter(IParameterSymbol parameter) =>
+        parameter.Type
+            is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Char }] }
+        && parameter.Type.GetStableFullName() is "System.ReadOnlySpan<T>" or "System.Span<T>";
+
+    private static ITypeSymbol? UnconvertedTypeOf(IOperation value) =>
+        value is IConversionOperation { IsImplicit: true } conversion
+            ? conversion.Operand.Type
+            : value.Type;
 
     private sealed record TypeArgumentTarget(GenericNameSyntax GenericName, int Index);
 }

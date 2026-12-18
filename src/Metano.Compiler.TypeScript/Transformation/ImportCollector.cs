@@ -150,6 +150,7 @@ public sealed partial class ImportCollector(
         var runtimeHelperTypeReferences = new HashSet<string>(StringComparer.Ordinal); // type bindings from TsNamedType.RuntimeHelperBinding
         var templateRuntimeHelpers = new HashSet<string>(StringComparer.Ordinal); // identifiers from TsTemplate.RuntimeImports
         var shadowingNames = new HashSet<string>(StringComparer.Ordinal); // every binding identifier anywhere in the file
+        var declaredTypeAndTypeParamNames = new HashSet<string>(StringComparer.Ordinal);
         var crossPackageOrigins = new Dictionary<string, TsTypeOrigin>(); // name → cross-package origin
         var templateExternals = new List<IrExternalImport>();
         var linqPipeHelpers = new HashSet<string>(StringComparer.Ordinal);
@@ -163,6 +164,7 @@ public sealed partial class ImportCollector(
             runtimeHelperTypeReferences,
             templateRuntimeHelpers,
             shadowingNames,
+            declaredTypeAndTypeParamNames,
             crossPackageOrigins,
             templateExternals,
             linqPipeHelpers,
@@ -732,7 +734,24 @@ public sealed partial class ImportCollector(
 
             // Transpilable type within the project
             if (ProjectTypeNamed(typeName) is not { } referencedRef)
+            {
+                if (
+                    !importedNames.Contains(typeName)
+                    && !runtimeImported.Contains(typeName)
+                    && !crossPackageOrigins.ContainsKey(typeName)
+                    && !shadowingNames.Contains(typeName)
+                    && !declaredTypeAndTypeParamNames.Contains(typeName)
+                    && _context.UnemittedBackstop?.TryReport(
+                        currentType,
+                        _context.PathNaming.FileKey(currentNs, currentFileName),
+                        typeName,
+                        out var unemittedDiagnostic
+                    ) == true
+                )
+                    _context.ReportDiagnostic(unemittedDiagnostic);
+
                 continue;
+            }
 
             // An origin-carrying import (a BCL export or a cross-package
             // type) and a project type of the same emitted name collide on
@@ -1521,10 +1540,12 @@ public sealed partial class ImportCollector(
         switch (node)
         {
             case TsTypeAlias alias:
+                sink.DeclaredTypeAndTypeParamNames.Add(alias.Name);
                 CollectFromTypeParameters(alias.TypeParameters, sink);
                 CollectFromType(alias.Type, sink);
                 break;
             case TsInterface iface:
+                sink.DeclaredTypeAndTypeParamNames.Add(iface.Name);
                 CollectFromTypeParameters(iface.TypeParameters, sink);
                 if (iface.Extends is not null)
                     foreach (var baseRef in iface.Extends)
@@ -1541,6 +1562,7 @@ public sealed partial class ImportCollector(
                     }
                 break;
             case TsFunction func:
+                sink.DeclaredTypeAndTypeParamNames.Add(func.Name);
                 CollectFromTypeParameters(func.TypeParameters, sink);
 
                 CollectFromParameters(Signature(func.Parameters), sink, () =>
@@ -1553,6 +1575,7 @@ public sealed partial class ImportCollector(
 
                 break;
             case TsConstObject constObj:
+                sink.DeclaredTypeAndTypeParamNames.Add(constObj.Name);
                 foreach (var entry in constObj.Entries)
                     CollectFromExpression(entry.Value, sink);
 
@@ -1565,6 +1588,7 @@ public sealed partial class ImportCollector(
                 // symbols referenced only inside the block — external types, value refs,
                 // guards — are imported. Recurse through the same entry point the top
                 // level uses so every node kind is collected identically at any depth.
+                sink.DeclaredTypeAndTypeParamNames.Add(ns.Name);
                 foreach (var func in ns.Functions)
                     CollectFromTopLevel(func, sink);
 
@@ -1573,6 +1597,7 @@ public sealed partial class ImportCollector(
                         CollectFromTopLevel(member, sink);
                 break;
             case TsClass cls:
+                sink.DeclaredTypeAndTypeParamNames.Add(cls.Name);
                 CollectFromTypeParameters(cls.TypeParameters, sink);
 
                 if (cls.Extends is not null)
@@ -1700,6 +1725,8 @@ public sealed partial class ImportCollector(
             return;
         foreach (var tp in typeParams)
         {
+            sink.DeclaredTypeAndTypeParamNames.Add(tp.Name);
+
             if (tp.Constraint is not null)
                 CollectFromType(tp.Constraint, sink);
         }
@@ -1764,6 +1791,7 @@ public sealed partial class ImportCollector(
                     CollectFromType(t, sink);
                 break;
             case TsFunctionType function:
+                CollectFromTypeParameters(function.TypeParameters, sink);
                 CollectFromType(function.ThisType, sink);
                 foreach (var p in function.Parameters)
                     CollectFromType(p.Type, sink);
@@ -2534,6 +2562,7 @@ internal sealed class ImportCollectionSink(
     HashSet<string> runtimeHelperTypeReferences,
     HashSet<string> templateRuntimeHelpers,
     HashSet<string> shadowingNames,
+    HashSet<string> declaredTypeAndTypeParamNames,
     Dictionary<string, TsTypeOrigin> crossPackageOrigins,
     List<IrExternalImport> templateExternals,
     HashSet<string> linqPipeHelpers,
@@ -2553,6 +2582,8 @@ internal sealed class ImportCollectionSink(
     public HashSet<string> TemplateRuntimeHelpers { get; } = templateRuntimeHelpers;
 
     public HashSet<string> ShadowingNames { get; } = shadowingNames;
+
+    public HashSet<string> DeclaredTypeAndTypeParamNames { get; } = declaredTypeAndTypeParamNames;
 
     public Dictionary<string, TsTypeOrigin> CrossPackageOrigins { get; } = crossPackageOrigins;
 

@@ -461,6 +461,21 @@ internal sealed class TranspiledReferenceWalker
                     CheckType(parameter.Type, invocation.GetLocation(), inferredType: true);
             }
         }
+
+        if (UnemittedTypeReferenceRule.IsListFindMethod(method, out var findElementType))
+            CheckType(findElementType, invocation.GetLocation(), inferredType: true);
+
+        foreach (
+            var elementType in UnemittedTypeReferenceRule.StringTextElementTypesOf(
+                invocation,
+                method,
+                semantic
+            )
+        )
+        {
+            if (elementType.UnwrapNullableValueType() is { TypeKind: TypeKind.Enum } enumType)
+                CheckType(enumType, invocation.GetLocation(), inferredType: true);
+        }
     }
 
     /// <summary>

@@ -314,7 +314,14 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             TranspilableTypes: transpilableTypes,
             TranspilableTypeEntries: transpilableTypeEntries,
             EntryPoint: entryPoint,
-            PackageSubpathRoot: packageInfo?.SubpathRoot ?? PackageSubpathRoot.None
+            PackageSubpathRoot: packageInfo?.SubpathRoot ?? PackageSubpathRoot.None,
+            UnemittedTypes: compilation is null
+                ? null
+                : UnemittedTypeReferenceRule.CollectUnemittedTypes(
+                    compilation,
+                    assemblyWideTranspile,
+                    target
+                )
         )
         {
             RuntimeQuestions = runtimeQuestions,

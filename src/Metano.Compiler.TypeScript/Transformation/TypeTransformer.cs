@@ -715,6 +715,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         // the frontend's questions, before any group lowers a body, so every
         // group agrees and a warm group cache keeps the phase's diagnostics.
         var emittedTypes = transpilableTypes.SelectMany(WithEmittedNestedTypes).ToList();
+        var unemittedBackstop = ir.UnemittedTypes is { Count: > 0 }
+            ? new UnemittedTypeBackstop(ir.UnemittedTypes, ir.Diagnostics)
+            : null;
 
         TypeScriptTransformContext NewContext(
             RuntimeTypeReachabilityResult reachability,
@@ -749,6 +752,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 RuntimeTypes = reachability,
                 JsonPlans = jsonPlans,
                 ReifiedTypeAnalysis = ir.ReifiedTypeAnalysis,
+                UnemittedBackstop = unemittedBackstop,
             };
 
         // The JSON contexts' contract classes are reachability roots (FR-028, D31); their

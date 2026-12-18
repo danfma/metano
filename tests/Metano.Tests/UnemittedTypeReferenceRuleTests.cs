@@ -188,6 +188,29 @@ public class UnemittedTypeReferenceRuleTests
 
             internal System.Collections.Generic.Dictionary<string, SecretStruct?> GetNullableStructDict() =>
                 [];
+
+            internal System.Collections.Generic.IReadOnlyDictionary<string, SecretStruct> GetReadOnlyStructDict() =>
+                GetStructDict();
+
+            internal System.Collections.Immutable.ImmutableDictionary<string, SecretStruct> GetImmutableStructDict() =>
+                System.Collections.Immutable.ImmutableDictionary<string, SecretStruct>.Empty;
+
+            internal System.Collections.Generic.List<SecretStruct> GetStructList() => [];
+
+            internal System.Collections.Immutable.ImmutableList<SecretStruct> GetImmutableStructList() =>
+                [];
+
+            internal System.Collections.Generic.List<SecretEnum> GetEnumList() => [];
+
+            internal System.Collections.Generic.List<Secret> GetClassList() => [];
+
+            internal System.Predicate<SecretStruct> GetStructPredicate() => s => s.A >= 0;
+
+            internal System.Predicate<SecretEnum> GetEnumPredicate() => e => (int)e >= 0;
+
+            internal System.Predicate<Secret> GetClassPredicate() => s => s.V >= 0;
+
+            internal SecretEnum[] EnumArray() => [];
         }
         """;
 
@@ -666,6 +689,7 @@ public class UnemittedTypeReferenceRuleTests
             """;
 
         var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+
         var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
             FriendLibrary,
             consumer
@@ -1148,6 +1172,7 @@ public class UnemittedTypeReferenceRuleTests
             """;
 
         var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+
         var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
             FriendLibrary,
             consumer
@@ -1164,6 +1189,187 @@ public class UnemittedTypeReferenceRuleTests
         var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
 
         await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    [Test]
+    [Arguments(
+        "var api = new MyLib.Api(); var x = api.GetStructDict().GetValueOrDefault(\"k\"); return x.A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var x = api.GetReadOnlyStructDict().GetValueOrDefault(\"k\"); return x.A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var x = api.GetImmutableStructDict().GetValueOrDefault(\"k\"); return x.A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return (int)api.GetEnumDict().GetValueOrDefault(\"k\");",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return (int)api.GetNoZeroEnumDict().GetValueOrDefault(\"k\");",
+        "SecretNoZeroEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return System.Collections.Generic.CollectionExtensions.GetValueOrDefault(api.GetReadOnlyStructDict(), \"k\").A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var p = api.GetStructPredicate(); var x = api.GetStructList().Find(p); return x.A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var p = api.GetStructPredicate(); var x = api.GetStructList().FindLast(p); return x.A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var p = api.GetStructPredicate(); var x = api.GetImmutableStructList().Find(p); return x.A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return (int)api.GetEnumList().Find(api.GetEnumPredicate());",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var s = string.Join(\",\", api.Enums()); return s.Length;",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var s = string.Join(\",\", api.EnumArray()); return s.Length;",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var s = string.Concat(api.Enums()); return s.Length;",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var s = string.Concat(api.EnumArray()); return s.Length;",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var e = api.InternalEnum(); return (int)(e + 1);",
+        "SecretEnum"
+    )]
+    public async Task Round5Blockers_OnTypeScript_ReportMS0002(string body, string expectedType)
+    {
+        var consumer = $$"""
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .ToList();
+
+        await Assert.That(unresolved).IsNotEmpty();
+        await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
+    }
+
+    [Test]
+    public async Task Round5NegativeCases_OnTypeScript_SuppressMS0002AndTypeCheckCleanly()
+    {
+        const string consumer = """
+            using System.Collections.Generic;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public sealed class Holder<Secret>(Secret value)
+            {
+                public Secret Value { get; } = value;
+            }
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    var api = new MyLib.Api();
+                    var fallback = api.GetStruct();
+                    var s = api.GetStructDict().GetValueOrDefault("k", fallback);
+                    var cls = api.GetClassDict().GetValueOrDefault("k");
+                    var pred = api.GetClassPredicate();
+                    var foundCls = api.GetClassList().Find(pred);
+                    var joinedClasses = string.Join(",", api.Internals());
+                    var x = api.Internal();
+                    var holder = new Holder<int>(x.V);
+
+                    return s.A
+                        + (cls?.V ?? 0)
+                        + (foundCls?.V ?? 0)
+                        + joinedClasses.Length
+                        + holder.Value;
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+
+        var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+
+        var emitted = consumerFiles["app/client.ts"];
+
+        await Assert.That(emitted).DoesNotContain("Secret");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    [Test]
+    public async Task Round5Backstop_FrontendAndBackstopDoNotDuplicateDiagnostics()
+    {
+        const string consumer = """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    var s = new MyLib.Secret();
+                    var e = new MyLib.Api().InternalEnum();
+                    return s.V + (int)(e + 1);
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType).ToList();
+
+        await Assert.That(unresolved.Count(d => d.Message.Contains("'Secret'"))).IsEqualTo(1);
+        await Assert.That(unresolved.Count(d => d.Message.Contains("'SecretEnum'"))).IsEqualTo(1);
     }
 
     [Test]
