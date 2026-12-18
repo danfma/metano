@@ -20,6 +20,16 @@ public class LinqTupleComparisonTests
     [Arguments("items.ToHashSet().Count")]
     [Arguments("items.ToDictionary(item => item).Count")]
     [Arguments("items.Except(items).Count()")]
+    [Arguments("items.Distinct((IEqualityComparer<(int, int)>?)null).Count()")]
+    [Arguments("items.Distinct(default(IEqualityComparer<(int, int)>)).Count()")]
+    [Arguments("items.Distinct(EqualityComparer<(int, int)>.Default).Count()")]
+    [Arguments(
+        "items.Distinct((IEqualityComparer<(int, int)>)EqualityComparer<(int, int)>.Default).Count()"
+    )]
+    [Arguments("items.ToDictionary(comparer: null, keySelector: item => item).Count")]
+    [Arguments(
+        "items.ToDictionary(comparer: EqualityComparer<(int, int)>.Default, keySelector: item => item).Count"
+    )]
     public async Task LinqOverTuples_ReportsTheReferenceComparison(string expression)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
@@ -44,10 +54,15 @@ public class LinqTupleComparisonTests
     }
 
     [Test]
-    public async Task LinqOverTuples_WithAComparerReportsNothing()
+    [Arguments("items.Distinct(same).Count()")]
+    [Arguments("items.Distinct(comparer: same).Count()")]
+    [Arguments("new HashSet<(int, int)>(same).Count")]
+    [Arguments("new HashSet<(int, int)>(items, same).Count")]
+    [Arguments("new Dictionary<(int, int), int>(comparer: same, capacity: 3).Count")]
+    public async Task TupleComparisons_WithACustomComparerReportNothing(string expression)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
-            """
+            $$"""
             using System.Collections.Generic;
             using System.Linq;
 
@@ -55,7 +70,7 @@ public class LinqTupleComparisonTests
             public class Queries
             {
                 public int Run(List<(int, int)> items, IEqualityComparer<(int, int)> same) =>
-                    items.Distinct(same).Count();
+                    {{expression}};
             }
             """
         );
@@ -63,5 +78,35 @@ public class LinqTupleComparisonTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
             .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("new HashSet<(int, int)>().Count", "a HashSet")]
+    [Arguments("new HashSet<(int, int)>((IEqualityComparer<(int, int)>?)null).Count", "a HashSet")]
+    [Arguments("new HashSet<(int, int)>(EqualityComparer<(int, int)>.Default).Count", "a HashSet")]
+    [Arguments(
+        "new Dictionary<(int, int), int>(comparer: null, capacity: 3).Count",
+        "a Dictionary"
+    )]
+    public async Task HashedConstructors_WithTheDefaultComparerReportTheReferenceComparison(
+        string expression,
+        string owner
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System.Collections.Generic;
+
+            [Transpile]
+            public class Queries
+            {
+                public int Run() => {{expression}};
+            }
+            """
+        );
+
+        var report = await Assert.That(diagnostics).HasSingleItem();
+
+        await Assert.That(report.Message).Contains($"compares C# tuples by value in {owner}");
     }
 }

@@ -9,6 +9,7 @@
  * digit count and a {@link MidpointRounding} mode.
  */
 
+import { formatSingle } from "./double-format.ts";
 import { ArgumentException } from "./exceptions/argument-exception.ts";
 import { ArgumentOutOfRangeException } from "./exceptions/argument-out-of-range-exception.ts";
 import { OverflowException } from "./exceptions/overflow-exception.ts";
@@ -211,6 +212,25 @@ export function absInt32(value: number): number {
 export function clampNumber(value: number, min: number, max: number): number {
   if (min > max) {
     throwMinGreaterThanMax(min, max);
+  }
+
+  if (value < min) {
+    return min;
+  }
+
+  return value > max ? max : value;
+}
+
+/**
+ * `Math.Clamp(float, float, float)` and `float.Clamp` (#771): {@link clampNumber} with the
+ * bounds compared and printed as the `float` values C# holds (`'0.1'`, not the
+ * `'0.10000000149011612'` of the `number` that carries it).
+ *
+ * @throws ArgumentException, with .NET's message, when `min` is greater than `max`.
+ */
+export function clampSingle(value: number, min: number, max: number): number {
+  if (Math.fround(min) > Math.fround(max)) {
+    throwMinGreaterThanMax(formatSingle(min), formatSingle(max));
   }
 
   if (value < min) {

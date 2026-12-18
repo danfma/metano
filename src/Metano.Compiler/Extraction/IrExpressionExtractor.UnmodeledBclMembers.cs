@@ -77,26 +77,71 @@ public sealed partial class IrExpressionExtractor
         ["System.Linq.AsyncEnumerable"] = AsyncLinqReason,
     };
 
+    private const string UnmodeledMethodGroupKind = "UnmodeledBclMethodGroup";
+
+    /// <summary>
+    /// Whether extraction reports <paramref name="memberName"/> of
+    /// <paramref name="declaringTypeFullName"/> as unmodeled, so a target does not report the
+    /// same member again.
+    /// </summary>
+    public static bool ReportsAsUnmodeled(string declaringTypeFullName, string memberName) =>
+        UnmodeledBclMembers.ContainsKey((declaringTypeFullName, memberName));
+
+    /// <summary>
+    /// A method group over an unmodeled method (<c>Func&lt;DateTime&gt; f =
+    /// d.ToUniversalTime</c>) reports as a call to it does, and lowers to the throwing
+    /// placeholder: there is no member to bind. <c>null</c> for any other method, and for a
+    /// callee, whose invocation reports.
+    /// </summary>
+    private IrUnsupportedExpression? UnmodeledMethodGroupOf(
+        ExpressionSyntax expression,
+        IMethodSymbol method
+    )
+    {
+        if (IsInvokedExpression(expression))
+            return null;
+
+        var reported =
+            ReportUnmodeledBclMember(expression, method)
+            || ReportAsyncCursorDisposal(expression, expression, method);
+
+        if (!reported)
+            return null;
+
+        return new IrUnsupportedExpression(UnmodeledMethodGroupKind)
+        {
+            ResultType = _semantic.GetTypeInfo(expression).ConvertedType is { } delegateType
+                ? MapTypeWithReifiedScope(delegateType, expression)
+                : null,
+        };
+    }
+
     /// <summary>
     /// Reports MS0001 at <paramref name="node"/> when <paramref name="symbol"/> is one of the
     /// <see cref="UnmodeledBclMembers"/>, a member of one of the <see cref="UnmodeledBclTypes"/>,
-    /// or the <c>HashCode.Add(value, comparer)</c> overload.
+    /// or the <c>HashCode.Add(value, comparer)</c> overload. Returns whether it reported.
     /// </summary>
-    private static void ReportUnmodeledBclMember(SyntaxNode node, ISymbol? symbol)
+    private static bool ReportUnmodeledBclMember(SyntaxNode node, ISymbol? symbol)
     {
-        if (symbol?.ContainingType is not { } owner)
-            return;
+        if (
+            symbol?.ContainingType is not { } owner
+            || UnmodeledMessageOf(owner, symbol) is not { } message
+        )
+            return false;
 
+        ReportUnsupportedFeature(node, message);
+
+        return true;
+    }
+
+    private static string? UnmodeledMessageOf(INamedTypeSymbol owner, ISymbol symbol)
+    {
         if (UnmodeledReasonOf(owner, symbol) is { } reason)
-            ReportUnsupportedFeature(
-                node,
-                $"'{MemberDisplayName(owner, symbol)}' is not supported: {reason}."
-            );
-        else if (IsHashCodeAddWithComparer(owner, symbol))
-            ReportUnsupportedFeature(
-                node,
-                $"'HashCode.Add' with an IEqualityComparer is not supported: {HashCodeReason}."
-            );
+            return $"'{MemberDisplayName(owner, symbol)}' is not supported: {reason}.";
+
+        return IsHashCodeAddWithComparer(owner, symbol)
+            ? $"'HashCode.Add' with an IEqualityComparer is not supported: {HashCodeReason}."
+            : null;
     }
 
     private static string? UnmodeledReasonOf(INamedTypeSymbol owner, ISymbol symbol)
@@ -130,20 +175,26 @@ public sealed partial class IrExpressionExtractor
     /// <c>DisposeAsync</c> is declared on <c>IAsyncDisposable</c>, so a cursor's is told
     /// by the receiver's type: a JavaScript <c>AsyncIterator</c> has no such member.
     /// </summary>
-    private void ReportAsyncCursorDisposal(InvocationExpressionSyntax call, IMethodSymbol? method)
+    private bool ReportAsyncCursorDisposal(
+        SyntaxNode node,
+        ExpressionSyntax callee,
+        IMethodSymbol? method
+    )
     {
         if (
             method is not { Name: "DisposeAsync" }
-            || QualifiedMemberSyntax.From(call.Expression) is not { } access
+            || QualifiedMemberSyntax.From(callee) is not { } access
             || _semantic.GetTypeInfo(access.Receiver).Type is not INamedTypeSymbol receiver
             || !AsyncStreamTypes.IsCursor(receiver)
         )
-            return;
+            return false;
 
         ReportUnsupportedFeature(
-            call,
+            node,
             $"'IAsyncEnumerator.DisposeAsync' is not supported: {AsyncCursorReason}."
         );
+
+        return true;
     }
 
     private static bool IsHashCodeAddWithComparer(INamedTypeSymbol owner, ISymbol symbol) =>

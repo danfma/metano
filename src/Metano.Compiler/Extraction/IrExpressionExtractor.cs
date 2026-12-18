@@ -3070,6 +3070,9 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not IMethodSymbol method)
             return reference;
 
+        if (UnmodeledMethodGroupOf(expression, method) is { } unmodeled)
+            return unmodeled;
+
         var dispatched = WithDispatchedFastPath(method, reference, expression);
 
         if (
@@ -3443,7 +3446,7 @@ public sealed partial class IrExpressionExtractor
         var symbol = _semantic.GetSymbolInfo(inv).Symbol as IMethodSymbol;
         ReportTupleValueLookup(inv, symbol);
         ReportUnmodeledBclMember(inv, symbol);
-        ReportAsyncCursorDisposal(inv, symbol);
+        ReportAsyncCursorDisposal(inv, inv.Expression, symbol);
 
         if (TryExtractSequenceConfiguration(inv, symbol) is { } sequence)
             return sequence;

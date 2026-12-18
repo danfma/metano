@@ -1,6 +1,6 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
@@ -84,7 +84,7 @@ public sealed partial class IrExpressionExtractor
     /// tuple (an array compared by reference), but the check runs for every
     /// target.
     /// </summary>
-    private static void ReportTupleValueLookup(SyntaxNode node, IMethodSymbol? method)
+    private void ReportTupleValueLookup(SyntaxNode node, IMethodSymbol? method)
     {
         if (method is null || !ComparesTupleElementInCollection(node, method))
             return;
@@ -96,7 +96,7 @@ public sealed partial class IrExpressionExtractor
     /// The inner stages of a fused LINQ chain never reach <see cref="ExtractInvocation"/>, so
     /// each reports here; the outermost call reported there already.
     /// </summary>
-    private static void ReportTupleValueLookupsInInnerStages(
+    private void ReportTupleValueLookupsInInnerStages(
         IEnumerable<LinqStageSite> sites,
         InvocationExpressionSyntax outermost
     )
@@ -114,8 +114,13 @@ public sealed partial class IrExpressionExtractor
                 + "key instead."
         );
 
-    private static bool ComparesTupleElementInCollection(SyntaxNode node, IMethodSymbol method) =>
-        ComparesTupleElementInGenericCollection(method) || ComparesTupleInLinq(node, method);
+    /// <summary>
+    /// A custom comparer passed to the call (a LINQ operator, a hashed collection's
+    /// constructor) decides equality instead of the reference comparison.
+    /// </summary>
+    private bool ComparesTupleElementInCollection(SyntaxNode node, IMethodSymbol method) =>
+        (ComparesTupleElementInGenericCollection(method) || ComparesTupleInLinq(method))
+        && !SuppliesCustomComparer(node);
 
     private static bool ComparesTupleElementInGenericCollection(IMethodSymbol method) =>
         method.ContainingType is { TypeArguments: [var first, ..] } type
@@ -124,18 +129,13 @@ public sealed partial class IrExpressionExtractor
         && TupleSensitiveMembersByType.TryGetValue(type.Name, out var members)
         && members.Contains(method.Name);
 
-    /// <summary>
-    /// A LINQ operator over tuples that supplies no comparer: an overload that takes an
-    /// <c>IEqualityComparer&lt;T&gt;</c> compares as that comparer says, unless the argument
-    /// is a literal <c>null</c> (the default comparer).
-    /// </summary>
-    private static bool ComparesTupleInLinq(SyntaxNode node, IMethodSymbol method) =>
+    /// <summary>A LINQ operator that compares tuple elements or keys by equality.</summary>
+    private static bool ComparesTupleInLinq(IMethodSymbol method) =>
         method.ContainingType is { Name: nameof(Enumerable) } owner
         && owner.ContainingNamespace?.ToDisplayString() == "System.Linq"
         && TupleSensitiveLinqOperators.TryGetValue(method.Name, out var index)
         && method.TypeArguments.Length > index
-        && IsTupleOrNullableTuple(method.TypeArguments[index])
-        && !SuppliesComparer(node, method);
+        && IsTupleOrNullableTuple(method.TypeArguments[index]);
 
     private static bool IsTupleOrNullableTuple(ITypeSymbol type) =>
         type is INamedTypeSymbol { IsTupleType: true }
@@ -146,32 +146,46 @@ public sealed partial class IrExpressionExtractor
                 TypeArguments: [INamedTypeSymbol { IsTupleType: true }]
             };
 
-    private static bool SuppliesComparer(SyntaxNode node, IMethodSymbol method)
-    {
-        var comparer = method.Parameters.FirstOrDefault(IsEqualityComparerParameter);
+    /// <summary>
+    /// Whether the call passes a comparer other than the default one. The argument is found by
+    /// the parameter it binds to, so named arguments in any order count.
+    /// </summary>
+    private bool SuppliesCustomComparer(SyntaxNode node) =>
+        ArgumentsOf(_semantic.GetOperation(node))
+            .Any(argument =>
+                argument.Parameter is { } parameter
+                && IsEqualityComparerParameter(parameter)
+                && !IsDefaultComparer(argument.Value)
+            );
 
-        if (comparer is null)
-            return false;
-
-        if (node is not InvocationExpressionSyntax { ArgumentList.Arguments: var arguments })
-            return true;
-
-        var argumentIndex = comparer.Ordinal - (method.Parameters.Length - arguments.Count);
-
-        return argumentIndex < 0
-            || argumentIndex >= arguments.Count
-            || !IsDefaultComparerLiteral(arguments[argumentIndex].Expression);
-    }
+    private static IEnumerable<IArgumentOperation> ArgumentsOf(IOperation? operation) =>
+        operation switch
+        {
+            IInvocationOperation invocation => invocation.Arguments,
+            IObjectCreationOperation creation => creation.Arguments,
+            _ => [],
+        };
 
     private static bool IsEqualityComparerParameter(IParameterSymbol parameter) =>
         parameter.Type.OriginalDefinition.ToDisplayString()
         == "System.Collections.Generic.IEqualityComparer<T>";
 
-    private static bool IsDefaultComparerLiteral(ExpressionSyntax expression) =>
-        expression is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression }
-        || expression
-            is DefaultExpressionSyntax
-                or LiteralExpressionSyntax { RawKind: (int)SyntaxKind.DefaultLiteralExpression };
+    /// <summary>
+    /// The default comparer: the <c>null</c> constant (<c>null</c>, <c>default</c>, cast to the
+    /// comparer type or not) or <c>EqualityComparer&lt;T&gt;.Default</c>.
+    /// </summary>
+    private static bool IsDefaultComparer(IOperation value) =>
+        value switch
+        {
+            { ConstantValue: { HasValue: true, Value: null } } => true,
+            IConversionOperation { OperatorMethod: null } conversion => IsDefaultComparer(
+                conversion.Operand
+            ),
+            IPropertyReferenceOperation { Property: { Name: "Default" } property } =>
+                property.ContainingType.OriginalDefinition.ToDisplayString()
+                    == "System.Collections.Generic.EqualityComparer<T>",
+            _ => false,
+        };
 
     private static string LookupOwnerOf(IMethodSymbol method) =>
         IsMemoryExtensionsCall(method) ? "an array or span"

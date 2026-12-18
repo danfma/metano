@@ -1,4 +1,4 @@
-import { clampDecimal, clampInt64, clampNumber } from "metano-runtime";
+import { clampDecimal, clampInt64, clampNumber, clampSingle, clampUInt64 } from "metano-runtime";
 import { Decimal } from "metano-runtime/system/decimal";
 
 export class Clamps {
@@ -11,7 +11,7 @@ export class Clamps {
   }
 
   single(v: number): number {
-    return clampNumber(v, 0, 1);
+    return clampSingle(v, 0, 1);
   }
 
   byte(v: number): number {
@@ -36,5 +36,21 @@ export class Clamps {
 
   staticDecimal(v: Decimal): Decimal {
     return clampDecimal(v, new Decimal("0"), new Decimal("1"));
+  }
+
+  staticSingle(v: number): number {
+    return clampSingle(v, 0, 1);
+  }
+
+  native(v: bigint): bigint {
+    return clampInt64(v, 0n, 10n);
+  }
+
+  staticNative(v: bigint): bigint {
+    return clampInt64(v, 0n, 10n);
+  }
+
+  staticUnsignedNative(v: bigint): bigint {
+    return clampUInt64(v, 0n, 10n);
   }
 }
