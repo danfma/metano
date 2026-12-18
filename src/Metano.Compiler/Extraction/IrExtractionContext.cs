@@ -244,6 +244,18 @@ public sealed record IrExtractionContext(
     public Func<INamedTypeSymbol, bool>? HasExceptionRuntimeClass { get; init; }
 
     /// <summary>
+    /// The port through which a target that keeps a native collection for
+    /// <c>ReadOnlyDictionary&lt;K, V&gt;</c> and <c>FrozenDictionary&lt;K, V&gt;</c>
+    /// says how far that collection answers a member of theirs, or a BCL method
+    /// that reads or makes one, so the
+    /// extractor reports <c>MS0001</c> at a use it cannot answer, at a type test
+    /// naming one of them and at a conversion that would let the collection be
+    /// written. <c>null</c>, the default, for a target that lowers both to
+    /// classes of their own (TypeScript): nothing is reported.
+    /// </summary>
+    public Func<ISymbol, NativeMemberSupport>? NativeReadOnlyDictionaryMemberSupport { get; init; }
+
+    /// <summary>
     /// The port through which a target says, best effort from the symbol, the
     /// name it declares a member under (its <c>[Name]</c> or its naming
     /// policy: TypeScript camelCases <c>Total</c> to <c>total</c>), so the
@@ -335,6 +347,7 @@ public sealed record IrExtractionContext(
     /// <see cref="EmitsBrandedFastPath"/>,
     /// <see cref="KeepsArgumentEvaluationOrder"/>,
     /// <see cref="HasExceptionRuntimeClass"/>,
+    /// <see cref="NativeReadOnlyDictionaryMemberSupport"/>,
     /// <see cref="FormatStrings"/>) are dropped on purpose: each one binds a
     /// constructor call, a method call, a call with
     /// named arguments or a formatted value, or answers for an exception

@@ -88,12 +88,31 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private bool ReportImmutableAsMutableConstraint(ExpressionSyntax expression)
     {
+        if (_context.KeepsNativeCollections)
+            return false;
+
+        var rejected = false;
+
+        foreach (var (argument, constraint) in BoundConstraintsOf(expression))
+            rejected |= ReportImmutableAsMutableInterface(expression, argument, constraint);
+
+        return rejected;
+    }
+
+    /// <summary>
+    /// The type arguments <paramref name="expression"/> binds, of its method and
+    /// of the method's type, each as the source of a view of the type its
+    /// parameter is constrained to (the target).
+    /// </summary>
+    private IEnumerable<(ITypeSymbol Source, ITypeSymbol Target)> BoundConstraintsOf(
+        ExpressionSyntax expression
+    )
+    {
         if (
-            _context.KeepsNativeCollections
-            || !BindsTypeArguments(expression)
+            !BindsTypeArguments(expression)
             || _semantic.GetSymbolInfo(expression).Symbol is not IMethodSymbol method
         )
-            return false;
+            return [];
 
         var bindings = method
             .OriginalDefinition.TypeParameters.Zip(method.TypeArguments)
@@ -103,15 +122,9 @@ public sealed partial class IrExpressionExtractor
                 )
             );
 
-        var rejected = false;
-
-        foreach (var (parameter, argument) in bindings)
-        {
-            foreach (var constraint in parameter.ConstraintTypes)
-                rejected |= ReportImmutableAsMutableInterface(expression, argument, constraint);
-        }
-
-        return rejected;
+        return bindings.SelectMany(binding =>
+            binding.First.ConstraintTypes.Select(constraint => (binding.Second, constraint))
+        );
     }
 
     /// <summary>

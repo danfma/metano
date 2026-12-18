@@ -2517,7 +2517,13 @@ Product requirements added after the migration (normative; each one is traced by
   `ContainsKey`, `Keys`, `Values` and the indexer, the `Keys` / `Values` of a
   `FrozenDictionary` (an `ImmutableArray`) only as a `foreach` source or for `Length`; building one
   (constructor, collection expression, factory, `AsReadOnly`) or any other use reports
-  `MS0001`.
+  `MS0001`. So do a type test, cast or pattern that only the run-time type could answer and
+  that names one of the two types (a `Map` cannot be told apart from another), and anything
+  that views one of them, or one held by another type, as `IDictionary<K, V>` or
+  `ICollection<KeyValuePair<K, V>>` (a conversion, `??`, a typed `foreach`, a binding
+  pattern, a type parameter constraint: the `Map` would take writes). Not covered on Dart: a
+  value that reaches the interface through `object`, an unconstrained generic, a method-group or
+  delegate variance conversion, or a deconstructing `foreach`.
   - Not covered: an immutable dictionary passed where C# converts it to `IDictionary<K, V>`
     (the `ReadOnlyDictionary` constructor included) still reports `MS0001`, by the
     immutable-as-mutable-interface rule of spec 011; the `ICollection<KeyValuePair<K, V>>`

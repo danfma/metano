@@ -219,6 +219,39 @@ public class ReadOnlyAndFrozenDictionaryTests
     }
 
     [Test]
+    [Arguments("source.AsReadOnly()", "source.asReadOnly()")]
+    [Arguments(
+        "CollectionExtensions.AsReadOnly(source)",
+        "CollectionExtensions.asReadOnly(source)"
+    )]
+    public async Task AsReadOnly_OfASetStaysTheUnmappedCallAndIsReported(
+        string call,
+        string emitted
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System.Collections.Generic;
+
+            [Transpile]
+            public static class Probe
+            {
+                public static object Set(ISet<int> source) => {{call}};
+            }
+            """
+        );
+
+        var messages = diagnostics
+            .Where(IsUnsupported)
+            .Select(diagnostic => diagnostic.Message)
+            .ToList();
+
+        await Assert.That(files["probe.ts"]).Contains(emitted);
+        await Assert.That(messages.Count).IsEqualTo(1);
+        await Assert.That(messages[0]).Contains("AsReadOnly");
+    }
+
+    [Test]
     public async Task AsReadOnly_DescribesTheViewWithItsTypeArguments()
     {
         var files = TranspileHelper.Transpile(
@@ -336,6 +369,151 @@ public class ReadOnlyAndFrozenDictionaryTests
         await Assert.That(messages).Contains("GetValueOrDefault");
         await Assert.That(diagnostics.Count(IsUnsupported)).IsEqualTo(6);
     }
+
+    [Test]
+    [Arguments("public object? As(object value) => value as FrozenDictionary<string, int>;")]
+    [Arguments("public bool Is(object value) => value is ReadOnlyDictionary<string, int>;")]
+    [Arguments(
+        "public bool Declared(object value) => value is FrozenDictionary<string, int> found && found.Count > 0;"
+    )]
+    [Arguments("public bool Typed(object value) => value is not FrozenDictionary<string, int>;")]
+    [Arguments(
+        "public bool Braced(object value) => value is FrozenDictionary<string, int> { Count: 1 };"
+    )]
+    [Arguments(
+        "public int Arm(object value) => value switch { FrozenDictionary<string, int> found => found.Count, _ => 0 };"
+    )]
+    [Arguments(
+        "public int Bare(object value) => value switch { ReadOnlyDictionary<string, int> => 1, _ => 0 };"
+    )]
+    [Arguments("public int Cast(object value) => ((ReadOnlyDictionary<string, int>)value).Count;")]
+    [Arguments("public bool Nested(object value) => value is List<FrozenDictionary<string, int>>;")]
+    [Arguments(
+        "public int Label(object value) { switch (value) { case FrozenDictionary<string, int> found: return found.Count; default: return 0; } }"
+    )]
+    [Arguments(
+        "public int BareLabel(object value) { switch (value) { case FrozenDictionary<string, int>: return 1; default: return 0; } }"
+    )]
+    public async Task Dart_ReportsATypeTestNamingAReadOnlyOrFrozenDictionary(string member)
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(DartClassWith(member));
+
+        var messages = diagnostics
+            .Where(IsUnsupported)
+            .Select(diagnostic => diagnostic.Message)
+            .Where(message => message.Contains("cannot be told apart from any other map"));
+
+        // The Dart printer also reports a bound type pattern, which it cannot print.
+        await Assert.That(messages.Count()).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "public void Local(ReadOnlyDictionary<string, int> view) { IDictionary<string, int> map = view; map[\"a\"] = 1; }"
+    )]
+    [Arguments(
+        "public IDictionary<string, int> Returned(FrozenDictionary<string, int> frozen) => frozen;"
+    )]
+    [Arguments(
+        "public void Entries(FrozenDictionary<string, int> frozen) { ICollection<KeyValuePair<string, int>> entries = frozen; entries.Clear(); }"
+    )]
+    [Arguments(
+        "public void Argument(ReadOnlyDictionary<string, int> view) => Fill(view); public void Fill(IDictionary<string, int> map) => map[\"a\"] = 1;"
+    )]
+    [Arguments(
+        "public void Explicit(ReadOnlyDictionary<string, int> view) => ((IDictionary<string, int>)view)[\"a\"] = 1;"
+    )]
+    [Arguments(
+        "public object? AsMap(FrozenDictionary<string, int> frozen) => frozen as IDictionary<string, int>;"
+    )]
+    [Arguments(
+        "public IDictionary<string, int> Either(bool flag, ReadOnlyDictionary<string, int> view, Dictionary<string, int> map) => flag ? view : map;"
+    )]
+    [Arguments(
+        "public IDictionary<string, int> Fallback(IDictionary<string, int>? map, FrozenDictionary<string, int> frozen) => map ?? frozen;"
+    )]
+    [Arguments(
+        "public IDictionary<string, int>[] Listed(FrozenDictionary<string, int> frozen) => new IDictionary<string, int>[] { frozen };"
+    )]
+    [Arguments(
+        "public bool Added(FrozenDictionary<string, int> frozen) => frozen.TryAdd(\"a\", 1);"
+    )]
+    [Arguments(
+        "public void Bound(FrozenDictionary<string, int> frozen) { if (frozen is IDictionary<string, int> map) map[\"a\"] = 1; }"
+    )]
+    [Arguments(
+        "public void Switched(FrozenDictionary<string, int> frozen) { switch (frozen) { case ICollection<KeyValuePair<string, int>> entries: entries.Clear(); break; } }"
+    )]
+    [Arguments(
+        "public IDictionary<string, int> Pick(FrozenDictionary<string, int>? frozen, IDictionary<string, int> map) => frozen ?? map;"
+    )]
+    [Arguments(
+        "public void Go(FrozenDictionary<string, int> frozen) => Fill(frozen); public static void Fill<T>(T map) where T : IDictionary<string, int> => map[\"a\"] = 1;"
+    )]
+    [Arguments(
+        "public IEnumerable<IDictionary<string, int>> All(List<ReadOnlyDictionary<string, int>> views) => views;"
+    )]
+    [Arguments(
+        "public void Each(List<ReadOnlyDictionary<string, int>> views) { foreach (IDictionary<string, int> map in views) map[\"a\"] = 1; }"
+    )]
+    public async Task Dart_ReportsAReadOnlyOrFrozenDictionaryViewedAsMutable(string member)
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(DartClassWith(member));
+
+        var messages = diagnostics
+            .Where(IsUnsupported)
+            .Select(diagnostic => diagnostic.Message)
+            .Where(message => message.Contains("takes writes"));
+
+        // The Dart printer also reports a bound type pattern, which it cannot print.
+        await Assert.That(messages.Count()).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Dart_AcceptsTheReadOnlyViewsAndTheTestsOfOtherDictionaries()
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(
+            DartClassWith(
+                """
+                public IReadOnlyDictionary<string, int> Read(FrozenDictionary<string, int> frozen) => frozen;
+
+                public IDictionary<string, int> Own(Dictionary<string, int> map) => map;
+
+                public bool Other(object value) => value is Dictionary<string, int>;
+
+                public bool Present(FrozenDictionary<string, int>? frozen) => frozen is not null;
+
+                public bool Filled(FrozenDictionary<string, int> frozen) => frozen is { Count: > 0 };
+
+                public FrozenDictionary<string, int> Same(FrozenDictionary<string, int> frozen) =>
+                    (FrozenDictionary<string, int>)frozen;
+
+                public FrozenDictionary<string, int>? Missing() => (FrozenDictionary<string, int>?)null;
+
+                public IDictionary<string, FrozenDictionary<string, int>> Keyed(Dictionary<string, FrozenDictionary<string, int>> map) => map;
+
+                public IEnumerable<FrozenDictionary<string, int>> Listed(List<FrozenDictionary<string, int>> all) => all;
+
+                public bool Answers(FrozenDictionary<string, int> frozen) => frozen is IDictionary<string, int>;
+                """
+            )
+        );
+
+        await Assert.That(diagnostics.Where(IsUnsupported)).IsEmpty();
+    }
+
+    private static string DartClassWith(string members) =>
+        $$"""
+            using System.Collections.Frozen;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+
+            [Transpile]
+            public class Lookup
+            {
+                {{members}}
+            }
+            """;
 
     private static bool IsUnsupported(MetanoDiagnostic diagnostic) =>
         diagnostic.Code == DiagnosticCodes.UnsupportedFeature;

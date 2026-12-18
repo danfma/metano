@@ -69,12 +69,14 @@ using Metano.Annotations;
 [assembly: MapProperty(
     typeof(ReadOnlyDictionary<,>),
     nameof(ReadOnlyDictionary<int, int>.Keys),
-    JsProperty = "keys"
+    JsProperty = "keys",
+    DartProperty = "keys"
 )]
 [assembly: MapProperty(
     typeof(ReadOnlyDictionary<,>),
     nameof(ReadOnlyDictionary<int, int>.Values),
-    JsProperty = "values"
+    JsProperty = "values",
+    DartProperty = "values"
 )]
 [assembly: MapProperty(
     typeof(ReadOnlyDictionary<,>),
@@ -86,7 +88,8 @@ using Metano.Annotations;
 [assembly: MapMethod(
     typeof(ReadOnlyDictionary<,>),
     nameof(ReadOnlyDictionary<int, int>.ContainsKey),
-    JsMethod = "containsKey"
+    JsMethod = "containsKey",
+    DartMethod = "containsKey"
 )]
 [assembly: MapMethod(
     typeof(ReadOnlyDictionary<,>),

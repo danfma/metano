@@ -333,7 +333,12 @@ narrow integer is `narrowFromDecimal(d, 32, true)`; a record hashes a tuple-type
 `MS0001`. A `FrozenDictionary` enumerates in insertion order, where .NET leaves the order
 unspecified. Dart keeps a native `Map` for both types and supports only `Count`, `ContainsKey`,
 `Keys`, `Values` and the indexer, the `Keys` / `Values` of a `FrozenDictionary` only as a `foreach`
-source or for `Length` (spec 001 FR-124).
+source or for `Length`. It also reports `MS0001` at a type test, cast or pattern naming one of the
+two types (a `Map` cannot be told apart from another) and wherever one is viewed as
+`IDictionary<K, V>` or `ICollection<KeyValuePair<K, V>>` (the `Map` would take writes) (spec 001
+FR-124). Not seen, so there the `Map` takes the write that .NET rejects: a value that reaches the
+interface through `object`, an unconstrained generic, a method-group or delegate variance
+conversion, or a deconstructing `foreach`.
 
 ### Lists and arrays
 

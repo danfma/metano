@@ -1,152 +1,384 @@
-using System.Collections.Frozen;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
 /// <summary>
-/// The loud subset of <c>ReadOnlyDictionary&lt;K, V&gt;</c> and
-/// <c>FrozenDictionary&lt;K, V&gt;</c> for a target that keeps native
-/// collections (Dart, #416). Both are a native <c>Map</c> there, so only the
-/// reads a <c>Map</c> answers alike lower: <see cref="NativeMapMembers"/> and
-/// the indexer. A <c>FrozenDictionary</c>'s <c>Keys</c> / <c>Values</c> are an
-/// <c>ImmutableArray</c>, which a <c>Map</c> only offers as an iterable, so
-/// they lower as a <c>foreach</c> source or for their <c>Length</c> alone. Building one (a constructor, a collection expression, a
-/// factory, <c>AsReadOnly</c>) or any other member would silently give a
-/// mutable map, or name a type Dart does not have, so it reports
-/// <c>MS0001</c>. A member listed here needs a Dart form in the mappings of
-/// <c>ReadOnlyCollections.cs</c> / <c>FrozenCollections.cs</c>.
+/// A target that keeps a native map (Dart, spec 011 D28) spells
+/// <c>ReadOnlyDictionary&lt;K, V&gt;</c> and <c>FrozenDictionary&lt;K, V&gt;</c>
+/// as that map, which takes writes and is one type for every
+/// dictionary. Reported as MS0001, so nothing is emitted for them unnoticed:
+/// <list type="bullet">
+///   <item>a member the target says it does not answer
+///   (<see cref="IrExtractionContext.NativeReadOnlyDictionaryMemberSupport"/>),
+///   a construction, or a use of an iterate-only member as anything else;</item>
+///   <item>a type test, cast or pattern naming one of the two types, which the
+///   native map would pass for any dictionary ("indistinguishable");</item>
+///   <item>anything that views one of them, or one inside another type, as
+///   <c>IDictionary&lt;K, V&gt;</c> or
+///   <c>ICollection&lt;KeyValuePair&lt;K, V&gt;&gt;</c> (a conversion, a
+///   <c>??</c>, a typed <c>foreach</c>, a binding pattern, a type parameter
+///   constraint), whose writes would reach the map where .NET throws
+///   <c>NotSupportedException</c>.</item>
+/// </list>
+/// A target that sets no port is left alone.
 /// </summary>
 public sealed partial class IrExpressionExtractor
 {
-    private static readonly string[] NativeMapMembers = ["Count", "ContainsKey", "Keys", "Values"];
-
-    private static readonly FrozenSet<string> ReadOnlyOrFrozenDictionaryTypes = new[]
-    {
-        "System.Collections.ObjectModel.ReadOnlyDictionary`2",
-        "System.Collections.Frozen.FrozenDictionary`2",
-        "System.Collections.Frozen.FrozenDictionary",
-    }.ToFrozenSet(StringComparer.Ordinal);
+    private const string NativeReadOnlyDictionaryUse = "NativeReadOnlyDictionary";
+    private const string LengthMemberName = "Length";
+    private const string IndistinguishableTypeTestReason =
+        "at run time they cannot be told apart from any other map.";
 
     private IrExpression? UnsupportedNativeReadOnlyDictionaryUse(ExpressionSyntax expression)
     {
-        if (!_context.KeepsNativeCollections)
+        if (_context.NativeReadOnlyDictionaryMemberSupport is not { } supportOf)
             return null;
 
-        var operation = UnmappedReadOnlyDictionaryOperationOf(expression);
+        var reason = IndistinguishableTypeTestReasonOf(expression)
+            ?? UnsupportedMemberReasonOf(expression, supportOf)
+            ?? WritableViewReasonOf(expression);
 
-        return operation is null
+        return reason is null
             ? null
             : ReportUnsupported(
                 expression,
-                "NativeReadOnlyDictionary",
-                $"'{expression}' is not supported for this target, which keeps a native Map for "
-                    + $"ReadOnlyDictionary and FrozenDictionary: {operation} has no counterpart. "
-                    + $"Only {string.Join(", ", NativeMapMembers)} and the indexer are supported, "
-                    + "the Keys and Values of a FrozenDictionary as iterables only."
+                NativeReadOnlyDictionaryUse,
+                NativeDictionaryMessage(expression, reason)
             );
     }
 
-    /// <summary>The use in <paramref name="expression"/> that a native map lacks, or <c>null</c>.</summary>
-    private string? UnmappedReadOnlyDictionaryOperationOf(ExpressionSyntax expression) =>
+    /// <summary>
+    /// Reports a pattern that tests for one of the two types, or that binds one
+    /// of them as a writable interface.
+    /// </summary>
+    private void ReportNativeDictionaryPattern(PatternSyntax pattern)
+    {
+        // No semantic lookup per pattern for a target without the port.
+        if (
+            _context.NativeReadOnlyDictionaryMemberSupport is null
+            || _semantic.GetOperation(pattern) is not IPatternOperation operation
+        )
+            return;
+
+        var tested = MatchedType(pattern);
+
+        ReportIndistinguishableNativeDictionaryTest(pattern, tested, operation.InputType);
+
+        if (BindsAVariable(operation) && ViewsAsWritable(operation.InputType, tested))
+            ReportUnsupportedFeature(
+                pattern,
+                NativeDictionaryMessage(pattern, WritableViewReason(tested!))
+            );
+    }
+
+    /// <summary>
+    /// Reports <paramref name="test"/> of a value of static type
+    /// <paramref name="input"/> against <paramref name="tested"/> when only the
+    /// run-time type could answer it and it names one of the two types.
+    /// </summary>
+    private void ReportIndistinguishableNativeDictionaryTest(
+        SyntaxNode test,
+        ITypeSymbol? tested,
+        ITypeSymbol? input
+    )
+    {
+        if (
+            _context.NativeReadOnlyDictionaryMemberSupport is null
+            || !IsIndistinguishableTest(tested, input)
+        )
+            return;
+
+        ReportUnsupportedFeature(
+            test,
+            NativeDictionaryMessage(test, IndistinguishableTypeTestReason)
+        );
+    }
+
+    private string? IndistinguishableTypeTestReasonOf(ExpressionSyntax expression)
+    {
+        // A null literal has no type to test, and a user-defined cast runs its operator.
+        if (
+            TypeTestOf(expression) is not var (operand, type)
+            || _semantic.GetTypeInfo(operand).Type is not { } operandType
+            || _semantic.GetOperation(expression)
+                is IConversionOperation { Conversion.IsUserDefined: true }
+        )
+            return null;
+
+        return IsIndistinguishableTest(_semantic.GetTypeInfo(type).Type, operandType)
+            ? IndistinguishableTypeTestReason
+            : null;
+    }
+
+    private bool IsIndistinguishableTest(ITypeSymbol? tested, ITypeSymbol? input) =>
+        MentionsReadOnlyOrFrozenDictionary(tested)
+        && !PatternTypeSatisfaction.IsSatisfied(_semantic.Compilation, input, tested);
+
+    private string? WritableViewReasonOf(ExpressionSyntax expression) =>
+        ConversionsOf(expression)
+            .Concat(BoundConstraintsOf(expression))
+            .Where(view => ViewsAsWritable(view.Source, view.Target))
+            .Select(view => WritableViewReason(view.Target))
+            .FirstOrDefault();
+
+    /// <summary>
+    /// The types <paramref name="expression"/>'s value goes from and to: a cast,
+    /// an implicit conversion, the left side of <c>??</c>, and the elements a
+    /// typed <c>foreach</c> reads.
+    /// </summary>
+    private IEnumerable<(ITypeSymbol Source, ITypeSymbol Target)> ConversionsOf(
+        ExpressionSyntax expression
+    )
+    {
+        var (source, target) = _semantic.GetOperation(expression) switch
+        {
+            IConversionOperation { IsImplicit: false } cast => (cast.Operand.Type, cast.Type),
+            { Parent: IConversionOperation { IsImplicit: true } conversion } operand => (
+                operand.Type,
+                conversion.Type
+            ),
+            { Parent: ICoalesceOperation coalesce } operand when coalesce.Value == operand => (
+                operand.Type,
+                coalesce.Type
+            ),
+            _ => (null, null),
+        };
+
+        if (source is not null && target is not null)
+            yield return (source, target);
+
+        if (
+            expression.Parent is ForEachStatementSyntax loop
+            && loop.Expression == expression
+            && _semantic.GetForEachStatementInfo(loop).ElementType is { } element
+            && _semantic.GetDeclaredSymbol(loop) is { Type: var declared }
+        )
+            yield return (element, declared);
+    }
+
+    private string? UnsupportedMemberReasonOf(
+        ExpressionSyntax expression,
+        Func<ISymbol, NativeMemberSupport> supportOf
+    )
+    {
+        var operation = UnsupportedReadOnlyDictionaryOperationOf(expression, supportOf);
+
+        return operation is null ? null : $"{operation} has no counterpart.";
+    }
+
+    private string? UnsupportedReadOnlyDictionaryOperationOf(
+        ExpressionSyntax expression,
+        Func<ISymbol, NativeMemberSupport> supportOf
+    ) =>
         expression switch
         {
-            BaseObjectCreationExpressionSyntax => ConstructedReadOnlyDictionaryOf(
-                _semantic.GetTypeInfo(expression).Type,
+            BaseObjectCreationExpressionSyntax creation => ConstructedReadOnlyDictionaryOf(
+                _semantic.GetTypeInfo(creation).Type,
                 "constructor"
             ),
-            CollectionExpressionSyntax => ConstructedReadOnlyDictionaryOf(
-                _semantic.GetTypeInfo(expression).ConvertedType,
+            CollectionExpressionSyntax collection => ConstructedReadOnlyDictionaryOf(
+                _semantic.GetTypeInfo(collection).ConvertedType,
                 "collection expression"
             ),
-            InvocationExpressionSyntax invocation => UnmappedReadOnlyDictionaryMethodOf(invocation),
+            InvocationExpressionSyntax invocation => UnsupportedReadOnlyDictionaryMethodOf(
+                invocation,
+                supportOf
+            ),
             MemberAccessExpressionSyntax or IdentifierNameSyntax =>
-                UnmappedReadOnlyDictionaryPropertyOf(expression),
+                UnsupportedReadOnlyDictionaryPropertyOf(expression, supportOf),
             _ => null,
         };
 
-    private string? UnmappedReadOnlyDictionaryMethodOf(InvocationExpressionSyntax invocation)
+    private string? UnsupportedReadOnlyDictionaryMethodOf(
+        InvocationExpressionSyntax invocation,
+        Func<ISymbol, NativeMemberSupport> supportOf
+    )
     {
         if (_semantic.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method)
             return null;
 
-        var isUnmapped = method.Name switch
-        {
-            "AsReadOnly" => IsReadOnlyOrFrozenDictionaryType(method.ReturnType),
-            "GetValueOrDefault" => IsReadOnlyOrFrozenDictionaryType(ReceiverTypeOf(invocation)),
-            _ => !NativeMapMembers.Contains(method.Name)
-                && IsReadOnlyOrFrozenDictionaryType(method.ContainingType),
-        };
-
-        return isUnmapped ? $"'{method.Name}'" : null;
-    }
-
-    private string? UnmappedReadOnlyDictionaryPropertyOf(ExpressionSyntax expression)
-    {
-        if (
-            _semantic.GetSymbolInfo(expression).Symbol is not IPropertySymbol property
-            || property.IsIndexer
-            || !IsReadOnlyOrFrozenDictionaryType(property.ContainingType)
-        )
+        if (!IsReadOnlyOrFrozenDictionaryOrFactory(DictionaryTypeOf(method, invocation)))
             return null;
 
-        if (!NativeMapMembers.Contains(property.Name))
-            return $"'{property.Name}'";
-
-        return IsFrozenArray(property) && !IsReadAsIterable(expression)
-            ? $"'{property.Name}' used other than by a foreach or Length"
+        return supportOf(method.OriginalDefinition) is NativeMemberSupport.None
+            ? $"'{method.Name}'"
             : null;
     }
 
     /// <summary>
-    /// The type an extension call reads from: its argument for the first
-    /// parameter, however the call is written (reduced, static, named).
+    /// The type a call is a use of. An extension is declared on
+    /// <c>CollectionExtensions</c>, so the dictionary is what it returns
+    /// (<c>AsReadOnly</c>) or what it reads (<c>GetValueOrDefault</c>).
     /// </summary>
-    private ITypeSymbol? ReceiverTypeOf(InvocationExpressionSyntax invocation)
-    {
-        var arguments = (_semantic.GetOperation(invocation) as IInvocationOperation)?.Arguments;
-        var source = arguments?.FirstOrDefault(a => a.Parameter?.Ordinal == 0)?.Value;
+    private ITypeSymbol? DictionaryTypeOf(
+        IMethodSymbol method,
+        InvocationExpressionSyntax invocation
+    ) =>
+        method.Name switch
+        {
+            "AsReadOnly" => method.ReturnType,
+            "GetValueOrDefault" => ReceiverTypeOf(invocation),
+            _ => method.ContainingType,
+        };
 
-        return source is IConversionOperation conversion ? conversion.Operand.Type : source?.Type;
+    private string? UnsupportedReadOnlyDictionaryPropertyOf(
+        ExpressionSyntax expression,
+        Func<ISymbol, NativeMemberSupport> supportOf
+    )
+    {
+        if (
+            _semantic.GetSymbolInfo(expression).Symbol
+                is not IPropertySymbol { IsIndexer: false } property
+            || !IsReadOnlyOrFrozenDictionary(property.ContainingType)
+        )
+            return null;
+
+        return supportOf(property.OriginalDefinition) switch
+        {
+            NativeMemberSupport.None => $"'{property.Name}'",
+            NativeMemberSupport.IterationOnly when !IsReadAsIterable(expression) =>
+                $"'{property.Name}' used other than by a foreach or {LengthMemberName}",
+            _ => null,
+        };
     }
 
     /// <summary>
-    /// Whether a native map's <c>keys</c> / <c>values</c> iterable answers the
-    /// use of <paramref name="expression"/> alike: a <c>foreach</c> over it, or
-    /// its <c>Length</c>.
+    /// The receiver's type however the call is written (reduced, static,
+    /// named arguments), before its conversion to the parameter type.
     /// </summary>
-    private bool IsReadAsIterable(ExpressionSyntax expression)
+    private ITypeSymbol? ReceiverTypeOf(InvocationExpressionSyntax invocation)
     {
-        SyntaxNode source = expression;
+        var receiver = (_semantic.GetOperation(invocation) as IInvocationOperation)
+            ?.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0)
+            ?.Value;
 
-        while (source.Parent is ParenthesizedExpressionSyntax parenthesized)
-            source = parenthesized;
+        return receiver is IConversionOperation conversion
+            ? conversion.Operand.Type
+            : receiver?.Type;
+    }
 
-        return source.Parent switch
+    private static string NativeDictionaryMessage(SyntaxNode use, string reason) =>
+        $"'{use}' is not supported for this target, which keeps its native map for "
+        + $"ReadOnlyDictionary and FrozenDictionary: {reason}";
+
+    private static (ExpressionSyntax Operand, TypeSyntax Type)? TypeTestOf(
+        ExpressionSyntax expression
+    ) =>
+        expression switch
         {
-            CommonForEachStatementSyntax loop => loop.Expression == source,
-            MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText == "Length",
+            CastExpressionSyntax cast => (cast.Expression, cast.Type),
+            BinaryExpressionSyntax
+            {
+                RawKind: (int)SyntaxKind.IsExpression or (int)SyntaxKind.AsExpression,
+                Right: TypeSyntax type,
+            } test => (test.Left, type),
+            _ => null,
+        };
+
+    private static string? ConstructedReadOnlyDictionaryOf(ITypeSymbol? type, string form) =>
+        IsReadOnlyOrFrozenDictionary(type) ? $"the '{type!.Name}' {form}" : null;
+
+    /// <summary>
+    /// Whether a foreach or a count is all that reads <paramref name="expression"/>:
+    /// a native map's iterable of keys or values answers both.
+    /// </summary>
+    private static bool IsReadAsIterable(ExpressionSyntax expression)
+    {
+        var read = expression;
+
+        while (read.Parent is ParenthesizedExpressionSyntax parenthesized)
+            read = parenthesized;
+
+        return read.Parent switch
+        {
+            CommonForEachStatementSyntax loop => loop.Expression == read,
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText
+                == LengthMemberName,
             _ => false,
         };
     }
 
-    private static string? ConstructedReadOnlyDictionaryOf(ITypeSymbol? type, string form) =>
-        type is not null && IsReadOnlyOrFrozenDictionaryType(type)
-            ? $"the '{type.Name}' {form}"
-            : null;
+    private static bool IsReadOnlyOrFrozenDictionaryOrFactory(ITypeSymbol? type) =>
+        IsReadOnlyOrFrozenDictionary(type)
+        || type?.ToDisplayString() == CollectionKindResolver.FrozenDictionaryFactoryName;
 
-    private static bool IsFrozenArray(IPropertySymbol property) =>
-        property.ContainingType.Name == "FrozenDictionary" && property.Name is "Keys" or "Values";
+    private static bool IsReadOnlyOrFrozenDictionary(ITypeSymbol? type) =>
+        KindOf(type) is IrCollectionKind.ReadOnlyDictionary or IrCollectionKind.FrozenDictionary;
 
     /// <summary>
-    /// Whether <paramref name="type"/> is <c>ReadOnlyDictionary</c> or
-    /// <c>FrozenDictionary</c>, the static factory class of the latter included.
+    /// Whether <paramref name="type"/> is one of the two, or is built over one
+    /// (<c>List&lt;FrozenDictionary&lt;K, V&gt;&gt;</c>, an array of them).
     /// </summary>
-    private static bool IsReadOnlyOrFrozenDictionaryType(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { ContainingType: null } named
-        && ReadOnlyOrFrozenDictionaryTypes.Contains(
-            $"{named.ContainingNamespace.ToDisplayString()}.{named.MetadataName}"
-        );
+    private static bool MentionsReadOnlyOrFrozenDictionary(ITypeSymbol? type) =>
+        type switch
+        {
+            IArrayTypeSymbol array => MentionsReadOnlyOrFrozenDictionary(array.ElementType),
+            INamedTypeSymbol named => IsReadOnlyOrFrozenDictionary(named)
+                || named.TypeArguments.Any(MentionsReadOnlyOrFrozenDictionary),
+            _ => false,
+        };
+
+    /// <summary>
+    /// Whether viewing a <paramref name="source"/> as
+    /// <paramref name="target"/> lets one of the two types be written, itself or
+    /// as an element of it (<c>List&lt;ReadOnlyDictionary&lt;K, V&gt;&gt;</c>
+    /// read as <c>IEnumerable&lt;IDictionary&lt;K, V&gt;&gt;</c>).
+    /// </summary>
+    private static bool ViewsAsWritable(ITypeSymbol? source, ITypeSymbol? target)
+    {
+        if (source is null || target is null)
+            return false;
+
+        if (IsReadOnlyOrFrozenDictionary(source))
+            return IsWritableDictionaryInterface(target);
+
+        if (source is IArrayTypeSymbol array)
+            return ViewsAsWritable(array.ElementType, SequenceElementOf(target));
+
+        if (target is not INamedTypeSymbol view || ImplementationOf(source, view) is not { } held)
+            return false;
+
+        return held
+            .TypeArguments.Zip(view.TypeArguments)
+            .Any(pair => ViewsAsWritable(pair.First, pair.Second));
+    }
+
+    /// <summary>The element of an array or of a one-argument sequence interface.</summary>
+    private static ITypeSymbol? SequenceElementOf(ITypeSymbol sequence) =>
+        sequence switch
+        {
+            IArrayTypeSymbol array => array.ElementType,
+            INamedTypeSymbol { TypeArguments: [var element] } => element,
+            _ => null,
+        };
+
+    /// <summary>
+    /// <paramref name="source"/>, or the interface it implements, of the same
+    /// definition as <paramref name="view"/>.
+    /// </summary>
+    private static INamedTypeSymbol? ImplementationOf(ITypeSymbol source, INamedTypeSymbol view) =>
+        source
+            .AllInterfaces.Prepend(source as INamedTypeSymbol)
+            .FirstOrDefault(candidate =>
+                SymbolEqualityComparer.Default.Equals(
+                    candidate?.OriginalDefinition,
+                    view.OriginalDefinition
+                )
+            );
+
+    private static bool BindsAVariable(IPatternOperation pattern) =>
+        pattern
+            is IDeclarationPatternOperation { DeclaredSymbol: not null }
+                or IRecursivePatternOperation { DeclaredSymbol: not null };
+
+    private static string WritableViewReason(ITypeSymbol view) =>
+        $"viewed as '{view.ToDisplayString()}', the map takes writes where .NET throws "
+        + "NotSupportedException.";
+
+    private static bool IsWritableDictionaryInterface(ITypeSymbol type) =>
+        KindOf(type) is IrCollectionKind.IDictionary or IrCollectionKind.ICollection;
 }

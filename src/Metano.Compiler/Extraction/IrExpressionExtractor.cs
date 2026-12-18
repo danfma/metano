@@ -990,7 +990,14 @@ public sealed partial class IrExpressionExtractor
     /// else surfaces as <see cref="IrUnsupportedPattern"/> so backends can emit a
     /// visible TODO without silently producing wrong code.
     /// </summary>
-    private IrPattern ExtractPattern(PatternSyntax pattern) =>
+    private IrPattern ExtractPattern(PatternSyntax pattern)
+    {
+        ReportNativeDictionaryPattern(pattern);
+
+        return ExtractPatternByKind(pattern);
+    }
+
+    private IrPattern ExtractPatternByKind(PatternSyntax pattern) =>
         pattern switch
         {
             ConstantPatternSyntax constant when NamedPatternType(constant.Expression) is { } type =>

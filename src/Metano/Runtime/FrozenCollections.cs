@@ -22,12 +22,14 @@ using Metano.Annotations;
 [assembly: MapProperty(
     typeof(FrozenDictionary<,>),
     nameof(FrozenDictionary<int, int>.Keys),
-    JsProperty = "keys"
+    JsProperty = "keys",
+    DartProperty = "keys"
 )]
 [assembly: MapProperty(
     typeof(FrozenDictionary<,>),
     nameof(FrozenDictionary<int, int>.Values),
-    JsProperty = "values"
+    JsProperty = "values",
+    DartProperty = "values"
 )]
 [assembly: MapProperty(
     typeof(FrozenDictionary<,>),
@@ -38,7 +40,8 @@ using Metano.Annotations;
 [assembly: MapMethod(
     typeof(FrozenDictionary<,>),
     nameof(FrozenDictionary<int, int>.ContainsKey),
-    JsMethod = "containsKey"
+    JsMethod = "containsKey",
+    DartMethod = "containsKey"
 )]
 [assembly: MapMethod(
     typeof(FrozenDictionary<,>),

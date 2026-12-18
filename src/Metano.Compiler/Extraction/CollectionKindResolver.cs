@@ -18,6 +18,10 @@ namespace Metano.Compiler.Extraction;
 /// </summary>
 public static class CollectionKindResolver
 {
+    /// <summary>The static class that declares the factories of the frozen dictionary.</summary>
+    internal const string FrozenDictionaryFactoryName =
+        "System.Collections.Frozen.FrozenDictionary";
+
     private static readonly IReadOnlyDictionary<string, IrCollectionKind> KindsByName =
         new Dictionary<string, IrCollectionKind>(StringComparer.Ordinal)
         {
