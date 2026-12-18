@@ -529,8 +529,9 @@ equal tuples built separately are not found (#746). Pass an `IEqualityComparer` 
 record as the element or key. A custom comparer silences the report of the call that takes it
 (a LINQ operator, a `HashSet` / `Dictionary` constructor); the default one does not, however it
 is written: `null`, `default`, `(IEqualityComparer<T>?)null` or `EqualityComparer<T>.Default`,
-positional or named. A later member call (`set.Add`, `map.TryGetValue`) still reports, because
-the check cannot tell which comparer the collection holds.
+positional or named. The check reads the argument as written, so a variable or field that holds
+the default comparer counts as custom. A later member call (`set.Add`, `map.TryGetValue`) still
+reports, because the check cannot tell which comparer the collection holds.
 
 A `DateTime` member that reads or converts by `DateTimeKind` (`Kind`, `ToUniversalTime`,
 `ToLocalTime`, `SpecifyKind`), as well as `HashCode.AddBytes`, `HashCode.Add(value, comparer)`

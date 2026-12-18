@@ -331,14 +331,6 @@ public sealed partial class IrExpressionExtractor
             : null;
     }
 
-    private static bool IsInvokedExpression(ExpressionSyntax expression) =>
-        expression.Parent switch
-        {
-            ParenthesizedExpressionSyntax parenthesized => IsInvokedExpression(parenthesized),
-            InvocationExpressionSyntax invocation => invocation.Expression == expression,
-            _ => false,
-        };
-
     private static IrExpression UnsupportedInteropMethodGroup(
         ExpressionSyntax expression,
         IMethodSymbol method

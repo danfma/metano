@@ -84,10 +84,7 @@ public static partial class IrToTsExpressionBridge
                 member.DeclaringTypeFullName,
                 out var matchingProperties
             )
-            || IrExpressionExtractor.ReportsAsUnmodeled(
-                member.DeclaringTypeFullName,
-                member.MemberName
-            )
+            || UnmodeledBclCatalog.ListsMember(member.DeclaringTypeFullName, member.MemberName)
             || (
                 isPropertyRead && !member.IsStatic && matchingProperties.Contains(member.MemberName)
             )

@@ -3070,7 +3070,7 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not IMethodSymbol method)
             return reference;
 
-        if (UnmodeledMethodGroupOf(expression, method) is { } unmodeled)
+        if (ReportAndLowerUnmodeledMethodGroup(expression, method) is { } unmodeled)
             return unmodeled;
 
         var dispatched = WithDispatchedFastPath(method, reference, expression);
@@ -3115,6 +3115,15 @@ public sealed partial class IrExpressionExtractor
             )
             : boundReference;
     }
+
+    /// <summary>Whether <paramref name="expression"/>, parentheses aside, is a callee.</summary>
+    private static bool IsInvokedExpression(ExpressionSyntax expression) =>
+        expression.Parent switch
+        {
+            ParenthesizedExpressionSyntax parenthesized => IsInvokedExpression(parenthesized),
+            InvocationExpressionSyntax invocation => invocation.Expression == expression,
+            _ => false,
+        };
 
     private static IrExpression WrapReifiedMethodGroupForDelegate(
         IrExpression target,
@@ -3445,8 +3454,7 @@ public sealed partial class IrExpressionExtractor
 
         var symbol = _semantic.GetSymbolInfo(inv).Symbol as IMethodSymbol;
         ReportTupleValueLookup(inv, symbol);
-        ReportUnmodeledBclMember(inv, symbol);
-        ReportAsyncCursorDisposal(inv, inv.Expression, symbol);
+        ReportUnmodeledBclCall(inv, symbol);
 
         if (TryExtractSequenceConfiguration(inv, symbol) is { } sequence)
             return sequence;

@@ -322,8 +322,9 @@ using Metano.Annotations;
 
 // `Math.Clamp` (#750): JavaScript has no `Math.clamp`. The `long` / `ulong` / `nint` / `nuint`
 // overloads are mapped above; `decimal` keeps its `Decimal`, `float` prints its bounds as a
-// `float`, and every other overload is a `number`. All throw .NET's `ArgumentException` when `min > max`. Keep the unfiltered
-// fallback last: the first declaration whose filter matches wins.
+// `float`, and every other overload is a `number`. All throw .NET's `ArgumentException` when
+// `min > max`. Keep the unfiltered fallback last: the first declaration whose filter matches
+// wins.
 [assembly: MapMethod(
     typeof(Math),
     nameof(Math.Clamp),

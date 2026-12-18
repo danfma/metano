@@ -41,21 +41,17 @@ public class MathClampMappingTests
     /// TypeScript representation, so each call reports one MS0001 and nothing else.
     /// </summary>
     [Test]
-    [Arguments("Half", "Half.Clamp(v, v, v)", "Half.Clamp")]
-    [Arguments("Int128", "Int128.Clamp(v, v, v)", "Int128.Clamp")]
-    [Arguments("UInt128", "UInt128.Clamp(v, v, v)", "UInt128.Clamp")]
-    public async Task UnsupportedNumericClamp_ReportsOnce(
-        string type,
-        string expression,
-        string member
-    )
+    [Arguments("Half")]
+    [Arguments("Int128")]
+    [Arguments("UInt128")]
+    public async Task UnsupportedNumericClamp_ReportsOnce(string type)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
             [Transpile]
             public class Clamps
             {
-                public {{type}} Run({{type}} v) => {{expression}};
+                public {{type}} Run({{type}} v) => {{type}}.Clamp(v, v, v);
             }
             """
         );
@@ -63,6 +59,6 @@ public class MathClampMappingTests
         var report = await Assert.That(diagnostics).HasSingleItem();
 
         await Assert.That(report.Code).IsEqualTo(DiagnosticCodes.UnsupportedFeature);
-        await Assert.That(report.Message).Contains(member);
+        await Assert.That(report.Message).Contains($"{type}.Clamp");
     }
 }

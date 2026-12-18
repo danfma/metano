@@ -19,6 +19,12 @@ public sealed partial class IrExpressionExtractor
 {
     private const string GenericCollectionsNamespace = "System.Collections.Generic";
 
+    private const string EqualityComparerInterfaceName =
+        "System.Collections.Generic.IEqualityComparer<T>";
+
+    private const string EqualityComparerClassName =
+        "System.Collections.Generic.EqualityComparer<T>";
+
     /// <summary>
     /// The members, per generic collection type, that compare their first
     /// type argument (the element, or the dictionary key) by equality; the
@@ -115,8 +121,9 @@ public sealed partial class IrExpressionExtractor
         );
 
     /// <summary>
-    /// A custom comparer passed to the call (a LINQ operator, a hashed collection's
-    /// constructor) decides equality instead of the reference comparison.
+    /// Whether the call compares tuple elements or keys by reference: a tuple-keyed generic
+    /// collection member or LINQ operator without a custom comparer. A comparer passed to the
+    /// operator or to the hashed collection's constructor decides equality instead.
     /// </summary>
     private bool ComparesTupleElementInCollection(SyntaxNode node, IMethodSymbol method) =>
         (ComparesTupleElementInGenericCollection(method) || ComparesTupleInLinq(method))
@@ -148,15 +155,12 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Whether the call passes a comparer other than the default one. The argument is found by
-    /// the parameter it binds to, so named arguments in any order count.
+    /// the parameter it binds to, so named arguments in any order count. It reads the argument
+    /// as written and tracks no values: a variable or field holding the default comparer counts
+    /// as custom.
     /// </summary>
     private bool SuppliesCustomComparer(SyntaxNode node) =>
-        ArgumentsOf(_semantic.GetOperation(node))
-            .Any(argument =>
-                argument.Parameter is { } parameter
-                && IsEqualityComparerParameter(parameter)
-                && !IsDefaultComparer(argument.Value)
-            );
+        ArgumentsOf(_semantic.GetOperation(node)).Any(IsCustomComparerArgument);
 
     private static IEnumerable<IArgumentOperation> ArgumentsOf(IOperation? operation) =>
         operation switch
@@ -166,9 +170,10 @@ public sealed partial class IrExpressionExtractor
             _ => [],
         };
 
-    private static bool IsEqualityComparerParameter(IParameterSymbol parameter) =>
-        parameter.Type.OriginalDefinition.ToDisplayString()
-        == "System.Collections.Generic.IEqualityComparer<T>";
+    private static bool IsCustomComparerArgument(IArgumentOperation argument) =>
+        argument.Parameter is { } parameter
+        && parameter.Type.OriginalDefinition.ToDisplayString() == EqualityComparerInterfaceName
+        && !IsDefaultComparer(argument.Value);
 
     /// <summary>
     /// The default comparer: the <c>null</c> constant (<c>null</c>, <c>default</c>, cast to the
@@ -181,11 +186,14 @@ public sealed partial class IrExpressionExtractor
             IConversionOperation { OperatorMethod: null } conversion => IsDefaultComparer(
                 conversion.Operand
             ),
-            IPropertyReferenceOperation { Property: { Name: "Default" } property } =>
-                property.ContainingType.OriginalDefinition.ToDisplayString()
-                    == "System.Collections.Generic.EqualityComparer<T>",
+            IPropertyReferenceOperation reference => IsEqualityComparerDefault(reference.Property),
             _ => false,
         };
+
+    private static bool IsEqualityComparerDefault(IPropertySymbol property) =>
+        property.Name == "Default"
+        && property.ContainingType.OriginalDefinition.ToDisplayString()
+            == EqualityComparerClassName;
 
     private static string LookupOwnerOf(IMethodSymbol method) =>
         IsMemoryExtensionsCall(method) ? "an array or span"

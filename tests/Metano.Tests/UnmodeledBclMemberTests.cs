@@ -62,6 +62,15 @@ public class UnmodeledBclMemberTests
         "Action f = token.ThrowIfCancellationRequested;",
         "'CancellationToken.ThrowIfCancellationRequested' is not supported"
     )]
+    [Arguments("Consume(d.ToUniversalTime);", "'DateTime.ToUniversalTime' is not supported")]
+    [Arguments(
+        "Func<ValueTask> f = cursor.DisposeAsync;",
+        "'IAsyncEnumerator.DisposeAsync' is not supported"
+    )]
+    [Arguments(
+        "Action<string, IEqualityComparer<string>> f = new HashCode().Add;",
+        "'HashCode.Add' with an IEqualityComparer"
+    )]
     public async Task UnmodeledMethodGroups_ReportOnceAndEmitAPlaceholder(
         string statement,
         string message
@@ -69,22 +78,30 @@ public class UnmodeledBclMemberTests
     {
         var source = $$"""
             using System;
+            using System.Collections.Generic;
             using System.Threading;
+            using System.Threading.Tasks;
             using static System.DateTime;
             using Metano.Annotations;
 
             [Transpile]
             public class Stamps
             {
-                public void Run(DateTime d, CancellationToken token)
+                public void Run(
+                    DateTime d,
+                    CancellationToken token,
+                    IAsyncEnumerator<int> cursor
+                )
                 {
                     {{statement}}
                 }
+
+                private static void Consume(Func<DateTime> read) { }
             }
             """;
 
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(source);
-        var (_, dartDiagnostics) = TranspileHelper.TranspileDart(source);
+        var (dartFiles, dartDiagnostics) = TranspileHelper.TranspileDart(source);
 
         var report = await Assert.That(diagnostics).HasSingleItem();
 
@@ -92,7 +109,11 @@ public class UnmodeledBclMemberTests
         await Assert.That(report.Message).Contains(message);
         await Assert.That(files["stamps.ts"]).Contains("UnmodeledBclMethodGroup");
         await Assert.That(files["stamps.ts"]).DoesNotContain(".bind(");
-        await Assert.That(dartDiagnostics.Count(d => d.Message.Contains(message))).IsEqualTo(1);
+
+        var dartReport = await Assert.That(dartDiagnostics).HasSingleItem();
+
+        await Assert.That(dartReport.Message).Contains(message);
+        await Assert.That(dartFiles.Values.Single()).Contains("UnmodeledBclMethodGroup");
     }
 
     [Test]
@@ -117,6 +138,8 @@ public class UnmodeledBclMemberTests
         );
 
         await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(files["hashes.ts"]).Contains("hash.add.bind(hash)");
+        await Assert.That(files["hashes.ts"]).Contains("Math.sqrt");
         await Assert.That(files["hashes.ts"]).DoesNotContain("Unsupported expression");
     }
 

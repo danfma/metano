@@ -30,6 +30,9 @@ public class LinqTupleComparisonTests
     [Arguments(
         "items.ToDictionary(comparer: EqualityComparer<(int, int)>.Default, keySelector: item => item).Count"
     )]
+    [Arguments(
+        "items.Join(items, o => o, i => i, (o, i) => o, comparer: EqualityComparer<(int, int)>.Default).Count()"
+    )]
     public async Task LinqOverTuples_ReportsTheReferenceComparison(string expression)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
