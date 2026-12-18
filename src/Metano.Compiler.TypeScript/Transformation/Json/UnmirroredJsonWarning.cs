@@ -36,8 +36,12 @@ internal static class UnmirroredJsonWarning
     /// The named argument <paramref name="name"/> of <paramref name="attribute"/>
     /// in source (<c>DefaultIgnoreCondition = …</c>), else the attribute.
     /// </summary>
-    public static Location? At(AttributeData attribute, string name) =>
-        attribute.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syntax
+    public static Location? At(
+        INamedTypeSymbol contextType,
+        AttributeData attribute,
+        string name
+    ) =>
+        attribute.ApplicationSyntaxOn(contextType) is AttributeSyntax syntax
             ? syntax
                 .ArgumentList?.Arguments.FirstOrDefault(argument =>
                     argument.NameEquals?.Name.Identifier.ValueText == name

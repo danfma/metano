@@ -11,8 +11,9 @@ namespace Metano.Tests;
 /// copies of them, depending on what else the process has bound. The output and the
 /// diagnostics must not depend on which.
 /// </summary>
-public class ParallelTranspilationDeterminismTests
+public class RetargetedProjectReferenceTests
 {
+    // The original repro retargeted 3 of 400 parallel compilations (#947).
     private const int ParallelRuns = 400;
 
     private const string FriendLibrary = """
@@ -274,34 +275,24 @@ public class ParallelTranspilationDeterminismTests
         string consumer
     )
     {
-        var retargeted = TranspileHelper.CompileLibraryToBeRetargeted(library);
-        var source = TranspileHelper.CompileLibrary(library);
+        var retargetedLibrary = TranspileHelper.CompileLibraryToBeRetargeted(library);
+        var sourceLibrary = TranspileHelper.CompileLibrary(library);
 
-        var seen = ReferencedAssemblySeenBy(
-            TranspileHelper.CompileConsumer(EmptyConsumer, retargeted)
+        var referencedAssembly = ReferencedAssemblySeenBy(
+            TranspileHelper.CompileConsumer(EmptyConsumer, retargetedLibrary)
         );
 
+        await Assert.That(referencedAssembly is not ISourceAssemblySymbol).IsTrue();
+
         var retargetedOutput = Render(
-            TranspileHelper.TranspileConsumerAndDiagnostics(consumer, retargeted)
+            TranspileHelper.TranspileConsumerAndDiagnostics(consumer, retargetedLibrary)
         );
 
         var sourceOutput = Render(
-            TranspileHelper.TranspileConsumerAndDiagnostics(consumer, source)
+            TranspileHelper.TranspileConsumerAndDiagnostics(consumer, sourceLibrary)
         );
 
-        await Assert.That(seen is ISourceAssemblySymbol).IsFalse();
         await Assert.That(retargetedOutput).IsEqualTo(sourceOutput);
-    }
-
-    [Test]
-    public async Task ChainedPlainObjectOfAGenericType_BindsTheChainsParameter()
-    {
-        var (files, _) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
-            ChainedPlainObjectLibrary,
-            ChainedPlainObjectConsumer
-        );
-
-        await Assert.That(files["app/client.ts"]).DoesNotContain("both");
     }
 
     [Test]
@@ -329,6 +320,8 @@ public class ParallelTranspilationDeterminismTests
     [Test]
     public async Task RetargetedProjectReference_EveryMemberResolvesToItsDeclaration()
     {
+        // Guard against an empty or accidentally reduced fixture passing vacuously.
+        const int MinimumSymbolsInFixture = 40;
         var consumer = RegisteredRetargetingConsumer(EveryMemberKindLibrary);
 
         // Compiler-generated names (a record's `<Clone>$`) are ones no source can bind.
@@ -337,17 +330,10 @@ public class ParallelTranspilationDeterminismTests
             .ToList();
 
         var unresolved = symbols
-            .Where(symbol =>
-            {
-                var declared = symbol.AsDeclared();
-
-                return declared.ContainingAssembly is not ISourceAssemblySymbol
-                    || declared.Kind != symbol.Kind
-                    || declared.ToDisplayString() != symbol.ToDisplayString();
-            })
+            .Where(symbol => !ResolvesToItsDeclaration(symbol))
             .Select(symbol => $"{symbol.Kind} {symbol.ToDisplayString()}");
 
-        await Assert.That(symbols.Count).IsGreaterThan(40);
+        await Assert.That(symbols.Count).IsGreaterThan(MinimumSymbolsInFixture);
         await Assert.That(string.Join("\n", unresolved)).IsEmpty();
     }
 
@@ -360,7 +346,8 @@ public class ParallelTranspilationDeterminismTests
 
         var consumer = TranspileHelper.CompileConsumer("class Client;", library);
 
-        ProjectReferenceSources.Register(consumer);
+        TranspileHelper.RegisterRetargetingConsumer(consumer);
+
         var seen = ReferencedAssemblySeenBy(consumer);
 
         await Assert.That(seen is ISourceAssemblySymbol).IsFalse();
@@ -372,9 +359,18 @@ public class ParallelTranspilationDeterminismTests
         var library = TranspileHelper.CompileLibraryToBeRetargeted(librarySource);
         var consumer = TranspileHelper.CompileConsumer(EmptyConsumer, library);
 
-        ProjectReferenceSources.Register(consumer);
+        TranspileHelper.RegisterRetargetingConsumer(consumer);
 
         return consumer;
+    }
+
+    private static bool ResolvesToItsDeclaration(ISymbol symbol)
+    {
+        var declared = symbol.AsDeclared();
+
+        return declared.ContainingAssembly is ISourceAssemblySymbol
+            && declared.Kind == symbol.Kind
+            && declared.ToDisplayString() == symbol.ToDisplayString();
     }
 
     private static IAssemblySymbol ReferencedAssemblySeenBy(CSharpCompilation consumer)

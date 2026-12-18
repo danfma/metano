@@ -1,6 +1,7 @@
 using System.Reflection;
 using Metano.Annotations;
 using Metano.Compiler;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Metano.Compiler.Mappings;
 using Metano.Compiler.TypeScript;
@@ -168,8 +169,10 @@ public static class TranspileHelper
     {
         var tree = ParseSource(csharpSource);
 
-        var shared = baseReferences ?? BaseReferences;
-        var references = extraReferences is null ? shared : shared.Concat(extraReferences);
+        var frameworkReferences = baseReferences ?? BaseReferences;
+        var references = extraReferences is null
+            ? frameworkReferences
+            : frameworkReferences.Concat(extraReferences);
 
         return CSharpCompilation.Create(
             assemblyName,
@@ -806,6 +809,10 @@ public static class TranspileHelper
             OutputKind.DynamicallyLinkedLibrary,
             baseReferences: RetargetingBaseReferences.Value
         );
+
+    /// <summary>Registers a consumer before tests query its retargeted library symbols.</summary>
+    public static void RegisterRetargetingConsumer(CSharpCompilation consumer) =>
+        ProjectReferenceSources.Register(consumer);
 
     /// <summary>
     /// <see cref="TranspileWithLibraryAndDiagnostics(string, string)"/> over an

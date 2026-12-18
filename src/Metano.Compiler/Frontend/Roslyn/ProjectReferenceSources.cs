@@ -12,6 +12,8 @@ namespace Metano.Compiler.Frontend.Roslyn;
 /// its compilation's semantic models return, and can lose an attribute's syntax. A rule
 /// that can see a referenced project's symbol reads its source through here, so both forms
 /// answer alike. A metadata reference (a built assembly) has no source.
+/// The registry is process-wide static because context-free symbol extension methods receive
+/// no compilation context from which to find the declaring source.
 /// <para>
 /// A compilation is registered (<see cref="Register"/>) before its symbols are read; reading
 /// the source of an unregistered retargeted assembly throws.
@@ -79,9 +81,9 @@ public static class ProjectReferenceSources
             return reference.GetSyntax();
 
         var declaredOwner = owner.AsDeclared();
-        var isAlreadySourceSymbol = ReferenceEquals(declaredOwner, owner);
+        var hasNoDeclaredCounterpart = ReferenceEquals(declaredOwner, owner);
 
-        if (isAlreadySourceSymbol)
+        if (hasNoDeclaredCounterpart)
             return null;
 
         // A retargeted symbol lists its attributes in its source symbol's order.

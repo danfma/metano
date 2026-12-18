@@ -67,6 +67,8 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         LoadedCompilation = compilation;
         LoadErrorCount = errorCount;
 
+        RegisterProjectReferences(compilation);
+
         return BuildIrCompilation(
             compilation,
             fallbackAssemblyName: assemblyName,
@@ -105,6 +107,8 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         LoadedCompilation = compilation;
         LoadErrorCount = 0;
 
+        RegisterProjectReferences(compilation);
+
         var generatedSources = generatedTrees is null
             ? GeneratedSourceTrees.ByConvention()
             : GeneratedSourceTrees.Reported(generatedTrees.Select(tree => tree.FilePath));
@@ -120,6 +124,13 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         );
     }
 
+    private static void RegisterProjectReferences(Compilation? compilation)
+    {
+        // Map retargeted project references to their source before reading any symbols (#947).
+        if (compilation is not null)
+            ProjectReferenceSources.Register(compilation);
+    }
+
     private static IrCompilation BuildIrCompilation(
         Compilation? compilation,
         string fallbackAssemblyName,
@@ -130,11 +141,6 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         OverloadGroupingPolicy? groupingPolicy = null
     )
     {
-        // Project references Roslyn retargeted are mapped to their source before any
-        // symbol is read (#947).
-        if (compilation is not null)
-            ProjectReferenceSources.Register(compilation);
-
         // The queryable-extraction diagnostic sink (#205 / MS0024) is
         // opened by each target's transformer (TransformAll) — body
         // extraction, which spawns the walker, runs there rather than
@@ -2272,13 +2278,15 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         {
             foreach (var attr in assembly.GetAttributes())
             {
+                var location = attr.ApplicationSyntaxOn(assembly)?.GetLocation();
+
                 switch (attr.AttributeClass?.Name)
                 {
                     case "MapMethodAttribute":
-                        TryRegisterMapping(assembly, attr, "JsMethod", methods, diagnostics);
+                        TryRegisterMapping(location, attr, "JsMethod", methods, diagnostics);
                         break;
                     case "MapPropertyAttribute":
-                        TryRegisterProperty(assembly, attr, "JsProperty", properties, diagnostics);
+                        TryRegisterProperty(location, attr, "JsProperty", properties, diagnostics);
                         break;
                 }
             }
@@ -2317,7 +2325,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterMapping(
-        IAssemblySymbol assembly,
+        Location? location,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), List<DeclarativeMappingEntry>> target,
@@ -2329,7 +2337,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (key is null)
             return;
 
-        var entry = ReadMappingEntry(assembly, attr, renameNamedArg, diagnostics);
+        var entry = ReadMappingEntry(location, attr, renameNamedArg, diagnostics);
 
         if (entry is null)
             return;
@@ -2344,7 +2352,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterProperty(
-        IAssemblySymbol assembly,
+        Location? location,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), DeclarativeMappingEntry> target,
@@ -2356,7 +2364,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (key is null)
             return;
 
-        var entry = ReadMappingEntry(assembly, attr, renameNamedArg, diagnostics);
+        var entry = ReadMappingEntry(location, attr, renameNamedArg, diagnostics);
 
         if (entry is null)
             return;
@@ -2378,7 +2386,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static DeclarativeMappingEntry? ReadMappingEntry(
-        IAssemblySymbol assembly,
+        Location? location,
         AttributeData attr,
         string renameNamedArg,
         List<MetanoDiagnostic> diagnostics
@@ -2454,7 +2462,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (jsName is not null && jsTemplate is not null)
         {
             ReportConflict(
-                assembly,
+                location,
                 attr,
                 renameNamedArg,
                 "JsTemplate",
@@ -2465,10 +2473,11 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
 
             jsName = null;
         }
+
         if (dartName is not null && dartTemplate is not null)
         {
             ReportConflict(
-                assembly,
+                location,
                 attr,
                 dartRenameNamedArg,
                 "DartTemplate",
@@ -2526,7 +2535,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void ReportConflict(
-        IAssemblySymbol assembly,
+        Location? location,
         AttributeData attr,
         string renameArg,
         string templateArg,
@@ -2549,7 +2558,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                     + $"{renameArg} ('{nameValue}') and {templateArg} ('{templateValue}') — "
                     + $"these are mutually exclusive. Keeping {templateArg} and ignoring "
                     + $"{renameArg}.",
-                attr.ApplicationSyntaxOn(assembly)?.GetLocation()
+                location
             )
         );
     }

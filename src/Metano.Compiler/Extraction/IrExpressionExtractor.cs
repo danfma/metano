@@ -3418,6 +3418,7 @@ public sealed partial class IrExpressionExtractor
 
         if (!_inlineExpanding.Add(cycleKey))
             return null;
+
         try
         {
             // A method symbol reaching this path is being used as a value

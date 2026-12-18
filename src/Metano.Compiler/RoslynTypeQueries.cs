@@ -225,8 +225,8 @@ public static class RoslynTypeQueries
     /// </summary>
     public static bool IsBclAssembly(this IAssemblySymbol? assembly) =>
         assembly is not null
-        && !ProjectReferenceSources.HasSource(assembly)
         && HasBclName(assembly.Name)
+        && !ProjectReferenceSources.HasSource(assembly)
         && !assembly.HasTranspileAssembly()
         && !assembly.HasAttribute(EmitPackageAttributeName);
 
