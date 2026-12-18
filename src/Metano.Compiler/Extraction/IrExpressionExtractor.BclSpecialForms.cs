@@ -53,16 +53,24 @@ public sealed partial class IrExpressionExtractor
     private bool IsIntegerParserArgument(ExpressionSyntax expression) =>
         expression.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }
         && _semantic.GetSymbolInfo(call).Symbol is IMethodSymbol parser
-        && IsParserName(parser.Name)
-        && IsFixedWidthInteger(parser.ContainingType.SpecialType);
+        && IsMappedIntegerParser(parser);
+
+    /// <summary>A <c>Parse</c> / <c>TryParse</c> of an integer whose parsers the targets map.</summary>
+    private static bool IsMappedIntegerParser(IMethodSymbol method) =>
+        IsParserName(method.Name) && HasMappedIntegerParser(method.ContainingType.SpecialType);
 
     private static bool IsParserName(string name) => name is "Parse" or "TryParse";
 
-    /// <summary>The integers whose <c>Parse</c> / <c>TryParse</c> the targets map: not <c>nint</c> / <c>nuint</c>.</summary>
-    private static bool IsFixedWidthInteger(SpecialType type) =>
+    /// <summary>
+    /// The integers whose <c>Parse</c> / <c>TryParse</c> the targets map, <c>nint</c> /
+    /// <c>nuint</c> included: they parse as <c>long</c> / <c>ulong</c> (spec 012 FR-005).
+    /// </summary>
+    private static bool HasMappedIntegerParser(SpecialType type) =>
         type
             is SpecialType.System_Int64
                 or SpecialType.System_UInt64
+                or SpecialType.System_IntPtr
+                or SpecialType.System_UIntPtr
                 or SpecialType.System_Int32
                 or SpecialType.System_UInt32
                 or SpecialType.System_Int16

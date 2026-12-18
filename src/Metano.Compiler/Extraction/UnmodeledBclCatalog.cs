@@ -44,6 +44,10 @@ public static class UnmodeledBclCatalog
     private const string LockTypeMemberReason =
         "a System.Threading.Lock only serves as the gate of a 'lock' statement";
 
+    private const string NativeIntegerReason =
+        "nint and nuint are modeled as long and ulong, which have no such member to reuse "
+        + "(spec 012 FR-005)";
+
     /// <summary>
     /// The message for <c>DisposeAsync</c> of an asynchronous cursor. The member is declared
     /// on <c>IAsyncDisposable</c>, so only the receiver's type tells a cursor's apart.
@@ -79,6 +83,21 @@ public static class UnmodeledBclCatalog
         };
 
     /// <summary>
+    /// The <c>IntPtr</c> / <c>UIntPtr</c> members with no <c>long</c> / <c>ulong</c> mapping
+    /// to reuse (spec 012 FR-005, #560). Keyed by <see cref="SpecialType"/>: a member reached
+    /// through <c>nint</c> displays its type as <c>nint</c>, not <c>System.IntPtr</c>.
+    /// </summary>
+    private static readonly HashSet<(SpecialType Type, string Member)> NativeIntegerMembers =
+    [
+        (SpecialType.System_IntPtr, "ToInt32"),
+        (SpecialType.System_IntPtr, "ToInt64"),
+        (SpecialType.System_IntPtr, "ToPointer"),
+        (SpecialType.System_UIntPtr, "ToUInt32"),
+        (SpecialType.System_UIntPtr, "ToUInt64"),
+        (SpecialType.System_UIntPtr, "ToPointer"),
+    ];
+
+    /// <summary>
     /// BCL types none of whose members can be modeled: every member of a static class,
     /// every instance member of the others.
     /// </summary>
@@ -96,16 +115,17 @@ public static class UnmodeledBclCatalog
     /// <summary>
     /// Whether the catalog lists <paramref name="memberName"/> of
     /// <paramref name="declaringTypeFullName"/> by name. Extraction reports a listed member
-    /// with MS0001, so a target must not report it again. Type-wide entries and the
-    /// <c>HashCode.Add</c> comparer overload are not covered.
+    /// with MS0001, so a target must not report it again. Type-wide entries, the
+    /// <c>nint</c> / <c>nuint</c> entries and the <c>HashCode.Add</c> comparer overload are
+    /// not covered.
     /// </summary>
     public static bool ListsMember(string declaringTypeFullName, string memberName) =>
         Members.ContainsKey((declaringTypeFullName, memberName));
 
     /// <summary>
-    /// The MS0001 message for <paramref name="symbol"/> when it is a listed member, a member
-    /// of a type-wide entry or the <c>HashCode.Add(value, comparer)</c> overload; otherwise
-    /// <c>null</c>.
+    /// The MS0001 message for <paramref name="symbol"/> when it is a listed member, a
+    /// <c>nint</c> / <c>nuint</c> entry, a member of a type-wide entry or the
+    /// <c>HashCode.Add(value, comparer)</c> overload; otherwise <c>null</c>.
     /// </summary>
     internal static string? MessageFor(ISymbol? symbol)
     {
@@ -126,6 +146,9 @@ public static class UnmodeledBclCatalog
 
         if (Members.TryGetValue((type, symbol.Name), out var memberReason))
             return memberReason;
+
+        if (NativeIntegerMembers.Contains((owner.SpecialType, symbol.Name)))
+            return NativeIntegerReason;
 
         return IsCoveredByTypeEntry(owner, symbol) && Types.TryGetValue(type, out var typeReason)
             ? typeReason
