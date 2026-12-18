@@ -227,18 +227,21 @@ export function clampNumber(value: number, min: number, max: number): number {
 }
 
 /**
- * `Math.Clamp(float, float, float)` and `float.Clamp` (#771): {@link clampNumber} whose
- * `min > max` check and exception message use the `float` values C# holds (`'0.1'`, not the
- * `'0.10000000149011612'` of the `number` that carries it).
+ * `Math.Clamp(float, float, float)` and `float.Clamp` (#771): {@link clampNumber} with the
+ * bounds rounded to the `float` values C# holds, which the check, the result and the
+ * exception message use (`'0.1'`, not the `'0.10000000149011612'` of the `number`).
  *
  * @throws ArgumentException, with .NET's message, when `min` is greater than `max`.
  */
 export function clampSingle(value: number, min: number, max: number): number {
-  if (Math.fround(min) > Math.fround(max)) {
-    throwMinGreaterThanMax(formatSingle(min), formatSingle(max));
+  const low = Math.fround(min);
+  const high = Math.fround(max);
+
+  if (low > high) {
+    throwMinGreaterThanMax(formatSingle(low), formatSingle(high));
   }
 
-  return clampWithin(value, min, max);
+  return clampWithin(value, low, high);
 }
 
 /** Structural view of a `decimal.js` `Decimal`, the only operations {@link clampDecimal} uses. */

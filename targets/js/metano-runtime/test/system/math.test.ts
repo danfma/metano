@@ -270,8 +270,17 @@ describe("clampSingle", () => {
     );
   });
 
+  test("prints a large bound in exponent notation", () => {
+    expect(() => clampSingle(0, 1e10, 1)).toThrow("'1E+10' cannot be greater than 1.");
+  });
+
   test("does not throw when the bounds are the same float", () => {
-    expect(clampSingle(1, 0.1 + 0.2, 0.3)).toBe(0.3);
+    expect(clampSingle(1, 0.1 + 0.2, 0.3)).toBe(Math.fround(0.3));
+  });
+
+  test("returns the float a bound holds, not the number that carries it", () => {
+    expect(clampSingle(0, 16_777_217, 16_777_216)).toBe(16_777_216);
+    expect(clampSingle(0.2, 0.30000000000000004, 0.3)).toBe(Math.fround(0.3));
   });
 });
 

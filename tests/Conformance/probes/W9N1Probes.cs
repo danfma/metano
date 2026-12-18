@@ -83,6 +83,8 @@ public static class W9N1Probes
 
     public static string ClampInvalidStaticSingle() => Safe(() => float.Clamp(1f, 1.2f, 1.1f));
 
+    public static string ClampInvalidLargeSingle() => Safe(() => Math.Clamp(0f, 1e10f, 1f));
+
     public static string ClampInvalidSingleSum()
     {
         var third = 1f / 3;
