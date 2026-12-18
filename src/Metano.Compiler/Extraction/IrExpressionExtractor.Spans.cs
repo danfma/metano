@@ -176,15 +176,16 @@ public sealed partial class IrExpressionExtractor
     /// construction (over part of an array, a pointer, a reference, or chars that
     /// are not a string for a <c>ReadOnlySpan&lt;char&gt;</c>) reports <c>MS0001</c>
     /// and lowers to the throwing placeholder. <c>==</c> / <c>!=</c> between two
-    /// <c>ReadOnlySpan&lt;char&gt;</c> compares where they point, not their text, so it
-    /// reports too. <c>null</c> for any other expression.
+    /// spans compares where they point and their length, which neither two strings
+    /// nor two arrays (an empty span over an array is not <c>default</c>) can tell,
+    /// so it reports too. <c>null</c> for any other expression.
     /// </summary>
     private IrExpression? SpanValueOf(ExpressionSyntax expression) =>
         expression switch
         {
             _ when EmptySpanTypeOf(expression) is { } empty => EmptySpanOf(empty),
-            BinaryExpressionSyntax comparison when ComparesCharSpans(comparison) =>
-                ReportCharSpanComparison(comparison),
+            BinaryExpressionSyntax comparison when ComparesSpans(comparison) =>
+                ReportSpanComparison(comparison),
             BaseObjectCreationExpressionSyntax creation
                 when _semantic.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor
                     && SpanTypes.IsSpan(constructor.ContainingType) => SpanConstructionOf(
@@ -225,20 +226,57 @@ public sealed partial class IrExpressionExtractor
                 IrTypeRefMapper.Map(span.TypeArguments[0], _originResolver, _target)
             );
 
-    private bool ComparesCharSpans(BinaryExpressionSyntax comparison) =>
+    private bool ComparesSpans(BinaryExpressionSyntax comparison) =>
         _semantic.GetSymbolInfo(comparison).Symbol
             is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } comparer
-        && SpanTypes.IsReadOnlyCharSpan(comparer.ContainingType);
+        && SpanTypes.IsSpan(comparer.ContainingType);
 
-    private static IrUnsupportedExpression ReportCharSpanComparison(
-        BinaryExpressionSyntax comparison
-    ) =>
+    private IrUnsupportedExpression ReportSpanComparison(BinaryExpressionSyntax comparison) =>
         ReportUnsupported(
             comparison,
             UnsupportedSpanKind,
-            $"'{comparison}' compares where two ReadOnlySpan<char> point, which the strings "
-                + "they are cannot tell; compare their text with SequenceEqual."
+            $"'{comparison}' compares where two spans point and their length, which the "
+                + "strings or arrays they are cannot tell; compare the elements with "
+                + "SequenceEqual."
         );
+
+    /// <summary>
+    /// <paramref name="value"/>, which C# converts to a span from a string or an
+    /// array that may be <c>null</c>, as the empty span when it is: C# views a
+    /// <c>null</c> string or array as the empty span
+    /// (<c>ReadOnlySpan&lt;char&gt; r = maybe ? "x" : null;</c> → <c>(…) ?? ""</c>).
+    /// Unchanged for any other expression.
+    /// </summary>
+    private IrExpression WithEmptySpanForNull(ExpressionSyntax expression, IrExpression value)
+    {
+        var info = _semantic.GetTypeInfo(expression);
+
+        var viewsNullableValue =
+            info.ConvertedType is INamedTypeSymbol span
+            && SpanTypes.IsSpan(span)
+            && info.Type is IArrayTypeSymbol or { SpecialType: SpecialType.System_String }
+            && info.Nullability.FlowState == NullableFlowState.MaybeNull;
+
+        return viewsNullableValue
+            ? EmptyWhenNull(value, (INamedTypeSymbol)info.ConvertedType!)
+            : value;
+    }
+
+    /// <summary>
+    /// <paramref name="viewed"/>, a string or an array a span views, as the
+    /// empty span when the flow state says it may be <c>null</c>.
+    /// </summary>
+    private IrExpression ViewedValueOf(ExpressionSyntax viewed, INamedTypeSymbol span)
+    {
+        var value = Extract(viewed);
+
+        return _semantic.GetTypeInfo(viewed).Nullability.FlowState == NullableFlowState.MaybeNull
+            ? EmptyWhenNull(value, span)
+            : value;
+    }
+
+    private IrBinaryExpression EmptyWhenNull(IrExpression value, INamedTypeSymbol span) =>
+        new(value, IrBinaryOp.NullCoalescing, EmptySpanOf(span));
 
     /// <summary>
     /// <c>new Span&lt;T&gt;()</c> as the empty span, <c>new Span&lt;T&gt;(array)</c> /
@@ -254,7 +292,7 @@ public sealed partial class IrExpressionExtractor
             return EmptySpanOf(constructor.ContainingType);
 
         if (ViewsWholeArray(constructor) && creation.ArgumentList?.Arguments is [var array])
-            return Extract(array.Expression);
+            return ViewedValueOf(array.Expression, constructor.ContainingType);
 
         return ReportUnsupported(
             creation,

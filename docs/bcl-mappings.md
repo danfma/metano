@@ -425,12 +425,13 @@ which would be a copy that neither sees nor makes the writes to the array;
 `CopyTo`, `TryCopyTo`, `Clear` and `ToString()` of a non-char span; a
 `ReadOnlySpan<char>` over chars that are not a string (`ReadOnlySpan<char> s =
 chars;`, a `Span<char>`, a `stackalloc char[n]`, a cast, `new
-ReadOnlySpan<char>(chars)`); `==` / `!=` between two `ReadOnlySpan<char>` (they
-compare where the spans point); `AsSpan()` of a value that is neither an array nor a
+ReadOnlySpan<char>(chars)`); `==` / `!=` between two spans (they compare where
+the spans point and their length); `AsSpan()` of a value that is neither an array nor a
 string (`ArraySegment<T>`); and `foreach (ref var x in span)`. A BCL method
 with a `params` span (`string.Join(",", a, b)`) keeps its arguments one by one for
-its mapping. Divergence: a `null` array or string viewed as a span is an empty span
-in .NET and `null` in TypeScript.
+its mapping. A string or an array that may be `null` (nullable flow state) is the
+empty span when it is (`s ?? ""`), as in .NET; in a nullable-oblivious context it
+stays `null`.
 
 ### Immutable collections
 

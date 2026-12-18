@@ -300,16 +300,17 @@ public sealed record IrExtractionContext(
     public Func<IMethodSymbol, int, bool>? LowersByDeclarativeMapping { get; init; }
 
     /// <summary>
-    /// Whether the target lowers a call to a member of <c>Span&lt;T&gt;</c> /
-    /// <c>ReadOnlySpan&lt;T&gt;</c> with the given number of arguments through its
-    /// declarative mappings (spec 011 FR-059). A member it does not lower reports
-    /// <c>MS0001</c> and lowers to the throwing placeholder, so it never runs the
-    /// member of the same name on the viewed array. Narrower than
-    /// <see cref="LowersByDeclarativeMapping"/>: a target can answer it without
-    /// reporting its <c>System.MemoryExtensions</c> calls. <c>null</c>, the
-    /// default, lowers every member by name.
+    /// Whether the target lowers a call to a BCL member, called with the given
+    /// number of arguments, through its declarative mappings. Asked for the
+    /// members of <c>Span&lt;T&gt;</c> / <c>ReadOnlySpan&lt;T&gt;</c> and for the
+    /// <c>string</c> members a <c>ReadOnlySpan&lt;char&gt;</c> lowers to (spec 011
+    /// FR-059): a member it does not lower reports <c>MS0001</c> and lowers to the
+    /// throwing placeholder, so it never runs a member of the same name on the
+    /// viewed value. Narrower than <see cref="LowersByDeclarativeMapping"/>: a target
+    /// can answer it without reporting its <c>System.MemoryExtensions</c> calls.
+    /// <c>null</c>, the default, lowers every member by name.
     /// </summary>
-    public Func<IMethodSymbol, int, bool>? LowersSpanMember { get; init; }
+    public Func<IMethodSymbol, int, bool>? LowersMappedMember { get; init; }
 
     /// <summary>
     /// The port through which a target says that its own operators do not work on the

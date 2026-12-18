@@ -138,6 +138,91 @@ public class SpanTypeTests
     }
 
     /// <summary>
+    /// The call shapes whose <c>params</c> elements Roslyn binds through a
+    /// parenthesized or <c>unchecked</c> argument, that omit an optional parameter
+    /// before the <c>params</c> one, or that name their arguments in a construction,
+    /// a base initializer or a <c>: this(...)</c> chain.
+    /// </summary>
+    [Test]
+    public async Task ParamsSpan_BuildsTheValueInEveryCallShape()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile]
+            public class Box
+            {
+                public int N;
+
+                public Box(string tag, params ReadOnlySpan<int> xs) => N = xs.Length;
+
+                public Box(int a, int b) : this("t", a, b) { }
+            }
+
+            [Transpile]
+            public class Derived : Box
+            {
+                public Derived() : base(tag: "d") { }
+            }
+
+            [Transpile]
+            public static class Calls
+            {
+                public static int S(int a, params ReadOnlySpan<int> r) => a + r.Length;
+
+                public static int Opt(int a, int b = 10, params ReadOnlySpan<int> r) => a + b + r.Length;
+
+                public static object Run(int a, int b) =>
+                    (S((a), b), S(unchecked(a + b)), Opt(1), new Box(tag: "y").N, new Box("z").N);
+            }
+            """
+        );
+
+        await Assert
+            .That(files["calls.ts"])
+            .Contains(
+                "Calls.s(a, [b]), Calls.s((a + b) | 0, []), Calls.opt(1, undefined, []), "
+                    + "Box.fromTagXs(\"y\", []).n, Box.fromTagXs(\"z\", []).n"
+            );
+
+        await Assert.That(files["box.ts"]).Contains("const __chain0Arg1 = [a, b];");
+        await Assert.That(files["derived.ts"]).Contains("super(Box.byBoxTagXs, \"d\", []);");
+    }
+
+    /// <summary>
+    /// C# views a <c>null</c> string or array as the empty span: a value the
+    /// nullable flow state says may be <c>null</c> falls back to it.
+    /// </summary>
+    [Test]
+    public async Task NullViewedValue_IsTheEmptySpan()
+    {
+        var files = TranspileHelper.Transpile(
+            "#nullable enable\n"
+                + Members(
+                    """
+                        public static string Run(bool c, string? s, int k)
+                        {
+                            ReadOnlySpan<char> r = c ? "x" : null;
+                            ReadOnlySpan<char> q = s;
+                            ReadOnlySpan<int> w = k switch { 0 => default, _ => new[] { 1 } };
+
+                            return r.ToString() + q.ToString() + w.Length + s.AsSpan().Length;
+                        }
+                    """
+                )
+        );
+
+        var output = files["spans.ts"];
+
+        await Assert.That(output).Contains("const r = (c ? \"x\" : null) ?? \"\";");
+        await Assert.That(output).Contains("const q = s ?? \"\";");
+        await Assert.That(output).Contains("const w = (k === 0 ? null : [1]) ?? [] as number[];");
+        await Assert.That(output).Contains("(s ?? \"\").length");
+    }
+
+    /// <summary>
     /// A collection initializer calls <c>Add</c> with the value the call site
     /// builds, as a call does.
     /// </summary>
@@ -300,6 +385,7 @@ public class SpanTypeTests
     [Arguments("ReadOnlySpan<char> s = stackalloc char[2];", "'stackalloc char[2]' views chars")]
     [Arguments("var s = new ReadOnlySpan<char>(chars);", "'new ReadOnlySpan<char>(chars)'")]
     [Arguments("var same = text.AsSpan() == text.AsSpan();", "'text.AsSpan() == text.AsSpan()'")]
+    [Arguments("Span<int> s = array; var empty = s == default;", "'s == default'")]
     [Arguments("var found = text.AsSpan().StartsWith(chars);", "'MemoryExtensions.StartsWith'")]
     [Arguments("Span<int> s = array; foreach (ref var x in s) x++;", "'foreach (ref var x in …)'")]
     [Arguments(

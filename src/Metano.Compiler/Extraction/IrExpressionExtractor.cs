@@ -347,11 +347,13 @@ public sealed partial class IrExpressionExtractor
             ?? InterpolatedStringHandlerOf(expression)
             ?? ExtractUnbound(expression);
 
-        var collectionValue = _context.KeepsNativeCollections
-            ? value
-            : WithArrayToCollectionConversion(expression, value);
+        var viewedValue = WithEmptySpanForNull(expression, value);
 
-        return WithImplicitUserConversion(expression, value)
+        var collectionValue = _context.KeepsNativeCollections
+            ? viewedValue
+            : WithArrayToCollectionConversion(expression, viewedValue);
+
+        return WithImplicitUserConversion(expression, viewedValue)
             ?? WithTemporalConversion(expression, value)
             ?? WithBoxingConversion(
                 expression,
@@ -3735,11 +3737,17 @@ public sealed partial class IrExpressionExtractor
     /// plus, for each <c>[CallerArgumentExpression]</c> parameter of the
     /// chained constructor the call omits, its caller text as an argument
     /// named after the parameter (the chain binds the target's parameters
-    /// itself, named ones by name, FR-052).
+    /// itself, named ones by name, FR-052). A <c>params</c> span or collection of
+    /// the chained constructor is built here (<see cref="BuildParamsValue"/>); a
+    /// <c>params</c> array keeps its elements one by one for the chain
+    /// (<see cref="ExpandedParamsArgumentsOf"/>).
     /// </summary>
     internal List<IrArgument> ExtractChainArguments(ConstructorInitializerSyntax thisCall)
     {
-        var args = ExtractInitializerArguments(thisCall.ArgumentList, callee: null);
+        var args = ExtractInitializerArguments(
+            thisCall.ArgumentList,
+            ChainTargetBuildingParams(thisCall)
+        );
         var boundArguments = BoundArgumentsOf(_semantic.GetOperation(thisCall)) ?? [];
 
         var callerTexts = boundArguments
@@ -3755,6 +3763,17 @@ public sealed partial class IrExpressionExtractor
 
         return [.. args, .. callerTexts];
     }
+
+    /// <summary>
+    /// The constructor a <c>: this(...)</c> chain calls when the call site builds
+    /// its <c>params</c> value (<see cref="BuildsParamsAtCallSite"/>); <c>null</c>
+    /// otherwise.
+    /// </summary>
+    private IMethodSymbol? ChainTargetBuildingParams(ConstructorInitializerSyntax thisCall) =>
+        _semantic.GetSymbolInfo(thisCall).Symbol is IMethodSymbol target
+        && BuildsParamsAtCallSite(target)
+            ? target
+            : null;
 
     /// <summary>
     /// Whether filling the omitted parameters up to the last capturing one
@@ -5612,11 +5631,8 @@ public sealed partial class IrExpressionExtractor
         IMethodSymbol? ctorSymbol
     )
     {
-        if (argumentList is null)
-            return [];
-
-        var args = argumentList.Arguments.Select(ExtractArgument).ToList();
-        ApplyParamsSpread(args, ctorSymbol, argumentList.Arguments);
+        var args = argumentList?.Arguments.Select(ExtractArgument).ToList() ?? [];
+        ApplyParamsSpread(args, ctorSymbol, argumentList?.Arguments ?? default);
 
         return args;
     }

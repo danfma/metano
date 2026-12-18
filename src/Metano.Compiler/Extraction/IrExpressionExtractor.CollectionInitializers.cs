@@ -238,9 +238,13 @@ public sealed partial class IrExpressionExtractor
     /// <c>HashSet</c> construction or the string of a <c>params
     /// ReadOnlySpan&lt;char&gt;</c>, in the place of the first element; the normal
     /// form (<c>F(xs)</c>) passes the value unchanged, with no array spread. An
-    /// omitted value is appended to a positional call; a call that names its
-    /// arguments gets it from <see cref="WithOmittedParamsCollection"/>, after every
-    /// argument it evaluates.
+    /// omitted value follows the arguments a positional call passes, after the
+    /// defaults of the optional parameters it omits before it
+    /// (<see cref="OmittedDefault"/>); a construction or a constructor initializer
+    /// that names its arguments gets it named, placed by the normalization that
+    /// follows, and an invocation that names them gets it from
+    /// <see cref="WithOmittedParamsCollection"/>, after every argument it
+    /// evaluates.
     /// </summary>
     private void BuildParamsValue(
         List<IrArgument> args,
@@ -248,17 +252,20 @@ public sealed partial class IrExpressionExtractor
         SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
     )
     {
-        var parameter = symbol.Parameters[^1];
-
         if (ParamsElementPositionsOf(syntaxArgs, symbol) is not { } positions)
             return;
 
-        if (positions.Count == 0 && syntaxArgs.Any(argument => argument.NameColon is not null))
-            return;
+        if (positions.Count == 0)
+        {
+            AppendOmittedParamsValue(args, symbol, syntaxArgs);
 
+            return;
+        }
+
+        var parameter = symbol.Parameters[^1];
         var elements = positions.Select(position => args[position].Value).ToList();
-        var slot = positions.Count == 0 ? args.Count : positions[0];
-        var name = positions.Count == 0 ? null : args[slot].Name;
+        var slot = positions[0];
+        var name = args[slot].Name;
 
         foreach (var position in positions.OrderDescending())
             args.RemoveAt(position);
@@ -267,11 +274,40 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
+    /// The empty value of an omitted <c>params</c> parameter, appended to
+    /// <paramref name="args"/> (see <see cref="BuildParamsValue"/>).
+    /// </summary>
+    private void AppendOmittedParamsValue(
+        List<IrArgument> args,
+        IMethodSymbol symbol,
+        SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
+    )
+    {
+        var parameter = symbol.Parameters[^1];
+        var value = ParamsCollectionOf(parameter, []);
+
+        if (!syntaxArgs.Any(argument => argument.NameColon is not null))
+        {
+            var omitted = symbol.Parameters.Skip(args.Count).SkipLast(1);
+
+            args.AddRange(omitted.Select(optional => OmittedDefault(symbol, optional)));
+            args.Add(new IrArgument(value));
+
+            return;
+        }
+
+        if (syntaxArgs.First().Parent?.Parent is not InvocationExpressionSyntax)
+            args.Add(new IrArgument(value, parameter.Name));
+    }
+
+    /// <summary>
     /// The positions, among <paramref name="syntaxArgs"/>, of the elements a call
     /// passes to the <c>params</c> parameter of <paramref name="symbol"/> in the
     /// expanded form (none when it omits them); <c>null</c> in the normal form,
-    /// where one argument passes the value itself. Without a bound operation, the
-    /// positional arguments from the <c>params</c> parameter's position.
+    /// where one argument passes the value itself. An element is found by the
+    /// argument that contains it (Roslyn's element syntax drops parentheses and
+    /// <c>checked</c>); without a bound operation, or when an element is not
+    /// found, the positional arguments from the <c>params</c> parameter's position.
     /// </summary>
     private List<int>? ParamsElementPositionsOf(
         SeparatedSyntaxList<ArgumentSyntax> syntaxArgs,
@@ -279,23 +315,21 @@ public sealed partial class IrExpressionExtractor
     )
     {
         var first = symbol.Parameters.Length - 1;
+        List<int> positional = [.. Enumerable.Range(first, Math.Max(0, syntaxArgs.Count - first))];
 
         if (ParamsArgumentOf(syntaxArgs, symbol) is not { } bound)
-            return [.. Enumerable.Range(first, Math.Max(0, syntaxArgs.Count - first))];
+            return positional;
 
         if (bound.ArgumentKind is not ArgumentKind.ParamCollection)
             return null;
 
-        var elements = (ParamsCollectionElementsOf(bound) ?? [])
-            .Select(element => ElementSyntaxOf(element))
-            .ToHashSet();
+        var positions = (ParamsCollectionElementsOf(bound) ?? [])
+            .Select(element =>
+                syntaxArgs.IndexOf(argument => argument.Span.Contains(element.Syntax.Span))
+            )
+            .ToList();
 
-        return
-        [
-            .. Enumerable
-                .Range(0, syntaxArgs.Count)
-                .Where(position => elements.Contains(syntaxArgs[position].Expression)),
-        ];
+        return positions.Contains(-1) ? positional : positions;
     }
 
     /// <summary>

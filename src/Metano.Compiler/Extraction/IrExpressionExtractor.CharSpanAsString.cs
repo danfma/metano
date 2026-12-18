@@ -135,18 +135,25 @@ public sealed partial class IrExpressionExtractor
                 ]
             };
 
-    private IrCallExpression StringMemberCall(
+    /// <summary>
+    /// The call of the instance <c>string</c> method <paramref name="name"/> that a
+    /// member of a char span (<paramref name="source"/>) mirrors, when the target
+    /// lowers it (<see cref="IrExtractionContext.LowersMappedMember"/>); reported
+    /// otherwise, so the member never runs by name on the string.
+    /// </summary>
+    private IrExpression MirroredMemberCall(
         ExpressionSyntax receiver,
         string name,
         InvocationExpressionSyntax call,
         IMethodSymbol source
-    ) =>
-        StringMemberCall(
-            receiver,
-            StringMethod(name, call.ArgumentList.Arguments.Count),
-            call,
-            source
-        );
+    )
+    {
+        var mirrored = StringMethod(name, call.ArgumentList.Arguments.Count);
+
+        return LowersMappedMember(mirrored, call.ArgumentList.Arguments.Count)
+            ? StringMemberCall(receiver, mirrored, call, source)
+            : ReportUnloweredSpanMember(call, source);
+    }
 
     /// <summary>
     /// The call of the instance <c>string</c> method <paramref name="method"/> on
@@ -174,14 +181,22 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// <c>new string(chars)</c> over the array a <c>Span&lt;char&gt;</c> views: the
-    /// string of its chars, a copy as in .NET.
+    /// string of its chars, a copy as in .NET; reported when the target does not
+    /// lower that constructor.
     /// </summary>
-    private IrNewExpression StringOfCharArray(ExpressionSyntax chars)
+    private IrExpression StringOfCharArray(
+        InvocationExpressionSyntax call,
+        ExpressionSyntax chars,
+        IMethodSymbol toString
+    )
     {
         var constructor = StringType.InstanceConstructors.First(candidate =>
             candidate.Parameters
                 is [{ Type: IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Char } }]
         );
+
+        if (!LowersMappedMember(constructor, 1))
+            return ReportUnloweredSpanMember(call, toString);
 
         return new IrNewExpression(
             new IrPrimitiveTypeRef(IrPrimitive.String),

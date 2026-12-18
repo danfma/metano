@@ -65,7 +65,7 @@ public sealed class DartTransformer
         {
             EmitsConstructorSelectors = DartTypeShapes.EmitsNamedConstructors,
             KeepsCallEvaluationOrder = true,
-            LowersSpanMember = _mappings.HasDartMappingFor,
+            LowersMappedMember = _mappings.HasDartMappingFor,
         };
 
     public IReadOnlyList<MetanoDiagnostic> Diagnostics => _diagnostics;

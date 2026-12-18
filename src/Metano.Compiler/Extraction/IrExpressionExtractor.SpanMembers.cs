@@ -28,7 +28,7 @@ namespace Metano.Compiler.Extraction;
 ///   </item>
 ///   <item>
 ///     A member no mapping of the target lowers
-///     (<see cref="IrExtractionContext.LowersSpanMember"/>) reports <c>MS0001</c>
+///     (<see cref="IrExtractionContext.LowersMappedMember"/>) reports <c>MS0001</c>
 ///     and lowers to the throwing placeholder: emitted by name it would run the
 ///     array member of the same name, and <c>Slice</c> would return a copy where
 ///     C# returns a view that sees and makes the writes to the array.
@@ -58,7 +58,9 @@ public sealed partial class IrExpressionExtractor
         if (CharSpanMemberCallOf(call, access.Expression, symbol) is { } stringCall)
             return stringCall;
 
-        return LowersSpanMember(symbol, call) ? null : ReportUnloweredSpanMember(call, symbol);
+        return LowersSpanMember(symbol, call.ArgumentList.Arguments.Count)
+            ? null
+            : ReportUnloweredSpanMember(call, symbol);
     }
 
     private static bool IsAsSpanCall([NotNullWhen(true)] IMethodSymbol? method) =>
@@ -73,9 +75,16 @@ public sealed partial class IrExpressionExtractor
     /// than a <c>ReadOnlySpan&lt;char&gt;</c> (whose mappings address an array, not
     /// the string it is).
     /// </summary>
-    private bool LowersSpanMember(IMethodSymbol method, InvocationExpressionSyntax call) =>
+    private bool LowersSpanMember(IMethodSymbol method, int argumentCount) =>
         !SpanTypes.IsReadOnlyCharSpan(method.ContainingType)
-        && (_context.LowersSpanMember?.Invoke(method, call.ArgumentList.Arguments.Count) ?? true);
+        && LowersMappedMember(method, argumentCount);
+
+    /// <summary>
+    /// Whether the target lowers <paramref name="method"/> through its declarative
+    /// mappings (<see cref="IrExtractionContext.LowersMappedMember"/>).
+    /// </summary>
+    private bool LowersMappedMember(IMethodSymbol method, int argumentCount) =>
+        _context.LowersMappedMember?.Invoke(method, argumentCount) ?? true;
 
     /// <summary>
     /// <c>value.AsSpan(…)</c> on every target: over a whole array or string, the value
@@ -92,11 +101,13 @@ public sealed partial class IrExpressionExtractor
         var viewsWhole = call.ArgumentList.Arguments.Count == 0;
         var viewed = _semantic.GetTypeInfo(value).Type;
 
+        var span = (INamedTypeSymbol)asSpan.ReturnType;
+
         if (IsStringValued(viewed))
-            return viewsWhole ? Extract(value) : SubstringOf(call, value, asSpan);
+            return viewsWhole ? ViewedValueOf(value, span) : SubstringOf(call, value, asSpan);
 
         if (viewsWhole && viewed is IArrayTypeSymbol)
-            return Extract(value);
+            return ViewedValueOf(value, span);
 
         return ReportUnloweredSpanMember(call, asSpan);
     }
@@ -111,7 +122,7 @@ public sealed partial class IrExpressionExtractor
         IMethodSymbol slice
     ) =>
         TakesOnlyInts(slice)
-            ? StringMemberCall(text, nameof(string.Substring), call, slice)
+            ? MirroredMemberCall(text, nameof(string.Substring), call, slice)
             : ReportUnloweredSpanMember(call, slice);
 
     /// <summary>
@@ -125,7 +136,9 @@ public sealed partial class IrExpressionExtractor
     )
     {
         if (SpanTypes.IsWritableCharSpan(method.ContainingType))
-            return method.Name == nameof(ToString) ? StringOfCharArray(receiver) : null;
+            return method.Name == nameof(ToString)
+                ? StringOfCharArray(call, receiver, method)
+                : null;
 
         if (!SpanTypes.IsReadOnlyCharSpan(method.ContainingType))
             return null;
@@ -134,7 +147,7 @@ public sealed partial class IrExpressionExtractor
         {
             nameof(ToString) => Extract(receiver),
             nameof(ReadOnlySpan<int>.Slice) => SubstringOf(call, receiver, method),
-            nameof(ReadOnlySpan<int>.ToArray) => StringMemberCall(
+            nameof(ReadOnlySpan<int>.ToArray) => MirroredMemberCall(
                 receiver,
                 nameof(string.ToCharArray),
                 call,
