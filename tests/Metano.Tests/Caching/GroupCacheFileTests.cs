@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using Metano.Compiler.TypeScript.Caching;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Tests.Caching;
 
@@ -61,9 +63,9 @@ public class GroupCacheFileTests
                             [new CachedExport("Foo", CachedExportKind.TypeAlias)]
                         ),
                     ],
-                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    new Dictionary<string, PackageRequirement>(StringComparer.Ordinal)
                     {
-                        ["@acme/shared"] = "^1.2.3",
+                        ["@acme/shared"] = PackageRequirement.Declared("^1.2.3"),
                     }
                 )
                 {
@@ -85,11 +87,78 @@ public class GroupCacheFileTests
             .IsEqualTo(CachedExportKind.TypeAlias);
 
         await Assert
-            .That(roundTripped.Groups["g"].Dependencies["@acme/shared"])
+            .That(roundTripped.Groups["g"].Dependencies["@acme/shared"].WrittenVersion.Value)
             .IsEqualTo("^1.2.3");
 
         await Assert.That(roundTripped.Groups["g"].CheckedCasts).IsEquivalentTo(["Leaf"]);
     }
+
+    /// <summary>
+    /// The cache serializes the domain value objects, so their JSON shape is part of the
+    /// cache schema: changing it needs a new <see cref="GroupCacheFile.CurrentFormatVersion"/>.
+    /// </summary>
+    [Test]
+    public async Task Write_PinsTheShapeOfACachedRequirement()
+    {
+        var dir = MakeTempDir();
+        var requirement = PackageRequirement
+            .BuiltIn("^0.5.1")
+            .Merge(PackageRequirement.Declared("^1.2.3"))
+            .Merge(PackageRequirement.Declared("^2.0.0"));
+
+        CacheOf(requirement).Write(dir);
+
+        var written = JsonNode.Parse(
+            await File.ReadAllTextAsync(Path.Combine(dir, GroupCacheFile.FileName))
+        )!;
+        var cached = written["groups"]!["g"]!["dependencies"]!["@acme/shared"]!;
+
+        await Assert.That(written["formatVersion"]!.GetValue<int>()).IsEqualTo(10);
+        await Assert
+            .That(cached.ToJsonString())
+            .IsEqualTo("""{"declaredVersions":["^2.0.0","^1.2.3"],"builtInVersion":"^0.5.1"}""");
+    }
+
+    [Test]
+    public async Task TryRead_OrdersAndDeduplicatesDeclaredVersions()
+    {
+        var dir = MakeTempDir();
+
+        CacheOf(PackageRequirement.Declared("^1.2.3")).Write(dir);
+
+        var path = Path.Combine(dir, GroupCacheFile.FileName);
+        var edited = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+        edited["groups"]!["g"]!["dependencies"]!["@acme/shared"]!["declaredVersions"] =
+            new JsonArray("^1.2.3", "^2.0.0", "^1.2.3");
+        await File.WriteAllTextAsync(path, edited.ToJsonString());
+
+        var requirement = GroupCacheFile.TryRead(dir)!.Groups["g"].Dependencies["@acme/shared"];
+
+        await Assert
+            .That(string.Join(",", requirement.DeclaredVersions))
+            .IsEqualTo("^2.0.0,^1.2.3");
+        await Assert.That(requirement.WrittenVersion.Value).IsEqualTo("^2.0.0");
+    }
+
+    private static GroupCacheFile CacheOf(PackageRequirement requirement) =>
+        new(
+            FormatVersion: GroupCacheFile.CurrentFormatVersion,
+            ConfigurationFingerprint: "fp",
+            Groups: new Dictionary<string, GroupCacheEntry>(StringComparer.Ordinal)
+            {
+                ["g"] = new GroupCacheEntry(
+                    "closure-hash",
+                    [],
+                    new Dictionary<string, PackageRequirement>(StringComparer.Ordinal)
+                    {
+                        ["@acme/shared"] = requirement,
+                    }
+                )
+                {
+                    CheckedCasts = [],
+                },
+            }
+        );
 
     [Test]
     public async Task TryRead_RejectsEntryWithoutCheckedCasts()

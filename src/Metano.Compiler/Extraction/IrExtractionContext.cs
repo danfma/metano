@@ -292,6 +292,29 @@ public sealed record IrExtractionContext(
     public Func<IMethodSymbol, int, bool>? LowersByDeclarativeMapping { get; init; }
 
     /// <summary>
+    /// The port through which a target says that its own operators do not work on the
+    /// values of the Temporal-backed BCL types, so the extractor lowers their C# operators
+    /// to calls of the <c>op_</c> methods (#867). TypeScript sets it. <c>false</c>, the
+    /// default, keeps the native operators (Dart).
+    /// </summary>
+    public bool LowersTemporalOperators { get; init; }
+
+    /// <summary>
+    /// The port through which a target says that it cannot honor a user-defined operator
+    /// C# applies where the IR holds no call for it (see
+    /// <see cref="UnappliedOperatorSite"/>): it returns the diagnostic the extractor reports
+    /// at the site, or <c>null</c> when the operator does no harm there. TypeScript answers
+    /// for the operators of the Temporal-backed types. <c>null</c>, the default, reports
+    /// nothing (Dart).
+    /// </summary>
+    public Func<
+        IMethodSymbol,
+        UnappliedOperatorSite,
+        Location,
+        Diagnostics.MetanoDiagnostic?
+    >? UnappliedOperatorDiagnostic { get; init; }
+
+    /// <summary>
     /// The port through which a target says which format strings it honors
     /// (baseline FR-051, #323): its runtime's numeric formatters and the
     /// formats a BCL type prints as its clause-free text. <c>null</c>, the default,

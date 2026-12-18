@@ -367,7 +367,8 @@ Product requirements added after the migration (normative; each one is traced by
   printing it. Each backend either honors the clause with .NET invariant-culture parity or
   reports it. Legacy FR-014 (string interpolation) and #308 (the formatting policy) are
   the context.
-  1. *IR.* The core MUST carry the format string, the constant alignment and the value's
+  1. *IR.* The core MUST carry the format string, the constant alignment (any constant that
+     converts to `int`, a `short`, `byte` or `char` one included, #515) and the value's
      numeric kind (looking through `Nullable<T>`, not an enum) on the interpolation hole,
      target-agnostic. A hole with a clause carries its value unchanged (a `null` included);
      a hole without one keeps the null-safe concatenation operand. A format C# ignores is
@@ -543,7 +544,8 @@ Product requirements added after the migration (normative; each one is traced by
 - **FR-057** (LINQ set operators, #657): `Union`, `Intersect` and `Except` MUST lower to the
   pipe operators `union`, `intersect` and `except` of `metano-runtime/system/linq`, comparing
   elements by value as `HashSet` does and yielding distinct elements in .NET's order. The overloads
-  that take a comparer report MS0001 unless the comparer is `null`.
+  that take a comparer report MS0001 unless the comparer is `null` or
+  `EqualityComparer<T>.Default`.
 
 - **FR-058** (LINQ static call form, #619, #657): `Enumerable.X(xs, ...)` /
   `Queryable.X(xs, ...)` for a method that has a pipe operator MUST lower to the same pipe as
@@ -1576,7 +1578,7 @@ Product requirements added after the migration (normative; each one is traced by
      compound assignments). A `switch` statement's sections are not statement lists of their
      own: every `case` clause of a JS `switch` shares one scope, so the temporaries of a
      section go to the head of the list that encloses the `switch` statement, and sections
-     are not wrapped in blocks. A user local declared in one section and used in another is declared ahead of the switch statement (an uninitialized typed `let`, or the `const` with its initializer), in a block that encloses the declaration and the `switch`, and its declaration in the section becomes an assignment, so a later section that runs alone never meets it in the temporal dead zone (#755). This is the one rule for user locals shared by sections, for a `switch` on constants and a `switch (true)` alike.
+     are not wrapped in blocks. A user local declared in one section and used in another — in its body, or in a case label (`case Limit:`, `case > Limit:`, a `when` clause), which runs before the declaring section does — is declared ahead of the switch statement (an uninitialized typed `let`, or the `const` with its initializer), in a block that encloses the declaration and the `switch`, and its declaration in the section becomes an assignment, so a later section that runs alone never meets it in the temporal dead zone (#755, #783). A deconstruction (`var (a, (b, c)) = e;`, `var (x, y) = point;`) and an `out` call declare several locals at once: when one of them is shared, all of them are declared ahead and the statement stores into them (`[a, [b, c]] = e;`, `({ x, y } = point);`). This is the one rule for user locals shared by sections, for a `switch` on constants and a `switch (true)` alike.
      Each arm designator the arm reads becomes its own typed `let` named after it with a `$`
      prefix (`Circle c` → `let $c: Circle;`), assigned by the arm's test right after the check
      that narrows the subject (`$s instanceof Circle && ($c = $s, guard)`), and every read or
@@ -1856,7 +1858,7 @@ Product requirements added after the migration (normative; each one is traced by
   statement's span on the IR (`IrStatement.Span`, not part of its equality) and a target that
   renders the IR later reports at the statement it is rendering. The rule lives at the
   placeholder emission points, in one place (`Extraction/DroppedCodeDiagnostics.cs`, with the
-  target's `DroppedCodePolicy`): a statement no target models (core, at the statement: `lock`,
+  target's `DroppedCodePolicy`): a statement no target models (core, at the statement:
   `goto` / `goto case` / `goto default`, …), a `using` declaration (`using var x = r;`, whose
   `Dispose` would never run), a positional pattern element no member answers (core), a node the
   TypeScript bridge has no lowering for (statement and expression fallbacks), and each Dart
@@ -2341,8 +2343,31 @@ Product requirements added after the migration (normative; each one is traced by
   DateTimeOffset overload remains diagnosed because ZonedDateTime equality includes
   its zone. Unmapped CompareTo and culture-sensitive parameterless date/time ToString
   remain diagnosed; the mapped TimeSpan ToString does not warn.
-  `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
-  named methods, not arithmetic operators or the existing DateTimeKind limitation.
+  `TimeOnly` overloads with `out wrappedDays` remain unsupported. The existing DateTimeKind
+  limitation is unchanged.
+
+  The operators of these five types MUST lower like their named members (#867): `+` / `-`
+  with a `TimeSpan`, `DateTime` / `DateTimeOffset` / `TimeOnly` subtraction (`TimeOnly`
+  wraps across midnight), `TimeSpan` `+`, `-`, unary `-`, `*` by a `double` on either side,
+  `/` by a `double` or a `TimeSpan`, and `==` / `!=` (null-safe when lifted;
+  `DateTimeOffset` compares instants; tuple `==` / `!=` uses them per element). Compound
+  assignments MUST store the operator's result. Relational operators use
+  `Temporal.X.compare`. An operator without a mapping, such as the `DateTime` to
+  `DateTimeOffset` conversion (it depends on the local time zone), MUST report MS0076 and
+  MUST NOT emit JavaScript arithmetic or reference equality. That includes the conversions C#
+  applies to a `??` operand or a `foreach` element, and to the elements of a tuple
+  conversion, a deconstruction or a spread, which the targets leave unconverted. A
+  `[Queryable]` expression tree keeps
+  operators as tokens, which its evaluator applies as JavaScript's, so each Temporal operator
+  of a captured body MUST report MS0076. Dart is unchanged.
+  MS0076 and the neighboring MS0001 reports for unmapped static and runtime-collection
+  members MUST carry the source location of each use (#867).
+
+  A `DateTimeOffset` calendar or tick addition on a `ZonedDateTime` in a named zone (only
+  reachable through interop) MUST keep the offset, as .NET does, by converting to the
+  fixed-offset zone of the value's current offset; an offset with seconds (local mean time)
+  has no such zone and keeps the named one.
+
   Offset tick/unit arithmetic MUST use elapsed time across DST; `UtcNow` MUST use
   the UTC zone. Instant subtraction/range checks MUST recognize Temporal values by
   shape, not by constructor identity from one polyfill copy. AddDays/AddHours limits
@@ -2357,6 +2382,10 @@ Product requirements added after the migration (normative; each one is traced by
   in `dependencies` has the writer's shape and may be refreshed when its version is
   lower than the runtime's version (W17-11). Equal or higher ranges MUST NOT be downgraded.
   Pins/custom ranges and declarations in other sections MUST NOT be replaced or duplicated.
+  A version declared in C# (`[ExportFromBcl]`, `[Import]`, `[EmitPackage]`) for any package
+  MUST win over the version the transpiler requires by itself; disagreeing declared versions
+  MUST write the highest one and report MS0007. The result MUST NOT depend on the order in
+  which parallel groups record (#867).
 
 - **FR-118** (comments of empty blocks, #815, TypeScript): A C# `{ }` block that extracts to no
   statement MUST keep its comments inside the emitted block, in source order: an empty `try`,
@@ -2421,6 +2450,50 @@ Product requirements added after the migration (normative; each one is traced by
     `IAsyncEnumerable<T>`.
   - Tests: `tests/Metano.Tests/AsyncIteratorTranspileTests.cs`,
     `tests/Metano.Tests/AsyncEnumerationTests.cs`, conformance `AsyncStreamProbes`.
+
+- **FR-121** (`Task.Delay`, #783, TypeScript): `Task.Delay(int)` and `Task.Delay(TimeSpan)`
+  MUST lower to the runtime delay (`taskDelay`, `taskDelayTimeSpan` of `metano-runtime`), and
+  `Timeout.Infinite` / `Timeout.InfiniteTimeSpan` to `-1` / the `TimeSpan` of -1 ms. The delay
+  MUST accept and reject what .NET does, throwing at the call: `ArgumentOutOfRangeException`
+  for an `int` below -1 (`millisecondsDelay`), and for a `TimeSpan` whose whole milliseconds,
+  truncated toward zero, are below -1 or above 4294967294, the longest .NET timer (`delay`).
+  -1 MUST return a promise that never settles and 0 a settled one; a delay longer than one
+  `setTimeout` holds MUST run as consecutive timers. The overloads that take a
+  `CancellationToken` or a `TimeProvider` stay unmapped and report `MS0001` (FR-120). Not
+  covered: `Task.Delay` passed as a method group, which, like any mapped BCL method group,
+  is emitted by name.
+  - Tests: `tests/Metano.Tests/TaskDelayTests.cs`, runtime `test/system/task-delay.test.ts`.
+
+- **FR-122** (`lock` statements, #783): A `lock` statement MUST lower to the check C# runs on
+  its gate followed by its body, on every target: the generated code runs on a single thread,
+  and C# rejects `await` inside a `lock` body, so no lock is taken. The gate MUST be evaluated
+  once, and a `null` one MUST throw what .NET throws: `ArgumentNullException` with no
+  parameter name (`Monitor.Enter`), or `NullReferenceException` for a
+  `System.Threading.Lock`, declared nullable (`Lock?`) or not; a `this` or
+  `typeof` gate, never `null`, is not checked. A variable the gate declares (`out var`) stays
+  in scope after the statement, as in C#. Each statement reports the note `MS0077`.
+  On TypeScript `System.Threading.Lock` MUST lower to the runtime's `Lock` class, so type
+  tests, overload dispatch and `GetType().Name` tell it apart from any other object; its
+  members (`Enter`, `TryEnter`, `Exit`, `EnterScope`, `IsHeldByCurrentThread`) report
+  `MS0001`. Dart checks the gate with `ArgumentError.checkNotNull` and, having no runtime
+  library to declare the class in, lowers `Lock` as `Object`: a type test against it
+  matches any object there.
+  - Tests: `tests/Metano.Tests/LockStatementTests.cs`.
+
+- **FR-123** (nested enums, #783, TypeScript): An enum nested in a type MUST be declared
+  before the code that reads it while the module loads, whatever its container lowers to.
+  Nested in a type emitted as a class, it MUST be declared at module level
+  (`Owner$Inner`) and exposed as `Owner.Inner`, even when a sibling keeps the other nested
+  types in the companion namespace, and the guards of a `[GenerateGuard]` one stay reachable
+  as `Owner.isInner` / `Owner.assertInner` — except under a closed type lowered to a union
+  (spec 010 FR-C5), whose `const` cannot merge with the namespace that holds them, so they
+  report `MS0001` and the enum is emitted without them. Nested in any other container (a
+  module-shaped static class, a `[PlainObject]`), it MUST be declared in a companion
+  namespace ahead of the container's declarations, unless a function of the container's name
+  precludes it (TS2434). A `[Branded]` / `[InlineWrapper]` container is the exception: its
+  `const` companion cannot merge with the namespace of a nested enum, class or struct, so
+  each reports `MS0001`.
+  - Tests: `tests/Metano.Tests/NestedEnumLoadOrderTests.cs`.
 
 ### Key Entities
 

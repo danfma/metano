@@ -254,6 +254,20 @@ using Metano.Annotations;
     WhenParameterTypes = [typeof(long), typeof(long), typeof(long)]
 )]
 [assembly: MapMethod(
+    typeof(IntPtr),
+    nameof(IntPtr.Clamp),
+    JsTemplate = "clampInt64($0, $1, $2)",
+    RuntimeImports = "clampInt64",
+    WhenParameterTypes = [typeof(IntPtr), typeof(IntPtr), typeof(IntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(UIntPtr),
+    nameof(UIntPtr.Clamp),
+    JsTemplate = "clampUInt64($0, $1, $2)",
+    RuntimeImports = "clampUInt64",
+    WhenParameterTypes = [typeof(UIntPtr), typeof(UIntPtr), typeof(UIntPtr)]
+)]
+[assembly: MapMethod(
     typeof(long),
     nameof(long.DivRem),
     JsTemplate = "divRemInt64($0, $1)",
@@ -307,15 +321,23 @@ using Metano.Annotations;
 )]
 
 // `Math.Clamp` (#750): JavaScript has no `Math.clamp`. The `long` / `ulong` / `nint` / `nuint`
-// overloads are mapped above; `decimal` keeps its `Decimal`, and every other overload is a
-// `number`. Both throw .NET's `ArgumentException` when `min > max`. Keep the unfiltered
-// fallback last: the first declaration whose filter matches wins.
+// overloads are mapped above; `decimal` keeps its `Decimal`, `float` prints its bounds as a
+// `float`, and every other overload is a `number`. All throw .NET's `ArgumentException` when
+// `min > max`. Keep the unfiltered fallback last: the first declaration whose filter matches
+// wins.
 [assembly: MapMethod(
     typeof(Math),
     nameof(Math.Clamp),
     JsTemplate = "clampDecimal($0, $1, $2)",
     RuntimeImports = "clampDecimal",
     WhenParameterTypes = [typeof(decimal), typeof(decimal), typeof(decimal)]
+)]
+[assembly: MapMethod(
+    typeof(Math),
+    nameof(Math.Clamp),
+    JsTemplate = "clampSingle($0, $1, $2)",
+    RuntimeImports = "clampSingle",
+    WhenParameterTypes = [typeof(float), typeof(float), typeof(float)]
 )]
 [assembly: MapMethod(
     typeof(Math),
@@ -366,8 +388,8 @@ using Metano.Annotations;
 [assembly: MapMethod(
     typeof(float),
     nameof(float.Clamp),
-    JsTemplate = "clampNumber($0, $1, $2)",
-    RuntimeImports = "clampNumber"
+    JsTemplate = "clampSingle($0, $1, $2)",
+    RuntimeImports = "clampSingle"
 )]
 [assembly: MapMethod(
     typeof(double),

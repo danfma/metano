@@ -22,7 +22,12 @@ namespace Metano.Compiler.TypeScript.Transformation;
 /// nested types of its own, and none that emits module functions beside its
 /// declaration (a guard, the helpers of a <c>[PlainObject]</c>, a module-shaped
 /// static class, a branded companion, a JSX component). Any other container keeps the
-/// companion namespace of its nested types.
+/// companion namespace of its nested types — except its enums, which a container
+/// emitted as a class hoists on its own (#783): its static initializers read them
+/// while the class is defined, before the namespace that follows it exists. The guards
+/// of such an enum stay in that namespace (<see cref="GuardsStayWithOwner"/>): no load
+/// time code reads them. The enums of the other containers lead their
+/// <see cref="CompanionNamespace"/>.
 /// </para>
 /// </summary>
 internal sealed class NestedTypeHoisting(
@@ -64,12 +69,43 @@ internal sealed class NestedTypeHoisting(
 
     /// <summary>
     /// True when <paramref name="type"/> is a nested type declared at module level:
-    /// a <c>private</c> one, or one its container hoists.
+    /// a <c>private</c> one, one its container hoists, or an enum of a container
+    /// emitted as a class.
     /// </summary>
     public bool IsModuleLevel(INamedTypeSymbol type) =>
         type.ContainingType is { } container
         && Emits(type)
-        && (SymbolHelper.IsContainerPrivateNestedType(type) || HoistsNestedTypesOf(container));
+        && (
+            SymbolHelper.IsContainerPrivateNestedType(type)
+            || HoistsNestedTypesOf(container)
+            || IsEnumHoistedAlone(type, container)
+        );
+
+    /// <summary>
+    /// True when the nested <paramref name="type"/> cannot be emitted: its container is
+    /// a primitive-backed <c>[Branded]</c> type, which lowers to a type alias and a
+    /// <c>const</c> companion, and the namespace <paramref name="type"/> would join
+    /// holds a value (<see cref="DeclaresNamespaceValue"/>), which cannot merge with
+    /// that <c>const</c> (TS2451). A module-level type joins no namespace.
+    /// </summary>
+    public bool CollidesWithCompanionConst(INamedTypeSymbol type) =>
+        type.ContainingType is { } container
+        && TsCompanionPlan.AppliesTo(container)
+        && !IsModuleLevel(type)
+        && DeclaresNamespaceValue(type);
+
+    /// <summary>
+    /// Whether <paramref name="type"/>, or a type nested in it at any depth, puts a
+    /// value in the companion namespace: an enum, a class or a struct does, while an
+    /// interface, a delegate and a <c>[PlainObject]</c> declare types only.
+    /// </summary>
+    private bool DeclaresNamespaceValue(INamedTypeSymbol type) =>
+        (
+            type.TypeKind is TypeKind.Enum or TypeKind.Class or TypeKind.Struct
+            && !SymbolHelper.HasPlainObject(type)
+        )
+        || EmittedNestedTypes(type)
+            .Any(nested => !IsModuleLevel(nested) && DeclaresNamespaceValue(nested));
 
     /// <summary>
     /// True when other modules reach the module-level <paramref name="type"/> through
@@ -122,6 +158,25 @@ internal sealed class NestedTypeHoisting(
                             : []
                     )
             );
+
+    /// <summary>
+    /// Whether the guards of the nested <paramref name="type"/> are members of its
+    /// owner's <see cref="CompanionNamespace"/> while the type itself is declared at
+    /// module level: an exposed <c>[GenerateGuard]</c> enum, whose <c>Owner.isInner</c>
+    /// and <c>Owner.assertInner</c> no static getter can stand for (TS2775).
+    /// </summary>
+    public bool GuardsStayWithOwner(INamedTypeSymbol type) =>
+        type is { TypeKind: TypeKind.Enum, ContainingType: not null }
+        && SymbolHelper.HasGenerateGuard(type)
+        && IsModuleLevel(type)
+        && IsExposed(type);
+
+    /// <summary>
+    /// Whether the enum <paramref name="type"/> moves to module level whatever its
+    /// siblings do: any enum of a container emitted as a class.
+    /// </summary>
+    private bool IsEnumHoistedAlone(INamedTypeSymbol type, INamedTypeSymbol container) =>
+        type.TypeKind == TypeKind.Enum && EmitsAsClass(container);
 
     private bool Decide(INamedTypeSymbol container) =>
         EmitsAsClass(container)

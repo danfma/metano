@@ -9,6 +9,7 @@
  * digit count and a {@link MidpointRounding} mode.
  */
 
+import { formatSingle } from "./double-format.ts";
 import { ArgumentException } from "./exceptions/argument-exception.ts";
 import { ArgumentOutOfRangeException } from "./exceptions/argument-out-of-range-exception.ts";
 import { OverflowException } from "./exceptions/overflow-exception.ts";
@@ -201,8 +202,17 @@ export function absInt32(value: number): number {
   return Math.abs(value);
 }
 
+/** `value` held between bounds the caller has already validated; `NaN` stays `NaN`. */
+function clampWithin(value: number, min: number, max: number): number {
+  if (value < min) {
+    return min;
+  }
+
+  return value > max ? max : value;
+}
+
 /**
- * `Math.Clamp(value, min, max)` for the `int`, `short`, `byte`, `float`, `double` (and the
+ * `Math.Clamp(value, min, max)` for the `int`, `short`, `byte`, `double` (and the
  * other `number`-backed) overloads (#750); JavaScript has no `Math.clamp`. A `NaN` `value`
  * stays `NaN`, as in .NET.
  *
@@ -213,11 +223,25 @@ export function clampNumber(value: number, min: number, max: number): number {
     throwMinGreaterThanMax(min, max);
   }
 
-  if (value < min) {
-    return min;
+  return clampWithin(value, min, max);
+}
+
+/**
+ * `Math.Clamp(float, float, float)` and `float.Clamp` (#771): {@link clampNumber} with the
+ * bounds rounded to the `float` values C# holds, which the check, the result and the
+ * exception message use (`'0.1'`, not the `'0.10000000149011612'` of the `number`).
+ *
+ * @throws ArgumentException, with .NET's message, when `min` is greater than `max`.
+ */
+export function clampSingle(value: number, min: number, max: number): number {
+  const low = Math.fround(min);
+  const high = Math.fround(max);
+
+  if (low > high) {
+    throwMinGreaterThanMax(formatSingle(low), formatSingle(high));
   }
 
-  return value > max ? max : value;
+  return clampWithin(value, low, high);
 }
 
 /** Structural view of a `decimal.js` `Decimal`, the only operations {@link clampDecimal} uses. */

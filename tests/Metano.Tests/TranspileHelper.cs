@@ -25,6 +25,16 @@ namespace Metano.Tests;
 /// </summary>
 public static class TranspileHelper
 {
+    /// <summary>The <c>using</c> directives every compiled source starts with, one per line.</summary>
+    private const string Prelude = """
+        using System;
+        using System.Threading.Tasks;
+        using Metano.Annotations;
+        """;
+
+    /// <summary>The lines the compiled source has before the given one.</summary>
+    internal static int PreludeLineCount { get; } = Prelude.Split('\n').Length;
+
     /// <summary>
     /// Shared base set of metadata references — the runtime BCL (everything under the
     /// current runtime directory) plus Metano.Annotations. Built exactly once per
@@ -101,11 +111,10 @@ public static class TranspileHelper
     private static SyntaxTree ParseSource(string csharpSource)
     {
         var source = $"""
-            using System;
-            using System.Threading.Tasks;
-            using Metano.Annotations;
+            {Prelude}
             {csharpSource}
             """;
+
         return CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview));
     }
 

@@ -487,7 +487,29 @@ public class ExternalAmbientTranspileTests
         var output = result["nested.ts"];
         await Assert.That(output).Contains("return a === b;");
         await Assert.That(output).Contains("return r.default;");
+        await Assert.That(output).Contains("return undefined;");
         await Assert.That(output).DoesNotContain("new Window.Sx()");
+    }
+
+    [Test]
+    public async Task DefaultOfStructNestedInReferencedExternal_EmitsUndefinedAndReportsMs0001()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            AmbientLibrary,
+            NestedConsumer
+        );
+
+        var output = files["nested.ts"];
+        await Assert.That(output).Contains("  zero(): Window.Sx {\n    return undefined;");
+        await Assert.That(output).Contains("  zeroExt(): ExtSx {\n    return undefined;");
+
+        var unsupported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert.That(unsupported).Contains(m => m.Contains("'default(DomLib.Dom.Window.Sx)'"));
+        await Assert.That(unsupported).Contains(m => m.Contains("'default(DomLib.Dom.ExtSx)'"));
     }
 
     [Test]
@@ -524,5 +546,702 @@ public class ExternalAmbientTranspileTests
 
         await Assert.That(result["derived.ts"]).Contains("super(1);");
         await Assert.That(result["user.ts"]).Contains("return new Outer.Inner(1);");
+    }
+
+    [Test]
+    public async Task OutArgumentOnReferencedNestedExternalType_ReportsMs0001()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("dom-lib")]
+
+            namespace DomLib.Dom;
+
+            [External]
+            public abstract class Window
+            {
+                public class Storage
+                {
+                    public bool TryGet(string key, out int value)
+                    {
+                        value = 0;
+                        return false;
+                    }
+                }
+            }
+            """,
+            """
+            using DomLib.Dom;
+
+            [Transpile]
+            public class Reader
+            {
+                public int Read(Window.Storage storage)
+                {
+                    if (storage.TryGet("k", out var value))
+                        return value;
+                    return -1;
+                }
+            }
+            """
+        );
+
+        var messages = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(messages)
+            .Contains(m =>
+                m.Contains(
+                    "'DomLib.Dom.Window.Storage.TryGet' takes 'out' arguments but has no declarative mapping"
+                )
+            );
+        await Assert.That(files["reader.ts"]).Contains("storage.tryGet(\"k\")");
+    }
+
+    [Test]
+    public async Task OutArgumentAndDeconstructOnLocalNestedExternalType_ReportMs0001()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Outer
+            {
+                public class Inner
+                {
+                    public bool TryGet(string key, out int value)
+                    {
+                        value = 0;
+                        return false;
+                    }
+
+                    public void Deconstruct(out int a, out int b)
+                    {
+                        a = 0;
+                        b = 0;
+                    }
+                }
+            }
+
+            public class Reader
+            {
+                public int Read(Outer.Inner inner) => inner.TryGet("k", out var v) ? v : -1;
+
+                public int Split(Outer.Inner inner)
+                {
+                    var (x, y) = inner;
+                    return x + y;
+                }
+            }
+            """
+        );
+
+        var messages = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(messages)
+            .Contains(m =>
+                m.Contains(
+                    "'Outer.Inner.TryGet' takes 'out' arguments but has no declarative mapping"
+                )
+            );
+        await Assert
+            .That(messages)
+            .Contains(m =>
+                m.Contains("Deconstruction through 'Inner.Deconstruct' is not supported")
+            );
+        await Assert.That(files["reader.ts"]).DoesNotContain("inner.deconstruct()");
+    }
+
+    [Test]
+    public async Task OmittedDefaultArgumentOnNestedExternalType_PassesExplicitDefault()
+    {
+        var local = TranspileHelper.Transpile(
+            """
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Window
+            {
+                public class Pt
+                {
+                    public void Check(
+                        bool cond,
+                        string? message = "dflt",
+                        [CallerArgumentExpression(nameof(cond))] string expr = ""
+                    ) { }
+                }
+            }
+
+            public class Checker
+            {
+                public void Run(Window.Pt pt, int a) => pt.Check(a > 1);
+            }
+            """
+        );
+
+        var referenced = TranspileHelper.TranspileWithLibrary(
+            """
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("dom-lib")]
+
+            namespace DomLib.Dom;
+
+            [External]
+            public abstract class Window
+            {
+                public class Pt
+                {
+                    public void Check(
+                        bool cond,
+                        string? message = "dflt",
+                        [CallerArgumentExpression(nameof(cond))] string expr = ""
+                    ) { }
+                }
+            }
+            """,
+            """
+            using DomLib.Dom;
+
+            [Transpile]
+            public class Checker
+            {
+                public void Run(Window.Pt pt, int a) => pt.Check(a > 1);
+            }
+            """
+        );
+
+        foreach (var output in new[] { local["checker.ts"], referenced["checker.ts"] })
+        {
+            await Assert.That(output).Contains("pt.check(a > 1, \"dflt\", \"a > 1\")");
+            await Assert.That(output).DoesNotContain("undefined");
+        }
+    }
+
+    [Test]
+    public async Task JsonRootNestedInReferencedExternal_ReportsMs0035()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            AmbientLibrary,
+            """
+            using System.Text.Json.Serialization;
+            using DomLib.Dom;
+
+            namespace App;
+
+            [Transpile]
+            public sealed record Leaf(string Name);
+
+            [Transpile]
+            [JsonSerializable(typeof(Leaf))]
+            [JsonSerializable(typeof(Window.NRec))]
+            public partial class AppJsonContext : JsonSerializerContext
+            {
+                public AppJsonContext() : base(new System.Text.Json.JsonSerializerOptions()) { }
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+            }
+            """
+        );
+
+        var error = diagnostics.Single(d => d.Code == DiagnosticCodes.InvalidJsonSerializableRoot);
+
+        await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
+        await Assert.That(error.Message).Contains("Window.NRec");
+        await Assert.That(files["app/app-json-context.ts"]).Contains("get leaf(): TypeSpec<Leaf>");
+        await Assert.That(files["app/app-json-context.ts"]).DoesNotContain("new Window.NRec(");
+    }
+
+    [Test]
+    public async Task JsonRootNestedInLocalExternal_ReportsMs0035()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Text.Json.Serialization;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            [External]
+            public abstract class Window
+            {
+                public record Pt(int X, int Y);
+            }
+
+            public sealed record Leaf(string Name);
+
+            [JsonSerializable(typeof(Leaf))]
+            [JsonSerializable(typeof(Window.Pt))]
+            public partial class AppJsonContext : JsonSerializerContext
+            {
+                public AppJsonContext() : base(new System.Text.Json.JsonSerializerOptions()) { }
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+            }
+            """
+        );
+
+        var error = diagnostics.Single(d => d.Code == DiagnosticCodes.InvalidJsonSerializableRoot);
+
+        await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
+        await Assert.That(error.Message).Contains("Window.Pt");
+        await Assert.That(files["app/app-json-context.ts"]).Contains("get leaf(): TypeSpec<Leaf>");
+        await Assert.That(files["app/app-json-context.ts"]).DoesNotContain("new Window.Pt(");
+    }
+
+    [Test]
+    public async Task DartDerivedFromNestedExternal_DoesNotInheritOverloadClaims()
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Outer
+            {
+                public class Inner
+                {
+                    public void Ping(int id) { }
+                    public void Ping(string label) { }
+                }
+            }
+
+            public class Derived : Outer.Inner
+            {
+                public void PingLabel(int x) { }
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                diagnostics.Any(d =>
+                    d.Code
+                        is DiagnosticCodes.OverloadFastPathHijacked
+                            or DiagnosticCodes.OverloadNameShadowed
+                )
+            )
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task GenericCallOnNestedExternal_DropsWrittenTypeArguments()
+    {
+        var result = TranspileHelper.TranspileWithLibrary(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("dom-lib")]
+
+            namespace DomLib.Dom;
+
+            [External]
+            public abstract class Window
+            {
+                public class Frame
+                {
+                    public T Read<T>(string key) => default!;
+                    public static T StaticRead<T>(string key) => default!;
+                }
+            }
+            """,
+            """
+            using DomLib.Dom;
+
+            [Transpile]
+            public class Reader
+            {
+                public string ReadBoth(Window.Frame frame) =>
+                    frame.Read<string>("a") + Window.Frame.StaticRead<string>("b");
+            }
+            """
+        );
+
+        var output = result["reader.ts"];
+        await Assert.That(output).Contains("frame.read(\"a\")");
+        await Assert.That(output).Contains("Window.Frame.staticRead(\"b\")");
+        await Assert.That(output).DoesNotContain("<string>");
+    }
+
+    [Test]
+    public async Task ExtensionMethodOnExternalContainer_DoesNotEmitModuleImportOrFlatten()
+    {
+        var result = TranspileHelper.Transpile(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public static class HostExt
+            {
+                public static int Twice(this int x) => x * 2;
+            }
+
+            public class Caller
+            {
+                public int Run(int value) => value.Twice();
+            }
+            """
+        );
+
+        var output = result["caller.ts"];
+        await Assert.That(output).Contains("value.twice()");
+        await Assert.That(output).DoesNotContain("host-ext");
+        await Assert.That(output).DoesNotContain("return twice(");
+    }
+
+    [Test]
+    public async Task NestedExternalInPlainBindingLibrary_EmitsStaticMembersWithoutMs0001()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [External]
+            public abstract class Window
+            {
+                public class Frame
+                {
+                    public static int Depth => 1;
+                    public static string Main() => "";
+                }
+            }
+            """,
+            """
+            [assembly: TranspileAssembly]
+
+            public class Probe
+            {
+                public string Run() => Window.Frame.Main() + Window.Frame.Depth;
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Any(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsFalse();
+        await Assert.That(files["probe.ts"]).Contains("Window.Frame.main()");
+        await Assert.That(files["probe.ts"]).Contains("Window.Frame.depth");
+    }
+
+    [Test]
+    public async Task NestedExternalWithNameOverride_SurfacesOverrideInTypeNameMap()
+    {
+        var withTranspileAssembly = TranspileHelper.TranspileWithLibrary(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("dom-lib")]
+
+            [External]
+            public abstract class Window
+            {
+                [Name("RenamedFrame")]
+                public class Frame { }
+            }
+            """,
+            """
+            [assembly: TranspileAssembly]
+
+            public class Probe
+            {
+                public Window.Frame? Current { get; set; }
+            }
+            """
+        );
+
+        var withoutTranspileAssembly = TranspileHelper.TranspileWithLibrary(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [External]
+            public abstract class Window
+            {
+                [Name("RenamedFrame")]
+                public class Frame { }
+            }
+            """,
+            """
+            [assembly: TranspileAssembly]
+
+            public class Probe
+            {
+                public Window.Frame? Current { get; set; }
+            }
+            """
+        );
+
+        await Assert.That(withTranspileAssembly["probe.ts"]).Contains("Window.RenamedFrame");
+        await Assert.That(withoutTranspileAssembly["probe.ts"]).Contains("Window.RenamedFrame");
+    }
+
+    [Test]
+    public async Task ReifiedTypeQuestionsWithNestedExternal_ReportDiagnosticsMatchingTopLevel()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Outer
+            {
+                public class Frame { }
+
+                public interface IGenericHandler
+                {
+                    bool Handle<T>(object value);
+                }
+            }
+
+            public class Probe : Outer.IGenericHandler
+            {
+                public static bool Check<T>(object value) => value is T;
+
+                public static T Create<T>() where T : new() => new T();
+
+                public bool Handle<T>(object value) => value is T;
+
+                public void Use()
+                {
+                    _ = Check<Outer.Frame>(new object());
+                    _ = Create<Outer.Frame>();
+                }
+            }
+            """
+        );
+
+        var unsupported = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+            .Select(d => d.Message)
+            .ToList();
+
+        await Assert
+            .That(unsupported)
+            .Contains(m => m.Contains("'Outer.Frame' has no runtime type descriptor"));
+        await Assert
+            .That(unsupported)
+            .Contains(m => m.Contains("'Outer.Frame' has no 'create' factory"));
+        await Assert
+            .That(diagnostics.Any(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task DisposableNestedInLocalExternal_DoesNotClaimNativeDisposalProtocol()
+    {
+        var result = TranspileHelper.Transpile(
+            """
+            using System;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Outer
+            {
+                public class Handle : IDisposable
+                {
+                    public void Dispose() { }
+                }
+
+                public static Handle Open() => null!;
+            }
+
+            public class User
+            {
+                public void Run()
+                {
+                    using var handle = Outer.Open();
+                }
+            }
+            """
+        );
+
+        var output = result["user.ts"];
+        await Assert.That(output).Contains("try {");
+        await Assert.That(output).Contains("finally {");
+        await Assert.That(output).DoesNotContain("using handle =");
+    }
+
+    [Test]
+    public async Task InterpolatedStringHandlerNestedInLocalExternal_ReportsMs0001()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Outer
+            {
+                [InterpolatedStringHandler]
+                public struct Handler
+                {
+                    public Handler(int literalLength, int formattedCount) { }
+                    public void AppendLiteral(string value) { }
+                    public void AppendFormatted<T>(T value) { }
+                }
+
+                public static void Log(Handler handler) { }
+            }
+
+            public class User
+            {
+                public void Write(int count) => Outer.Log($"count={count}");
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                diagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Message.Contains("the handler type is neither transpiled nor imported")
+                )
+            )
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task RecordHoldingStructNestedInLocalExternal_ReportsMs0001OnThrowIfEqual()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public abstract class Outer
+            {
+                public struct Pair
+                {
+                    public int A;
+                }
+            }
+
+            public sealed record Wrapper(Outer.Pair Pair);
+
+            public class Guarded
+            {
+                public static void Check(Wrapper left, Wrapper right) =>
+                    ArgumentOutOfRangeException.ThrowIfEqual(left, right);
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                diagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Message.Contains("ArgumentOutOfRangeException.ThrowIfEqual")
+                )
+            )
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task NestedJsxElementInsideExternal_IsRecognizedAsMarkedJsxElement()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            [assembly: TranspileAssembly]
+
+            [External]
+            public static class Host
+            {
+                public abstract record JsxElement;
+
+                public sealed record AmbientWidget : JsxElement;
+            }
+
+            [JsxComponentBuilder]
+            public abstract record ComponentBase : IJsxComponentBuilder<ComponentBase, Host.JsxElement>
+            {
+                public abstract Host.JsxElement Render();
+
+                public static implicit operator Host.JsxElement(ComponentBase component) =>
+                    throw new NotImplementedException();
+
+                public static Host.JsxElement Text(object? content) =>
+                    throw new NotImplementedException();
+            }
+
+            public sealed record PlainPoco : Host.JsxElement;
+
+            [Import(name: "NativeWidget", from: "widget-lib")]
+            public sealed record NativeWidget : Host.JsxElement;
+
+            public sealed record GoodComponent : ComponentBase
+            {
+                public override Host.JsxElement Render() => new NativeWidget();
+            }
+
+            public sealed record AmbientComponent : ComponentBase
+            {
+                public override Host.JsxElement Render() => new Host.AmbientWidget();
+            }
+
+            public sealed record BadComponent : ComponentBase
+            {
+                public override Host.JsxElement Render() => new PlainPoco();
+            }
+            """
+        );
+
+        var ms0026 = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.JsxRenderableUnrecognized)
+            .ToList();
+
+        await Assert.That(ms0026).Count().IsEqualTo(1);
+        await Assert.That(ms0026[0].Message).Contains("PlainPoco");
     }
 }

@@ -75,7 +75,23 @@ public sealed partial class IrExpressionExtractor
         IrExpression value,
         ITypeSymbol sourceType,
         ITypeSymbol targetType
-    ) => ConvertedTuple(site, value, sourceType, targetType, ExplicitElementConversionsAt(site));
+    )
+    {
+        if (!CastsATupleLiteral(site))
+            ReportTupleElementOperators(sourceType, targetType, site);
+
+        return ConvertedTuple(
+            site,
+            value,
+            sourceType,
+            targetType,
+            ExplicitElementConversionsAt(site)
+        );
+    }
+
+    private static bool CastsATupleLiteral(SyntaxNode site) =>
+        site is CastExpressionSyntax cast
+        && Unparenthesized(cast.Expression) is TupleExpressionSyntax;
 
     /// <summary>
     /// An explicit cast of a tuple literal (<c>((long, long))(a, b)</c>) with

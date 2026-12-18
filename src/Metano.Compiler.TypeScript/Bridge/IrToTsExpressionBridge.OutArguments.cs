@@ -52,7 +52,8 @@ public static partial class IrToTsExpressionBridge
                     : DiagnosticCodes.UnsupportedFeature,
                 $"'{call.Origin?.DeclaringTypeFullName}.{call.Origin?.MemberName}' takes 'out' "
                     + "arguments but has no declarative mapping returning its 'out' values: "
-                    + "the call is emitted without them."
+                    + "the call is emitted without them.",
+                UseSiteOf(call.Origin)
             )
         );
 

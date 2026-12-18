@@ -101,6 +101,7 @@ public sealed class DartIrRewriter
                 Else = i.Else?.Select(RewriteStatement).ToList(),
             },
             IrThrowStatement t => t with { Expression = RewriteExpression(t.Expression) },
+            IrLockGateCheckStatement e => e with { Gate = RewriteExpression(e.Gate) },
             IrBlockStatement b => b with
             {
                 Statements = b.Statements.Select(RewriteStatement).ToList(),

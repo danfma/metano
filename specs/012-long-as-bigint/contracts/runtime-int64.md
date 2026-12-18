@@ -86,7 +86,7 @@ export function uint64FromBigInteger(value: bigint): bigint;      // "… for a 
 | `absInt64(x)` | `Math.Abs(long)`, `long.Abs` | `x < 0n ? -x : x`; `INT64_MIN` → `OverflowException("Negating the minimum value of a twos complement number is invalid.")` |
 | `maxInt64(a, b)`, `minInt64(a, b)`, `maxUInt64`, `minUInt64` | `Math.Max` / `Min`, `long.Max` / `Min` | evaluate each argument once |
 | `signInt64(x): number` | `Math.Sign(long)`, `long.Sign` | `-1`, `0`, `1` |
-| `clampInt64(v, lo, hi)`, `clampUInt64` | `Math.Clamp`, `long.Clamp` | `lo > hi` → `ArgumentException("'<lo>' cannot be greater than <hi>.")` |
+| `clampInt64(v, lo, hi)`, `clampUInt64` | `Math.Clamp`, `long.Clamp`, `nint.Clamp` (and the unsigned ones) | `lo > hi` → `ArgumentException("'<lo>' cannot be greater than <hi>.")` |
 | `divRemInt64(a, b): [quotient: bigint, remainder: bigint]`, `divRemUInt64` (mutable, as C#'s `(long, long)` maps to `[bigint, bigint]`) | `Math.DivRem`, `long.DivRem` | the division rules above |
 | `bigMulInt64(a, b): readonly [high: bigint, low: bigint]`, `bigMulUInt64` | `Math.BigMul(long, long, out long)` / `(ulong, ulong, out ulong)` | high and low 64 bits of the 128-bit product; `low` reinterpreted as `long` for the signed form (R2: `BigMul(long.MaxValue, long.MaxValue)` → `[4611686018427387903n, 1n]`) |
 
@@ -157,7 +157,8 @@ export function tryParseUInt64(text: string | null | undefined, style?: number):
 | `convertDoubleToInt64(d)` / `…ToUInt64` | `ToInt64(double)`, `ToInt64(float)` | round half to even, then the checked range test; NaN → `OverflowException("Arithmetic operation resulted in an overflow.")` (R2) |
 | `convertDecimalToInt64(m)` / `…ToUInt64` | `ToInt64(decimal)` | round half to even, then `int64FromDecimal`'s range test |
 | `convertStringToInt64(s, fromBase?)` / `…ToUInt64` | `ToInt64(string)`, `ToInt64(string, int)` | `null` → `0n`; base 10 → `parseInt64(s)`; bases 2, 8, 16 → digits of that base, two's complement for 16 (`"FFFFFFFFFFFFFFFF"` → `-1n`); other bases → `ArgumentException` † |
-| `convertObjectToInt64(o)` / `…ToUInt64` | `ToInt64(object)` | dispatches on the runtime value (`bigint`, `number`, `string`, `boolean`, decimal.js) |
+| `convertObjectToInt64(o)` / `…ToUInt64` | `ToInt64(object)` | dispatches on the runtime value (`bigint`, `number`, `string`, `boolean`, decimal.js); a boxed `char` is a `string`, so its text is parsed (.NET answers its code) |
+| inline `new Decimal(v.toString())` | `ToDecimal(long)` / `ToDecimal(ulong)` | exact; the cast's lowering (no runtime helper) |
 | inline `b ? 1n : 0n` | `ToInt64(bool)` | — |
 | inline `BigInt(c.charCodeAt(0))` | `ToInt64(char)` | — |
 | `convertNarrow(x, target)` | `ToInt32(long)` and the other narrowing overloads | see above |

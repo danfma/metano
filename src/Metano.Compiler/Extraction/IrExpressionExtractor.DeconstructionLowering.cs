@@ -299,7 +299,7 @@ public sealed partial class IrExpressionExtractor
         )
         {
             if (!extractor.ConvertsPart(partType, declared.Symbol))
-                return new IrDeconstructionElement(declared.Name);
+                return new IrDeconstructionElement(declared.Name, declared.Type);
 
             var temporary = extractor.NextDeconstructionTempName();
 
@@ -312,7 +312,7 @@ public sealed partial class IrExpressionExtractor
                 )
             );
 
-            return new IrDeconstructionElement(temporary);
+            return TemporaryElement(temporary, partType);
         }
 
         private IrDeconstructionElement StoredElementOf(StoredSlot stored, ITypeSymbol? partType)
@@ -330,7 +330,7 @@ public sealed partial class IrExpressionExtractor
                 Write(place, value, stored);
             }
 
-            return new IrDeconstructionElement(temporary);
+            return TemporaryElement(temporary, partType);
         }
 
         private IrDeconstructionElement NestedElementOf(
@@ -358,7 +358,7 @@ public sealed partial class IrExpressionExtractor
                     new Part(new IrIdentifier(temporary), nested.Slots, info, shape, null, partType)
                 );
 
-                return new IrDeconstructionElement(temporary);
+                return TemporaryElement(temporary, partType);
             }
 
             return new IrDeconstructionElement(Name: null)
@@ -369,6 +369,15 @@ public sealed partial class IrExpressionExtractor
                 ),
             };
         }
+
+        /// <summary>The element of a temporary that holds a part of type <paramref name="partType"/>.</summary>
+        private IrDeconstructionElement TemporaryElement(string name, ITypeSymbol? partType) =>
+            new(
+                name,
+                partType is null
+                    ? null
+                    : IrTypeRefMapper.Map(partType, extractor._originResolver, extractor._target)
+            );
 
         private IrExpression ConvertedPart(
             IrExpression value,

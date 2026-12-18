@@ -1,8 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
@@ -79,7 +81,10 @@ public sealed partial class IrExpressionExtractor
                 format,
                 alignment,
                 kind
-            );
+            )
+            {
+                Span = IrSourceSpanLocations.From(hole.GetLocation()),
+            };
 
         if (type is null || HasFormatter(kind, formats))
             return UnsupportedHole(hole, type, format);
@@ -190,11 +195,15 @@ public sealed partial class IrExpressionExtractor
         );
     }
 
-    /// <summary>The constant alignment of a hole (<c>{x,8}</c>), or <c>null</c> without one.</summary>
+    /// <summary>
+    /// The alignment of a hole (<c>{x,8}</c>), or <c>null</c> without one. C#
+    /// requires a constant that converts to <c>int</c> (CS0150 otherwise), so
+    /// its value may be a <c>short</c>, a <c>byte</c> or a <c>char</c>.
+    /// </summary>
     private int? InterpolationAlignment(InterpolationSyntax hole) =>
         hole.AlignmentClause is { } clause
-        && _semantic.GetConstantValue(clause.Value) is { HasValue: true, Value: int alignment }
-            ? alignment
+        && _semantic.GetConstantValue(clause.Value) is { HasValue: true, Value: { } constant }
+            ? Convert.ToInt32(constant, CultureInfo.InvariantCulture)
             : null;
 
     /// <summary>
@@ -410,14 +419,17 @@ public sealed partial class IrExpressionExtractor
             ? QualifiedMemberSyntax.ConditionalReceiverOf(binding)
             : null;
 
-    /// <summary>The argument passed as <c>ToString</c>'s <c>format</c>, by name or first by position.</summary>
-    private static ArgumentSyntax? FormatArgumentOf(InvocationExpressionSyntax call)
+    /// <summary>The argument Roslyn binds to <c>ToString</c>'s <c>format</c>.</summary>
+    private ArgumentSyntax? FormatArgumentOf(InvocationExpressionSyntax call)
     {
-        var arguments = call.ArgumentList.Arguments;
+        if (_semantic.GetOperation(call) is not IInvocationOperation operation)
+            return null;
 
-        return arguments.FirstOrDefault(argument =>
-            argument.NameColon?.Name.Identifier.ValueText == FormatParameterName
-        ) ?? arguments.FirstOrDefault(argument => argument.NameColon is null);
+        var format = operation.Arguments.FirstOrDefault(argument =>
+            argument.Parameter is { } parameter && IsFormatParameter(parameter)
+        );
+
+        return format?.Syntax as ArgumentSyntax;
     }
 
     /// <summary>The numeric kind of a value, looking through <c>Nullable&lt;T&gt;</c>; <c>null</c> for an enum or a non-numeric type.</summary>

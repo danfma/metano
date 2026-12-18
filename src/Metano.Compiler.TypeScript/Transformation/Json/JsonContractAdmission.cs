@@ -122,7 +122,7 @@ internal sealed class JsonContractAdmission(TypeScriptTransformContext context)
             outermost = container;
 
         return !SymbolHelper.HasIgnore(type)
-            && !SymbolHelper.HasExternal(type)
+            && !type.IsAmbient()
             && typeMapping.CrossAssemblyOrigins.ContainsKey(
                 outermost.OriginalDefinition.GetCrossAssemblyOriginKey()
             );

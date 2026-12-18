@@ -1,5 +1,5 @@
 import { convertDecimalToInt64, convertDecimalToUInt64, convertDoubleToInt64, convertDoubleToUInt64, convertNarrow, convertStringToInt64, convertStringToUInt64, int64ToSingle } from "metano-runtime";
-import type { Decimal } from "metano-runtime/system/decimal";
+import { Decimal } from "metano-runtime/system/decimal";
 
 export function convertFromDouble(value: number): bigint {
   return convertDoubleToInt64(value);
@@ -102,5 +102,13 @@ export class DecimalConvertCalls {
 
   static convertUnsignedFromDecimal(value: Decimal): bigint {
     return convertDecimalToUInt64(value);
+  }
+
+  static convertToDecimal(value: bigint): Decimal {
+    return new Decimal(value.toString());
+  }
+
+  static convertUnsignedToDecimal(value: bigint): Decimal {
+    return new Decimal(value.toString());
   }
 }

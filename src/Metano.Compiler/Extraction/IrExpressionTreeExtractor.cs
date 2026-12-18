@@ -75,6 +75,12 @@ internal sealed partial class IrExpressionTreeExtractor
     private readonly IrTypeOriginResolver? _originResolver;
     private readonly Metano.Annotations.TargetLanguage? _target;
     private readonly IrExpressionExtractor _valueExtractor;
+    private readonly Func<
+        IMethodSymbol,
+        UnappliedOperatorSite,
+        Location,
+        MetanoDiagnostic?
+    >? _unappliedOperatorDiagnostic;
     private readonly bool _isExplicitOptIn;
 
     private readonly HashSet<ISymbol> _lambdaParams = new(SymbolEqualityComparer.Default);
@@ -89,13 +95,20 @@ internal sealed partial class IrExpressionTreeExtractor
         IrTypeOriginResolver? originResolver,
         Metano.Annotations.TargetLanguage? target,
         IrExpressionExtractor valueExtractor,
-        bool isExplicitOptIn = false
+        bool isExplicitOptIn = false,
+        Func<
+            IMethodSymbol,
+            UnappliedOperatorSite,
+            Location,
+            MetanoDiagnostic?
+        >? unappliedOperatorDiagnostic = null
     )
     {
         _semantic = semanticModel;
         _originResolver = originResolver;
         _target = target;
         _valueExtractor = valueExtractor;
+        _unappliedOperatorDiagnostic = unappliedOperatorDiagnostic;
         _isExplicitOptIn = isExplicitOptIn;
     }
 
@@ -117,6 +130,8 @@ internal sealed partial class IrExpressionTreeExtractor
         var tree = Walk(bodyExpr);
         if (_failed || tree is null)
             return null;
+
+        ReportUnappliedOperators(bodyExpr);
 
         // Hoist pure repeated subtrees into a single $0/$1/… binding
         // wrapper so providers and the wire payload don't carry the

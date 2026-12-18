@@ -1,6 +1,7 @@
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Transformation;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Compiler.TypeScript.Bridge;
 
@@ -80,7 +81,7 @@ public sealed class BclExportTypeOverrides(
     private TsTypeOrigin OriginOf(IrBclExport entry)
     {
         if (entry.Version is { Length: > 0 } version)
-            dependencyLedger.Record(entry.FromPackage, version);
+            dependencyLedger.RecordDeclared(entry.FromPackage, version);
 
         return new TsTypeOrigin(entry.FromPackage, SubPath: "");
     }

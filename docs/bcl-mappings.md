@@ -133,6 +133,12 @@ Consumer declarations in any dependency section win: pins and custom ranges are
 preserved, with no duplicate added. Only a generated-shaped `^x.y.z` entry in
 `dependencies` may be refreshed to the runtime version.
 
+A `Version` declared in C# for a package (`[ExportFromBcl]`, `[Import]`, `[EmitPackage]`),
+including `@js-temporal/polyfill`, wins over the built-in `^0.5.1`. When declarations of one
+package disagree, the highest version number is written and MS0007 is reported (#867), so
+the result does not depend on the order files are transpiled in. A consumer entry already in
+`package.json` still follows the rule above for the Temporal polyfill.
+
 Metano uses the [Temporal API](https://tc39.es/proposal-temporal/docs/) via the
 `@js-temporal/polyfill` package.
 
@@ -176,7 +182,12 @@ skipped.
 clamping and .NET's year bounds. `DateTime` and `DateTimeOffset` also support fractional
 `AddDays` through `AddMicroseconds`, exact `AddTicks`, `Add(TimeSpan)` and both `Subtract`
 overloads. Offset subtraction compares instants; tick/unit additions use exact elapsed
-time even in a named zone across DST. Normal constructed offsets remain fixed.
+time. Constructed offsets are fixed, as in .NET. A `ZonedDateTime` in a named zone (only
+reachable through interop) is moved to the fixed-offset zone of its current offset before a
+calendar or tick addition, so the offset does not change across DST; the result no longer
+names the zone, so `ZonedDateTime.equals` (which record equality uses) tells it apart from a
+named-zone value of the same instant, while `==` compares instants. An offset with seconds
+(local mean time, before standard time) has no offset zone and keeps the named one (#867).
 The measured .NET 10 AddDays/AddHours limits are 3652058 days / 87649415 hours;
 fractions beyond those limits are rejected even when the result would be in range.
 `TimeOnly.Add(TimeSpan)` / `AddHours` / `AddMinutes` wrap across midnight;
@@ -189,8 +200,28 @@ Typed `DateOnly`, `TimeOnly` and `DateTime.Equals` map to native `equals`.
 `DateTimeOffset.Equals` remains diagnosed: ZonedDateTime equality also compares its zone.
 Unmapped instance/static calls and non-matching property reads report MS0076.
 Matching native properties and mapped TimeSpan `ToString()` do not warn; unmapped
-`CompareTo` and culture-sensitive date/time `ToString()` do. Arithmetic operators are
-outside this named-method coverage; DateTimeKind remains unrepresented.
+`CompareTo` and culture-sensitive date/time `ToString()` do. DateTimeKind remains
+unrepresented.
+
+### Operators (#867)
+
+| C# | TypeScript |
+|----|----|
+| `dateTime + span` / `dateTime - span` (also `DateTimeOffset`) | `addDateTimeTicks(dateTime, ±durationTicks(span))` |
+| `dateTime - other` (also `DateTimeOffset`) | `durationFromTicks(dateTimeDifference(dateTime, other))` |
+| `time - other` (`TimeOnly`) | `subtractTimeOnly(time, other)`, wrapping across midnight |
+| `span + other` / `span - other` / `-span` | `addTimeSpan(span, other)` / `addTimeSpan(span, other, true)` / `negateTimeSpan(span)` |
+| `span * f` / `f * span` / `span / f` / `span / other` | `scaleTimeSpan(span, f)` / `multiplyByTimeSpan(f, span)` / `scaleTimeSpan(span, f, true)` / `timeSpanRatio(span, other)` |
+| `a == b` / `a != b` | `valueEquals(a, b)` / `!valueEquals(a, b)`; `dateTimeOffsetEquals` (instants) for `DateTimeOffset` |
+| `a < b`, `<=`, `>`, `>=` | `Temporal.X.compare(a, b) < 0` … |
+
+Lifted operators on `T?` operands keep C#'s null rules, compound assignments (`+=`, `-=`,
+`*=`, `/=`) store the result, and tuple `==` / `!=` compares Temporal elements the same way.
+The `DateTime` to `DateTimeOffset` conversion depends on the local time zone, which a
+`PlainDateTime` does not carry: it reports MS0076, also when C# applies it to an element of a
+tuple conversion, a deconstruction or a spread (the element is emitted unconverted). A `[Queryable]` expression tree keeps each
+operator as a token that `evaluateExprTree` applies as JavaScript's, so a Temporal operator
+inside a captured body reports MS0076 as well; the closure itself runs correctly.
 
 ### `DateTime` with a `DateTimeKind` (#753)
 
@@ -526,7 +557,19 @@ as the element or key of a LINQ operator that compares by default (`Distinct`, `
 `GroupBy`, `Except`, `Intersect`, `Union`, `ToHashSet`, `ToDictionary`, `ToLookup`, `Join`,
 `GroupJoin`, `SequenceEqual`, `Contains`; nullable tuples included) reports MS0001, because two
 equal tuples built separately are not found (#746). Pass an `IEqualityComparer` or use a
-record as the element or key.
+record as the element or key. A custom comparer silences the report of the call that takes it
+(a LINQ operator, a `HashSet` / `Dictionary` constructor); the default one does not, however it
+is written: `null`, `default`, `(IEqualityComparer<T>?)null` or `EqualityComparer<T>.Default`,
+positional or named. The check reads the argument as written, so a variable or field that holds
+the default comparer counts as custom. A later member call (`set.Add`, `map.TryGetValue`) still
+reports, because the check cannot tell which comparer the collection holds.
+
+A `DateTime` member that reads or converts by `DateTimeKind` (`Kind`, `ToUniversalTime`,
+`ToLocalTime`, `SpecifyKind`), as well as `HashCode.AddBytes`, `HashCode.Add(value, comparer)`
+and the unsupported cancellation and async-stream members, reports `MS0001`, called or passed
+as a method group (`Func<DateTime> f = d.ToUniversalTime;`). A call or a read is emitted by
+name; a method group lowers to a function that throws when the delegate is invoked, not where it
+is created.
 
 ### IGrouping and other LINQ shapes
 
@@ -643,9 +686,10 @@ selector (#648). Only `Distinct` takes a comparer (#687), so any other comparer 
 (`IEqualityComparer<T>` / `IComparer<T>`, as in `OrderBy(k, comparer)`,
 `ToDictionary(k, comparer)`, `Contains(x, comparer)`,
 `Min(comparer)`) reports `MS0001` at the argument, unless it is the `null`
-constant (`null`, `default`, `(IComparer<int>?)null`): that asks for the
-default comparison and lowers as the comparer-less overload. A comparer that is
-`null` only at run time still reports. A queryable stage passes its expression
+constant (`null`, `default`, `(IComparer<int>?)null`) or
+`EqualityComparer<T>.Default`: that asks for the default comparison and lowers
+as the comparer-less overload. A comparer that is `null` only at run time still
+reports. A queryable stage passes its expression
 tree to an operator that reads one, drops it for an operator that reads none
 (`queryable.Aggregate(seed, func)` runs `aggregate(seed, func)`), and reports
 when the tree would land in another argument's slot
@@ -682,9 +726,31 @@ native array methods directly:
 | `ValueTask<T>` | `Promise<T>` |
 | `Task.CompletedTask` | `Promise.resolve()` |
 | `Task.FromResult(x)` | `Promise.resolve(x)` |
+| `Task.Delay(ms)` | `taskDelay(ms)` (`metano-runtime`) |
+| `Task.Delay(timeSpan)` | `taskDelayTimeSpan(timeSpan)` (`metano-runtime`) |
+| `Timeout.Infinite` / `Timeout.InfiniteTimeSpan` | `-1` / `timeSpanFromMilliseconds(-1)` |
 | `new TaskCompletionSource<T>()` | `new TaskCompletionSource<T>()` (`metano-runtime`; `.Task` is `.task`) |
 | `async Task<T> Foo()` | `async foo(): Promise<T>` |
 | `await expr` | `await expr` |
+
+`Task.Delay` accepts and rejects what .NET does (spec 001 FR-121): -1 never settles, 0 settles
+at once, and a value .NET rejects (an `int` below -1, a `TimeSpan` below -1 ms or above
+4294967294 ms) throws `ArgumentOutOfRangeException` at the call. The overloads that take a
+`CancellationToken` or a `TimeProvider` report `MS0001`.
+
+### `lock` statements (spec 001 FR-122, #783)
+
+The generated code runs on a single thread, so `lock (gate) body` lowers to the check C# runs
+on the gate and then the body, with the `MS0077` note:
+
+| C# | TypeScript |
+|----|----|
+| `lock (gate) body` | `if (gate == null) throw new ArgumentNullException(); { body }` |
+| `lock (gate) body`, `gate` a `System.Threading.Lock` | `if (gate == null) throw new NullReferenceException(); { body }` |
+| `lock (this) body`, `lock (typeof(T)) body` | `{ body }` |
+| `System.Threading.Lock`, `new Lock()` | `Lock`, `new Lock()` from `metano-runtime` (Dart: `Object`) |
+
+Members of `System.Threading.Lock` (`Enter`, `Exit`, `EnterScope`, …) report `MS0001`.
 
 ### Asynchronous streams (spec 001 FR-120, #625)
 
@@ -960,14 +1026,18 @@ the runtime `MidpointRounding` object, which keeps the .NET member names and val
 
 | C# | TypeScript |
 |----|----|
-| `Math.Clamp(v, lo, hi)` / `int.Clamp` / `double.Clamp` (every `number`-backed overload) | `clampNumber(v, lo, hi)` (runtime) |
+| `Math.Clamp(v, lo, hi)` / `int.Clamp` / `double.Clamp` (every `number`-backed overload but `float`) | `clampNumber(v, lo, hi)` (runtime) |
+| `Math.Clamp` / `float.Clamp` on `float` | `clampSingle(v, lo, hi)` (runtime; compares and prints the bounds as `float`) |
 | `Math.Clamp` / `decimal.Clamp` on `decimal` | `clampDecimal(v, lo, hi)` (runtime; keeps the `Decimal`) |
-| `Math.Clamp` / `long.Clamp` on `long`, `ulong` | `clampInt64` / `clampUInt64` (runtime) |
+| `Math.Clamp` / `long.Clamp` / `nint.Clamp` on `long`, `ulong`, `nint`, `nuint` | `clampInt64` / `clampUInt64` (runtime) |
 | `HashCode.Combine(v1 … v8)` | `HashCode.combine(v1, …)` (runtime, variadic) |
 | `new HashCode()`, `Add(v)`, `ToHashCode()` | `new HashCode()`, `add(v)`, `toHashCode()` |
 
 JavaScript has no `Math.clamp`. Every clamp throws .NET's `ArgumentException` when `lo > hi`
-(`'5' cannot be greater than 2.`, bounds formatted as .NET formats them). `HashCode` hashes by
+(`'5' cannot be greater than 2.`, bounds formatted as .NET formats them: a `float` bound prints
+`0.1`, not the `0.10000000149011612` of the `number` that carries it). `Half.Clamp`,
+`Int128.Clamp` and `UInt128.Clamp` stay unmapped (`MS0001`): the target has no representation
+for those types. `HashCode` hashes by
 the runtime's rules and is deterministic across runs, where .NET seeds it per process, so
 compare hashes only for equality. `HashCode` lowers to a class, so copying one (`var b = a;`)
 shares state (#762). `Add(value, comparer)` and `AddBytes` report MS0001.
@@ -1026,7 +1096,8 @@ standard numeric format strings in the invariant culture, with the same output a
   (`-0.001` with `F2` is `-0.00`). `G` and `R` without a precision print the shortest
   round-trip digits, in .NET's notation (`1E-05`, `1E+21`); `NaN` and the infinities print
   `NaN`, `Infinity`, `-Infinity` in every format.
-- **Alignment.** The width counts UTF-16 code units; a positive alignment pads on the left,
+- **Alignment.** C# takes any constant that converts to `int` (`{n,Width}` with a `const
+  short` or `byte` width included). The width counts UTF-16 code units; a positive alignment pads on the left,
   a negative one on the right, and a longer text is not truncated. An alignment without a
   format pads the text the hole prints without the clause: for a `bool`, `double` or
   `float` that is the default text below (`True`, `1E-07`); an enum prints its name or number
@@ -1298,12 +1369,14 @@ Every conversion across a 64-bit integer is explicit, from Roslyn's semantic mod
 | `Math.Abs(l)` / `long.Abs(l)` | `absInt64(l)` (`long.MinValue` throws) |
 | `Math.Max(a, b)` / `Math.Min` | `maxInt64(a, b)` / `minInt64(a, b)` (and `…UInt64`) |
 | `Math.Sign(l)` | `signInt64(l)` |
-| `Math.Clamp(v, lo, hi)` | `clampInt64(v, lo, hi)` |
+| `Math.Clamp(v, lo, hi)` / `long.Clamp` / `nint.Clamp` | `clampInt64(v, lo, hi)` (`ulong` / `nuint`: `clampUInt64`) |
 | `Math.DivRem(a, b)` | `divRemInt64(a, b)` (a mutable `[quotient, remainder]`) |
 | `Math.BigMul(a, b, out var low)` | `const [high, low] = bigMulInt64(a, b)` |
 | `arr[l]`, `arr.LongLength`, `new int[l]` | `arr[Number(l)]`, `BigInt(arr.length)`, `new Array<number>(Number(l)).fill(0)` |
 
-The `nint` / `nuint` overloads (`IntPtr` / `UIntPtr`) route to the same helpers. A
+The `nint` / `nuint` overloads of `Math` (`IntPtr` / `UIntPtr`) and the `nint.Clamp` /
+`nuint.Clamp` statics route to the same helpers; the other `nint` / `nuint` statics stay
+unmapped (`MS0001`). A
 `List<T>` or `string` indexer takes an `int`, so `xs[(int)l]` lowers the `(int)`
 conversion (`xs[Number(BigInt.asIntN(32, l))]`); only an array takes the 64-bit index
 directly.
@@ -1317,10 +1390,17 @@ directly.
 | `long.TryParse(s, out var x)` | `const [ok, x] = tryParseInt64(s)` |
 | `Convert.ToInt64(d)` / `(s)` / `(s, 16)` | `convertDoubleToInt64(d)` / `convertStringToInt64(s)` / `convertStringToInt64(s, 16)` |
 | `Convert.ToInt32(l)` | `Number(convertNarrow(l, "Int32"))` |
+| `Convert.ToDecimal(l)` (`long` / `ulong`) | `new Decimal(l.toString())`, as `(decimal)l` |
+| `Convert.ToInt64(o)` / `ToUInt64(o)` (`object`) | `convertObjectToInt64(o)` / `convertObjectToUInt64(o)`; a boxed `char` is parsed as its text (see below) |
 | `l.CompareTo(m)` / `l.Equals(m)` / `l.GetHashCode()` | `compareInt64(l, m)`, `l === m`, `valueHashCode(l)` (the .NET word fold) |
 | `ids.Sum()` / `ids.Average()` / `ids.Max()` | `linq(ids, sumInt64())` / `averageInt64()` / `maxInt64Of()` (the checked 64-bit terminals) |
 | `ts.Ticks` / `TimeSpan.FromTicks(l)` / `dt.Ticks` | `durationTicks(ts)` / `durationFromTicks(l)` / `plainDateTimeTicks(dt)` |
 | `Console.WriteLine(l)` | `console.log(String(l))` |
+
+`MS0066` is reported at the format or `NumberStyles` argument, or at the interpolation
+hole. A `char` is a one-character string at run time, so a **boxed** `char` keeps no type:
+`Convert.ToInt64((object)'A')` throws `FormatException` and `(object)'5'` gives `5n`, where
+.NET answers the codes `65` and `53`. Pass a `char`-typed value to get the code.
 
 ### Runtime type tests and dispatch
 
@@ -1506,7 +1586,11 @@ TS-only. The other overloads (options, `Type`, streams, writers, spans, `JsonEle
 | C# | TypeScript |
 |----|----|
 | `Console.WriteLine(x)` | `console.log(x)` |
-| `Console.Error.WriteLine(x)` | `console.error(x)` |
+
+`Console.Write` and the `Console.Error` / `Console.Out` writers are not mapped (`MS0001`).
+For `Console.Write`, a browser console cannot write without ending the
+line, and `process.stdout` exists only under Node and Bun. A project that targets one host
+can map it with its own `[MapMethod]`.
 
 ## Enums
 

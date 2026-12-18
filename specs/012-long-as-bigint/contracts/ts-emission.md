@@ -196,12 +196,13 @@ unchecked form (`checked((byte)i)` → `i.toUnsigned(8)`).
 | `Math.Max(l, m)`, `Math.Min(u, v)` | `maxInt64(l, m)`, `minUInt64(u, v)` |
 | `Math.Max(i, l)` | `maxInt64(BigInt(i), l)` |
 | `Math.Sign(l)` | `signInt64(l)` |
-| `Math.Clamp(l, lo, hi)` | `clampInt64(l, lo, hi)` |
+| `Math.Clamp(l, lo, hi)` / `long.Clamp` / `nint.Clamp` | `clampInt64(l, lo, hi)` |
 | `Math.DivRem(l, m)` | `divRemInt64(l, m)` (a `[quotient, remainder]` tuple) |
 | `Math.BigMul(l, m, out var low)` | `const [high, low] = bigMulInt64(l, m)` (out-parameter lowering) |
 | `Math.Pow(l, 2)` | `Math.pow(Number(l), 2)` |
 | `arr[l]`, `arr.LongLength`, `new int[l]` | `arr[Number(l)]`, `BigInt(arr.length)`, `new Array<number>(Number(l)).fill(0)` |
-| `Console.WriteLine(l)` | `console.log(String(l))` |
+| `Convert.ToDecimal(l)` | `new Decimal(l.toString())` |
+| `Console.WriteLine(l)` | `console.log(String(l))` (`Console.Write` is unmapped: `MS0001`, FR-072) |
 | `xs.LongCount()` | `BigInt(<count terminal>)` |
 | `l.ToString("N0")`, `$"{l:X}"`, `$"{l,8}"` | `formatInt64(l, "N0")`, `formatInt64(l, "X")`, `formatInt64(l, null, 8)` |
 | `long.Parse(s)`, `ulong.Parse(s, NumberStyles.HexNumber)` | `parseInt64(s)`, `parseUInt64(s, 515)` (the folded `NumberStyles` flags) |

@@ -679,6 +679,8 @@ public sealed class TypeScriptTransformContext(
             EmitsConstructorSelectors = TsConstructorSelectorShapes.EmitsSelectors,
             EmitsBrandedFastPath = TsCompanionPlan.EmitsFastPathFor,
             EmitsStructZeroValue = true,
+            LowersTemporalOperators = true,
+            UnappliedOperatorDiagnostic = IrToTsExpressionBridge.UnappliedTemporalOperator,
             ErasesCancellationToken = true,
             KeepsEmptyBlockComments = true,
             EmitsUsingDeclarations = UsingLowering is UsingLowering.Native,

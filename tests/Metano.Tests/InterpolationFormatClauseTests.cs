@@ -818,6 +818,48 @@ public class InterpolationFormatClauseTests
         await Assert.That(UnsupportedFeatures(dartDiagnostics).Count()).IsEqualTo(1);
     }
 
+    /// <summary>
+    /// C# accepts any constant that converts to <c>int</c> as an alignment,
+    /// so a <c>short</c>, <c>byte</c>, <c>sbyte</c>, <c>ushort</c> or
+    /// <c>char</c> one pads like an <c>int</c> one (#515). A non-constant
+    /// alignment does not compile (CS0150).
+    /// </summary>
+    [Test]
+    [Arguments("$\"{i,(short)6}\"", "int i", "alignValue(i, 6)")]
+    [Arguments("$\"{i,(ushort)6}\"", "int i", "alignValue(i, 6)")]
+    [Arguments("$\"{i,(byte)6}\"", "int i", "alignValue(i, 6)")]
+    [Arguments("$\"{i,(sbyte)-6}\"", "int i", "alignValue(i, -6)")]
+    [Arguments("$\"{i,'\\u0006'}\"", "int i", "alignValue(i, 6)")]
+    [Arguments("$\"{s,(short)-6}\"", "string s", "alignValue(s, -6)")]
+    [Arguments("$\"{i,(short)6:D2}\"", "int i", "formatInteger(i, 32, \"D2\", 6)")]
+    [Arguments("$\"{d,(byte)6:F1}\"", "double d", "formatDouble(d, \"F1\", 6)")]
+    [Arguments("$\"{l,(byte)6}\"", "long l", "formatInt64(l, null, 6)")]
+    [Arguments("$\"{u,(short)-6:N0}\"", "ulong u", "formatInt64(u, \"N0\", -6)")]
+    public async Task NarrowConstantAlignments_Pad(
+        string expression,
+        string parameter,
+        string expected
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Body(parameter, expression)
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+
+        await Assert
+            .That(ReturnedExpressionOf(files["holes.ts"]))
+            .IsEqualTo("`${" + expected + "}`");
+    }
+
+    [Test]
+    public async Task Dart_ReportsANarrowConstantAlignment()
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(Body("int i", "$\"{i,(short)6}\""));
+
+        await Assert.That(UnsupportedFeatures(diagnostics).Count()).IsEqualTo(1);
+    }
+
     [Test]
     [Arguments("$\"{i:D2}\"", "int i")]
     [Arguments("$\"{i,8}\"", "int i")]

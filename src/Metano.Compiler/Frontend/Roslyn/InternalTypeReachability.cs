@@ -126,7 +126,7 @@ internal sealed class InternalTypeReachability : ITranspiledReferenceRule
         && !string.IsNullOrEmpty(type.Name)
         && type.Locations.Any(location => location.IsInSource)
         && !SymbolHelper.HasIgnore(type)
-        && !SymbolHelper.HasExternal(type)
+        && !type.IsAmbient()
         && !SymbolHelper.HasJsCallable(type)
         && !SymbolHelper.IsTranspilableAsDeclared(type, _assembly);
 }

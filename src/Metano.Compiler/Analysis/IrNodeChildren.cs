@@ -137,6 +137,7 @@ public static class IrNodeChildren
             IrTupleDeconstruction td => [td.Initializer],
             IrIfStatement ifs => [ifs.Condition],
             IrThrowStatement th => [th.Expression],
+            IrLockGateCheckStatement gateCheck => [gateCheck.Gate],
             IrForEachStatement fe => [fe.Collection],
             IrForStatement fs =>
             [
@@ -176,7 +177,8 @@ public static class IrNodeChildren
             _ => [],
         };
 
-    private static IEnumerable<IrExpression> ExpressionsOf(IrCaseLabel label) =>
+    /// <summary>The expressions a case label evaluates: its value, or its pattern and guard.</summary>
+    public static IEnumerable<IrExpression> ExpressionsOf(IrCaseLabel label) =>
         label switch
         {
             IrConstantCaseLabel constant => [constant.Value],

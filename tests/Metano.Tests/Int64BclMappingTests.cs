@@ -337,6 +337,103 @@ public class Int64BclMappingTests
         await Assert.That(files["unsupported.ts"]).Contains("return parseInt32(s, 515);");
     }
 
+    /// <summary>
+    /// <c>Convert.ToDecimal</c> of a 64-bit integer is the cast's lowering
+    /// (FR-039): a template mapping could not import decimal.js (#515).
+    /// </summary>
+    [Test]
+    [Arguments("long", "l")]
+    [Arguments("ulong", "u")]
+    [Arguments("nint", "n")]
+    public async Task ConvertToDecimal_LowersAsTheCast(string type, string name)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Transpile]
+            public class Decimals
+            {
+                public decimal Converted({{type}} {{name}}) => Convert.ToDecimal({{name}});
+
+                public decimal Cast({{type}} {{name}}) => (decimal){{name}};
+            }
+            """
+        );
+
+        var file = files["decimals.ts"];
+        var construction = $"return new Decimal({name}.toString());";
+
+        await Assert.That(OccurrencesOf(file, construction)).IsEqualTo(2);
+        await Assert.That(file).Contains("import { Decimal } from");
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+    }
+
+    /// <summary>
+    /// A constant argument folds to a <c>bigint</c> literal, which must be
+    /// read as a whole before <c>toString()</c>: <c>-5n.toString()</c> would
+    /// negate the text.
+    /// </summary>
+    [Test]
+    public async Task ConvertToDecimal_OfANegativeConstant_ReadsTheWholeLiteral()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public class Decimals
+            {
+                public decimal Minimum() => Convert.ToDecimal(long.MinValue);
+            }
+            """
+        );
+
+        await Assert
+            .That(files["decimals.ts"])
+            .Contains("return new Decimal((-9223372036854775808n).toString());");
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+    }
+
+    /// <summary>Dart has no runtime <c>decimal</c> to construct, so the lowering steps aside.</summary>
+    [Test]
+    public async Task ConvertToDecimal_OnDart_KeepsTheCall()
+    {
+        var (files, _) = DartTranspileHelper.Transpile(
+            """
+            [Transpile]
+            public class Decimals
+            {
+                public decimal Converted(long l) => System.Convert.ToDecimal(l);
+            }
+            """
+        );
+
+        await Assert.That(files.Values.Single()).Contains("Convert.toDecimal(l)");
+    }
+
+    /// <summary>A mapping of the method takes precedence over the built-in lowering.</summary>
+    [Test]
+    public async Task ConvertToDecimal_WithADeclarativeMapping_UsesTheMapping()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using Metano.Annotations;
+
+            [assembly: MapMethod(
+                typeof(System.Convert),
+                nameof(System.Convert.ToDecimal),
+                JsTemplate = "toMoney($0)"
+            )]
+
+            [Transpile]
+            public class Decimals
+            {
+                public decimal Converted(long l) => Convert.ToDecimal(l);
+            }
+            """
+        );
+
+        await Assert.That(files["decimals.ts"]).Contains("return toMoney(l);");
+    }
+
     [Test]
     public async Task ArraysAndLinq_IndexByNumberAndCallTheInt64Terminals()
     {
@@ -454,6 +551,9 @@ public class Int64BclMappingTests
 
         await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
     }
+
+    private static int OccurrencesOf(string text, string fragment) =>
+        text.Split(fragment).Length - 1;
 
     private static List<MetanoDiagnostic> UnsupportedFeatures(
         IEnumerable<MetanoDiagnostic> diagnostics

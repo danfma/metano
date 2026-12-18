@@ -120,6 +120,9 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private ExpressionSyntax? _conditionalReceiverSyntax;
 
+    /// <summary>The syntax origins take their <see cref="IrMemberOrigin.Span"/> from.</summary>
+    private SyntaxNode? _memberUseSite;
+
     /// <summary>
     /// Whether the target lowers a construction through the <c>create({...})</c>
     /// factory (#739): TypeScript only, since Dart has no object-literal expression.
@@ -233,11 +236,15 @@ public sealed partial class IrExpressionExtractor
     private string LocalIrNameOf(ISymbol? symbol, string identifier) =>
         LocalNames.NameOf(symbol, identifier);
 
-    public IrExpression Extract(ExpressionSyntax expression) =>
-        WithForgivenNullStateAssertion(
+    public IrExpression Extract(ExpressionSyntax expression)
+    {
+        ReportImplicitTupleElementOperators(expression);
+
+        return WithForgivenNullStateAssertion(
             expression,
             WithImplicitTupleConversion(expression, ExtractWithoutTupleConversion(expression))
         );
+    }
 
     /// <summary>
     /// <paramref name="value"/> asserted non-null where C# flow analysis proves
@@ -262,7 +269,43 @@ public sealed partial class IrExpressionExtractor
     /// rebuilt as the tuple type Roslyn converts it to: for a consumer that
     /// converts the elements itself (a tuple <c>==</c>).
     /// </summary>
-    private IrExpression ExtractWithoutTupleConversion(ExpressionSyntax expression)
+    private IrExpression ExtractWithoutTupleConversion(ExpressionSyntax expression) =>
+        ReportedAt(MemberUseSiteOf(expression), () =>
+            ExtractWithoutTupleConversionCore(expression)
+        );
+
+    /// <summary>
+    /// <paramref name="extract"/> with its member uses reported at <paramref name="site"/>.
+    /// </summary>
+    private T ReportedAt<T>(SyntaxNode site, Func<T> extract)
+    {
+        var enclosingSite = _memberUseSite;
+        _memberUseSite = site;
+
+        try
+        {
+            return extract();
+        }
+        finally
+        {
+            _memberUseSite = enclosingSite;
+        }
+    }
+
+    /// <summary>
+    /// The syntax a diagnostic about a member <paramref name="expression"/> uses points at:
+    /// the member's name where one is written, so the calls of a chain stay apart.
+    /// </summary>
+    private static SyntaxNode MemberUseSiteOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            InvocationExpressionSyntax invocation => MemberUseSiteOf(invocation.Expression),
+            MemberAccessExpressionSyntax access => access.Name,
+            MemberBindingExpressionSyntax binding => binding.Name,
+            _ => expression,
+        };
+
+    private IrExpression ExtractWithoutTupleConversionCore(ExpressionSyntax expression)
     {
         if (_conditionalReceiverSyntax is not null && expression == _conditionalReceiverSyntax)
             return new IrConditionalReceiver();
@@ -305,6 +348,7 @@ public sealed partial class IrExpressionExtractor
             : WithArrayToCollectionConversion(expression, value);
 
         return WithImplicitUserConversion(expression, value)
+            ?? WithTemporalConversion(expression, value)
             ?? WithBoxingConversion(
                 expression,
                 WithImplicitNumericConversion(expression, collectionValue)
@@ -2266,6 +2310,9 @@ public sealed partial class IrExpressionExtractor
         if (isLifted && UserBinaryOver(operatorSyntax, op, left.Value, right.Value) is { } user)
             return user;
 
+        if (TryBuildTemporalBinary(operatorSyntax, op, left.Value, right.Value) is { } temporal)
+            return temporal;
+
         // decimal arithmetic needs a special lowering: legacy emits
         // `a.plus(b)` / `.times(b)` / `.div(b)` / etc. on the decimal.js
         // Decimal class rather than raw `+` / `*` / `/`. Detect via
@@ -2295,10 +2342,10 @@ public sealed partial class IrExpressionExtractor
         if (
             (_target is null or Metano.Annotations.TargetLanguage.TypeScript)
             && op.IsRelational()
-            && GetTemporalTypeName(left.Syntax, right.Syntax) is { } temporalTypeName
+            && TemporalOperandType(left.Syntax, right.Syntax) is { } temporalType
         )
         {
-            return BuildTemporalCompareCall(left.Value, right.Value, op, temporalTypeName);
+            return BuildTemporalCompareCall(left.Value, right.Value, op, temporalType);
         }
 
         return BuildNumericBinary(operatorSyntax, op, left.Value, right);
@@ -2595,7 +2642,7 @@ public sealed partial class IrExpressionExtractor
             return TryExtractLiftedUnary(node, op, operand)
                 ?? ReduceOverflow(
                     _semantic.GetOperation(node),
-                    BuildUnary(op, Extract(operand), operand)
+                    BuildUnary(node, op, Extract(operand), operand)
                 );
 
         if (
@@ -2782,11 +2829,15 @@ public sealed partial class IrExpressionExtractor
     /// is a Decimal instance — so it becomes <c>x.neg()</c>.
     /// </summary>
     private IrExpression BuildUnary(
+        ExpressionSyntax unarySyntax,
         IrUnaryOp op,
         IrExpression operand,
         ExpressionSyntax operandSyntax
     )
     {
+        if (TemporalOperatorOf(_semantic.GetOperation(unarySyntax)) is { } temporal)
+            return TemporalOperatorCall(temporal, operand);
+
         return op is IrUnaryOp.Negate && IsDecimalOrNullableDecimalOperand(operandSyntax)
             ? new IrCallExpression(new IrMemberAccess(operand, "neg"), [])
             : new IrUnaryExpression(op, operand);
@@ -3069,6 +3120,9 @@ public sealed partial class IrExpressionExtractor
     {
         if (symbol is not IMethodSymbol method)
             return reference;
+
+        if (ReportAndLowerUnmodeledMethodGroup(expression, method) is { } unmodeled)
+            return unmodeled;
 
         var dispatched = WithDispatchedFastPath(method, reference, expression);
 
@@ -3442,8 +3496,7 @@ public sealed partial class IrExpressionExtractor
 
         var symbol = _semantic.GetSymbolInfo(inv).Symbol as IMethodSymbol;
         ReportTupleValueLookup(inv, symbol);
-        ReportUnmodeledBclMember(inv, symbol);
-        ReportAsyncCursorDisposal(inv, symbol);
+        ReportUnmodeledBclCall(inv, symbol);
 
         if (TryExtractSequenceConfiguration(inv, symbol) is { } sequence)
             return sequence;
@@ -3738,7 +3791,7 @@ public sealed partial class IrExpressionExtractor
         && !SymbolHelper.HasImport(method)
         && !SymbolHelper.HasExternal(method)
         && !SymbolHelper.HasImport(method.ContainingType)
-        && !SymbolHelper.HasExternal(method.ContainingType);
+        && !method.ContainingType.IsAmbient();
 
     private static IReadOnlyList<IArgumentOperation>? BoundArgumentsOf(IOperation? operation) =>
         operation switch
@@ -4186,14 +4239,11 @@ public sealed partial class IrExpressionExtractor
         var emittedName = symbol is IMethodSymbol method
             ? OverloadEmittedName.NameOverrideOf(method, _context.GroupingPolicy)
             : SymbolHelper.GetNameOverride(symbol, _target);
-        // `[External]` (TS-specific) and `[NoContainer]`
-        // (cross-target) both cause static member access to flatten
-        // to a bare identifier at the call site, but they express
-        // different intents (runtime-provided stub vs. compile-time
-        // sugar container). The flags stay distinct so later slices
-        // can diverge their lowering paths without churn; today's
-        // bridge honors either to drop the enclosing type reference.
-        var isDeclaringTypeExternal = SymbolHelper.HasExternal(symbol.ContainingType);
+        // Ambient declaring types ([External] or nested in [External]) are
+        // provided by the host and never emitted by Metano, so call sites
+        // suppress explicit generic type arguments whose signatures the
+        // toolchain does not control (WrittenTypeArguments).
+        var isDeclaringTypeExternal = symbol.ContainingType.IsAmbient();
         // `[ExportedAsModule]` flattens like `[NoContainer]` at call sites (#286).
         var isDeclaringTypeNoContainer = symbol.ContainingType.IsContainerless();
 
@@ -4235,6 +4285,9 @@ public sealed partial class IrExpressionExtractor
             IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer
         )
         {
+            Span = _memberUseSite is { } site
+                ? IrSourceSpanLocations.From(site.GetLocation())
+                : null,
             ResultType = symbol switch
             {
                 IMethodSymbol { MethodKind: not MethodKind.Constructor } result => MapElementType(
@@ -4818,7 +4871,7 @@ public sealed partial class IrExpressionExtractor
             MemberName: helperName,
             IsStatic: true,
             EmittedName: emittedName,
-            IsDeclaringTypeExternal: SymbolHelper.HasExternal(helperContainer),
+            IsDeclaringTypeExternal: helperContainer.IsAmbient(),
             IsDeclaringTypeNoContainer: true,
             IsDeclaringTypeExtensionContainer: helperContainer.IsEmittedExtensionContainer(_target)
         );
@@ -5232,7 +5285,7 @@ public sealed partial class IrExpressionExtractor
             return false;
         if (SymbolHelper.HasIgnore(container))
             return false;
-        if (SymbolHelper.HasExternal(container))
+        if (container.IsAmbient())
             return false;
         if (SymbolHelper.HasImport(container))
             return false;
@@ -6148,4 +6201,10 @@ public sealed record IrUnsupportedExpression(string Kind) : IrExpression
 {
     /// <summary>The expected result type of rejected source code, so unreachable uses remain typed.</summary>
     public IrTypeRef? ResultType { get; init; }
+
+    /// <summary>
+    /// When set, the placeholder stands for a delegate of that many parameters: a function that
+    /// throws when invoked, not where it is written. <see cref="ResultType"/> is the delegate type.
+    /// </summary>
+    public int? ThunkArity { get; init; }
 }

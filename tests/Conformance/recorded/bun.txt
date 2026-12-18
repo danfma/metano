@@ -23,6 +23,8 @@ CollectionTypeArgumentProbes.dictionaryViewInterfaceTestIsLoud THROWS Error: Uns
 CollectionTypeArgumentProbes.enumerableArrayInterfaceTestIsLoud THROWS Error: Unsupported expression: CollectionInterfaceTest
 CollectionTypeArgumentProbes.objectArrayInterfaceTestIsLoud THROWS Error: Unsupported expression: CollectionInterfaceTest
 CollectionTypeArgumentProbes.rawArrayInterfaceTestIsLoud THROWS Error: Unsupported expression: CollectionInterfaceTest
+ConvertProbes.boxedCharToInt64 = 5|FormatException
+ConvertProbes.boxedCharToUInt64 = 5|FormatException
 CrtpStaticProbes.openSelfOnAConcreteBase = widget
 DecimalProbes.arithmetic = 3.305|2.4255|1.105|2.0045454545454545454545454545|0.005|-1.1
 DecimalProbes.collections = 7|2.3333333333333333333333333333|3|1.5|True|2|2|3,2.5,1.5|14|7
@@ -80,7 +82,7 @@ RecordToStringProbes.cycle = Exception
 Round2Probes.decToDoubleThird = 0.3333333333333333|T
 Round2Probes.exCtorArgs = noparam;p;mnoparam;in;Specified method is not supported.;The given key was not present in the dictionary.;One of the identified items was in an invalid format.;Exception of type 'System.Exception' was thrown.;has;i;
 Round3Probes.mathCalls = v1E+21|1E-07|2||1.7976931348623157E+308|1|2|-1
-Round3Probes.timeProps THROWS TypeError: Do not use built-in arithmetic operators with Temporal objects. When comparing, use Temporal.PlainDateTime.compare(obj1, obj2), not obj1 > obj2. When coercing to strings, use `${obj}` or String(obj), not '' + obj. When coercing to numbers, use properties or methods of the object, not `+obj`. When concatenating with strings, use `${str}${obj}` or str.concat(obj), not str + obj. In React, coerce to a string before rendering a Temporal object.
+Round3Probes.timeProps = v|||
 RuntimeTypeProbes.enumMembership = True|True
 RuntimeTypeShapeProbes.closedGenericName = RtBox`1<Int32>|Conformance
 RuntimeTypeShapeProbes.plainObjectIsStructural = True|True|False

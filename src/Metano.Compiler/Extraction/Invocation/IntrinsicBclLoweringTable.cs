@@ -90,6 +90,8 @@ public sealed partial class IntrinsicBclLoweringTable : IInvocationRewriter
         SeedHashCode(compilation);
         SeedTupleEquality(compilation);
         SeedImmutableFactories(compilation);
+
+        SeedConvertToDecimal(compilation);
     }
 
     /// <summary>

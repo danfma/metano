@@ -297,6 +297,8 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrExpression ExtractSpread(SpreadElementSyntax spread)
     {
+        ReportSpreadElementOperator(spread);
+
         var source = SpreadSourceOf(spread.Expression);
         var converting = ConvertingSpreadElementTypesOf(spread);
 
@@ -317,24 +319,34 @@ public sealed partial class IrExpressionExtractor
         SpreadElementSyntax spread
     )
     {
-        if (KeepsTuplesUnconverted)
-            return null;
-
-        if (
-            _semantic.GetOperation(spread)
-                is not ISpreadOperation
-                {
-                    ElementType: { } from,
-                    Parent: ICollectionExpressionOperation { Type: { } collection },
-                }
-            || CollectionElementTypeOf(collection) is not { } to
-        )
+        if (KeepsTuplesUnconverted || SpreadElementTypesOf(spread) is not var (from, to))
             return null;
 
         return TupleElementConversions.Implicit(_context.NumericLowering).ConvertsElement(from, to)
             ? (from, to)
             : null;
     }
+
+    private void ReportSpreadElementOperator(SpreadElementSyntax spread)
+    {
+        if (SpreadElementTypesOf(spread) is var (from, to))
+            ReportElementOperator(from, to, spread);
+    }
+
+    /// <summary>
+    /// The spread's element type and the element type of the collection being built, or
+    /// <c>null</c> when Roslyn reports neither.
+    /// </summary>
+    private (ITypeSymbol From, ITypeSymbol To)? SpreadElementTypesOf(SpreadElementSyntax spread) =>
+        _semantic.GetOperation(spread)
+            is ISpreadOperation
+            {
+                ElementType: { } from,
+                Parent: ICollectionExpressionOperation { Type: { } collection },
+            }
+        && CollectionElementTypeOf(collection) is { } to
+            ? (from, to)
+            : null;
 
     /// <summary>
     /// The conversion of one spread element, bound to

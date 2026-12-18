@@ -9,6 +9,7 @@ import {
   absInt32,
   clampDecimal,
   clampNumber,
+  clampSingle,
   type DecimalRoundable,
   MidpointRounding,
   roundDecimal,
@@ -252,6 +253,34 @@ describe("clampDecimal", () => {
     expect(() => clampDecimal(new Decimal("1"), new Decimal("5"), new Decimal("2"))).toThrow(
       "'5' cannot be greater than 2.",
     );
+  });
+});
+
+describe("clampSingle", () => {
+  test("clamps like clampNumber", () => {
+    expect(clampSingle(5, 0, 10)).toBe(5);
+    expect(clampSingle(-5, 0, 10)).toBe(0);
+    expect(clampSingle(15, 0, 10)).toBe(10);
+    expect(clampSingle(Number.NaN, 0, 1)).toBeNaN();
+  });
+
+  test("prints the bounds as .NET prints a float", () => {
+    expect(() => clampSingle(0, Math.fround(0.1), Math.fround(0.01))).toThrow(
+      "'0.1' cannot be greater than 0.01.",
+    );
+  });
+
+  test("prints a large bound in exponent notation", () => {
+    expect(() => clampSingle(0, 1e10, 1)).toThrow("'1E+10' cannot be greater than 1.");
+  });
+
+  test("does not throw when the bounds are the same float", () => {
+    expect(clampSingle(1, 0.1 + 0.2, 0.3)).toBe(Math.fround(0.3));
+  });
+
+  test("returns the float a bound holds, not the number that carries it", () => {
+    expect(clampSingle(0, 16_777_217, 16_777_216)).toBe(16_777_216);
+    expect(clampSingle(0.2, 0.30000000000000004, 0.3)).toBe(Math.fround(0.3));
   });
 });
 
