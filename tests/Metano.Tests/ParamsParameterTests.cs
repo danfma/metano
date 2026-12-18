@@ -5,6 +5,7 @@ namespace Metano.Tests;
 public class ParamsParameterTests
 {
     private const string ParamsBaseSource = """
+        #nullable enable
         namespace App;
 
         [Transpile]
@@ -197,6 +198,7 @@ public class ParamsParameterTests
         // params slot lowers as `new Tagged("hi", ...tags)`.
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]
@@ -243,6 +245,7 @@ public class ParamsParameterTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]
@@ -267,6 +270,7 @@ public class ParamsParameterTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]
@@ -607,6 +611,7 @@ public class ParamsParameterTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]
@@ -631,6 +636,7 @@ public class ParamsParameterTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]
@@ -655,6 +661,7 @@ public class ParamsParameterTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]
@@ -673,6 +680,7 @@ public class ParamsParameterTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             namespace App;
 
             [Transpile]

@@ -170,6 +170,17 @@ public sealed record IrExtractionContext(
     public bool ErasesCancellationToken { get; init; }
 
     /// <summary>
+    /// A target capability: whether the target lowers a <c>params</c> parameter to a
+    /// rest parameter, which cannot hold <c>null</c> (TypeScript). An array passed to a
+    /// transpiled <c>params</c> parameter then counts as empty when it is <c>null</c>
+    /// (#739, #756): a constant <c>null</c> is dropped and reported as MS0001, and a
+    /// value not proved non-null by construction or by declaration spreads through
+    /// <c>?? []</c>. <c>false</c>, the default, for a target whose <c>params</c> is a
+    /// plain list parameter that holds <c>null</c> as C# does (Dart).
+    /// </summary>
+    public bool LowersParamsToRestParameters { get; init; }
+
+    /// <summary>
     /// A target capability: whether the target lowers an interpolated string
     /// converted to a custom interpolated-string handler to the handler pattern
     /// Roslyn bound (FR-112): the construction, one <c>Append*</c> call per

@@ -342,7 +342,10 @@ A positional record or primary constructor takes the attribute through
 `[method: ObjectArgs]`; a type-level `[ObjectArgs]` applies to the type's only
 constructor (several constructors report `MS0001`). Arguments are listed in the order the
 source evaluates them; a `params` parameter becomes `items?: T[]` defaulting to
-`[]`. TypeScript only: Dart keeps positional construction.
+`[]`. A `params` array that may be `null` at run time is passed as `items: arr ?? []`,
+since the factory spreads it into the constructor's rest parameter; on a positional call
+it spreads as `...arr ?? []` (spec FR-125). TypeScript only: Dart keeps positional
+construction, and its list parameter receives `null` as in .NET.
 
 Not supported (each reports `MS0001`, no factory, positional constructions):
 abstract types, `[PlainObject]` types, a type declaring a static `create`,

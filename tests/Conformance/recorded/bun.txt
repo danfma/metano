@@ -68,6 +68,7 @@ LinqProbes.intOverflowSum = 2147483648|OverflowException:Arithmetic operation re
 LinqProbes.minMaxDecimal = 0.5|2|1.5|10|13.75|4.5833333333333333333333333333|24.25|4|1.3333333333333333333333333333
 LinqSetProbes.comparers THROWS Error: Unsupported expression: UnsupportedLinqOverload
 LinqSetProbes.setOpsRecords = 3|1|1|2|1|1|2
+ParamsRuntimeNullProbes.nullAcrossCallShapes = new:0 inst:0 static:0 ext:0 base:0 chain:0 delegate:0 oa:0
 ParseProbes.doubleOk = 1.5|1000|1000.5|-0.5|5|Infinity|-Infinity|NaN|1E-07|3|Infinity|Infinity
 RbAProbes.listForeach = 3|3
 RbAProbes.listIndex = TTTTFT

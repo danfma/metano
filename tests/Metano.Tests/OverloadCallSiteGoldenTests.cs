@@ -28,6 +28,7 @@ public class OverloadCallSiteGoldenTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             [Transpile]
             public class Money
             {

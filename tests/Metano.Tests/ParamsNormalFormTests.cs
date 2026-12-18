@@ -8,6 +8,7 @@ namespace Metano.Tests;
 public class ParamsNormalFormTests
 {
     private const string Source = """
+        #nullable enable
         namespace App;
 
         [Transpile]
@@ -319,7 +320,7 @@ public class ParamsNormalFormTests
         var result = TranspileHelper.Transpile(PlainObjectSource);
         var output = result["app/caller.ts"];
 
-        await Assert.That(output).Contains("tags: tags");
+        await Assert.That(output).Contains("tags: tags }");
         await Assert.That(output).Contains("tags: [\"x\", \"y\"]");
         await Assert.That(output).Contains("tags: [\"a\", \"b\"]");
         await Assert.That(output).Contains("tags: []");
