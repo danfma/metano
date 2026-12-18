@@ -77,6 +77,25 @@ describe("parseFloat32", () => {
     expect(tryParseFloat32("1e39")).toEqual([true, Infinity]);
     expect(tryParseFloat32("x")).toEqual([false, 0]);
   });
+
+  // Each text is nearest to a `double` exactly halfway between two singles, so
+  // rounding through that `double` would round twice.
+  const overflowTie = (1n << 128n) - (1n << 103n);
+
+  test.each([
+    ["1.00000005960464477539062500000001", 1.0000001192092896],
+    ["1.000000059604644775390625", 1],
+    ["1.00000005960464477539062499999999", 1],
+    ["1.00000017881393432617187499999999", 1.0000001192092896],
+    ["-1.00000005960464477539062500000001", -1.0000001192092896],
+    ["100000005960464477539062500000001e-32", 1.0000001192092896],
+    ["1,000.000030517578125000000001", 1000.00006103515625],
+    [String(overflowTie - 1n), 3.4028234663852886e38],
+    [String(overflowTie), Infinity],
+  ])("rounds %s to single precision once", (text, expected) => {
+    expect(parseFloat32(text)).toBe(expected);
+    expect(tryParseFloat32(text)).toEqual([true, expected]);
+  });
 });
 
 describe("tryParseBoolean", () => {

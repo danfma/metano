@@ -22,10 +22,10 @@ public class UnmappedMemberDiagnosticLocationTests
 
                 public static double Read(DateTime a, DateTime b)
                 {
-                    var first = (a - b).TotalDays;
-                    var second = (b - a).TotalDays;
+                    var first = a.TimeOfDay;
+                    var second = b.TimeOfDay;
 
-                    return first + second;
+                    return first.TotalDays + second.TotalDays;
                 }
 
                 public static string Chain(DateTime date) => date.Date.ToLongDateString();
@@ -33,10 +33,10 @@ public class UnmappedMemberDiagnosticLocationTests
             """
         );
 
-        // Both ToLongDateString calls, each TotalDays read, then Date and the chained call.
+        // Both ToLongDateString calls, each TimeOfDay read, then Date and the chained call.
         await Assert
             .That(PositionsOf(diagnostics, DiagnosticCodes.UnmappedTemporalMember))
-            .IsEqualTo("9:14, 9:40, 13:29, 14:30, 19:55, 19:60");
+            .IsEqualTo("9:14, 9:40, 13:23, 14:24, 19:55, 19:60");
     }
 
     [Test]

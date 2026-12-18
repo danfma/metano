@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { dateTimeOffset, dateTimeOffsetFromDateTime } from "#/system/date-time-offset.ts";
+import {
+  dateTimeOffset,
+  dateTimeOffsetFromDateTime,
+  dateTimeOffsetUnixMilliseconds,
+  dateTimeOffsetUnixSeconds,
+  dateTimeOffsetUtcOffset,
+} from "#/system/date-time-offset.ts";
 import { ArgumentException, ArgumentOutOfRangeException } from "#/system/exceptions/index.ts";
-import { plainDateTime } from "#/system/temporal-helpers.ts";
+import { durationTicks, plainDateTime } from "#/system/temporal-helpers.ts";
 import { timeSpanFromParts } from "#/system/time-span.ts";
 
 const thirtySeconds = timeSpanFromParts(0, 0, 0, 30);
@@ -31,5 +37,30 @@ describe("dateTimeOffset", () => {
     expect(dateTimeOffsetFromDateTime(clock, nineMinutes).toString()).toBe(
       "2024-01-02T03:04:05+00:09[+00:09]",
     );
+  });
+});
+
+describe("DateTimeOffset reads", () => {
+  const zero = timeSpanFromParts(0, 0, 0, 0);
+  const beforeEpoch = dateTimeOffset(1969, 12, 31, 23, 59, 59, 500, zero);
+
+  test("floors the Unix time before 1970", () => {
+    expect(dateTimeOffsetUnixSeconds(beforeEpoch)).toBe(BigInt(-1));
+    expect(dateTimeOffsetUnixMilliseconds(beforeEpoch)).toBe(BigInt(-500));
+  });
+
+  test("floors a fraction of a millisecond before 1970", () => {
+    const oneTickBeforeEpoch = beforeEpoch.add({ microseconds: 499_999, nanoseconds: 900 });
+
+    expect(dateTimeOffsetUnixMilliseconds(oneTickBeforeEpoch)).toBe(BigInt(-1));
+  });
+
+  test("answers a negative offset as a TimeSpan with signed components", () => {
+    const west = dateTimeOffset(2024, 1, 2, 3, 4, 5, 0, timeSpanFromParts(0, 0, -90, 0));
+    const offset = dateTimeOffsetUtcOffset(west);
+
+    expect(offset.hours).toBe(-1);
+    expect(offset.minutes).toBe(-30);
+    expect(durationTicks(offset)).toBe(BigInt(-54_000_000_000));
   });
 });

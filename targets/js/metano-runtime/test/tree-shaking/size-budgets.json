@@ -468,6 +468,7 @@
     "system/standard-numeric-format",
     "system/string-builder",
     "system/string-comparison",
+    "system/string-convert",
     "system/string-hash-code",
     "system/string-members",
     "system/strings",
