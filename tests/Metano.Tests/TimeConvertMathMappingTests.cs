@@ -152,9 +152,13 @@ public class TimeConvertMathMappingTests
     // The culture changes how a fraction reads ("1,5" is 1.5 in de-DE), so the
     // invariant parser must not answer for these overloads.
     [Test]
-    [Arguments("float", "ToSingle")]
-    [Arguments("double", "ToDouble")]
-    public async Task ConvertFloatingPointWithProvider_StaysUnmapped(string type, string method)
+    [Arguments("float", "ToSingle", "convertStringToSingle")]
+    [Arguments("double", "ToDouble", "convertStringToDouble")]
+    public async Task ConvertFloatingPointWithProvider_StaysUnmapped(
+        string type,
+        string method,
+        string helper
+    )
     {
         var (output, diagnostics) = Transpile(
             $$"""
@@ -163,7 +167,7 @@ public class TimeConvertMathMappingTests
             """
         );
 
-        await Assert.That(output).DoesNotContain($"convertStringTo{method[2..]}");
+        await Assert.That(output).DoesNotContain(helper);
         await Assert
             .That(diagnostics.Select(d => d.Code))
             .Contains(DiagnosticCodes.UnsupportedFeature);

@@ -1152,24 +1152,23 @@ public sealed partial class ImportCollector(
         name == TemporalBindingName && !ProjectBindsTemporal();
 
     /// <summary>
-    /// Records that a mapping template spells the polyfill's <c>Temporal</c>. A project that
-    /// binds the name itself cannot have both in one module: MS0070.
+    /// MS0070: a mapping template needs the polyfill's <c>Temporal</c> and the project binds
+    /// the name itself, so one module cannot hold both.
     /// </summary>
-    private void RequirePolyfillTemporal(ImportCollectionSink sink)
+    private void ReportPolyfillTemporalClash()
     {
-        if (IsPolyfillTemporal(TemporalBindingName))
-        {
-            sink.MarkTemporalValueUse();
-
+        if (!_namesWithReportedClash.Add(TemporalBindingName))
             return;
-        }
 
-        if (_namesWithReportedClash.Add(TemporalBindingName))
-            ReportImportedNameClash(
-                TemporalBindingName,
-                "the Temporal polyfill a mapped member calls",
-                "a project type or [Import]"
-            );
+        _context.ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Error,
+                DiagnosticCodes.ImportedNameClash,
+                $"'{TemporalBindingName}' names both the Temporal polyfill a mapped member "
+                    + $"calls and a project type or [Import] ('{_currentFileName}'); rename the "
+                    + "project type with [Name(\"...\")] or the [Import] binding."
+            )
+        );
     }
 
     private static bool ImportsTemporal(IEnumerable<TsImport> imports) =>
@@ -2487,8 +2486,10 @@ public sealed partial class ImportCollector(
                 // `Temporal` is the polyfill's binding, not a `metano-runtime` export.
                 foreach (var helper in template.RuntimeImports)
                 {
-                    if (helper == MapMethodAttribute.TemporalPolyfillImport)
-                        RequirePolyfillTemporal(sink);
+                    if (IsPolyfillTemporal(helper))
+                        sink.MarkTemporalValueUse();
+                    else if (helper == MapMethodAttribute.TemporalPolyfillImport)
+                        ReportPolyfillTemporalClash();
                     else
                         templateRuntimeHelpers.Add(helper);
                 }

@@ -44,6 +44,9 @@ const SPECIAL_FLOATS = /* @__PURE__ */ new Map<string, number>([
 /** Halfway between `float.MaxValue` and the next power of two: the tie that overflows. */
 const SINGLE_OVERFLOW_TIE = 3.4028235677973366e38;
 
+/** Every value halfway between two singles is a whole multiple of 2^-150. */
+const TIE_BINARY_PLACES = 150;
+
 /** The integer type of `bits` bits, signed or not, named `typeName` in .NET's overflow message. */
 function integerRange(bits: number, signed: boolean, typeName: string): IntegerRange {
   const span = 1n << BigInt(bits);
@@ -178,7 +181,7 @@ export function tryParseFloat32(text: string | null | undefined): ParseResult<nu
 /** `text` read by the float grammar, its digits rounded to the target precision by `round`. */
 function tryParseRounded(
   text: string | null | undefined,
-  round: (number: string) => number,
+  round: (decimalText: string) => number,
 ): ParseResult<number> {
   const trimmed = trimNumberWhitespace(text);
 
@@ -196,22 +199,22 @@ function tryParseRounded(
 }
 
 /**
- * The single nearest the decimal `number`. `Math.fround` of the nearest `double` rounds
- * twice, which differs only when that `double` is exactly halfway between two singles and
- * the text is not.
+ * The single nearest `decimalText`. `Math.fround` of the nearest `double` rounds twice,
+ * which differs only when that `double` is exactly halfway between two singles and the
+ * text is not.
  */
-function roundToSingle(number: string): number {
-  const value = Number(number);
+function roundToSingle(decimalText: string): number {
+  const value = Number(decimalText);
   const nearest = Math.fround(value);
 
   if (!isSingleTie(value, nearest)) {
     return nearest;
   }
 
-  const side = compareMagnitude(number, value);
+  const textSide = compareMagnitudeToTie(decimalText, value);
 
   // One step toward the text's side of the tie leaves `fround` a single answer.
-  return side === 0 ? nearest : Math.fround(value * (1 + side * Number.EPSILON));
+  return textSide === 0 ? nearest : Math.fround(value * (1 + textSide * Number.EPSILON));
 }
 
 /** Whether `value` lies exactly halfway between `nearest` and another single. */
@@ -225,24 +228,19 @@ function isSingleTie(value: number, nearest: number): boolean {
   return nearest !== value && Math.fround(opposite) === opposite;
 }
 
-/** The sign of `|number| - |value|`, exact: both sides scaled to integers. */
-function compareMagnitude(number: string, value: number): number {
-  const [mantissa = "", exponent = "0"] = number.replace(/^[+-]/, "").split(/e/i);
+/** The sign of `|decimalText| - |tie|`, exact: both sides scaled to integers. */
+function compareMagnitudeToTie(decimalText: string, tie: number): number {
+  const [mantissa = "", exponent = "0"] = decimalText.replace(/^[+-]/, "").split(/e/i);
   const [whole = "", fraction = ""] = mantissa.split(".");
   const scale = Number(exponent) - fraction.length;
-  let binary = Math.abs(value);
-  let halvings = 0;
+  const digits = BigInt(whole + fraction) << BigInt(TIE_BINARY_PLACES);
 
-  while (!Number.isInteger(binary)) {
-    binary *= 2;
-    halvings++;
-  }
+  const decimalSide = digits * 10n ** BigInt(Math.max(scale, 0));
 
-  const written =
-    (BigInt(whole + fraction) * 10n ** BigInt(Math.max(scale, 0))) << BigInt(halvings);
-  const exact = BigInt(binary) * 10n ** BigInt(Math.max(-scale, 0));
+  const binarySide =
+    BigInt(Math.abs(tie) * 2 ** TIE_BINARY_PLACES) * 10n ** BigInt(Math.max(-scale, 0));
 
-  return written === exact ? 0 : written > exact ? 1 : -1;
+  return decimalSide === binarySide ? 0 : decimalSide > binarySide ? 1 : -1;
 }
 
 /**
@@ -280,7 +278,10 @@ export function parseFloat32(text: string | null | undefined): number {
   return parseRounded(text, roundToSingle);
 }
 
-function parseRounded(text: string | null | undefined, round: (number: string) => number): number {
+function parseRounded(
+  text: string | null | undefined,
+  round: (decimalText: string) => number,
+): number {
   if (text == null) {
     throw new ArgumentNullException("s");
   }
