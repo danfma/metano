@@ -335,6 +335,7 @@
     "system/decimal-parsing",
     "system/decimal",
     "system/default-text",
+    "system/delegate-equality",
     "system/delegates",
     "system/disposable",
     "system/double-format",
@@ -479,7 +480,6 @@
     "system/time-span",
     "system/type-initializer",
     "system/uuid",
-    "system/weak-intern",
     "type-checking/index",
     "type-checking/primitive-type-checks"
   ]

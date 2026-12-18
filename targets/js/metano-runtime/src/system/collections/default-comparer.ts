@@ -3,6 +3,7 @@
  * collections (spec 011 D18, D30; contracts/runtime-collections.md § Equality
  * and comparison).
  */
+import type { DelegateEquatable } from "../delegate-equality.ts";
 import { defaultEquals } from "../equality.ts";
 import { throwNotComparable } from "./throw-helpers.ts";
 
@@ -64,7 +65,8 @@ function primitiveHashCode(value: unknown): number {
     case "boolean":
       return value ? 1 : 0;
     case "function":
-      return identityHash(value as object);
+      // A delegate equal to others carries the hash that agrees with its equality.
+      return (value as DelegateEquatable).$equals?.hash(value) ?? identityHash(value as object);
     case "symbol":
       return SYMBOL_BUCKET;
     default:
@@ -158,8 +160,9 @@ function hasEquals(value: object): boolean {
  * keys a hash core must index by hash rather than key directly in a native `Map`.
  */
 export function equalsByValue(value: unknown): boolean {
+  // Of these, only a bound or multicast delegate equals another value (`$equals`).
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
+    return typeof value === "function" && !!(value as DelegateEquatable).$equals;
   }
 
   const candidate = value as { readonly $boxed?: unknown; readonly hashCode?: unknown };

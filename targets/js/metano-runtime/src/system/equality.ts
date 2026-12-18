@@ -11,6 +11,7 @@
  * records to {@link valueEquals}, and every C# `GetHashCode()` call to
  * {@link valueHashCode} (#254).
  */
+import type { DelegateEquatable } from "./delegate-equality.ts";
 import { HashCode } from "./hash-code.ts";
 import { hashInt64 } from "./int64.ts";
 
@@ -21,7 +22,8 @@ import { hashInt64 } from "./int64.ts";
  * 2. `null` and `undefined` are equal to themselves but not to anything else.
  * 3. Different `typeof` → not equal.
  * 4. `NaN` equals `NaN` (unlike the `===` operator).
- * 5. Other primitives use `===`.
+ * 5. Other primitives use `===`. A function equals another when it declares so: the
+ *    `$equals` a bound method or a multicast delegate carries.
  * 6. Objects with a custom `equals(other)` method delegate to it (record classes).
  *    A `Temporal.Duration` (a `TimeSpan`), which has none, compares by its length, or
  *    field by field when it carries calendar units; it never equals a non-duration.
@@ -46,8 +48,9 @@ export function equals(a: unknown, b: unknown): boolean {
     return Number.isNaN(a) && Number.isNaN(b as number);
   }
 
-  // Other primitives are settled by the `===` check above; we only get here for objects.
-  if (typeof a !== "object") return false;
+  // Other primitives are settled by the `===` check above; a function equals another
+  // only through its `$equals`.
+  if (typeof a !== "object") return !!(a as DelegateEquatable).$equals?.(b);
 
   if (hasBoxBrand(a) || hasBoxBrand(b)) return boxesEqual(a, b);
 
@@ -235,7 +238,7 @@ export function objectEquals(a: unknown, b: unknown): boolean {
     return typeof b === "number" && Number.isNaN(a) && Number.isNaN(b);
   }
 
-  if (typeof a !== "object") return false;
+  if (typeof a !== "object") return !!(a as DelegateEquatable).$equals?.(b);
 
   if (hasBoxBrand(a) || hasBoxBrand(b)) return boxesEqual(a, b);
 
@@ -417,7 +420,8 @@ export function defaultEquals(a: unknown, b: unknown): boolean {
   if (a == null || b == null) return a == null && b == null;
 
   if (typeof a === "number") return typeof b === "number" && Number.isNaN(a) && Number.isNaN(b);
-  if (typeof a !== "object" || typeof b !== "object") return false;
+  if (typeof a !== "object" || typeof b !== "object")
+    return !!(a as DelegateEquatable).$equals?.(b);
 
   if (hasBoxBrand(a) || hasBoxBrand(b)) return boxesEqual(a, b);
 

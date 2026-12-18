@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { IEqualityComparer } from "#/system/collections/default-comparer.ts";
 import { Decimal } from "#/system/decimal.ts";
+import { delegateBind } from "#/system/delegates.ts";
 import { ArgumentNullException } from "#/system/exceptions/index.ts";
 import {
   contains,
@@ -266,5 +267,17 @@ describe("join", () => {
 
     linq([] as number[], join(inner, (o: number) => o, (i: number) => i, (o) => o), toArray());
     expect(reads).toBe(0);
+  });
+});
+
+describe("delegates", () => {
+  const target = { run() {} };
+  const bound = () => delegateBind(target, target.run);
+
+  test("contains and groupBy find equal delegates", () => {
+    const source = [bound(), bound()];
+
+    expect(linq(source, contains(bound()))).toBe(true);
+    expect([...linq(source, groupBy((handler: () => void) => handler))]).toHaveLength(1);
   });
 });

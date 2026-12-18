@@ -4,6 +4,7 @@
  * `Array.IndexOf` / `MemoryExtensions.Contains`. JavaScript's own `sort()` orders by text
  * and `indexOf` compares by identity, so neither is what C# computes.
  */
+import type { DelegateEquatable } from "../delegate-equality.ts";
 import { type ComparisonArgument, comparisonOf, elementEquals } from "./default-comparer.ts";
 import {
   throwArgumentNull,
@@ -12,9 +13,16 @@ import {
   throwIndexAtMostCount,
 } from "./throw-helpers.ts";
 
-/** Primitives other than `NaN` compare by `===`, which `Array#indexOf` uses. */
+/**
+ * Primitives other than `NaN`, and functions that are no bound or multicast
+ * delegate, compare by `===`, which `Array#indexOf` uses.
+ */
 export function isIdentityComparable(value: unknown): boolean {
-  return typeof value !== "object" && !Number.isNaN(value);
+  return (
+    typeof value !== "object" &&
+    !Number.isNaN(value) &&
+    !(value as DelegateEquatable | undefined)?.$equals
+  );
 }
 
 /**
