@@ -67,6 +67,8 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         LoadedCompilation = compilation;
         LoadErrorCount = errorCount;
 
+        RegisterProjectReferences(compilation);
+
         return BuildIrCompilation(
             compilation,
             fallbackAssemblyName: assemblyName,
@@ -105,6 +107,8 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         LoadedCompilation = compilation;
         LoadErrorCount = 0;
 
+        RegisterProjectReferences(compilation);
+
         var generatedSources = generatedTrees is null
             ? GeneratedSourceTrees.ByConvention()
             : GeneratedSourceTrees.Reported(generatedTrees.Select(tree => tree.FilePath));
@@ -118,6 +122,13 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             supportsReifiedTypeParameters: supportsReifiedTypeParameters,
             groupingPolicy: groupingPolicy
         );
+    }
+
+    private static void RegisterProjectReferences(Compilation? compilation)
+    {
+        // Map retargeted project references to their source before reading any symbols (#947).
+        if (compilation is not null)
+            ProjectReferenceSources.Register(compilation);
     }
 
     private static IrCompilation BuildIrCompilation(
@@ -2270,10 +2281,24 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                 switch (attr.AttributeClass?.Name)
                 {
                     case "MapMethodAttribute":
-                        TryRegisterMapping(attr, "JsMethod", methods, diagnostics);
+                        TryRegisterMapping(
+                            () => attr.ApplicationSyntaxOn(assembly)?.GetLocation(),
+                            attr,
+                            "JsMethod",
+                            methods,
+                            diagnostics
+                        );
+
                         break;
                     case "MapPropertyAttribute":
-                        TryRegisterProperty(attr, "JsProperty", properties, diagnostics);
+                        TryRegisterProperty(
+                            () => attr.ApplicationSyntaxOn(assembly)?.GetLocation(),
+                            attr,
+                            "JsProperty",
+                            properties,
+                            diagnostics
+                        );
+
                         break;
                 }
             }
@@ -2312,6 +2337,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterMapping(
+        Func<Location?> location,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), List<DeclarativeMappingEntry>> target,
@@ -2323,7 +2349,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (key is null)
             return;
 
-        var entry = ReadMappingEntry(attr, renameNamedArg, diagnostics);
+        var entry = ReadMappingEntry(location, attr, renameNamedArg, diagnostics);
 
         if (entry is null)
             return;
@@ -2338,6 +2364,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterProperty(
+        Func<Location?> location,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), DeclarativeMappingEntry> target,
@@ -2349,7 +2376,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (key is null)
             return;
 
-        var entry = ReadMappingEntry(attr, renameNamedArg, diagnostics);
+        var entry = ReadMappingEntry(location, attr, renameNamedArg, diagnostics);
 
         if (entry is null)
             return;
@@ -2371,6 +2398,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static DeclarativeMappingEntry? ReadMappingEntry(
+        Func<Location?> location,
         AttributeData attr,
         string renameNamedArg,
         List<MetanoDiagnostic> diagnostics
@@ -2445,12 +2473,23 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         // Template wins on conflict — it's the more specific lowering.
         if (jsName is not null && jsTemplate is not null)
         {
-            ReportConflict(attr, renameNamedArg, "JsTemplate", jsName, jsTemplate, diagnostics);
+            ReportConflict(
+                location,
+                attr,
+                renameNamedArg,
+                "JsTemplate",
+                jsName,
+                jsTemplate,
+                diagnostics
+            );
+
             jsName = null;
         }
+
         if (dartName is not null && dartTemplate is not null)
         {
             ReportConflict(
+                location,
                 attr,
                 dartRenameNamedArg,
                 "DartTemplate",
@@ -2458,6 +2497,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                 dartTemplate,
                 diagnostics
             );
+
             dartName = null;
         }
 
@@ -2507,6 +2547,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void ReportConflict(
+        Func<Location?> location,
         AttributeData attr,
         string renameArg,
         string templateArg,
@@ -2521,6 +2562,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             && attr.ConstructorArguments[1].Value is string memberName
                 ? $"{owner.ToDisplayString()}.{memberName}"
                 : attr.AttributeClass?.ToDisplayString() ?? "<unknown>";
+
         diagnostics.Add(
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
@@ -2529,7 +2571,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                     + $"{renameArg} ('{nameValue}') and {templateArg} ('{templateValue}') — "
                     + $"these are mutually exclusive. Keeping {templateArg} and ignoring "
                     + $"{renameArg}.",
-                attr.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+                location()
             )
         );
     }

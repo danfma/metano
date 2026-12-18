@@ -3432,8 +3432,12 @@ public sealed partial class IrExpressionExtractor
     {
         if (symbol is null || !SymbolHelper.IsInlineMember(symbol))
             return null;
-        if (!_inlineExpanding.Add(symbol))
+
+        var cycleKey = InlineCycleKey(symbol);
+
+        if (!_inlineExpanding.Add(cycleKey))
             return null;
+
         try
         {
             // A method symbol reaching this path is being used as a value
@@ -3473,7 +3477,7 @@ public sealed partial class IrExpressionExtractor
         }
         finally
         {
-            _inlineExpanding.Remove(symbol);
+            _inlineExpanding.Remove(cycleKey);
         }
     }
 

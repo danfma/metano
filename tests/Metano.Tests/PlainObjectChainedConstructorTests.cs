@@ -8,6 +8,39 @@ namespace Metano.Tests;
 public class PlainObjectChainedConstructorTests
 {
     [Test]
+    public async Task ChainedPlainObjectOfAGenericType_BindsTheChainsParameter()
+    {
+        var output = TranspileHelper.TranspileWithLibrary(
+            """
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace MyLib;
+
+            [PlainObject]
+            public sealed record Pair<T>(T First, T Second)
+            {
+                public Pair(T both)
+                    : this(both, both) { }
+            }
+            """,
+            """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static MyLib.Pair<int> Run() => new MyLib.Pair<int>(4);
+            }
+            """
+        )["app/client.ts"];
+
+        await Assert.That(output).Contains("return { first: 4, second: 4 };");
+        await Assert.That(output).DoesNotContain("first: both");
+    }
+
+    [Test]
     public async Task ChainedConstructor_KeepsEveryArgument()
     {
         var output = TranspileHelper.Transpile(

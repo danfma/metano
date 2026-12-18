@@ -238,6 +238,7 @@ internal sealed class TranspiledReferenceWalker
     {
         foreach (var attribute in type.GetAttributes().Where(IsEmittingAttribute))
         {
+            // This walk only inspects attributes on the current compilation's own source types.
             var application = attribute.ApplicationSyntaxReference;
 
             if (application is null || _generatedSources.Contains(application.SyntaxTree))

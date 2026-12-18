@@ -41,14 +41,21 @@ internal sealed class InternalTypeReachability : ITranspiledReferenceRule
     private InternalTypeReachability(IAssemblySymbol assembly) => _assembly = assembly;
 
     /// <summary>
-    /// Whether emitted code of <paramref name="type"/>'s own assembly reaches it. Only a
-    /// source <c>[assembly: TranspileAssembly]</c> assembly answers: a referenced package's
-    /// internals are never reached from its consumer.
+    /// Whether emitted code of <paramref name="type"/>'s own assembly reaches it: what the
+    /// consumer of a referenced project reaches plays no part. Only an
+    /// <c>[assembly: TranspileAssembly]</c> assembly with source answers, a project
+    /// reference Roslyn retargeted included (#947).
     /// </summary>
-    public static bool IsReached(INamedTypeSymbol type) =>
-        type.ContainingAssembly is ISourceAssemblySymbol assembly
-        && assembly.HasTranspileAssembly()
-        && ReachedByAssembly.GetValue(assembly, Compute).Contains(type.OriginalDefinition);
+    public static bool IsReached(INamedTypeSymbol type)
+    {
+        if (type.ContainingAssembly?.HasTranspileAssembly() is not true)
+            return false;
+
+        var declared = type.OriginalDefinition.AsDeclared();
+
+        return declared.ContainingAssembly is ISourceAssemblySymbol assembly
+            && ReachedByAssembly.GetValue(assembly, Compute).Contains(declared);
+    }
 
     public void CheckType(INamedTypeSymbol type, Location location) => Reach(type);
 

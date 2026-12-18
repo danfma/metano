@@ -229,6 +229,7 @@ internal sealed class ClosedFamilyLowering(Func<INamedTypeSymbol, string> tagNam
                 MetanoDiagnosticSeverity.Warning,
                 DiagnosticCodes.InvalidClosedFamilyConfiguration,
                 $"Closed family configuration on '{type.Name}' is ignored: {reason}.",
+                // This diagnostic only inspects attributes on the current compilation's own source types.
                 attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()
                     ?? type.Locations.FirstOrDefault()
             );

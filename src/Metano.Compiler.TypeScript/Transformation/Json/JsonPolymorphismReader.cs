@@ -1,3 +1,4 @@
+using Metano.Compiler.Frontend.Roslyn;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Transformation.Json;
@@ -26,7 +27,7 @@ internal static class JsonPolymorphismReader
     public static JsonPolymorphism? TryRead(INamedTypeSymbol type)
     {
         var registrations = DerivedTypeAttributesOf(type)
-            .Select(ToRegistration)
+            .Select(attribute => ToRegistration(type, attribute))
             .OfType<JsonDerivedTypeRegistration>()
             .ToList();
 
@@ -56,7 +57,8 @@ internal static class JsonPolymorphismReader
         var ignoreUnrecognizedTags =
             options.GetValueOrDefault(IgnoreUnrecognizedOption) as bool? ?? false;
 
-        var location = LocationOf(polymorphicAttribute) ?? registrations.FirstOrDefault()?.Location;
+        var location = LocationOf(type, polymorphicAttribute)
+            ?? registrations.FirstOrDefault()?.Location;
 
         return new JsonPolymorphism(
             type,
@@ -82,7 +84,10 @@ internal static class JsonPolymorphismReader
     /// The <c>(Type)</c>, <c>(Type, string)</c> and <c>(Type, int)</c>
     /// constructors; <c>null</c> when the type argument does not resolve.
     /// </summary>
-    private static JsonDerivedTypeRegistration? ToRegistration(AttributeData attribute)
+    private static JsonDerivedTypeRegistration? ToRegistration(
+        INamedTypeSymbol owner,
+        AttributeData attribute
+    )
     {
         if (attribute.ConstructorArguments is not [{ Value: ITypeSymbol type }, .. var rest])
             return null;
@@ -94,9 +99,9 @@ internal static class JsonPolymorphismReader
             _ => (JsonTypeTag?)null,
         };
 
-        return new JsonDerivedTypeRegistration(type, tag, LocationOf(attribute));
+        return new JsonDerivedTypeRegistration(type, tag, LocationOf(owner, attribute));
     }
 
-    private static Location? LocationOf(AttributeData? attribute) =>
-        attribute?.ApplicationSyntaxReference?.GetSyntax().GetLocation();
+    private static Location? LocationOf(INamedTypeSymbol type, AttributeData? attribute) =>
+        attribute?.ApplicationSyntaxOn(type.OriginalDefinition)?.GetLocation();
 }

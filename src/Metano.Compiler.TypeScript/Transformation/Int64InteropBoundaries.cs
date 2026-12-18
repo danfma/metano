@@ -1,6 +1,7 @@
 using Metano.Annotations;
 using Metano.Compiler;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Frontend.Roslyn;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Transformation;
@@ -123,7 +124,7 @@ internal sealed class Int64InteropBoundaries(
                         BoundaryKind.Mapping,
                         attributeLabel,
                         spot,
-                        attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+                        attribute.ApplicationSyntaxOn(assembly)?.GetLocation()
                     )
                 );
                 return;

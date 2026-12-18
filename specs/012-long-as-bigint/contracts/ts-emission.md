@@ -210,6 +210,7 @@ unchecked form (`checked((byte)i)` → `i.toUnsigned(8)`).
 | `Convert.ToInt64(d)`, `Convert.ToInt64(s)`, `Convert.ToInt64(s, 16)` | `convertDoubleToInt64(d)`, `convertStringToInt64(s)`, `convertStringToInt64(s, 16)` |
 | `Convert.ToInt32(l)` | `Number(convertNarrow(l, "Int32"))` |
 | `l.CompareTo(m)`, `l.Equals(m)`, `l.GetHashCode()` | `compareInt64(l, m)`, `l === m`, `valueHashCode(l)` |
+| `n.CompareTo(m)`, `n.Equals(m)`, `nint.Parse(s)`, `nint.TryParse(s, out var x)`, `nint.Abs(n)`, `nuint.Max(u, v)` (`nint` / `nuint`, FR-005, #560) | `compareInt64(n, m)`, `(n === m)`, `parseInt64(s)`, `const [ok, x] = tryParseInt64(s)`, `absInt64(n)`, `maxUInt64(u, v)`: the `long` / `ulong` templates |
 | `ids.Sum()`, `ids.Average()`, `ids.Max()` | `linq(ids, sumInt64())`, `linq(ids, averageInt64())`, `linq(ids, maxInt64Of())` |
 | `items.Sum(x => x.Size)` (`long Size`) | `linq(items, sumInt64((x) => x.size))` |
 | `ts.Ticks`, `TimeSpan.FromTicks(l)` | `durationTicks(ts)`, `durationFromTicks(l)` |

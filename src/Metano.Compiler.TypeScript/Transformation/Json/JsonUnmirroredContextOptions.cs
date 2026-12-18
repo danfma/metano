@@ -86,11 +86,14 @@ internal static class JsonUnmirroredContextOptions
             .NamedArguments.Where(argument =>
                 argument.Key != "UseStringEnumConverter" || !mirrorsStringEnums
             )
-            .SelectMany(argument => WarningsOf(attribute, argument, mirrorsStringEnums));
+            .SelectMany(argument =>
+                WarningsOf(contextType, attribute, argument, mirrorsStringEnums)
+            );
     }
 
     /// <summary>One warning per unmirrored setting of one named argument.</summary>
     private static IEnumerable<MetanoDiagnostic> WarningsOf(
+        INamedTypeSymbol contextType,
         AttributeData attribute,
         KeyValuePair<string, TypedConstant> argument,
         bool mirrorsStringEnums
@@ -99,7 +102,7 @@ internal static class JsonUnmirroredContextOptions
             .Select(setting =>
                 UnmirroredJsonWarning.Create(
                     Message(setting),
-                    UnmirroredJsonWarning.At(attribute, argument.Key)
+                    UnmirroredJsonWarning.At(contextType, attribute, argument.Key)
                 )
             );
 
