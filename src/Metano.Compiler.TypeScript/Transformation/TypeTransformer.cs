@@ -283,6 +283,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 moduleLocal,
                 lowering
             );
+
+            if (Context.NestedTypes.GuardsStayWithOwner(nestedType))
+                EmitOwnerMemberGuards(nestedType, companion.SinkFor(nestedType));
         }
 
         companion.PlaceAround(statements, ownerStart);
@@ -300,6 +303,32 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 nestedType.Locations.FirstOrDefault()
             )
         );
+
+    /// <summary>
+    /// The guards of a nested enum declared at module level, as members of its owner's
+    /// namespace. A closed owner lowered to a union exports a <c>const</c>, which a
+    /// namespace holding values cannot merge with (TS2300), so they are reported.
+    /// </summary>
+    private void EmitOwnerMemberGuards(INamedTypeSymbol nestedType, List<TsTopLevel> sink)
+    {
+        if (!Context.ClosedFamilies.IsLowered(nestedType.ContainingType))
+        {
+            sink.AddRange(new TypeGuardBuilder(Context).GenerateAsOwnerMember(nestedType));
+
+            return;
+        }
+
+        ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Error,
+                DiagnosticCodes.UnsupportedFeature,
+                $"The guards of '{nestedType.ToDisplayString()}' are not supported: the const of "
+                    + "a closed type lowered to a union cannot merge with the namespace that "
+                    + "holds them. Declare the enum beside the type.",
+                nestedType.Locations.FirstOrDefault()
+            )
+        );
+    }
 
     /// <summary>
     /// Reaches the exposed hoisted nested types of <paramref name="parent"/> through it:
@@ -1250,13 +1279,14 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// <c>variants</c> table. Without it, a <c>[PlainObject]</c>
     /// variant (or concrete base) of a polymorphic JSON hierarchy still gets
     /// <c>isT</c>, which the serializer selects it with on write (FR-019
-    /// rule 1), the predicate only.
+    /// rule 1), the predicate only. Those of a nested enum declared at module level
+    /// go to its owner instead (<see cref="NestedTypeHoisting.GuardsStayWithOwner"/>).
     /// </summary>
     private void EmitGuards(INamedTypeSymbol type, List<TsTopLevel> sink)
     {
         var guardBuilder = new TypeGuardBuilder(Context);
 
-        if (HasGuardModule(type))
+        if (HasGuardModule(type) || Context.NestedTypes.GuardsStayWithOwner(type))
             return;
 
         if (TypeGuardBuilder.IsStrictUnionBase(type))

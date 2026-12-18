@@ -48,20 +48,15 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
     /// NoContainer, types with extension members, types imported from
     /// external modules).
     /// </summary>
-    public IReadOnlyList<TsFunction> Generate(INamedTypeSymbol type)
-    {
-        if (TryBuildPredicate(type) is not { } predicate)
-            return [];
+    public IReadOnlyList<TsFunction> Generate(INamedTypeSymbol type) =>
+        GuardPair(type, _context.ResolveTsName(type));
 
-        var tsName = _context.ResolveTsName(type);
-        var ownName = _context.ResolveOwnTsName(type);
-
-        return
-        [
-            predicate.Guard,
-            GenerateAssert(tsName, ownName, predicate.Guard.Name, predicate.PredicateType),
-        ];
-    }
+    /// <summary>
+    /// <see cref="Generate"/> under the type's own name (<c>isShade</c>), for a member of
+    /// the owner's companion namespace whose type is declared at module level (#783).
+    /// </summary>
+    public IReadOnlyList<TsFunction> GenerateAsOwnerMember(INamedTypeSymbol type) =>
+        GuardPair(type, _context.ResolveOwnTsName(type));
 
     /// <summary>
     /// The <c>isT</c> predicate alone, without the <c>assertT</c> companion:
@@ -70,14 +65,16 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
     /// (FR-019 rule 1). <c>null</c> when the type gets no guard (see
     /// <see cref="Generate"/>).
     /// </summary>
-    public TsFunction? GeneratePredicate(INamedTypeSymbol type) => TryBuildPredicate(type)?.Guard;
+    public TsFunction? GeneratePredicate(INamedTypeSymbol type) =>
+        TryBuildPredicate(type, _context.ResolveTsName(type))?.Guard;
 
     /// <summary>
     /// Whether <paramref name="type"/> gets a guard at all (see
     /// <see cref="TryBuildPredicate"/>): the JSON context references only
     /// guards that are emitted.
     /// </summary>
-    internal bool CanGenerateGuard(INamedTypeSymbol type) => TryBuildPredicate(type) is not null;
+    internal bool CanGenerateGuard(INamedTypeSymbol type) =>
+        TryBuildPredicate(type, _context.ResolveTsName(type)) is not null;
 
     /// <summary>
     /// Whether <paramref name="type"/> can get a guard at all: not an
@@ -93,11 +90,29 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
         && !type.IsEmittedExtensionContainer(Metano.Annotations.TargetLanguage.TypeScript)
         && !SymbolHelper.HasImport(type);
 
+    /// <summary>The <c>is{subject}</c> / <c>assert{subject}</c> pair of <paramref name="type"/>.</summary>
+    private IReadOnlyList<TsFunction> GuardPair(INamedTypeSymbol type, string subject)
+    {
+        if (TryBuildPredicate(type, subject) is not { } predicate)
+            return [];
+
+        var ownName = _context.ResolveOwnTsName(type);
+
+        return
+        [
+            predicate.Guard,
+            GenerateAssert(subject, ownName, predicate.Guard.Name, predicate.PredicateType),
+        ];
+    }
+
     /// <summary>
-    /// The <c>isT</c> function of <paramref name="type"/> and the type it
+    /// The <c>is{subject}</c> function of <paramref name="type"/> and the type it
     /// narrows to, or <c>null</c> when the type gets no guard.
     /// </summary>
-    private (TsFunction Guard, TsType PredicateType)? TryBuildPredicate(INamedTypeSymbol type)
+    private (TsFunction Guard, TsType PredicateType)? TryBuildPredicate(
+        INamedTypeSymbol type,
+        string subject
+    )
     {
         if (!CanHaveGuard(type))
             return null;
@@ -107,7 +122,7 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
         // so two private `Circle`s, or a private `Circle` next to a module's own
         // `isCircle`, never clash; the error message reads the type's own name.
         var tsName = _context.ResolveTsName(type);
-        var guardName = $"is{tsName}";
+        var guardName = $"is{subject}";
         var valueParam = new TsParameter("value", new TsNamedType("unknown"));
 
         TsFunction? guard = null;
@@ -474,7 +489,7 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
         );
 
     private static TsFunction GenerateAssert(
-        string tsName,
+        string subject,
         string ownName,
         string guardName,
         TsType predicateType
@@ -505,7 +520,7 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
         };
 
         return new TsFunction(
-            $"assert{tsName}",
+            $"assert{subject}",
             [valueParam, messageParam],
             new TsTypePredicateType("value", predicateType, IsAsserts: true),
             body

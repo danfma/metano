@@ -99,6 +99,62 @@ public class NestedEnumLoadOrderTests
             public static Inner.Shade Read() => Inner.Default;
         }
 
+        // A guarded enum keeps its guards on its container.
+        public class Shaded
+        {
+            [GenerateGuard]
+            public enum Shade
+            {
+                Light = 1,
+                Dark = 2,
+            }
+
+            [GenerateGuard]
+            [StringEnum]
+            public enum Tone
+            {
+                Warm,
+                Cool,
+            }
+
+            public static readonly Shade Default = Shade.Dark;
+            public static readonly Tone Initial = Tone.Cool;
+        }
+
+        // Guarded enums of containers that are not top-level.
+        public static class Vault
+        {
+            [PlainObject]
+            public record Key(int Id);
+
+            public class Box
+            {
+                [GenerateGuard]
+                public enum State
+                {
+                    Open = 1,
+                    Shut = 2,
+                }
+
+                public static readonly State Initial = State.Shut;
+            }
+
+            private class Hidden
+            {
+                [GenerateGuard]
+                public enum Code
+                {
+                    A = 5,
+                }
+
+                public static readonly Code First = Code.A;
+            }
+
+            public static Box.State Read() => Box.Initial;
+
+            public static int Secret() => (int)Hidden.First;
+        }
+
         public static class Reader
         {
             public static readonly Palette.Color Copied = Palette.Color.Green;
@@ -116,7 +172,11 @@ public class NestedEnumLoadOrderTests
                     $"nestedClass={Levels.Held()}",
                     $"companionMember={(int)Outer.Read()}",
                     $"companionEnum={(int)Outer.Inner.Shade.Light}",
-                    $"extension={3.Twice()}"
+                    $"extension={3.Twice()}",
+                    $"guarded={(int)Shaded.Default}",
+                    $"guardedStringEnum={Shaded.Initial == Shaded.Tone.Cool}",
+                    $"guardedInCompanion={(int)Vault.Read()}",
+                    $"guardedInPrivate={Vault.Secret()}"
                 );
         }
         """;
@@ -160,9 +220,132 @@ public class NestedEnumLoadOrderTests
                     "companionMember=1",
                     "companionEnum=1",
                     "extension=6",
+                    "guarded=2",
+                    "guardedStringEnum=True",
+                    "guardedInCompanion=2",
+                    "guardedInPrivate=5",
                 ],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching
             );
+    }
+
+    [Test]
+    public async Task GuardsOfANestedEnum_StayOnItsContainer()
+    {
+        const string consumer = """
+            import { Shaded } from "../lib/shaded.ts";
+            import { Vault } from "../lib/vault.ts";
+
+            export function narrowed(value: unknown): [Shaded.Shade, Vault.Box.State] {
+              Shaded.assertShade(value);
+
+              const state: unknown = value;
+              Vault.Box.assertState(state);
+
+              return [value, state];
+            }
+            """;
+
+        var (exitCode, typeCheck) = await Support.StrictTypeCheck.Run(
+            TranspileHelper.Transpile(Source),
+            new Dictionary<string, string> { ["consumer.ts"] = consumer }
+        );
+
+        await Assert.That(typeCheck).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        var output = await Support.BunTestRunner.Run(
+            TranspileHelper.Transpile(Source),
+            """
+            import { Shaded } from "./shaded.ts";
+            import { Vault } from "./vault.ts";
+
+            const failure = (run: () => void) => {
+              try {
+                run();
+
+                return "none";
+              } catch (error) {
+                return (error as Error).message;
+              }
+            };
+
+            console.log(
+              [
+                Shaded.isShade(Shaded.Shade.Dark),
+                Shaded.isShade(3),
+                Shaded.isTone("Warm"),
+                Vault.Box.isState(2),
+                failure(() => Shaded.assertShade(3)),
+              ].join(";"),
+            );
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("true;false;true;true;Value is not a Shade");
+    }
+
+    [Test]
+    public async Task GuardsOfAnEnumNestedInAUnionLoweredType_AreReported()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public closed record Command
+            {
+                [GenerateGuard]
+                public enum Mode
+                {
+                    Fast = 4,
+                }
+
+                public static readonly Mode Favorite = Mode.Fast;
+            }
+
+            public sealed record Stop : Command;
+
+            public static class Reader
+            {
+                public static int Run() => (int)Command.Favorite;
+            }
+
+            namespace System.Runtime.CompilerServices
+            {
+                internal sealed class IsClosedTypeAttribute : Attribute;
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Select(d => (d.Code, d.Message)))
+            .IsEquivalentTo([
+                (
+                    DiagnosticCodes.UnsupportedFeature,
+                    "The guards of 'Command.Mode' are not supported: the const of a closed type "
+                        + "lowered to a union cannot merge with the namespace that holds them. "
+                        + "Declare the enum beside the type."
+                ),
+            ]);
+
+        var (exitCode, typeCheck) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(typeCheck).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { Reader } from "./reader.ts";
+
+            console.log(Reader.run());
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("4");
     }
 
     [Test]

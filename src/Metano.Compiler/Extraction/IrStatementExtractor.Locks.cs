@@ -27,9 +27,9 @@ public sealed partial class IrStatementExtractor
     /// <summary>
     /// The check of <paramref name="gate"/>; <c>null</c> for <c>this</c> and
     /// <c>typeof</c>, which are never <c>null</c> and have no effect to keep.
-    /// <c>Monitor.Enter</c> throws <c>ArgumentNullException</c> naming its parameter
-    /// <c>obj</c>; a <c>System.Threading.Lock</c> gate calls <c>EnterScope</c> on the
-    /// <c>null</c> itself.
+    /// <c>Monitor.Enter</c> throws an <c>ArgumentNullException</c> that names no parameter;
+    /// a <c>System.Threading.Lock</c> gate calls <c>EnterScope</c> on the <c>null</c>
+    /// itself.
     /// </summary>
     private IrLockGateCheckStatement? LockGateCheckOf(ExpressionSyntax gate)
     {
@@ -38,9 +38,11 @@ public sealed partial class IrStatementExtractor
 
         var value = _expressions.Extract(gate);
 
-        return ThreadingLockType.Is(_semantic.GetTypeInfo(gate).Type)
-            ? new IrLockGateCheckStatement(value, "System.NullReferenceException", null)
-            : new IrLockGateCheckStatement(value, "System.ArgumentNullException", "obj");
+        var nullGateException = ThreadingLockType.Is(_semantic.GetTypeInfo(gate).Type)
+            ? "System.NullReferenceException"
+            : "System.ArgumentNullException";
+
+        return new IrLockGateCheckStatement(value, nullGateException);
     }
 
     private static void ReportErasedLock(LockStatementSyntax locked) =>

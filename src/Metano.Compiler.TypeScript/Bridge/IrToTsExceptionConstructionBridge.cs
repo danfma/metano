@@ -238,14 +238,11 @@ public static class IrToTsExceptionConstructionBridge
         return new TsNewExpression(exceptionClass.ValueReference(), arguments);
     }
 
-    /// <summary>
-    /// <c>new X()</c> for the BCL exception <paramref name="typeName"/> names, over its
-    /// <paramref name="parameterName"/> when it reports one.
-    /// </summary>
-    internal static TsExpression NewException(string typeName, string? parameterName) =>
+    /// <summary><c>new X()</c> for the BCL exception <paramref name="typeName"/> names.</summary>
+    internal static TsExpression NewException(string typeName) =>
         new TsNewExpression(
             IrToTsTypeMapper.ExceptionClasses.ClassOf(typeName).ValueReference(),
-            parameterName is null ? [] : [new TsStringLiteral(parameterName)]
+            []
         );
 
     /// <summary>

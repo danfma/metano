@@ -71,6 +71,14 @@ public class LockStatementTests
                 }
             }
 
+            public void Optional(Lock? gate)
+            {
+                lock (gate)
+                {
+                    Count = 300;
+                }
+            }
+
             public IEnumerable<int> Items()
             {
                 lock (_sync)
@@ -133,7 +141,7 @@ public class LockStatementTests
         var output = TranspileHelper.Transpile(Source)["gate.ts"];
 
         await Assert.That(output).Contains("if (this._sync == null) {");
-        await Assert.That(output).Contains("throw new ArgumentNullException(\"obj\");");
+        await Assert.That(output).Contains("throw new ArgumentNullException();");
         await Assert.That(output).Contains("if (this._lock == null) {");
         await Assert.That(output).Contains("throw new NullReferenceException();");
         await Assert.That(output).Contains("declare private readonly _lock: Lock;");
@@ -174,6 +182,7 @@ public class LockStatementTests
         var output = await Support.BunTestRunner.Run(
             TranspileHelper.Transpile(Source),
             """
+            import { Lock } from "metano-runtime";
             import { Gate } from "./gate.ts";
 
             const gate = new Gate();
@@ -184,7 +193,9 @@ public class LockStatementTests
 
                 return "none";
               } catch (error) {
-                return `${(error as Error).name}: ${(error as Error).message}`;
+                const { name, message, paramName } = error as Error & { paramName?: string | null };
+
+                return `${name}: ${message} [paramName=${paramName}]`;
               }
             };
 
@@ -194,7 +205,9 @@ public class LockStatementTests
                 `gateEvaluations=${gate.evaluations()}`,
                 `monitorGate=${failure(() => gate.monitored(null))}`,
                 `lockGate=${failure(() => gate.scoped(null))}`,
+                `optionalNullGate=${failure(() => gate.optional(null))}`,
                 `countAfterNullGates=${gate.count}`,
+                `optionalGate=${(gate.optional(new Lock()), gate.count)}`,
                 `items=${[...gate.items()].join()}`,
                 `declaredInTheGate=${gate.declaredInTheGate()}`,
                 `labeled=${gate.labeled()}`,
@@ -209,9 +222,11 @@ public class LockStatementTests
                 """
                 add=3
                 gateEvaluations=1
-                monitorGate=ArgumentNullException: Value cannot be null. (Parameter 'obj')
-                lockGate=NullReferenceException: Object reference not set to an instance of an object.
+                monitorGate=ArgumentNullException: Value cannot be null. [paramName=null]
+                lockGate=NullReferenceException: Object reference not set to an instance of an object. [paramName=undefined]
+                optionalNullGate=NullReferenceException: Object reference not set to an instance of an object. [paramName=undefined]
                 countAfterNullGates=3
+                optionalGate=300
                 items=1,2
                 declaredInTheGate=28
                 labeled=14
@@ -244,7 +259,7 @@ public class LockStatementTests
             """
         );
 
-        await Assert.That(files["gate.ts"]).Contains("throw new ArgumentNullException(\"obj\");");
+        await Assert.That(files["gate.ts"]).Contains("throw new ArgumentNullException();");
 
         var (exitCode, typeCheck) = await Support.StrictTypeCheck.Run(
             files,

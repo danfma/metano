@@ -2439,9 +2439,9 @@ Product requirements added after the migration (normative; each one is traced by
 - **FR-122** (`lock` statements, #783): A `lock` statement MUST lower to the check C# runs on
   its gate followed by its body, on every target: the generated code runs on a single thread,
   and C# rejects `await` inside a `lock` body, so no lock is taken. The gate MUST be evaluated
-  once, and a `null` one MUST throw what .NET throws: `ArgumentNullException` for the
-  parameter `obj` (`Monitor.Enter`), or `NullReferenceException` for a
-  `System.Threading.Lock`; a `this` or
+  once, and a `null` one MUST throw what .NET throws: `ArgumentNullException` with no
+  parameter name (`Monitor.Enter`), or `NullReferenceException` for a
+  `System.Threading.Lock`, declared nullable (`Lock?`) or not; a `this` or
   `typeof` gate, never `null`, is not checked. A variable the gate declares (`out var`) stays
   in scope after the statement, as in C#. Each statement reports the note `MS0077`.
   On TypeScript `System.Threading.Lock` MUST lower to the runtime's `Lock` class, so type
@@ -2456,12 +2456,15 @@ Product requirements added after the migration (normative; each one is traced by
   before the code that reads it while the module loads, whatever its container lowers to.
   Nested in a type emitted as a class, it MUST be declared at module level
   (`Owner$Inner`) and exposed as `Owner.Inner`, even when a sibling keeps the other nested
-  types in the companion namespace; nested in any other container (a module-shaped static
-  class, a `[PlainObject]`), it MUST be declared in a companion namespace ahead of the
-  container's declarations, unless a function of the container's name precludes it
-  (TS2434). A `[Branded]` / `[InlineWrapper]` container is the exception: its `const`
-  companion cannot merge with the namespace of a nested enum, class or struct, so each
-  reports `MS0001`.
+  types in the companion namespace, and the guards of a `[GenerateGuard]` one stay reachable
+  as `Owner.isInner` / `Owner.assertInner` — except under a closed type lowered to a union
+  (spec 010 FR-C5), whose `const` cannot merge with the namespace that holds them, so they
+  report `MS0001` and the enum is emitted without them. Nested in any other container (a
+  module-shaped static class, a `[PlainObject]`), it MUST be declared in a companion
+  namespace ahead of the container's declarations, unless a function of the container's name
+  precludes it (TS2434). A `[Branded]` / `[InlineWrapper]` container is the exception: its
+  `const` companion cannot merge with the namespace of a nested enum, class or struct, so
+  each reports `MS0001`.
   - Tests: `tests/Metano.Tests/NestedEnumLoadOrderTests.cs`.
 
 ### Key Entities

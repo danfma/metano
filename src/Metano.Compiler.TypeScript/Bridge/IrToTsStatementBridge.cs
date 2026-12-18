@@ -488,10 +488,7 @@ public static class IrToTsStatementBridge
             ),
             [
                 new TsThrowStatement(
-                    IrToTsExceptionConstructionBridge.NewException(
-                        gateCheck.NullGateException,
-                        gateCheck.NullGateParameter
-                    )
+                    IrToTsExceptionConstructionBridge.NewException(gateCheck.NullGateException)
                 ),
             ]
         );

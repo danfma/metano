@@ -701,7 +701,7 @@ on the gate and then the body, with the `MS0077` note:
 
 | C# | TypeScript |
 |----|----|
-| `lock (gate) body` | `if (gate == null) throw new ArgumentNullException("obj"); { body }` |
+| `lock (gate) body` | `if (gate == null) throw new ArgumentNullException(); { body }` |
 | `lock (gate) body`, `gate` a `System.Threading.Lock` | `if (gate == null) throw new NullReferenceException(); { body }` |
 | `lock (this) body`, `lock (typeof(T)) body` | `{ body }` |
 | `System.Threading.Lock`, `new Lock()` | `Lock`, `new Lock()` from `metano-runtime` (Dart: `Object`) |

@@ -185,14 +185,9 @@ public sealed record IrThrowStatement(IrExpression Expression) : IrStatement;
 /// </summary>
 /// <param name="Gate">The expression the <c>lock</c> names, evaluated once.</param>
 /// <param name="NullGateException">The CLR type name of the exception .NET throws for a
-/// <c>null</c> gate.</param>
-/// <param name="NullGateParameter">The parameter name that exception reports, or
-/// <c>null</c> when it has none.</param>
-public sealed record IrLockGateCheckStatement(
-    IrExpression Gate,
-    string NullGateException,
-    string? NullGateParameter
-) : IrStatement;
+/// <c>null</c> gate, constructed without arguments.</param>
+public sealed record IrLockGateCheckStatement(IrExpression Gate, string NullGateException)
+    : IrStatement;
 
 /// <summary>
 /// A <c>throw;</c> statement: rethrows the exception the innermost enclosing

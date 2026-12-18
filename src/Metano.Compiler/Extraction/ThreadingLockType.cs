@@ -12,7 +12,9 @@ internal static class ThreadingLockType
 {
     public const string TypeName = "System.Threading.Lock";
 
-    public static bool Is(ITypeSymbol? type) => type?.ToDisplayString() == TypeName;
+    /// <summary>Whether <paramref name="type"/> is the lock type, annotated <c>Lock?</c> or not.</summary>
+    public static bool Is(ITypeSymbol? type) =>
+        type?.OriginalDefinition.ToDisplayString() == TypeName;
 
     /// <summary>
     /// Whether <paramref name="target"/> has no runtime library to declare the type in,

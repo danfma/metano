@@ -20,7 +20,8 @@ Dart has.
 ## Decision
 
 The core extractor reduces a `lock` to an `IrLockGateCheckStatement` (the gate and the CLR type name
-of the exception a `null` gate throws) followed by the body as a block, and reports the `MS0077`
+of the exception a `null` gate throws, constructed without arguments because .NET names no
+parameter) followed by the body as a block, and reports the `MS0077`
 note once. It reports the members of `System.Threading.Lock` (`Enter`, `TryEnter`, `Exit`,
 `EnterScope`, `IsHeldByCurrentThread`) as unsupported.
 
