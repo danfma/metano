@@ -386,6 +386,31 @@ internal sealed class TranspiledReferenceWalker
             case ImplicitObjectCreationExpressionSyntax creation:
                 CheckType(semantic.GetTypeInfo(creation).Type, node.GetLocation());
                 break;
+            case CollectionExpressionSyntax collection:
+                if (TargetCollectionTypeOf(collection, semantic) is { } collectionTarget)
+                    CheckType(collectionTarget, collection.GetLocation(), inferredType: true);
+                break;
+            case ImplicitArrayCreationExpressionSyntax array:
+                if (semantic.GetOperation(array) is IArrayCreationOperation { Type: { } arrayType })
+                    CheckType(arrayType, array.GetLocation(), inferredType: true);
+                break;
+            case LiteralExpressionSyntax literal
+                when literal.IsKind(SyntaxKind.DefaultLiteralExpression):
+                var defaultType = semantic.GetTypeInfo(literal).Type
+                    ?? semantic.GetTypeInfo(literal).ConvertedType;
+
+                if (defaultType is not null)
+                    CheckType(defaultType, literal.GetLocation(), inferredType: true);
+                break;
+            case InvocationExpressionSyntax invocation
+                when invocation.Expression is not GenericNameSyntax
+                    && invocation.Expression
+                        is not MemberAccessExpressionSyntax { Name: GenericNameSyntax }
+                    && semantic.GetSymbolInfo(invocation).Symbol
+                        is IMethodSymbol { IsGenericMethod: true } inferredGeneric:
+                foreach (var argument in inferredGeneric.TypeArguments)
+                    CheckType(argument, invocation.GetLocation(), inferredType: true);
+                break;
             case MemberAccessExpressionSyntax access:
                 InspectMemberReceiver(access, semantic);
                 break;
@@ -400,11 +425,7 @@ internal sealed class TranspiledReferenceWalker
                         is SimpleLambdaExpressionSyntax
                             or ParameterListSyntax { Parent: ParenthesizedLambdaExpressionSyntax }
                     && semantic.GetDeclaredSymbol(parameter) is IParameterSymbol parameterSymbol:
-                CheckType(
-                    parameterSymbol.Type,
-                    parameter.GetLocation(),
-                    inferredLambdaParameter: true
-                );
+                CheckType(parameterSymbol.Type, parameter.GetLocation(), inferredType: true);
                 break;
         }
     }
@@ -443,11 +464,7 @@ internal sealed class TranspiledReferenceWalker
         }
     }
 
-    private void CheckType(
-        ITypeSymbol? candidate,
-        Location? location,
-        bool inferredLambdaParameter = false
-    )
+    private void CheckType(ITypeSymbol? candidate, Location? location, bool inferredType = false)
     {
         if (candidate is null || location is null)
             return;
@@ -457,27 +474,23 @@ internal sealed class TranspiledReferenceWalker
         switch (candidate)
         {
             case IArrayTypeSymbol array:
-                CheckType(array.ElementType, location, inferredLambdaParameter);
+                CheckType(array.ElementType, location, inferredType);
                 return;
             case INamedTypeSymbol named:
                 foreach (var argument in named.TypeArguments)
-                    CheckType(argument, location, inferredLambdaParameter);
+                    CheckType(argument, location, inferredType);
 
-                CheckNamedType(named, location, inferredLambdaParameter);
+                CheckNamedType(named, location, inferredType);
                 return;
         }
     }
 
-    private void CheckNamedType(
-        INamedTypeSymbol type,
-        Location location,
-        bool inferredLambdaParameter = false
-    )
+    private void CheckNamedType(INamedTypeSymbol type, Location location, bool inferredType = false)
     {
         foreach (var rule in _rules)
         {
-            if (inferredLambdaParameter)
-                rule.CheckInferredLambdaParameter(type, location);
+            if (inferredType)
+                rule.CheckInferredType(type, location);
             else
                 rule.CheckType(type, location);
         }
@@ -491,6 +504,13 @@ internal sealed class TranspiledReferenceWalker
         foreach (var rule in _rules)
             rule.CheckMember(candidate, location);
     }
+
+    private static ITypeSymbol? TargetCollectionTypeOf(
+        CollectionExpressionSyntax collection,
+        SemanticModel semantic
+    ) =>
+        (semantic.GetOperation(collection) as ICollectionExpressionOperation)?.Type
+        ?? semantic.GetTypeInfo(collection).ConvertedType;
 
     private static bool IsMemberKind(ISymbol symbol) =>
         symbol.Kind

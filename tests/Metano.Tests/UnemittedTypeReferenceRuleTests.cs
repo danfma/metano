@@ -52,6 +52,8 @@ public class UnemittedTypeReferenceRuleTests
         public sealed class PublicBox<T>(T value)
         {
             public T Value { get; } = value;
+
+            public static int StaticCount() => 42;
         }
 
         public sealed class PhantomBox<T, U>(U value)
@@ -73,6 +75,26 @@ public class UnemittedTypeReferenceRuleTests
             internal (Secret First, int Count) InternalTuple() => (new(), 1);
 
             internal SecretEnum InternalEnum() => SecretEnum.One;
+
+            internal SecretStruct GetStruct() => default;
+
+            internal SecretCtorStruct GetCtorStruct() => default;
+
+            internal System.Collections.Generic.IEnumerable<SecretStruct> Structs() => [];
+
+            internal System.Collections.Generic.IEnumerable<SecretEnum> Enums() => [];
+
+            internal int TakeList(System.Collections.Generic.List<Secret> xs) => xs.Count;
+
+            internal int TakeSet(System.Collections.Generic.HashSet<Secret> xs) => xs.Count;
+
+            internal int TakeStruct(SecretStruct value) => value.A;
+
+            internal int TakeCtorStruct(SecretCtorStruct value) => value.A;
+
+            internal int TakeEnum(SecretEnum value) => (int)value;
+
+            internal int TakeClass(Secret? value) => value?.V ?? 0;
 
             internal bool TryGet(out Secret value)
             {
@@ -401,6 +423,8 @@ public class UnemittedTypeReferenceRuleTests
             public static class Holder
             {
                 public static int Emitted() => new List<Hidden>().Count;
+
+                public static int ImplicitWidenedArray() => new[] { default(Hidden)!, null }.Length;
             }
             """;
 
@@ -413,7 +437,169 @@ public class UnemittedTypeReferenceRuleTests
                 )
             )
             .Count()
-            .IsEqualTo(1);
+            .IsEqualTo(2);
+    }
+
+    [Test]
+    [Arguments(
+        "System.Collections.Generic.HashSet<MyLib.Secret> hs = [new MyLib.Api().Internal()]; return hs.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Immutable.ImmutableHashSet<MyLib.Secret> hs = [new MyLib.Api().Internal()]; return hs.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Generic.SortedSet<MyLib.Secret> hs = [new MyLib.Api().Internal()]; return hs.Count;",
+        "Secret"
+    )]
+    [Arguments(
+        "System.Collections.Immutable.ImmutableDictionary<string, MyLib.Secret> d = [new(\"k\", new MyLib.Api().Internal())]; return d.Count;",
+        "Secret"
+    )]
+    [Arguments("return new MyLib.Api().TakeSet([new MyLib.Api().Internal()]);", "Secret")]
+    [Arguments("return new MyLib.Api().TakeList([new MyLib.Api().Internal()]);", "Secret")]
+    [Arguments("var a = new[] { new MyLib.Api().Internal(), null }; return a.Length;", "Secret")]
+    [Arguments("var s = new MyLib.Api().Internal(); return new[] { s, null }.Length;", "Secret")]
+    [Arguments("return new MyLib.Api().TakeStruct(default);", "SecretStruct")]
+    [Arguments("return new MyLib.Api().TakeCtorStruct(default);", "SecretCtorStruct")]
+    [Arguments("return new MyLib.Api().TakeEnum(default);", "SecretEnum")]
+    [Arguments(
+        "return (new System.Random().Next() > 0 ? new MyLib.Api().GetStruct() : default).A;",
+        "SecretStruct"
+    )]
+    [Arguments("return new[] { new MyLib.Api().GetStruct(), default }.Length;", "SecretStruct")]
+    [Arguments("return new MyLib.Api().Structs().FirstOrDefault().A;", "SecretStruct")]
+    [Arguments("return new MyLib.Api().Structs().LastOrDefault().A;", "SecretStruct")]
+    [Arguments("return new MyLib.Api().Structs().SingleOrDefault().A;", "SecretStruct")]
+    [Arguments("return new MyLib.Api().Structs().ElementAtOrDefault(0).A;", "SecretStruct")]
+    [Arguments("return new MyLib.Api().Structs().DefaultIfEmpty().Count();", "SecretStruct")]
+    [Arguments("return (int)new MyLib.Api().Enums().FirstOrDefault();", "SecretEnum")]
+    [Arguments(
+        "return Enumerable.FirstOrDefault<MyLib.SecretStruct>(new MyLib.Api().Structs()).A;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "return (int)Enumerable.LastOrDefault<MyLib.SecretEnum>(new MyLib.Api().Enums());",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "return Enumerable.DefaultIfEmpty<MyLib.SecretStruct>(new MyLib.Api().Structs()).Count();",
+        "SecretStruct"
+    )]
+    public async Task Round1FalseNegatives_OnTypeScript_ReportMS0002(
+        string body,
+        string expectedType
+    )
+    {
+        var consumer = $$"""
+            using System.Linq;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .ToList();
+
+        await Assert.That(unresolved).IsNotEmpty();
+        await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
+    }
+
+    [Test]
+    public async Task Round1FalsePositives_OnTypeScript_SuppressMS0002AndTypeCheckCleanly()
+    {
+        const string consumer = """
+            using System.Collections.Generic;
+            using System.Linq;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run(bool flag)
+                {
+                    var api = new MyLib.Api();
+                    var item = api.Internal();
+                    var items = api.Internals();
+
+                    var listWithInitAdd = new List<MyLib.Secret>(items) { item };
+                    var total = listWithInitAdd.Count;
+
+                    if (api.TryGet(out var ifOut))
+                    {
+                        total += ifOut.V;
+                    }
+
+                    if (!flag)
+                    {
+                        total += 1;
+                    }
+                    else if (api.TryGet(out var elseIfOut))
+                    {
+                        total += elseIfOut.V;
+                    }
+
+                    while (api.TryGet(out var whileOut))
+                    {
+                        total += whileOut.V;
+                        break;
+                    }
+
+                    if (flag && api.TryGet(out var splitOut))
+                    {
+                        total += splitOut.V;
+                    }
+
+                    var staticCount = MyLib.PublicBox<MyLib.Secret>.StaticCount();
+                    var classDefault = api.TakeClass(default);
+                    var refFirst = api.Internals().FirstOrDefault();
+                    var fallbackStruct = api.GetStruct();
+                    var structWithFallback = api.Structs().FirstOrDefault(fallbackStruct);
+
+                    return total
+                        + staticCount
+                        + classDefault
+                        + (refFirst is null ? 0 : 1)
+                        + structWithFallback.A;
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+        var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+
+        var emitted = consumerFiles["app/client.ts"];
+
+        await Assert.That(emitted).DoesNotContain("Secret");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
     }
 
     [Test]
