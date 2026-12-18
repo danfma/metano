@@ -310,11 +310,30 @@ Not mapped, reported with `MS0001`: `GroupJoin`, and the
 
 Not mapped, reported with `MS0001`: `ElementAt(Index)`, `Array.IndexOf(a, v, start, count)`,
 `Array.Sort(a, index, length)`. Known gaps: `(decimal)double` emits the raw double; a record has no
-`toString`; `-0` dictionary keys and `list.Equals` differ from .NET; `ReadOnlyDictionary`,
-`FrozenDictionary`, `nint` / `nuint` members and the non-generic `TaskCompletionSource` are unmapped.
+`toString`; `-0` dictionary keys and `list.Equals` differ from .NET; `nint` / `nuint` members and the
+non-generic `TaskCompletionSource` are unmapped.
 A cast of a set, queue or dictionary to `IList<T>` passes through (known gap, #710). Other numeric details:
 `decimal` in a module function, a branded type or a JSX body is spelled `Decimal`; `decimal` to a
 narrow integer is `narrowFromDecimal(d, 32, true)`; a record hashes a tuple-typed member by its elements, while `HashCode.add` still hashes an array by reference.
+
+### Read-only and frozen dictionaries
+
+| C# | TypeScript |
+|----|----|
+| `new ReadOnlyDictionary<K, V>(source)`, `source.AsReadOnly()` | `new ReadOnlyDictionary<K, V>(source)`, a live view |
+| `list.AsReadOnly()` on an `IList<T>` or array | `new ReadOnlyList<T>(list)` |
+| `ReadOnlyDictionary<K, V>.Empty` | `ReadOnlyDictionary.empty()` |
+| `source.ToFrozenDictionary()` (with a comparer too) | `FrozenDictionary.from(source)`, a snapshot |
+| `source.ToFrozenDictionary(keySelector)` | `FrozenDictionary.fromKeys(source, keySelector)` |
+| `source.ToFrozenDictionary(keySelector, elementSelector)` | `FrozenDictionary.fromSelectors(source, keySelector, elementSelector)` |
+| `FrozenDictionary.Create(pairs)` | `FrozenDictionary.from([...pairs])` |
+| `FrozenDictionary<K, V>.Empty` | `FrozenDictionary.empty()` |
+
+`GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef` and `CopyTo(Span<…>)` report
+`MS0001`. A `FrozenDictionary` enumerates in insertion order, where .NET leaves the order
+unspecified. Dart keeps a native `Map` for both types and supports only `Count`, `ContainsKey`,
+`Keys`, `Values` and the indexer, the `Keys` / `Values` of a `FrozenDictionary` only as a `foreach`
+source or for `Length` (spec 001 FR-124).
 
 ### Lists and arrays
 

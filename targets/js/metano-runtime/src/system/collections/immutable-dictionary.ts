@@ -10,10 +10,11 @@ import {
   defaultEqualityComparerFor,
   elementEquals,
   type IEqualityComparer,
+  normalizedComparer,
 } from "./default-comparer.ts";
 import { KeyCollection, ValueCollection } from "./dictionary-views.ts";
 import type { IImmutableDictionary } from "./immutable-interfaces.ts";
-import { ImmutableHashStorage, normalizedComparer } from "./immutable-storage.ts";
+import { ImmutableHashStorage } from "./immutable-storage.ts";
 import type { IReadOnlyDictionary } from "./interfaces.ts";
 import {
   requireKey,

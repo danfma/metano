@@ -43,6 +43,8 @@ public enum IrCollectionKind
     SortedList,
     SortedListView,
     ConcurrentDictionary,
+    ReadOnlyDictionary,
+    FrozenDictionary,
 }
 
 /// <summary>

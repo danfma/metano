@@ -108,6 +108,8 @@ function handsChildrenToConverters(descriptor: TypeDescriptor): boolean {
     case "sortedSet":
     case "dictionary":
     case "immutableDictionary":
+    case "readOnlyDictionary":
+    case "frozenDictionary":
     case "concurrentDictionary":
     case "sortedDictionary":
     case "sortedList":
@@ -181,6 +183,8 @@ function getBuiltinConverter(
       return sequenceConverter(descriptor, descriptor.create, plans, readOptions);
     case "dictionary":
     case "immutableDictionary":
+    case "readOnlyDictionary":
+    case "frozenDictionary":
     case "concurrentDictionary":
     case "sortedDictionary":
     case "sortedList":

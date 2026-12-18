@@ -53,6 +53,8 @@ public static class RuntimeCollections
             [IrCollectionKind.SortedList] = "SortedList",
             [IrCollectionKind.SortedListView] = "SortedListView",
             [IrCollectionKind.ConcurrentDictionary] = "ConcurrentDictionary",
+            [IrCollectionKind.ReadOnlyDictionary] = "ReadOnlyDictionary",
+            [IrCollectionKind.FrozenDictionary] = "FrozenDictionary",
         };
 
     /// <summary>
@@ -91,6 +93,8 @@ public static class RuntimeCollections
             [IrCollectionKind.SortedDictionary] = "sortedDictionaryType",
             [IrCollectionKind.SortedList] = "sortedListType",
             [IrCollectionKind.ConcurrentDictionary] = "concurrentDictionaryType",
+            [IrCollectionKind.ReadOnlyDictionary] = "readOnlyDictionaryType",
+            [IrCollectionKind.FrozenDictionary] = "frozenDictionaryType",
         };
 
     /// <summary>
@@ -143,6 +147,7 @@ public static class RuntimeCollections
         "System.Collections.Immutable.",
         "System.Collections.ObjectModel.",
         "System.Collections.Concurrent.",
+        "System.Collections.Frozen.",
     ];
 
     private static readonly IReadOnlySet<string> AllNames = new HashSet<string>(

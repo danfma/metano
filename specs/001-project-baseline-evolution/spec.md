@@ -2495,6 +2495,42 @@ Product requirements added after the migration (normative; each one is traced by
   each reports `MS0001`.
   - Tests: `tests/Metano.Tests/NestedEnumLoadOrderTests.cs`.
 
+- **FR-124** (read-only and frozen dictionaries, #416): On TypeScript,
+  `ReadOnlyDictionary<K, V>` MUST lower to the runtime class of the same name, a live
+  read-only view over another dictionary: it takes the source's comparer, its mutators throw
+  `NotSupportedException`, `Empty` is one instance per closed type, and `AsReadOnly()` on an
+  `IDictionary<K, V>` builds it (on an `IList<T>` it builds the `ReadOnlyList<T>` of
+  `ReadOnlyCollection<T>`), in its extension and static forms. `FrozenDictionary<K, V>` MUST lower to the runtime class of
+  the same name, a snapshot that nothing changes after it is built, made by
+  `ToFrozenDictionary` (pairs, key selector, key and element selectors, each with an
+  optional comparer), `FrozenDictionary.Create` or `Empty`: the last duplicate key of the
+  pairs wins, a duplicate selected key throws, the comparer of a source dictionary is not
+  inherited, an already frozen source with the same comparer is returned as is, and every
+  mutator throws `NotSupportedException`. Both MUST answer the type tests of the dictionary
+  interfaces and not `is Dictionary<K, V>`, serialize as JSON objects, and fail
+  deserialization as .NET does; a collection expression over `FrozenDictionary` builds the
+  class. `GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef` and
+  `CopyTo` into a span have no counterpart and report `MS0001`. Every member of
+  `IImmutableDictionary<K, V>` MUST behave as .NET through an interface-typed receiver.
+  Divergence: a `FrozenDictionary` enumerates in insertion order, where .NET leaves the
+  order unspecified. Dart keeps a native `Map` for both types and lowers only `Count`,
+  `ContainsKey`, `Keys`, `Values` and the indexer, the `Keys` / `Values` of a
+  `FrozenDictionary` (an `ImmutableArray`) only as a `foreach` source or for `Length`; building one
+  (constructor, collection expression, factory, `AsReadOnly`) or any other use reports
+  `MS0001`.
+  - Not covered: an immutable dictionary passed where C# converts it to `IDictionary<K, V>`
+    (the `ReadOnlyDictionary` constructor included) still reports `MS0001`, by the
+    immutable-as-mutable-interface rule of spec 011; the `ICollection<KeyValuePair<K, V>>`
+    members of every runtime dictionary stay unimplemented.
+  - Two general rules this delivery fixes: a `void` lambda whose body is an indexer write
+    MUST emit the write as a statement (the value-preserving temporary had no type under
+    `strict`), and a user class deriving from a generic runtime collection MUST type-check
+    under `strict` with its own `$runtimeType`.
+  - Tests: `tests/Metano.Tests/ReadOnlyAndFrozenDictionaryTests.cs`,
+    `StrictDictionaryEmissionTests.cs`, runtime `test/system/collections/`
+    (`read-only-dictionary`, `frozen-dictionary`), conformance
+    `tests/Conformance/probes/ReadOnlyDictionaryProbes.cs`.
+
 ### Key Entities
 
 - **Frontend**: The source-language ingestion stage (C#/Roslyn today) that produces the IR.

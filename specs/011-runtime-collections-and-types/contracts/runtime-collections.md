@@ -832,6 +832,8 @@ The sections below are stage 011h's (group H), unchanged by R0; they build on th
 | `red-black-tree.ts` (internal) | `RedBlackTree`, `successor`, `predecessor` (shared by `SortedSet` and `SortedDictionary`; a pure ordered map over a `Comparison<T>`: no exceptions, no version) | — |
 | `sorted-array.ts` (internal) | `binarySearch` (.NET's `Array.BinarySearch`, over R's `Comparison<T>`): the one .NET-order search, used by `SortedList` and `List.binarySearch` (W4-15) | — |
 | `concurrent-dictionary.ts` | `ConcurrentDictionary` | `hash-core`, `ReadOnlyList` |
+| `read-only-dictionary.ts` (001 FR-124) | `ReadOnlyDictionary`, type `DictionaryReads` | `Dictionary` (for `Empty`), `KeyCollection` / `ValueCollection`, throw helpers |
+| `frozen-dictionary.ts` (001 FR-124) | `FrozenDictionary` | `hash-core`, `ImmutableArray`, `normalizedComparer`, throw helpers |
 
 `ImmutableList` never imports its builder (the builder module imports `ImmutableList`), so the graph is acyclic and `ImmutableList` alone pulls no `List`.
 
@@ -1157,6 +1159,39 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
 Storage, in order: `_store` (`HashCore<K, V>`), `$typeArguments$ConcurrentDictionary`; no `_version`. Keys through `hash-core` (`elementEquals` / `elementHashCode` or the comparer); a `null` key throws `ArgumentNullException` (`key`, `requireKey`) before any factory is checked; a `null` factory `ArgumentNullException` (`valueFactory` / `addValueFactory` / `updateValueFactory`). `withCapacity`: a `concurrencyLevel` below 1 other than -1 throws `ArgumentOutOfRangeException` (`The concurrencyLevel argument must be positive, or -1 to indicate a default level. (Parameter 'concurrencyLevel')`); a negative `capacity` `throwNegativeValue("capacity", …)`. The value and factory forms of `GetOrAdd` / `AddOrUpdate` are distinct members chosen by the C# overload, never by `typeof` at run time, because `V` may itself be a function type. As .NET: a factory runs only when needed; a value `getOrAddWith`'s factory stored under the same key wins; `addOrUpdate` / `addOrUpdateWith` store an update only if the current value is still the one read (else they run again) and an add only if the key is still absent. The enumerator walks the live store and never throws: an entry removed before it is reached is not yielded, an added one may be (as .NET). Enumeration order is insertion order (.NET's is its bucket order; conformance rows compare sorted). `TryRemove(KeyValuePair<K,V>)`, `GetOrAdd` / `AddOrUpdate` overloads beyond these and `ICollection<KeyValuePair<K,V>>.CopyTo` report `MS0001`.
 
+### `ReadOnlyDictionary<K, V>` and `FrozenDictionary<K, V>` (spec 001 FR-124, #416)
+
+```ts
+export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
+  constructor(dictionary: DictionaryReads<K, V>, typeArguments?);   // ArgumentNullException (dictionary)
+  static empty<K, V>(typeArguments?): ReadOnlyDictionary<K, V>;
+  protected get dictionary(): IDictionary<K, V>;                    // for a C# subclass
+}
+
+export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
+  static empty<K, V>(typeArguments?): FrozenDictionary<K, V>;
+  static from<K, V>(source, comparer?, typeArguments?): FrozenDictionary<K, V>;                          // the last pair of a key wins
+  static fromKeys<S, K>(source, keySelector, comparer?, typeArguments?): FrozenDictionary<K, S>;         // a repeated key throws
+  static fromSelectors<S, K, V>(source, keySelector, elementSelector, comparer?, typeArguments?): FrozenDictionary<K, V>;
+  readonly comparer: IEqualityComparer<K>;  readonly keys: ImmutableArray<K>;  readonly values: ImmutableArray<V>;
+  copyTo(destination: (readonly [K, V])[], destinationIndex?: number): void;
+}
+```
+
+`ReadOnlyDictionary` is a live view: `count`, the reads, `keys` / `values` and enumeration follow the source, and the source's comparer decides lookups. `FrozenDictionary` is a snapshot over its own `HashCore`: nothing writes to it after the factory, a source dictionary's comparer is not inherited, and `from` returns a frozen source with the same comparer as is; it enumerates in insertion order (.NET leaves the order unspecified). Both throw `NotSupportedException` from every mutator (`Collection is read-only.` for the view, `Specified method is not supported.` for the snapshot), and `update` reads the key first, so a missing key throws `KeyNotFoundException`.
+
+| C# | Emitted TS |
+|---|---|
+| `new ReadOnlyDictionary<K,V>(d)`, `d.AsReadOnly()`, `CollectionExtensions.AsReadOnly(d)` | `new ReadOnlyDictionary(d)` |
+| `ilist.AsReadOnly()`, `CollectionExtensions.AsReadOnly(ilist)` | `new ReadOnlyList(ilist)` |
+| `ReadOnlyDictionary<K,V>.Empty` / `FrozenDictionary<K,V>.Empty` | `ReadOnlyDictionary.empty()` / `FrozenDictionary.empty()` |
+| `src.ToFrozenDictionary([cmp])` / `(keySel[, cmp])` / `(keySel, elemSel[, cmp])` | `FrozenDictionary.from(src[, cmp])` / `fromKeys(src, keySel[, cmp])` / `fromSelectors(src, keySel, elemSel[, cmp])` |
+| `FrozenDictionary.Create([cmp, ]pairs…)` | `FrozenDictionary.from([pairs…][, cmp])` |
+| `FrozenDictionary<K,V> x = [];` | `FrozenDictionary.empty()` |
+| `GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef`, `CopyTo(Span<…>)` | `MS0001` |
+
+**Public type of `$runtimeType`.** A class that C# can derive from types its static getter as `RuntimeType<X<…>>` (the three sorted classes and `SortedListView` excepted: plain `RuntimeType`, or the collection descriptor where nothing derives from it), so a generated subclass's own getter stays assignable to the base's under `strict`. The collection descriptor itself is the private `openDescriptor`, which the class's closers take.
+
 ### JSON kinds (FR-028, runtime side)
 
 The nine 011h kinds widen the `kind` unions of R0's `SequenceCollectionDescriptor` / `KeyedCollectionDescriptor` (§ JSON collection kinds), so the converter keeps its two generic cases and imports no collection class:
@@ -1168,14 +1203,14 @@ export type SequenceCollectionDescriptor = {      // JSON array
   readonly create: (items: unknown[]) => Iterable<unknown>;
 };
 export type KeyedCollectionDescriptor = {         // JSON object; keys parsed by dictionary-keys.ts
-  readonly kind: "dictionary" | "immutableDictionary" | "concurrentDictionary" | "sortedDictionary" | "sortedList";
+  readonly kind: "dictionary" | "immutableDictionary" | "concurrentDictionary" | "sortedDictionary" | "sortedList" | "readOnlyDictionary" | "frozenDictionary";
   readonly key: TypeDescriptor;
   readonly value: TypeDescriptor;
   readonly create: (entries: Array<readonly [unknown, unknown]>) => Iterable<readonly [unknown, unknown]>;
 };
 ```
 
-Read: the element (or key and value) converters run first, then `create` receives the values in document order. Write: iteration (`for..of`), so the sorted kinds write in key order, as .NET does. The context writes `create` as a closure, with the FR-008 type arguments when the compilation asks: `immutableList` → `(items) => ImmutableList.from(items)`, `immutableArray` → `ImmutableArray.from(items)`, `immutableHashSet` → `ImmutableHashSet.from(items)`, `sortedSet` → `new SortedSet(items)` (duplicates ignored), `immutableDictionary` → `ImmutableDictionary.empty().setItems(entries)`, `concurrentDictionary` / `sortedDictionary` / `sortedList` → `<Class>.assign(entries)`: a repeated key keeps its **last** value, which .NET 10's System.Text.Json does for every one of these kinds (read 2026-11-19). `readOnlyList` serializes, and its `create` throws `NotSupportedException`, because System.Text.Json does not deserialize `ReadOnlyCollection<T>` (no usable constructor; read from .NET 10).
+Read: the element (or key and value) converters run first, then `create` receives the values in document order. Write: iteration (`for..of`), so the sorted kinds write in key order, as .NET does. The context writes `create` as a closure, with the FR-008 type arguments when the compilation asks: `immutableList` → `(items) => ImmutableList.from(items)`, `immutableArray` → `ImmutableArray.from(items)`, `immutableHashSet` → `ImmutableHashSet.from(items)`, `sortedSet` → `new SortedSet(items)` (duplicates ignored), `immutableDictionary` → `ImmutableDictionary.empty().setItems(entries)`, `concurrentDictionary` / `sortedDictionary` / `sortedList` → `<Class>.assign(entries)`: a repeated key keeps its **last** value, which .NET 10's System.Text.Json does for every one of these kinds (read 2026-11-19). `readOnlyList` serializes, and its `create` throws `NotSupportedException`, because System.Text.Json does not deserialize `ReadOnlyCollection<T>` (no usable constructor; read from .NET 10). The `readOnlyDictionary` and `frozenDictionary` kinds (001 FR-124) behave the same way, each with .NET 10's message.
 
 ### C# member → emitted TS (011h)
 
@@ -1228,8 +1263,8 @@ An omitted source argument emits `null`; the copy constructors (a C# source argu
 | `IList<T>` | `List`, `ReadOnlyList`, `SortedListView`, `ImmutableListBuilder`, `ImmutableArrayBuilder` |
 | `IReadOnlyList<T>` | `List`, `ReadOnlyList`, `ImmutableList`, `ImmutableArray`, `ImmutableListBuilder`, `ImmutableArrayBuilder` |
 | `ICollection<T>` | `List`, `HashSet`, `ReadOnlyList`, `SortedSet`, `SortedListView`, `ImmutableListBuilder`, `ImmutableArrayBuilder`, `ImmutableHashSetBuilder` |
-| `IReadOnlyCollection<T>` | the 011c rows, plus `ReadOnlyList`, `ImmutableList`, `ImmutableArray`, `ImmutableHashSet`, `ImmutableDictionary`, the four builders, `SortedSet`, `SortedDictionary`, `SortedList`, `ConcurrentDictionary` |
-| `IDictionary<K,V>` | `Dictionary`, `SortedDictionary`, `SortedList`, `ConcurrentDictionary`, `ImmutableDictionaryBuilder` |
+| `IReadOnlyCollection<T>` | the 011c rows, plus `ReadOnlyList`, `ImmutableList`, `ImmutableArray`, `ImmutableHashSet`, `ImmutableDictionary`, the four builders, `SortedSet`, `SortedDictionary`, `SortedList`, `ConcurrentDictionary`, `ReadOnlyDictionary`, `FrozenDictionary` |
+| `IDictionary<K,V>` | `Dictionary`, `SortedDictionary`, `SortedList`, `ConcurrentDictionary`, `ImmutableDictionaryBuilder`, `ReadOnlyDictionary`, `FrozenDictionary` |
 | `IReadOnlyDictionary<K,V>` | the `IDictionary` row plus `ImmutableDictionary` |
 | `ISet<T>` | `HashSet`, `SortedSet`, `ImmutableHashSetBuilder` |
 | `IReadOnlySet<T>` | `HashSet`, `SortedSet`, `ImmutableHashSet` |
@@ -1247,7 +1282,7 @@ An omitted source argument emits `null`; the copy constructors (a C# source argu
 | `ImmutableHashSetBuilder` | `ISet [0]`, `ICollection [0]`, `IReadOnlyCollection [0]` (no `IReadOnlySet`, as .NET) |
 | `ImmutableDictionaryBuilder` | `IDictionary [0, 1]`, `IReadOnlyDictionary [0, 1]`, `ICollection null`, `IReadOnlyCollection null` |
 | `SortedSet` | `ISet [0]`, `ICollection [0]`, `IReadOnlySet [0]`, `IReadOnlyCollection [0]` |
-| `SortedDictionary`, `SortedList`, `ConcurrentDictionary` | `IDictionary [0, 1]`, `IReadOnlyDictionary [0, 1]`, `ICollection null`, `IReadOnlyCollection null` |
+| `SortedDictionary`, `SortedList`, `ConcurrentDictionary`, `ReadOnlyDictionary`, `FrozenDictionary` | `IDictionary [0, 1]`, `IReadOnlyDictionary [0, 1]`, `ICollection null`, `IReadOnlyCollection null` |
 | `SortedListView` (`KeyList` / `ValueList`) | `IList [0]`, `ICollection [0]` (no `IReadOnly*`, as .NET) |
 
 The builders, `ImmutableArray` and `SortedListView` gain a class literal (the lazy `$runtimeType` getter with `closeFor`, as every collection's) in this stage; `SortedDictionary`'s views reuse `KeyCollection` / `ValueCollection`.

@@ -333,6 +333,7 @@ public sealed partial class IrExpressionExtractor
         // checked / unchecked takes Roslyn's wrapped value; see
         // IrExpressionExtractor.NumericConversions.cs and .CheckedContext.cs.
         var value = UnsupportedUserTruthTest(expression)
+            ?? UnsupportedNativeReadOnlyDictionaryUse(expression)
             ?? UnsupportedInteropUse(expression)
             ?? UnsupportedDynamicUserConversion(expression)
             ?? ImportFacadeMethodGroupOf(expression)

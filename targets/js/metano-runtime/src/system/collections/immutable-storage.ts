@@ -12,7 +12,7 @@
  * keeps the whole store alive, the entries appended after it included (a memory
  * cost, not a semantic one).
  */
-import { defaultEqualityComparer, type IEqualityComparer } from "./default-comparer.ts";
+import type { IEqualityComparer } from "./default-comparer.ts";
 import { HashCore } from "./hash-core.ts";
 
 let detachedTips: WeakSet<object> | undefined;
@@ -26,15 +26,6 @@ export function detachTip(store: object): void {
 export function ownsTip(store: { readonly length: number }, count: number): boolean {
   // Empty versions can be canonical singletons: never mutate their backing store.
   return count > 0 && store.length === count && !detachedTips?.has(store);
-}
-
-/** `null` for the default equality comparer, so comparing comparers sees one default. */
-export function normalizedComparer<T>(
-  comparer: IEqualityComparer<T> | null | undefined,
-): IEqualityComparer<T> | null {
-  return comparer === undefined || comparer === null || comparer === defaultEqualityComparer
-    ? null
-    : comparer;
 }
 
 /**

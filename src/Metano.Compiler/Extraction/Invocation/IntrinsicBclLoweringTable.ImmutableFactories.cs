@@ -113,13 +113,7 @@ public sealed partial class IntrinsicBclLoweringTable
             return null;
 
         var create = ctx.Symbol!;
-        var arguments = ArgumentsInParameterOrder(BoundInvocation(ctx));
-        var comparer = arguments.Where(argument => IsComparerParameter(argument.Parameter!));
-        var leading = comparer.Select(argument => new IrArgument(ArgumentValue(ctx, argument)));
-
-        var elements = arguments
-            .Where(argument => !IsComparerParameter(argument.Parameter!))
-            .ToList();
+        var (leading, elements) = SplitLeadingComparer(ctx);
 
         var (canonical, value) =
             elements is [var sequence] && IsExistingSequence(sequence)
@@ -135,6 +129,29 @@ public sealed partial class IntrinsicBclLoweringTable
             [.. create.TypeArguments.Select(_helpers.MapTypeRef)],
             _helpers.BuildOrigin(canonical)
         );
+    }
+
+    /// <summary>
+    /// A factory call's arguments as the leading comparer, already extracted,
+    /// and the element arguments, both in parameter order.
+    /// </summary>
+    private (
+        IReadOnlyList<IrArgument> Comparers,
+        IReadOnlyList<IArgumentOperation> Elements
+    ) SplitLeadingComparer(InvocationRewriteContext ctx)
+    {
+        var arguments = ArgumentsInParameterOrder(BoundInvocation(ctx));
+
+        var comparers = arguments
+            .Where(argument => IsComparerParameter(argument.Parameter!))
+            .Select(argument => new IrArgument(ArgumentValue(ctx, argument)))
+            .ToList();
+
+        var elements = arguments
+            .Where(argument => !IsComparerParameter(argument.Parameter!))
+            .ToList();
+
+        return (comparers, elements);
     }
 
     /// <summary>

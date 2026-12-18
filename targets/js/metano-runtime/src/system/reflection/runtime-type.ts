@@ -157,6 +157,8 @@ export type CollectionKindName =
   | "ReadOnlyList"
   | "ImmutableHashSet"
   | "ImmutableDictionary"
+  | "ReadOnlyDictionary"
+  | "FrozenDictionary"
   | "SortedSet"
   | "SortedDictionary"
   | "SortedList"

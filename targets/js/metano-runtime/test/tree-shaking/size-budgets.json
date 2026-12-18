@@ -135,6 +135,26 @@
       "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 2679 B / esbuild 2620 B; was 1228 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up."
     },
     {
+      "name": "FrozenDictionary alone (with Keys)",
+      "entry": "entries/frozen-dictionary-only.js",
+      "maxGzip": 7256,
+      "mustNotContain": [
+        "Queue empty.",
+        "Stack empty."
+      ],
+      "$comment": "001 FR-124 (#416): measured size + 10% (bun 6596 B / esbuild 6517 B)."
+    },
+    {
+      "name": "ReadOnlyDictionary alone (with the key view)",
+      "entry": "entries/read-only-dictionary-only.js",
+      "maxGzip": 3709,
+      "mustNotContain": [
+        "Queue empty.",
+        "Stack empty."
+      ],
+      "$comment": "001 FR-124 (#416): measured size + 10% (bun 3371 B / esbuild 3280 B)."
+    },
+    {
       "name": "List + Dictionary + HashSet together",
       "entry": "entries/list-dictionary-hash-set.js",
       "maxGzip": 7112,
@@ -301,6 +321,7 @@
     "system/collections/dictionary-helpers",
     "system/collections/dictionary-views",
     "system/collections/dictionary",
+    "system/collections/frozen-dictionary",
     "system/collections/hash-core",
     "system/collections/hash-set",
     "system/collections/helpers",
@@ -320,6 +341,7 @@
     "system/collections/interfaces",
     "system/collections/list",
     "system/collections/queue",
+    "system/collections/read-only-dictionary",
     "system/collections/read-only-list",
     "system/collections/red-black-tree",
     "system/collections/set-algebra",

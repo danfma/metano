@@ -37,6 +37,8 @@ internal static class JsonStageHCollections
             [IrCollectionKind.ConcurrentDictionary] = "concurrentDictionary",
             [IrCollectionKind.SortedDictionary] = "sortedDictionary",
             [IrCollectionKind.SortedList] = "sortedList",
+            [IrCollectionKind.ReadOnlyDictionary] = "readOnlyDictionary",
+            [IrCollectionKind.FrozenDictionary] = "frozenDictionary",
         };
 
     /// <summary>
@@ -67,7 +69,18 @@ internal static class JsonStageHCollections
         KindOf(type) switch
         {
             null => null,
-            IrCollectionKind.ReadOnlyCollection => ThrowingClosure(type),
+            IrCollectionKind.ReadOnlyCollection => ThrowingClosure(
+                "items",
+                NoUsableConstructorMessage(type)
+            ),
+            IrCollectionKind.ReadOnlyDictionary => ThrowingClosure(
+                "entries",
+                NoUsableConstructorMessage(type)
+            ),
+            IrCollectionKind.FrozenDictionary => ThrowingClosure(
+                "entries",
+                NotPopulatableMessage(type)
+            ),
             IrCollectionKind.ImmutableDictionary or IrCollectionKind.IImmutableDictionary =>
                 Closure("entries", parameter => new TsCallExpression(
                     new TsPropertyAccess(
@@ -134,27 +147,32 @@ internal static class JsonStageHCollections
         );
 
     /// <summary>
-    /// <c>() =&gt; { throw new NotSupportedException(…) }</c>: System.Text.Json
-    /// has no constructor to read a <c>ReadOnlyCollection&lt;T&gt;</c> through
-    /// (its message, read from .NET 10, without the reader's position).
+    /// <c>() =&gt; { throw new NotSupportedException(message) }</c>: the closure of a
+    /// read-only or frozen collection, which System.Text.Json writes but cannot read
+    /// (its messages, read from .NET 10, without the reader's position).
     /// </summary>
-    private static TsArrowFunction ThrowingClosure(ITypeSymbol type) =>
+    private static TsArrowFunction ThrowingClosure(string parameter, string message) =>
         new(
-            [new TsParameter("items", Type: null)],
+            [new TsParameter(parameter, Type: null)],
             [
                 new TsThrowStatement(
                     new TsNewExpression(
                         new TsRuntimeHelperReference("NotSupportedException", ExceptionsModule),
-                        [
-                            new TsStringLiteral(
-                                "Deserialization of types without a parameterless constructor, a "
-                                    + "singular parameterized constructor, or a parameterized "
-                                    + "constructor annotated with 'JsonConstructorAttribute' is not "
-                                    + $"supported. Type '{ClrTypeName.Of((INamedTypeSymbol)type)}'."
-                            ),
-                        ]
+                        [new TsStringLiteral(message)]
                     )
                 ),
             ]
         );
+
+    /// <summary>.NET 10's text for a collection it can neither build nor fill.</summary>
+    private static string NotPopulatableMessage(ITypeSymbol type) =>
+        $"The collection type '{ClrTypeName.Of((INamedTypeSymbol)type)}' is abstract, "
+        + "an interface, or is read only, and could not be instantiated and populated.";
+
+    /// <summary>System.Text.Json's text for a type with no constructor it can read into.</summary>
+    private static string NoUsableConstructorMessage(ITypeSymbol type) =>
+        "Deserialization of types without a parameterless constructor, a singular "
+        + "parameterized constructor, or a parameterized constructor annotated with "
+        + "'JsonConstructorAttribute' is not supported. "
+        + $"Type '{ClrTypeName.Of((INamedTypeSymbol)type)}'.";
 }

@@ -12,8 +12,9 @@ namespace Metano.Compiler.Extraction;
 /// <see cref="RoslynTypeQueries.IsCollectionLike"/>, so an immutable or
 /// concurrent collection never becomes a mutable kind. The nested types
 /// resolve through their container: the dictionary views of
-/// <c>Dictionary</c> and <c>SortedDictionary</c> (one runtime class each) and
-/// the <c>Builder</c> of each immutable collection.
+/// <c>Dictionary</c>, <c>SortedDictionary</c> and <c>ReadOnlyDictionary</c>
+/// (one runtime class each) and the <c>Builder</c> of each immutable
+/// collection.
 /// </summary>
 public static class CollectionKindResolver
 {
@@ -42,6 +43,9 @@ public static class CollectionKindResolver
                 IrCollectionKind.ReadOnlyCollection,
             ["System.Collections.Concurrent.ConcurrentDictionary`2"] =
                 IrCollectionKind.ConcurrentDictionary,
+            ["System.Collections.ObjectModel.ReadOnlyDictionary`2"] =
+                IrCollectionKind.ReadOnlyDictionary,
+            ["System.Collections.Frozen.FrozenDictionary`2"] = IrCollectionKind.FrozenDictionary,
             ["System.Collections.Immutable.ImmutableList`1"] = IrCollectionKind.ImmutableList,
             ["System.Collections.Immutable.ImmutableArray`1"] = IrCollectionKind.ImmutableArray,
             ["System.Collections.Immutable.ImmutableHashSet`1"] = IrCollectionKind.ImmutableHashSet,
@@ -156,6 +160,12 @@ public static class CollectionKindResolver
             ],
         };
 
+    private static bool HasDictionaryViews(IrCollectionKind kind) =>
+        kind
+            is IrCollectionKind.Dictionary
+                or IrCollectionKind.SortedDictionary
+                or IrCollectionKind.ReadOnlyDictionary;
+
     private static bool IsBuilder(IrCollectionKind kind) => BuilderKinds.Values.Contains(kind);
 
     private static IrCollectionKind? TopLevelKindOf(INamedTypeSymbol type) =>
@@ -170,9 +180,9 @@ public static class CollectionKindResolver
     ) =>
         (TopLevelKindOf(container), type.MetadataName) switch
         {
-            (IrCollectionKind.Dictionary or IrCollectionKind.SortedDictionary, "KeyCollection") =>
+            ({ } containerKind, "KeyCollection") when HasDictionaryViews(containerKind) =>
                 IrCollectionKind.KeyCollection,
-            (IrCollectionKind.Dictionary or IrCollectionKind.SortedDictionary, "ValueCollection") =>
+            ({ } containerKind, "ValueCollection") when HasDictionaryViews(containerKind) =>
                 IrCollectionKind.ValueCollection,
             ({ } containerKind, "Builder")
                 when BuilderKinds.TryGetValue(containerKind, out var builder) => builder,
