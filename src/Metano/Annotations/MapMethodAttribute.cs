@@ -132,7 +132,8 @@ public sealed class MapMethodAttribute(Type declaringType, string csharpMethod) 
     ///
     /// When set, the transpiler treats the value as if it had been a referenced runtime
     /// identifier in the generated TS file, which causes the appropriate
-    /// <c>import { … } from "metano-runtime";</c> line to be emitted.
+    /// <c>import { … } from "metano-runtime";</c> line to be emitted. The one reserved value
+    /// is <c>"Temporal"</c>, which imports the Temporal polyfill instead.
     /// </summary>
     public string? RuntimeImports { get; init; }
 

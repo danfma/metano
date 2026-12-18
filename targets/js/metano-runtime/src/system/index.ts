@@ -39,6 +39,7 @@ export * from "./argument-guards.ts";
 export * from "./reflection/index.ts";
 export * from "./dynamic-conversion.ts";
 export * from "./number-members.ts";
+export * from "./string-convert.ts";
 export * from "./char-members.ts";
 export * from "./string-builder.ts";
 export * from "./lazy.ts";

@@ -865,7 +865,7 @@ public sealed partial class ImportCollector(
 
         imports.AddRange(CollectionTypeImports(imports, sink));
 
-        if (NamesUnimportedTemporal(referencedTypes, imports))
+        if (NamesUnimportedTemporal(referencedTypes, sink.SpellsTemporalValue, imports))
             imports.Add(
                 new TsImport([TemporalBindingName], new TsPackageModule(TemporalModuleName))
             );
@@ -1090,32 +1090,39 @@ public sealed partial class ImportCollector(
     }
 
     /// <summary>
-    /// Whether the file names a <c>Temporal</c> type the signature scan did not see:
-    /// one a body alone spells, as an explicit type argument or a descriptor's closed
-    /// type (#910).
+    /// Whether the file spells a <c>Temporal</c> binding the signature scan did not see:
+    /// a type a body alone names, as an explicit type argument or a descriptor's closed
+    /// type (#910), or a value a body or a mapping template spells (#686).
     /// </summary>
     private bool NamesUnimportedTemporal(
         IReadOnlySet<string> referencedTypes,
+        bool spellsTemporalValue,
         IReadOnlyList<TsImport> imports
-    ) =>
-        !DeclaresOwnTemporal()
-        && referencedTypes.Any(name =>
-            name.StartsWith(TemporalNamespacePrefix, StringComparison.Ordinal)
-        )
-        && !ImportsTemporal(imports);
+    )
+    {
+        var namesTemporal =
+            spellsTemporalValue
+            || referencedTypes.Any(name =>
+                name.StartsWith(TemporalNamespacePrefix, StringComparison.Ordinal)
+            );
+
+        return namesTemporal && !DeclaresOwnTemporal() && !ImportsTemporal(imports);
+    }
 
     /// <summary>A transpiled type of this name takes the binding over the polyfill's.</summary>
     private bool DeclaresOwnTemporal() =>
         _context.TranspilableTypes.ContainsKey(TemporalBindingName);
 
+    private bool ProjectBindsTemporal() =>
+        DeclaresOwnTemporal() || _context.ExternalImportMap.ContainsKey(TemporalBindingName);
+
     private static bool ImportsTemporal(IEnumerable<TsImport> imports) =>
         imports.Any(import => import.From is TsPackageModule { Specifier: TemporalModuleName });
 
     /// <summary>
-    /// The one helper the printer cannot reroute end to end: <c>Temporal</c>'s
-    /// only value-side emission (<c>DateTimeOffset.UtcNow</c>) is a mapping
-    /// template that doesn't declare the binding, so an alias would break
-    /// that call while the type references alias.
+    /// The one helper the printer cannot reroute end to end: <c>Temporal</c> is
+    /// spelled inside mapping templates (<c>DateTimeOffset.UtcNow</c>), so an alias
+    /// would break those calls while the type references alias.
     /// </summary>
     private static readonly IReadOnlySet<string> UnaliasableHelpers = new HashSet<string>(
         StringComparer.Ordinal
@@ -2078,11 +2085,23 @@ public sealed partial class ImportCollector(
     ///   <item>a method group of a <c>[NoContainer]</c> static method, which lowers to
     ///     its bare lowercase function name (#179);</item>
     ///   <item>a guard used as a value (a strict guard's <c>variants</c> thunk, spec
-    ///     011 FR-029), imported as a call imports it.</item>
+    ///     011 FR-029), imported as a call imports it;</item>
+    ///   <item>the polyfill's <c>Temporal</c> a body alone spells
+    ///     (<c>Temporal.ZonedDateTime.compare</c>), unless an <c>[Import]</c> or a
+    ///     transpiled type takes the name. Without the import it reads the host's own
+    ///     <c>Temporal</c>, which rejects the polyfill's values and which many hosts
+    ///     do not have.</item>
     /// </list>
     /// </summary>
     private void CollectFromBareIdentifier(string name, ImportCollectionSink sink)
     {
+        if (name == TemporalBindingName && !ProjectBindsTemporal())
+        {
+            sink.MarkTemporalValueUse();
+
+            return;
+        }
+
         if (NamesTypeValue(ImportCollectionSink.RootOf(name)))
         {
             sink.AddValueReference(name);
@@ -2396,8 +2415,15 @@ public sealed partial class ImportCollector(
                 // them through here as a separate field. They go into the dedicated
                 // `templateRuntimeHelpers` set so the Collect entry point can emit a
                 // single bundled `import { ... } from "metano-runtime"` line.
+                // `Temporal` is the polyfill's binding, not a `metano-runtime` export.
                 foreach (var helper in template.RuntimeImports)
-                    templateRuntimeHelpers.Add(helper);
+                {
+                    if (helper == TemporalBindingName)
+                        sink.MarkTemporalValueUse();
+                    else
+                        templateRuntimeHelpers.Add(helper);
+                }
+
                 // External `[Import]` metadata threaded from `[Emit]` methods —
                 // the template body references the identifier by name (e.g.,
                 // `createElement` in `createElement($T0, $0)`) but the walker
@@ -2562,6 +2588,11 @@ internal sealed class ImportCollectionSink(
 
     /// <summary>The alias each shadowed imported name is read under (W10-1b).</summary>
     public Dictionary<string, string> ReferenceAliases { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a value position spells the polyfill's <c>Temporal</c>.</summary>
+    public bool SpellsTemporalValue { get; private set; }
+
+    public void MarkTemporalValueUse() => SpellsTemporalValue = true;
 
     /// <summary>
     /// Whether <paramref name="name"/> is bound by an enclosing function, block,

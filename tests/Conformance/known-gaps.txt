@@ -83,14 +83,9 @@ IndexProbes.refArgs                   none  a ref argument that is an array elem
 LinqProbes.intOverflowSum             #639  checked int arithmetic in LINQ sums
 LinqSetProbes.comparers               #687  equality comparers are not accepted
 LinqSetProbes.setOpsRecords           #687  records compare by reference in set operations
-ParseProbes.convertCalls              #686  Convert.* is unmapped
-ParseProbes.offsets                   #686  DateTimeOffset members are unmapped
-ParseProbes.timeSpans                 #686  TimeSpan members are unmapped
 ParseProbes.doubleOk                  none  double.Parse of an invalid text returns Infinity instead of throwing
 Round2Probes.exCtorArgs               #651  BCL exception identity and messages
-Round3Probes.mathCalls                #686  Math.PI is unmapped
-Round3Probes.timeProps                #686  TimeSpan members are unmapped
-StringProbes.formatting               #686  string.Format is unmapped (composite formatting: #662)
+StringProbes.formatting                 #662  string.Format composite formatting is unmapped
 StringProbes.cases                    none  ToUpperInvariant("ß") gives SS in JavaScript
 StringProbes.emptyAndNullArgs         none  "abc".Contains(null) does not throw ArgumentNullException
 StringProbes.trimSpecial              none  JavaScript trims U+FEFF, .NET does not

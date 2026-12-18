@@ -20,7 +20,8 @@ using Metano.Annotations;
 [assembly: MapProperty(
     typeof(DateTimeOffset),
     nameof(DateTimeOffset.UtcNow),
-    JsTemplate = "Temporal.Now.zonedDateTimeISO(\"UTC\")"
+    JsTemplate = "Temporal.Now.zonedDateTimeISO(\"UTC\")",
+    RuntimeImports = "Temporal"
 )]
 
 // DateOnly.DayNumber → dayNumber($this)
@@ -220,8 +221,7 @@ using Metano.Annotations;
 // TimeSpan.Zero, and the single-argument FromDays / FromHours / FromMinutes / FromSeconds /
 // FromMilliseconds / FromMicroseconds (the `double`, `int` and `long` overloads): the runtime
 // scales in ticks, truncates a fraction toward zero as .NET does, and throws its
-// `ArgumentException` (NaN), `OverflowException` and `ArgumentOutOfRangeException`. The
-// .NET 9 overloads that combine several units (`FromHours(2, 30)`) stay unmapped (MS0001).
+// `ArgumentException` (NaN), `OverflowException` and `ArgumentOutOfRangeException`.
 [assembly: MapProperty(
     typeof(TimeSpan),
     nameof(TimeSpan.Zero),
@@ -271,6 +271,164 @@ using Metano.Annotations;
     WhenArgCount = 1
 )]
 
+// The .NET 9 factories that combine several units (#686), such as `FromHours(2, 30)`: the
+// component sum `new TimeSpan(...)` builds, with its `ArgumentOutOfRangeException`. The
+// template starts at the factory's unit (days take no leading zero) and pads the `days`,
+// `hours`, `minutes` and `seconds` the helper requires. A call with a named argument passes
+// every parameter of the overload, so the argument count picks the template.
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromDays),
+    JsTemplate = "timeSpanFromParts($0, $1, 0, 0)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromDays),
+    JsTemplate = "timeSpanFromParts($0, $1, $2, 0)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 3
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromDays),
+    JsTemplate = "timeSpanFromParts($0, $1, $2, $3)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 4
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromDays),
+    JsTemplate = "timeSpanFromParts($0, $1, $2, $3, $4)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 5
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromDays),
+    JsTemplate = "timeSpanFromParts($0, $1, $2, $3, $4, $5)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 6
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromHours),
+    JsTemplate = "timeSpanFromParts(0, $0, $1, 0)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromHours),
+    JsTemplate = "timeSpanFromParts(0, $0, $1, $2)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 3
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromHours),
+    JsTemplate = "timeSpanFromParts(0, $0, $1, $2, $3)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 4
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromHours),
+    JsTemplate = "timeSpanFromParts(0, $0, $1, $2, $3, $4)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 5
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromMinutes),
+    JsTemplate = "timeSpanFromParts(0, 0, $0, $1)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromMinutes),
+    JsTemplate = "timeSpanFromParts(0, 0, $0, $1, $2)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 3
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromMinutes),
+    JsTemplate = "timeSpanFromParts(0, 0, $0, $1, $2, $3)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 4
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromSeconds),
+    JsTemplate = "timeSpanFromParts(0, 0, 0, $0, $1)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromSeconds),
+    JsTemplate = "timeSpanFromParts(0, 0, 0, $0, $1, $2)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 3
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    nameof(TimeSpan.FromMilliseconds),
+    JsTemplate = "timeSpanFromParts(0, 0, 0, 0, $0, $1)",
+    RuntimeImports = "timeSpanFromParts",
+    WhenArgCount = 2
+)]
+
+// TimeSpan totals (#686): .NET divides the tick count, as a `double`, by the ticks of the
+// unit (the literals: per day, hour, minute, second and microsecond; a tick is 100 ns).
+// `Temporal.Duration` has no such properties. `TotalMilliseconds` also clamps, so it is a
+// runtime helper.
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalDays),
+    JsTemplate = "(Number(durationTicks($this)) / 864000000000)",
+    RuntimeImports = "durationTicks"
+)]
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalHours),
+    JsTemplate = "(Number(durationTicks($this)) / 36000000000)",
+    RuntimeImports = "durationTicks"
+)]
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalMinutes),
+    JsTemplate = "(Number(durationTicks($this)) / 600000000)",
+    RuntimeImports = "durationTicks"
+)]
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalSeconds),
+    JsTemplate = "(Number(durationTicks($this)) / 10000000)",
+    RuntimeImports = "durationTicks"
+)]
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalMicroseconds),
+    JsTemplate = "(Number(durationTicks($this)) / 10)",
+    RuntimeImports = "durationTicks"
+)]
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalNanoseconds),
+    JsTemplate = "(Number(durationTicks($this)) * 100)",
+    RuntimeImports = "durationTicks"
+)]
+[assembly: MapProperty(
+    typeof(TimeSpan),
+    nameof(TimeSpan.TotalMilliseconds),
+    JsTemplate = "timeSpanTotalMilliseconds($this)",
+    RuntimeImports = "timeSpanTotalMilliseconds"
+)]
+
 // DateTimeOffset constructors (#673): a `Temporal.ZonedDateTime` at a fixed offset. The runtime
 // checks .NET's ranges and the offset (whole minutes, within fourteen hours) and throws its
 // exceptions. The `(DateTime, TimeSpan)` form cannot check the `DateTime` kind: the
@@ -302,4 +460,31 @@ using Metano.Annotations;
     JsTemplate = "dateTimeOffsetFromTicks($0, $1)",
     RuntimeImports = "dateTimeOffsetFromTicks",
     WhenParameterTypes = [typeof(long), typeof(TimeSpan)]
+)]
+
+// DateTimeOffset reads (#686). The Unix times floor, as .NET's do, and are `long` (`bigint`);
+// `Offset` is the `TimeSpan` of the zone's offset. `UtcDateTime` is the clock time in UTC: a
+// `Temporal.PlainDateTime` carries no `DateTimeKind`.
+[assembly: MapMethod(
+    typeof(DateTimeOffset),
+    nameof(DateTimeOffset.ToUnixTimeSeconds),
+    JsTemplate = "dateTimeOffsetUnixSeconds($this)",
+    RuntimeImports = "dateTimeOffsetUnixSeconds"
+)]
+[assembly: MapMethod(
+    typeof(DateTimeOffset),
+    nameof(DateTimeOffset.ToUnixTimeMilliseconds),
+    JsTemplate = "dateTimeOffsetUnixMilliseconds($this)",
+    RuntimeImports = "dateTimeOffsetUnixMilliseconds"
+)]
+[assembly: MapProperty(
+    typeof(DateTimeOffset),
+    nameof(DateTimeOffset.Offset),
+    JsTemplate = "dateTimeOffsetUtcOffset($this)",
+    RuntimeImports = "dateTimeOffsetUtcOffset"
+)]
+[assembly: MapProperty(
+    typeof(DateTimeOffset),
+    nameof(DateTimeOffset.UtcDateTime),
+    JsTemplate = "$this.withTimeZone(\"UTC\").toPlainDateTime()"
 )]

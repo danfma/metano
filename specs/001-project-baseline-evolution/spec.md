@@ -520,9 +520,16 @@ Product requirements added after the migration (normative; each one is traced by
   duration .NET builds (never `new Temporal.Duration(0, 5, 0)`), `Guid.Parse` returns the lowercase
   `D` text, and an integer `Parse` rejects what `Number.parseInt` would half-read (`"12abc"`).
   A constant `NumberStyles` the integer parsers do not implement reports `MS0066`. The runtime
-  functions MUST agree with rows recorded from real .NET (`tests/BclReference`). Not covered:
-  the .NET 9 multi-unit `TimeSpan.FromX(a, b)` forms, `DateTimeOffset(DateTime)` without an
-  offset, the `X` GUID format, the `ReadOnlySpan<char>` forms of `Parse`.
+  functions MUST agree with rows recorded from real .NET (`tests/BclReference`).
+  Amendment (#686): the .NET 9 multi-unit `TimeSpan.FromX(a, b)` forms, the `TimeSpan.TotalX`
+  reads, `DateTimeOffset.ToUnixTimeSeconds` / `ToUnixTimeMilliseconds` / `Offset` /
+  `UtcDateTime`, the `Math.PI` / `E` / `Tau` constants and `Convert.ToX(string)` for `sbyte`,
+  `byte`, `short`, `ushort`, `int`, `uint`, `float`, `double` and `bool` (`null` converts to
+  `0` / `false`) MUST lower with .NET's values and exceptions. Generated code that names
+  `Temporal` only as a value (a `compare` for `<`, `DateTimeOffset.UtcNow`) MUST import it.
+  These members are compared with real .NET by the conformance set (`tests/Conformance`).
+  Not covered: `DateTimeOffset(DateTime)` without an offset, the `X` GUID format, the
+  `ReadOnlySpan<char>` forms of `Parse`, the `fromBase` and `object` overloads of `Convert`.
 
 - **FR-055** (decimal precision and rounding, #465 part a): The class the TypeScript target
   generates for `decimal` MUST be decimal.js configured for `System.Decimal` — 29 significant
