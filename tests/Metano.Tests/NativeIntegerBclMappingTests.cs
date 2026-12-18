@@ -14,6 +14,9 @@ namespace Metano.Tests;
 /// </summary>
 public class NativeIntegerBclMappingTests
 {
+    /// <summary>The start of the MS0001 the dropped provider argument still reports.</summary>
+    private const string ProviderReport = "'System.Globalization.CultureInfo.InvariantCulture' ";
+
     private const string MembersSource = """
         using System;
         using System.Globalization;
@@ -68,6 +71,10 @@ public class NativeIntegerBclMappingTests
         await TranspileHelper.AssertGolden("native-integer-members.ts", files["native-members.ts"]);
 
         await Assert.That(UnsupportedFeaturesExceptTheProvider(diagnostics)).IsEmpty();
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedInt64Format))
+            .IsEmpty();
     }
 
     [Test]
@@ -139,6 +146,36 @@ public class NativeIntegerBclMappingTests
             .StartsWith("NumberStyles value 128 is not supported for 64-bit integers");
 
         await Assert.That(files["native-styles.ts"]).Contains("return parseInt64(s, 128);");
+    }
+
+    /// <summary>
+    /// A constant format <c>formatInt64</c> does not implement reports MS0066 on a native
+    /// integer as on a <c>long</c> (FR-037).
+    /// </summary>
+    [Test]
+    [Arguments("nint")]
+    [Arguments("nuint")]
+    public async Task UnsupportedFormat_OnANativeInteger_ReportsMS0066(string type)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [Transpile]
+            public static class NativeFormats
+            {
+                public static string Binary({{type}} value) => value.ToString("B");
+            }
+            """
+        );
+
+        var report = await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedInt64Format))
+            .HasSingleItem();
+
+        await Assert
+            .That(report.Message)
+            .StartsWith("Format 'B' is not supported for 64-bit integers");
+
+        await Assert.That(files["native-formats.ts"]).Contains("return formatInt64(value, \"B\");");
     }
 
     /// <summary>
@@ -245,27 +282,33 @@ public class NativeIntegerBclMappingTests
     }
 
     /// <summary>
-    /// Every declarative mapping of a <c>long</c> / <c>ulong</c> member has a
-    /// <c>nint</c> / <c>nuint</c> twin with the same template (FR-005): a new <c>long</c>
+    /// Every declarative mapping of a <c>long</c> / <c>ulong</c> member, and every
+    /// <c>Math</c> mapping over <c>long</c> / <c>ulong</c> parameters, has a <c>nint</c> /
+    /// <c>nuint</c> twin with the same selector and JavaScript lowering (FR-005): a new
     /// mapping without its twin fails here instead of leaving the native integer unmapped.
+    /// <c>Math.BigMul</c> and the three-argument <c>Math.DivRem(long, long, out long)</c>
+    /// are exempt: the BCL declares no <c>IntPtr</c> / <c>UIntPtr</c> overload of them.
     /// </summary>
     [Test]
     public async Task EverySixtyFourBitMemberMapping_HasANativeIntegerTwin()
     {
-        var mappings =
-            typeof(MapMethodAttribute).Assembly.GetCustomAttributes<MapMethodAttribute>();
+        var mappings = typeof(MapMethodAttribute)
+            .Assembly.GetCustomAttributes<MapMethodAttribute>()
+            .ToArray();
+
+        var sixtyFourBitMappings = mappings.Where(HasANativeTwin).ToList();
 
         var nativeShapes = mappings
-            .Where(mapping => NativeIntegerOf(mapping.DeclaringType) is null)
-            .Select(ShapeOf)
+            .Where(IsNativeIntegerMapping)
+            .Select(mapping => MappingShape.Of(mapping, _ => null))
             .ToHashSet();
 
-        var missingTwins = mappings
-            .Where(mapping => NativeIntegerOf(mapping.DeclaringType) is not null)
-            .Select(mapping => ShapeOf(mapping, NativeIntegerOf))
+        var missingTwins = sixtyFourBitMappings
+            .Select(mapping => MappingShape.Of(mapping, NativeIntegerOf))
             .Where(shape => !nativeShapes.Contains(shape))
             .ToList();
 
+        await Assert.That(sixtyFourBitMappings).IsNotEmpty();
         await Assert.That(missingTwins).IsEmpty();
     }
 
@@ -277,7 +320,7 @@ public class NativeIntegerBclMappingTests
         IEnumerable<MetanoDiagnostic> diagnostics
     ) =>
         UnsupportedFeatures(diagnostics)
-            .Where(d => !d.Message.Contains("CultureInfo", StringComparison.Ordinal))
+            .Where(d => !d.Message.StartsWith(ProviderReport, StringComparison.Ordinal))
             .ToList();
 
     /// <summary>The native twin of <c>long</c> / <c>ulong</c>; <c>null</c> for any other type.</summary>
@@ -286,25 +329,75 @@ public class NativeIntegerBclMappingTests
         : type == typeof(ulong) ? typeof(nuint)
         : null;
 
-    private static string ShapeOf(MapMethodAttribute mapping) => ShapeOf(mapping, _ => null);
+    /// <summary>
+    /// A mapping of a <c>long</c> / <c>ulong</c> member, or a <c>Math</c> mapping over
+    /// <c>long</c> / <c>ulong</c> parameters that the BCL also declares for <c>nint</c> /
+    /// <c>nuint</c>.
+    /// </summary>
+    private static bool HasANativeTwin(MapMethodAttribute mapping) =>
+        NativeIntegerOf(mapping.DeclaringType) is not null
+        || IsMathOverSixtyFourBitIntegers(mapping) && !HasNoNativeMathOverload(mapping);
+
+    private static bool IsMathOverSixtyFourBitIntegers(MapMethodAttribute mapping) =>
+        mapping.DeclaringType == typeof(Math)
+        && mapping.WhenParameterTypes is { Length: > 0 } parameters
+        && parameters.Any(type => NativeIntegerOf(type) is not null);
+
+    private static bool HasNoNativeMathOverload(MapMethodAttribute mapping) =>
+        mapping.CSharpMethod == nameof(Math.BigMul)
+        || mapping is { CSharpMethod: nameof(Math.DivRem), WhenParameterTypes.Length: 3 };
+
+    private static bool IsNativeIntegerMapping(MapMethodAttribute mapping) =>
+        IsNativeInteger(mapping.DeclaringType)
+        || mapping.DeclaringType == typeof(Math)
+            && mapping.WhenParameterTypes is { } parameters
+            && parameters.Any(IsNativeInteger);
+
+    private static bool IsNativeInteger(Type type) => type == typeof(nint) || type == typeof(nuint);
 
     /// <summary>
-    /// A mapping's selector and template as text, with each type <paramref name="twin"/>
-    /// answers replaced by its twin.
+    /// A mapping's selector and TypeScript lowering, compared by value. The parameter types
+    /// keep <c>null</c> (no filter) apart from an empty list (no parameters).
     /// </summary>
-    private static string ShapeOf(MapMethodAttribute mapping, Func<Type, Type?> twin)
+    private readonly record struct MappingShape(
+        string? DeclaringTypeFullName,
+        string CSharpMethod,
+        string? JsMethod,
+        string? JsTemplate,
+        string? RuntimeImports,
+        string? WrapReceiver,
+        string? WhenArg0StringEquals,
+        int WhenArgCount,
+        bool HasParameterTypes,
+        string ParameterTypeFullNames,
+        string? ParameterTypeNames
+    )
     {
-        var parameters = mapping.WhenParameterTypes?.Select(type => (twin(type) ?? type).Name);
+        /// <summary>
+        /// The shape of <paramref name="mapping"/>, with each type <paramref name="twin"/>
+        /// answers replaced by its twin.
+        /// </summary>
+        public static MappingShape Of(MapMethodAttribute mapping, Func<Type, Type?> twin)
+        {
+            var parameters = mapping.WhenParameterTypes ?? [];
 
-        return string.Join(
-            "|",
-            (twin(mapping.DeclaringType) ?? mapping.DeclaringType).Name,
-            mapping.CSharpMethod,
-            string.Join(",", parameters ?? []),
-            mapping.WhenArgCount,
-            mapping.JsTemplate,
-            mapping.RuntimeImports
-        );
+            return new MappingShape(
+                FullNameOf(mapping.DeclaringType, twin),
+                mapping.CSharpMethod,
+                mapping.JsMethod,
+                mapping.JsTemplate,
+                mapping.RuntimeImports,
+                mapping.WrapReceiver,
+                mapping.WhenArg0StringEquals,
+                mapping.WhenArgCount,
+                mapping.WhenParameterTypes is not null,
+                string.Join(",", parameters.Select(type => FullNameOf(type, twin))),
+                mapping.WhenParameterTypeNames is { } names ? string.Join(",", names) : null
+            );
+        }
+
+        private static string? FullNameOf(Type type, Func<Type, Type?> twin) =>
+            (twin(type) ?? type).FullName;
     }
 
     private static List<MetanoDiagnostic> UnsupportedFeatures(

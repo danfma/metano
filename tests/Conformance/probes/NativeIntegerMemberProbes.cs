@@ -9,27 +9,7 @@ namespace Conformance;
 /// </summary>
 public static class NativeIntegerMemberProbes
 {
-    static string Safe<T>(Func<T> body)
-    {
-        try
-        {
-            return "" + body();
-        }
-        catch (Exception exception)
-        {
-            return exception.GetType().Name + ":" + exception.Message.Replace("\n", "|");
-        }
-    }
-
     public static string NativeEquals() => EqualsOf(5, 5, -5, 7, 8);
-
-    // Parameters, not locals: TypeScript rejects `===` between two distinct literal types.
-    static string EqualsOf(nint a, nint b, nint c, nuint u, nuint v)
-    {
-        object boxed = a;
-
-        return a.Equals(b) + "," + a.Equals(c) + "," + u.Equals(v) + "," + a.Equals(boxed);
-    }
 
     public static string NativeCompareTo()
     {
@@ -162,5 +142,25 @@ public static class NativeIntegerMemberProbes
             + Convert.ToDouble(a)
             + ","
             + Safe(() => Convert.ToByte(a));
+    }
+
+    static string Safe<T>(Func<T> body)
+    {
+        try
+        {
+            return "" + body();
+        }
+        catch (Exception exception)
+        {
+            return exception.GetType().Name + ":" + exception.Message.Replace("\n", "|");
+        }
+    }
+
+    // Parameters, not locals: TypeScript rejects `===` between two distinct literal types.
+    static string EqualsOf(nint a, nint b, nint c, nuint u, nuint v)
+    {
+        object boxed = a;
+
+        return a.Equals(b) + "," + a.Equals(c) + "," + u.Equals(v) + "," + a.Equals(boxed);
     }
 }

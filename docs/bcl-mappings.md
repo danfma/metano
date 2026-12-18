@@ -1373,8 +1373,8 @@ Every conversion across a 64-bit integer is explicit, from Roslyn's semantic mod
 | C# | TypeScript |
 |----|----|
 | `Math.Abs(l)` / `long.Abs(l)` / `nint.Abs(n)` | `absInt64(l)` (`long.MinValue` throws) |
-| `Math.Max(a, b)` / `Math.Min` / `long.Max` / `nint.Max` | `maxInt64(a, b)` / `minInt64(a, b)` (and `…UInt64`) |
-| `Math.Sign(l)` / `long.Sign` / `nint.Sign` | `signInt64(l)` |
+| `Math.Max(a, b)` / `Math.Min` / `long.Max` / `ulong.Max` / `nint.Max` / `nuint.Max` | `maxInt64(a, b)` / `minInt64(a, b)` (and `…UInt64`) |
+| `Math.Sign(l)` / `long.Sign` / `ulong.Sign` / `nint.Sign` / `nuint.Sign` | `signInt64(l)` |
 | `Math.Clamp(v, lo, hi)` / `long.Clamp` / `nint.Clamp` | `clampInt64(v, lo, hi)` (`ulong` / `nuint`: `clampUInt64`) |
 | `Math.DivRem(a, b)` / `long.DivRem` / `nint.DivRem` | `divRemInt64(a, b)` (a mutable `[quotient, remainder]`; `ulong` / `nuint`: `divRemUInt64`) |
 | `Math.BigMul(a, b, out var low)` | `const [high, low] = bigMulInt64(a, b)` |

@@ -53,8 +53,11 @@ public sealed partial class IrExpressionExtractor
     private bool IsIntegerParserArgument(ExpressionSyntax expression) =>
         expression.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }
         && _semantic.GetSymbolInfo(call).Symbol is IMethodSymbol parser
-        && IsParserName(parser.Name)
-        && HasMappedIntegerParser(parser.ContainingType.SpecialType);
+        && IsMappedIntegerParser(parser);
+
+    /// <summary>A <c>Parse</c> / <c>TryParse</c> of an integer whose parsers the targets map.</summary>
+    private static bool IsMappedIntegerParser(IMethodSymbol method) =>
+        IsParserName(method.Name) && HasMappedIntegerParser(method.ContainingType.SpecialType);
 
     private static bool IsParserName(string name) => name is "Parse" or "TryParse";
 

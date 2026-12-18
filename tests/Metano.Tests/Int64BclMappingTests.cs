@@ -269,6 +269,9 @@ public class Int64BclMappingTests
                 public static nint Clamp(nint v, nint lo, nint hi) => Math.Clamp(v, lo, hi);
                 public static nuint MaxU(nuint a, nuint b) => Math.Max(a, b);
                 public static nuint ClampU(nuint v, nuint lo, nuint hi) => Math.Clamp(v, lo, hi);
+                public static nuint MinU(nuint a, nuint b) => Math.Min(a, b);
+                public static (nint, nint) DivRem(nint a, nint b) => Math.DivRem(a, b);
+                public static (nuint, nuint) DivRemU(nuint a, nuint b) => Math.DivRem(a, b);
             }
             """
         );
@@ -282,6 +285,9 @@ public class Int64BclMappingTests
         await Assert.That(native).Contains("return clampInt64(v, lo, hi);");
         await Assert.That(native).Contains("return maxUInt64(a, b);");
         await Assert.That(native).Contains("return clampUInt64(v, lo, hi);");
+        await Assert.That(native).Contains("return minUInt64(a, b);");
+        await Assert.That(native).Contains("return divRemInt64(a, b);");
+        await Assert.That(native).Contains("return divRemUInt64(a, b);");
         await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
     }
 
