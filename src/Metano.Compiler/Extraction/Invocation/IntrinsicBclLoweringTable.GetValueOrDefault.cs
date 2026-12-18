@@ -19,7 +19,7 @@ public sealed partial class IntrinsicBclLoweringTable
     /// </summary>
     private static readonly string[] GetValueOrDefaultOwners =
     [
-        "System.Collections.Generic.CollectionExtensions",
+        CollectionKindResolver.CollectionExtensionsName,
         "System.Collections.Immutable.ImmutableDictionary",
     ];
 

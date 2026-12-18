@@ -198,7 +198,13 @@ describe("SortedDictionary", () => {
   });
 
   test("the runtime type is a data literal", () => {
-    expect(SortedDictionary.$runtimeType.collection).toBe("SortedDictionary");
+    const type = SortedDictionary.$runtimeType;
+
+    if (type.kind !== "collection") {
+      throw new Error("Expected a collection descriptor");
+    }
+
+    expect(type.collection).toBe("SortedDictionary");
     expect(SortedDictionary.$runtimeType.test(sample())).toBe(true);
   });
 });

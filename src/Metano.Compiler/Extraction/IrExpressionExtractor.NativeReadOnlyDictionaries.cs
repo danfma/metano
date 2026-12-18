@@ -30,6 +30,7 @@ public sealed partial class IrExpressionExtractor
 {
     private const string NativeReadOnlyDictionaryUse = "NativeReadOnlyDictionary";
     private const string LengthMemberName = "Length";
+
     private const string IndistinguishableTypeTestReason =
         "at run time they cannot be told apart from any other map.";
 
@@ -104,8 +105,7 @@ public sealed partial class IrExpressionExtractor
         if (
             TypeTestOf(expression) is not var (operand, type)
             || _semantic.GetTypeInfo(operand).Type is not { } operandType
-            || _semantic.GetOperation(expression)
-                is IConversionOperation { Conversion.IsUserDefined: true }
+            || IsUserDefinedConversion(expression)
         )
             return null;
 
@@ -117,6 +117,10 @@ public sealed partial class IrExpressionExtractor
     private bool IsIndistinguishableTest(ITypeSymbol? tested, ITypeSymbol? input) =>
         MentionsReadOnlyOrFrozenDictionary(tested)
         && !PatternTypeSatisfaction.IsSatisfied(_semantic.Compilation, input, tested);
+
+    private bool IsUserDefinedConversion(ExpressionSyntax expression) =>
+        _semantic.GetOperation(expression)
+            is IConversionOperation { Conversion.IsUserDefined: true };
 
     private string? WritableViewReasonOf(ExpressionSyntax expression) =>
         ConversionsOf(expression)
@@ -134,30 +138,63 @@ public sealed partial class IrExpressionExtractor
         ExpressionSyntax expression
     )
     {
-        var (source, target) = _semantic.GetOperation(expression) switch
+        var operation = _semantic.GetOperation(expression);
+
+        if (
+            operation is IConversionOperation
+            {
+                IsImplicit: false,
+                Operand.Type: { } source,
+                Type: { } target
+            }
+        )
+            yield return (source, target);
+
+        var conversionTypes = operation?.Parent switch
         {
-            IConversionOperation { IsImplicit: false } cast => (cast.Operand.Type, cast.Type),
-            { Parent: IConversionOperation { IsImplicit: true } conversion } operand => (
-                operand.Type,
+            IConversionOperation { IsImplicit: true } conversion => (
+                operation.Type,
                 conversion.Type
             ),
-            { Parent: ICoalesceOperation coalesce } operand when coalesce.Value == operand => (
-                operand.Type,
+            ICoalesceOperation coalesce when coalesce.Value == operation => (
+                operation.Type,
                 coalesce.Type
             ),
             _ => (null, null),
         };
 
-        if (source is not null && target is not null)
-            yield return (source, target);
+        if (conversionTypes is ({ } from, { } to))
+            yield return (from, to);
+
+        foreach (var conversion in ConditionalReceiverConversionsOf(operation))
+            yield return conversion;
+
+        if (ForEachElementConversionOf(expression) is { } elementConversion)
+            yield return elementConversion;
 
         if (
-            expression.Parent is ForEachStatementSyntax loop
-            && loop.Expression == expression
-            && _semantic.GetForEachStatementInfo(loop).ElementType is { } element
-            && _semantic.GetDeclaredSymbol(loop) is { Type: var declared }
+            expression.Parent is SpreadElementSyntax spread
+            && spread.Expression == expression
+            && SpreadElementTypesOf(spread) is { } spreadConversion
         )
-            yield return (element, declared);
+            yield return spreadConversion;
+    }
+
+    private (ITypeSymbol Source, ITypeSymbol Target)? ForEachElementConversionOf(
+        ExpressionSyntax expression
+    )
+    {
+        if (expression.Parent is not ForEachStatementSyntax loop || loop.Expression != expression)
+            return null;
+
+        return
+            (
+                _semantic.GetForEachStatementInfo(loop).ElementType,
+                _semantic.GetDeclaredSymbol(loop)?.Type
+            )
+                is ({ } element, { } declared)
+            ? (element, declared)
+            : null;
     }
 
     private string? UnsupportedMemberReasonOf(
@@ -181,14 +218,15 @@ public sealed partial class IrExpressionExtractor
                 "constructor"
             ),
             CollectionExpressionSyntax collection => ConstructedReadOnlyDictionaryOf(
-                _semantic.GetTypeInfo(collection).ConvertedType,
+                (_semantic.GetOperation(collection) as ICollectionExpressionOperation)?.Type
+                    ?? _semantic.GetTypeInfo(collection).ConvertedType,
                 "collection expression"
             ),
             InvocationExpressionSyntax invocation => UnsupportedReadOnlyDictionaryMethodOf(
                 invocation,
                 supportOf
             ),
-            MemberAccessExpressionSyntax or IdentifierNameSyntax =>
+            MemberAccessExpressionSyntax or IdentifierNameSyntax or MemberBindingExpressionSyntax =>
                 UnsupportedReadOnlyDictionaryPropertyOf(expression, supportOf),
             _ => null,
         };
@@ -220,8 +258,14 @@ public sealed partial class IrExpressionExtractor
     ) =>
         method.Name switch
         {
-            "AsReadOnly" => method.ReturnType,
-            "GetValueOrDefault" => ReceiverTypeOf(invocation),
+            "AsReadOnly"
+                when method.ContainingType.GetStableFullName()
+                    == CollectionKindResolver.CollectionExtensionsName => method.ReturnType,
+            "GetValueOrDefault"
+                when method.ContainingType.GetStableFullName()
+                    == CollectionKindResolver.CollectionExtensionsName => ReceiverTypeOf(
+                invocation
+            ),
             _ => method.ContainingType,
         };
 
@@ -246,6 +290,40 @@ public sealed partial class IrExpressionExtractor
         };
     }
 
+    private void ReportNativeDictionaryPropertySubpattern(IReadOnlyList<SimpleNameSyntax> segments)
+    {
+        if (_context.NativeReadOnlyDictionaryMemberSupport is not { } supportOf)
+            return;
+
+        for (var index = 0; index < segments.Count; index++)
+        {
+            var segment = segments[index];
+
+            if (
+                _semantic.GetSymbolInfo(segment).Symbol is not IPropertySymbol property
+                || !IsReadOnlyOrFrozenDictionary(property.ContainingType)
+            )
+                continue;
+
+            var support = supportOf(property.OriginalDefinition);
+            var nextIsLength =
+                index + 1 < segments.Count
+                && segments[index + 1].Identifier.ValueText == LengthMemberName;
+
+            if (
+                support is NativeMemberSupport.None
+                || support is NativeMemberSupport.IterationOnly && !nextIsLength
+            )
+                ReportUnsupportedFeature(
+                    segment,
+                    NativeDictionaryMessage(
+                        segment,
+                        $"'{property.Name}' has no counterpart in this property pattern."
+                    )
+                );
+        }
+    }
+
     /// <summary>
     /// The receiver's type however the call is written (reduced, static,
     /// named arguments), before its conversion to the parameter type.
@@ -264,6 +342,33 @@ public sealed partial class IrExpressionExtractor
     private static string NativeDictionaryMessage(SyntaxNode use, string reason) =>
         $"'{use}' is not supported for this target, which keeps its native map for "
         + $"ReadOnlyDictionary and FrozenDictionary: {reason}";
+
+    private static IEnumerable<(
+        ITypeSymbol Source,
+        ITypeSymbol Target
+    )> ConditionalReceiverConversionsOf(IOperation? operation)
+    {
+        var receivers = operation switch
+        {
+            IInvocationOperation invocation => invocation
+                .Arguments.Select(argument => argument.Value)
+                .Prepend(invocation.Instance),
+            IPropertyReferenceOperation property => [property.Instance],
+            _ => Enumerable.Empty<IOperation?>(),
+        };
+
+        foreach (var receiver in receivers)
+        {
+            if (
+                receiver is IConversionOperation
+                {
+                    Operand: IConditionalAccessInstanceOperation { Type: { } source },
+                    Type: { } target
+                }
+            )
+                yield return (source, target);
+        }
+    }
 
     private static (ExpressionSyntax Operand, TypeSyntax Type)? TypeTestOf(
         ExpressionSyntax expression
@@ -296,8 +401,8 @@ public sealed partial class IrExpressionExtractor
         return read.Parent switch
         {
             CommonForEachStatementSyntax loop => loop.Expression == read,
-            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText
-                == LengthMemberName,
+            MemberAccessExpressionSyntax member => member.Expression == read
+                && member.Name.Identifier.ValueText == LengthMemberName,
             _ => false,
         };
     }
@@ -318,7 +423,8 @@ public sealed partial class IrExpressionExtractor
         {
             IArrayTypeSymbol array => MentionsReadOnlyOrFrozenDictionary(array.ElementType),
             INamedTypeSymbol named => IsReadOnlyOrFrozenDictionary(named)
-                || named.TypeArguments.Any(MentionsReadOnlyOrFrozenDictionary),
+                || named.TypeArguments.Any(MentionsReadOnlyOrFrozenDictionary)
+                || MentionsReadOnlyOrFrozenDictionary(named.ContainingType),
             _ => false,
         };
 

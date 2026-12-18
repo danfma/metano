@@ -3,6 +3,7 @@ import { Dictionary } from "#/system/collections/dictionary.ts";
 import { FrozenDictionary } from "#/system/collections/frozen-dictionary.ts";
 import { ImmutableArray } from "#/system/collections/immutable-array.ts";
 import { ReadOnlyDictionary } from "#/system/collections/read-only-dictionary.ts";
+import { StringComparer } from "#/system/collections/string-comparer.ts";
 import { Int32Type, StringType } from "#/system/reflection/primitive-types.ts";
 
 // Messages and results read from .NET 10 (FrozenDictionaryProbes, #416).
@@ -107,9 +108,60 @@ describe("FrozenDictionary", () => {
     expect(() => FrozenDictionary.fromSelectors(["a"], () => null, failingElement)).toThrow(
       "element selector ran",
     );
+
     expect(() => FrozenDictionary.fromSelectors(["a"], () => null, (w) => w)).toThrow(
       "Value cannot be null. (Parameter 'key')",
     );
+  });
+
+  test("the element selector runs before a duplicate key is rejected", () => {
+    const visited: string[] = [];
+
+    expect(() => FrozenDictionary.fromSelectors(
+      ["a", "a"],
+      (word) => word,
+      (word) => {
+        visited.push(word);
+
+        return word.length;
+      },
+    )).toThrow("An item with the same key has already been added. Key: a");
+
+    expect(visited).toEqual(["a", "a"]);
+  });
+
+  test("a failing key selector prevents the element selector from running", () => {
+    let selected = false;
+
+    expect(() => FrozenDictionary.fromSelectors(
+      ["a"],
+      () => { throw new Error("key selector failed"); },
+      () => {
+        selected = true;
+
+        return 1;
+      },
+    )).toThrow("key selector failed");
+
+    expect(selected).toBe(false);
+  });
+
+  test("all factories accept StringComparer.ordinalIgnoreCase without widening keys", () => {
+    const comparer = StringComparer.ordinalIgnoreCase;
+    const copied = FrozenDictionary.from<string, number>([["A", 1], ["a", 2]], comparer);
+    const keyed = FrozenDictionary.fromKeys(["A"], (word) => word, comparer);
+    const projected = FrozenDictionary.fromSelectors(["A"], (word) => word, (word) => word.length, comparer);
+
+    expect(copied.count).toBe(1);
+    expect(copied.get("a")).toBe(2);
+    expect(keyed.get("a")).toBe("A");
+    expect(projected.get("a")).toBe(1);
+    expect(copied.comparer).toBe(comparer);
+    expect(keyed.comparer).toBe(comparer);
+    expect(projected.comparer).toBe(comparer);
+
+    expect(() => FrozenDictionary.fromKeys(["A", "a"], (word) => word, comparer)).toThrow("same key");
+    expect(() => FrozenDictionary.fromSelectors(["A", "a"], (word) => word, (word) => word.length, comparer)).toThrow("same key");
   });
 
   test("null arguments throw as .NET", () => {

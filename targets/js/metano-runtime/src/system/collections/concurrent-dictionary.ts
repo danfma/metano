@@ -17,6 +17,28 @@ import {
 
 let ConcurrentDictionary$rt: CollectionType<ConcurrentDictionary<unknown, unknown>> | undefined;
 
+function openDescriptor(): CollectionType<ConcurrentDictionary<unknown, unknown>> {
+  return (ConcurrentDictionary$rt ??= {
+    kind: "collection",
+    collection: "ConcurrentDictionary",
+    name: "ConcurrentDictionary",
+    fullName: "System.Collections.Concurrent.ConcurrentDictionary",
+    namespace: "System.Collections.Concurrent",
+    ctor: ConcurrentDictionary,
+    typeArguments: [],
+    variance: ["invariant", "invariant"],
+    interfaces: [
+      { collection: "IDictionary", arguments: [0, 1] },
+      { collection: "IReadOnlyDictionary", arguments: [0, 1] },
+      { collection: "ICollection", arguments: null },
+      { collection: "IReadOnlyCollection", arguments: null },
+    ],
+    test: (value: unknown): value is ConcurrentDictionary<unknown, unknown> =>
+      value instanceof ConcurrentDictionary,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 /**
  * Mirrors `System.Collections.Concurrent.ConcurrentDictionary<TKey, TValue>`
  * (spec 011 FR-054): a sibling of `Dictionary` over the same `hash-core`
@@ -96,33 +118,8 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     return dictionary;
   }
 
-  /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get $openDescriptor(): CollectionType<ConcurrentDictionary<unknown, unknown>> {
-    ConcurrentDictionary$rt ??= {
-      kind: "collection",
-      collection: "ConcurrentDictionary",
-      name: "ConcurrentDictionary",
-      fullName: "System.Collections.Concurrent.ConcurrentDictionary",
-      namespace: "System.Collections.Concurrent",
-      ctor: ConcurrentDictionary,
-      typeArguments: [],
-      variance: ["invariant", "invariant"],
-      interfaces: [
-        { collection: "IDictionary", arguments: [0, 1] },
-        { collection: "IReadOnlyDictionary", arguments: [0, 1] },
-        { collection: "ICollection", arguments: null },
-        { collection: "IReadOnlyCollection", arguments: null },
-      ],
-      test: (value: unknown): value is ConcurrentDictionary<unknown, unknown> =>
-        value instanceof ConcurrentDictionary,
-      closeFor: (instance) => closeCollectionFor(ConcurrentDictionary.$openDescriptor, instance),
-    };
-
-    return ConcurrentDictionary$rt;
-  }
-
-  static get $runtimeType(): RuntimeType<ConcurrentDictionary<unknown, unknown>> {
-    return ConcurrentDictionary.$openDescriptor;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

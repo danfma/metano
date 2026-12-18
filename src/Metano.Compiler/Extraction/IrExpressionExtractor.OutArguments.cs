@@ -75,6 +75,9 @@ public sealed partial class IrExpressionExtractor
 
     private IrExpression ExtractInvocation(InvocationExpressionSyntax inv)
     {
+        if (UnsupportedRuntimeDictionaryCall(inv) is { } unsupported)
+            return unsupported;
+
         var outArguments = inv
             .ArgumentList.Arguments.Where(a => a.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword))
             .ToList();

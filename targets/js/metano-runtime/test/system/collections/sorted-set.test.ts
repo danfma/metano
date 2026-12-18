@@ -230,6 +230,10 @@ describe("SortedSet", () => {
     const type = SortedSet.$runtimeType;
 
     expect(type).toBe(SortedSet.$runtimeType);
+    if (type.kind !== "collection") {
+      throw new Error("Expected a collection descriptor");
+    }
+
     expect(type.collection).toBe("SortedSet");
     expect(type.test(new SortedSet())).toBe(true);
     expect(type.test([])).toBe(false);

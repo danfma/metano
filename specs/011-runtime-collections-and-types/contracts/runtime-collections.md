@@ -832,7 +832,7 @@ The sections below are stage 011h's (group H), unchanged by R0; they build on th
 | `red-black-tree.ts` (internal) | `RedBlackTree`, `successor`, `predecessor` (shared by `SortedSet` and `SortedDictionary`; a pure ordered map over a `Comparison<T>`: no exceptions, no version) | — |
 | `sorted-array.ts` (internal) | `binarySearch` (.NET's `Array.BinarySearch`, over R's `Comparison<T>`): the one .NET-order search, used by `SortedList` and `List.binarySearch` (W4-15) | — |
 | `concurrent-dictionary.ts` | `ConcurrentDictionary` | `hash-core`, `ReadOnlyList` |
-| `read-only-dictionary.ts` (001 FR-125) | `ReadOnlyDictionary`, type `DictionaryReads` | `Dictionary` (for `Empty`), `KeyCollection` / `ValueCollection`, throw helpers |
+| `read-only-dictionary.ts` (001 FR-125) | `ReadOnlyDictionary`, type `DictionaryReads` | `KeyCollection` / `ValueCollection`, throw helpers; `Empty` uses module-private `noEntries()` |
 | `frozen-dictionary.ts` (001 FR-125) | `FrozenDictionary` | `hash-core`, `ImmutableArray`, `normalizedComparer`, throw helpers |
 
 `ImmutableList` never imports its builder (the builder module imports `ImmutableList`), so the graph is acyclic and `ImmutableList` alone pulls no `List`.
@@ -866,7 +866,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   constructor(source: IList<T> | readonly T[], typeArguments?: readonly RuntimeType[] | null); // new ReadOnlyCollection<T>(list): ArgumentNullException (list)
   static fromArray<T>(array: readonly T[], typeArguments?): ReadOnlyList<T>;  // Array.AsReadOnly(array): ArgumentNullException (array)
   static empty<T>(): ReadOnlyList<T>;                 // ReadOnlyCollection<T>.Empty; one instance, built on first read
-  static get $runtimeType(): CollectionType<ReadOnlyList<unknown>>;
+  static get $runtimeType(): RuntimeType;
   readonly count: number;                             // live: the source's count / length
   readonly isReadOnly: boolean;                       // true
   get(index: number): T;  fromEnd(n: number): T;      // ArgumentOutOfRangeException (Parameter 'index'), also over an array source (.NET's array IList<T>)
@@ -1055,7 +1055,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
   constructor(items?: Iterable<T> | null, comparer?: IComparer<T> | null, typeArguments?: readonly RuntimeType[] | null); // null items = empty
   static from<T>(items: Iterable<T> | null | undefined, comparer?: IComparer<T> | null, typeArguments?): SortedSet<T>;   // the C# copy constructor: ArgumentNullException (collection)
   static of<T>(items: T[], comparer?: IComparer<T> | null, typeArguments?): SortedSet<T>;  // initializers / expressions; duplicates ignored
-  static get $runtimeType(): CollectionType<SortedSet<unknown>>;
+  static get $runtimeType(): RuntimeType;
   readonly count: number;  readonly isReadOnly: false;
   readonly comparer: IComparer<T>;                    // the argument, or defaultComparer
   minOr<D>(defaultValue: D): T | D;  maxOr<D>(defaultValue: D): T | D;  // Min / Max: default(T) when empty (D30); null for a reference T
@@ -1082,7 +1082,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   static from<K, V>(source: Iterable<readonly [K, V]> | null | undefined, comparer?, typeArguments?): SortedDictionary<K, V>; // ctor(IDictionary[, IComparer]): ArgumentNullException (dictionary)
   static of<K, V>(entries: ReadonlyArray<readonly [K, V]>, comparer?: IComparer<K> | null, typeArguments?): SortedDictionary<K, V>;      // { { k, v } }: add semantics
   static assign<K, V>(entries: ReadonlyArray<readonly [K, V]>, comparer?: IComparer<K> | null, typeArguments?): SortedDictionary<K, V>;  // { [k] = v }, JSON: last wins
-  static get $runtimeType(): CollectionType<SortedDictionary<unknown, unknown>>;
+  static get $runtimeType(): RuntimeType;
   readonly count: number;  readonly isReadOnly: false;  readonly comparer: IComparer<K>;
   readonly keys: KeyCollection<K>;  readonly values: ValueCollection<V>;   // live views (dictionary-views.ts), in key order
   get(key: K): V;  set(key: K, value: V): void;  update(key: K, f: (current: V) => V): V;  updateReturningOld(key: K, f: (current: V) => V): V;
@@ -1106,7 +1106,7 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   static from<K, V>(source: Iterable<readonly [K, V]> | null | undefined, comparer?, typeArguments?): SortedList<K, V>;  // ctor(IDictionary[, IComparer]): ArgumentNullException (dictionary)
   static withCapacity<K, V>(capacity: number, comparer?: IComparer<K> | null, typeArguments?): SortedList<K, V>;  // validated, then dropped
   static of<K, V>(entries, comparer?, typeArguments?): SortedList<K, V>;  static assign<K, V>(entries, comparer?, typeArguments?): SortedList<K, V>;
-  static get $runtimeType(): CollectionType<SortedList<unknown, unknown>>;
+  static get $runtimeType(): RuntimeType;
   readonly count: number;  readonly isReadOnly: false;  readonly comparer: IComparer<K>;
   readonly keys: SortedListView<K>;  readonly values: SortedListView<V>;   // cached, live
   get, set, update, updateReturningOld, add, remove, clear, containsKey, tryGetValue, getValueOrDefault, copyTo   // as SortedDictionary
@@ -1135,7 +1135,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
   static from<K, V>(entries: Iterable<readonly [K, V]> | null | undefined, comparer?, typeArguments?): ConcurrentDictionary<K, V>; // ctor(collection[, comparer]): ArgumentNullException (collection); a repeated key: ArgumentException (`The source argument contains duplicate keys.`)
   static withCapacity<K, V>(concurrencyLevel: number, capacity: number, comparer?, typeArguments?): ConcurrentDictionary<K, V>; // validated, then dropped
   static assign<K, V>(entries: ReadonlyArray<readonly [K, V]>, comparer?, typeArguments?): ConcurrentDictionary<K, V>; // { [k] = v }, JSON (no public Add, so no { { k, v } } form)
-  static get $runtimeType(): CollectionType<ConcurrentDictionary<unknown, unknown>>;
+  static get $runtimeType(): RuntimeType;
   readonly count: number;  readonly isEmpty: boolean;  readonly isReadOnly: boolean;
   readonly keys: ReadOnlyList<K>;  readonly values: ReadOnlyList<V>;  // snapshots, as .NET's ReadOnlyCollection<T>
   get(key: K): V;  set(key: K, value: V): void;  update(key: K, f: (current: V) => V): V;  updateReturningOld(key: K, f: (current: V) => V): V;
@@ -1190,7 +1190,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 | `FrozenDictionary<K,V> x = [];` | `FrozenDictionary.empty()` |
 | `GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef`, `CopyTo(Span<…>)` | `MS0001` |
 
-**Public type of `$runtimeType`.** A class that C# can derive from types its static getter as `RuntimeType<X<…>>` (the three sorted classes and `SortedListView` excepted: plain `RuntimeType`, or the collection descriptor where nothing derives from it), so a generated subclass's own getter stays assignable to the base's under `strict`. The collection descriptor itself is the private `$openDescriptor`, which the class's closers take; the `$` keeps it clear of a C# subclass's static members. This is a public typing change: these getters were `CollectionType<…>`, so code that reads `.collection` or `.interfaces` from them narrows on `kind === "collection"` first.
+**Public type of `$runtimeType`.** `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary`, `SortedList`, `ReadOnlyDictionary` and `FrozenDictionary` type their static getter as plain `RuntimeType` (`RuntimeType<unknown>`), so a generated closed subclass's own getter stays assignable to the base's under `strict`, even with invariant type arguments. The collection descriptor itself is built by module-private `openDescriptor()`, also used by closers and empty factories; it adds no static member a C# subclass could collide with. `FrozenDictionary` has internal constructors and cannot be derived from in user C#. `SortedListView`, the immutable collections and dictionary views retain `CollectionType<…>`. Code that reads `.collection` or `.interfaces` from widened getters narrows on `kind === "collection"` first.
 
 ### JSON kinds (FR-028, runtime side)
 

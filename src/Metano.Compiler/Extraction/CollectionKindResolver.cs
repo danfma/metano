@@ -18,6 +18,9 @@ namespace Metano.Compiler.Extraction;
 /// </summary>
 public static class CollectionKindResolver
 {
+    internal const string CollectionExtensionsName =
+        "System.Collections.Generic.CollectionExtensions";
+
     /// <summary>The static class that declares the factories of the frozen dictionary.</summary>
     internal const string FrozenDictionaryFactoryName =
         "System.Collections.Frozen.FrozenDictionary";

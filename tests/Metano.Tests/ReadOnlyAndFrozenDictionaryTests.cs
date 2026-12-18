@@ -147,6 +147,7 @@ public class ReadOnlyAndFrozenDictionaryTests
         await Assert.That(messages).Contains("GetValueRefOrNullRef");
         await Assert.That(messages).Contains("TryGetAlternateLookup");
         await Assert.That(messages).Contains("GetAlternateLookup");
+        await Assert.That(diagnostics.Count(IsUnsupported)).IsEqualTo(4);
     }
 
     [Test]
@@ -500,6 +501,116 @@ public class ReadOnlyAndFrozenDictionaryTests
         );
 
         await Assert.That(diagnostics.Where(IsUnsupported)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(
+        "public void Assigned(FrozenDictionary<string, int> frozen) { IDictionary<string, int> map = (FrozenDictionary<string, int>)frozen; }"
+    )]
+    [Arguments(
+        "public IDictionary<string, int> Returned(FrozenDictionary<string, int> frozen) => (FrozenDictionary<string, int>)frozen;"
+    )]
+    [Arguments(
+        "public IDictionary<string, int> Either(FrozenDictionary<string, int>? frozen, IDictionary<string, int> map) => ((FrozenDictionary<string, int>?)frozen) ?? map;"
+    )]
+    [Arguments(
+        "public bool? Added(FrozenDictionary<string, int>? frozen) => frozen?.TryAdd(\"a\", 1);"
+    )]
+    [Arguments(
+        "public IDictionary<string, int>[] Spread(FrozenDictionary<string, int>[] views) => [.. views];"
+    )]
+    public async Task Dart_ReportsNestedAndConditionalWritableViews(string member)
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(DartClassWith(member));
+
+        await Assert
+            .That(diagnostics.Count(d => IsUnsupported(d) && d.Message.Contains("takes writes")))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "public object? Comparer(FrozenDictionary<string, int>? frozen) => frozen?.Comparer;",
+        "Comparer"
+    )]
+    [Arguments(
+        "public string? First(FrozenDictionary<string, int>? frozen) => frozen?.Keys[0];",
+        "Keys"
+    )]
+    [Arguments(
+        "public int? Last(FrozenDictionary<string, int>? frozen) => frozen?.Values[^1];",
+        "Values"
+    )]
+    [Arguments("public FrozenDictionary<string, int> Empty() => [];", "collection expression")]
+    [Arguments(
+        "public FrozenDictionary<string, int> CastEmpty() => (FrozenDictionary<string, int>)[];",
+        "collection expression"
+    )]
+    [Arguments(
+        "public bool ComparerPattern(FrozenDictionary<string, int> frozen) => frozen is { Comparer: not null };",
+        "Comparer"
+    )]
+    [Arguments(
+        "public bool KeysPattern(FrozenDictionary<string, int> frozen) => frozen is { Keys: var k };",
+        "Keys"
+    )]
+    public async Task Dart_ReportsUnsupportedConditionalAndPatternMembers(
+        string member,
+        string message
+    )
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(DartClassWith(member));
+
+        await Assert
+            .That(diagnostics.Count(d => IsUnsupported(d) && d.Message.Contains(message)))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Dart_AcceptsConditionalLengthAndUserNamedFactories()
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(
+            DartClassWith(
+                """
+                public int? Length(FrozenDictionary<string, int>? frozen) => frozen?.Keys.Length;
+                public bool LengthPattern(FrozenDictionary<string, int> frozen) => frozen is { Keys.Length: > 0 };
+                public ReadOnlyDictionary<string, int> AsReadOnly() => null!;
+                public ReadOnlyDictionary<string, int> UserFactory() => AsReadOnly();
+                public int GetValueOrDefault() => 1;
+                public int UserDefault() => GetValueOrDefault();
+                """
+            )
+        );
+
+        await Assert.That(diagnostics.Where(IsUnsupported)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(
+        "public int Property(Holder<FrozenDictionary<string, int>> holder) => holder.Value;"
+    )]
+    [Arguments("public int Field(Holder<FrozenDictionary<string, int>> holder) => holder.Field;")]
+    [Arguments(
+        "public int Nested(Holder<FrozenDictionary<string, int>>.Nested holder) => holder.Value;"
+    )]
+    public async Task Dart_ReportsWritableConstraintsOnMemberContainers(string member)
+    {
+        var (_, diagnostics) = DartTranspileHelper.Transpile(
+            DartClassWith(member)
+                + """
+
+                public class Holder<T> where T : System.Collections.Generic.IDictionary<string, int>
+                {
+                    public int Value => 1;
+                    public int Field;
+                    public class Nested { public int Value => 1; }
+                }
+                """
+        );
+
+        await Assert
+            .That(diagnostics.Count(d => IsUnsupported(d) && d.Message.Contains("takes writes")))
+            .IsEqualTo(1);
     }
 
     private static string DartClassWith(string members) =>

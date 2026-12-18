@@ -14,13 +14,10 @@ namespace Metano.Compiler.Extraction.Invocation;
 /// </summary>
 public sealed partial class IntrinsicBclLoweringTable
 {
-    private const string CollectionExtensionsClass =
-        "System.Collections.Generic.CollectionExtensions";
-
     private void SeedAsReadOnly(Compilation compilation)
     {
         var asReadOnlyOverloads = compilation
-            .GetTypeByMetadataName(CollectionExtensionsClass)
+            .GetTypeByMetadataName(CollectionKindResolver.CollectionExtensionsName)
             ?.GetMembers("AsReadOnly")
             .OfType<IMethodSymbol>();
 
@@ -47,9 +44,9 @@ public sealed partial class IntrinsicBclLoweringTable
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
                 DiagnosticCodes.UnsupportedFeature,
-                $"'{ctx.Invocation}': '{CollectionExtensionsClass}.AsReadOnly' has no declarative "
-                    + "mapping to TypeScript for this collection: the call is emitted by name and "
-                    + "has no JavaScript counterpart.",
+                $"'{ctx.Invocation}': '{CollectionKindResolver.CollectionExtensionsName}.AsReadOnly' has no declarative "
+                    + "mapping for this collection on this target: the call is emitted by name and "
+                    + "has no target counterpart.",
                 ctx.Invocation.GetLocation()
             )
         );
@@ -83,7 +80,7 @@ public sealed partial class IntrinsicBclLoweringTable
     }
 
     private static bool ViewsAListOrDictionary(IMethodSymbol overload) =>
-        overload.Parameters[0].Type is INamedTypeSymbol source
+        overload.Parameters is [{ Type: INamedTypeSymbol source }]
         && CollectionKindResolver.KindOf(source)
             is IrCollectionKind.IList
                 or IrCollectionKind.IDictionary;

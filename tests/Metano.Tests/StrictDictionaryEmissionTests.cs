@@ -174,6 +174,32 @@ public class StrictDictionaryEmissionTests
             """
         );
 
+    [Test]
+    public async Task ClosedDictionarySubclasses_TypeCheckUnderStrict() =>
+        await AssertTypeChecks(
+            """
+            using System;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+
+            [Transpile]
+            public sealed class ClosedView : ReadOnlyDictionary<string, int>
+            {
+                public ClosedView(IDictionary<string, int> source) : base(source) { }
+            }
+
+            [Transpile]
+            public sealed class ClosedMap : Dictionary<string, int> { }
+
+            [Transpile]
+            public static class Probe
+            {
+                public static Type ViewType() => typeof(ClosedView);
+                public static Type MapType() => typeof(ClosedMap);
+            }
+            """
+        );
+
     private static async Task AssertTypeChecks(string source)
     {
         var (exitCode, errors) = await Support.StrictTypeCheck.Run(

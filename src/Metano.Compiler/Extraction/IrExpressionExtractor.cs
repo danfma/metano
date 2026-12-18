@@ -1336,6 +1336,8 @@ public sealed partial class IrExpressionExtractor
         if (segments is null)
             return null;
 
+        ReportNativeDictionaryPropertySubpattern(segments);
+
         var current = PropertySubpattern(segments[^1], ExtractPattern(subpattern.Pattern));
 
         // Wrap from the innermost member outward: `A.B.C: p` → `A: { B: { C: p } }`.

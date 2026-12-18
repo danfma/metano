@@ -25,6 +25,28 @@ export type DictionaryReads<K, V> = Pick<
 let ReadOnlyDictionary$rt: CollectionType<ReadOnlyDictionary<unknown, unknown>> | undefined;
 let empty: ReadOnlyDictionary<unknown, unknown> | undefined;
 
+function openDescriptor(): CollectionType<ReadOnlyDictionary<unknown, unknown>> {
+  return (ReadOnlyDictionary$rt ??= {
+    kind: "collection",
+    collection: "ReadOnlyDictionary",
+    name: "ReadOnlyDictionary",
+    fullName: "System.Collections.ObjectModel.ReadOnlyDictionary",
+    namespace: "System.Collections.ObjectModel",
+    ctor: ReadOnlyDictionary,
+    typeArguments: [],
+    variance: ["invariant", "invariant"],
+    interfaces: [
+      { collection: "IDictionary", arguments: [0, 1] },
+      { collection: "IReadOnlyDictionary", arguments: [0, 1] },
+      { collection: "ICollection", arguments: null },
+      { collection: "IReadOnlyCollection", arguments: null },
+    ],
+    test: (value: unknown): value is ReadOnlyDictionary<unknown, unknown> =>
+      value instanceof ReadOnlyDictionary,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 /** What `Empty` reads: no entry, so an empty view pulls in no dictionary class. */
 function noEntries<K, V>(): DictionaryReads<K, V> {
   return {
@@ -71,7 +93,7 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
   static empty<K, V>(typeArguments?: readonly RuntimeType[] | null): ReadOnlyDictionary<K, V> {
     if (typeArguments) {
       return emptyCollectionFor(
-        ReadOnlyDictionary.$openDescriptor,
+        openDescriptor(),
         typeArguments,
         () => new ReadOnlyDictionary<K, V>(noEntries<K, V>(), typeArguments),
       );
@@ -83,33 +105,8 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
     return empty as ReadOnlyDictionary<K, V>;
   }
 
-  /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get $openDescriptor(): CollectionType<ReadOnlyDictionary<unknown, unknown>> {
-    ReadOnlyDictionary$rt ??= {
-      kind: "collection",
-      collection: "ReadOnlyDictionary",
-      name: "ReadOnlyDictionary",
-      fullName: "System.Collections.ObjectModel.ReadOnlyDictionary",
-      namespace: "System.Collections.ObjectModel",
-      ctor: ReadOnlyDictionary,
-      typeArguments: [],
-      variance: ["invariant", "invariant"],
-      interfaces: [
-        { collection: "IDictionary", arguments: [0, 1] },
-        { collection: "IReadOnlyDictionary", arguments: [0, 1] },
-        { collection: "ICollection", arguments: null },
-        { collection: "IReadOnlyCollection", arguments: null },
-      ],
-      test: (value: unknown): value is ReadOnlyDictionary<unknown, unknown> =>
-        value instanceof ReadOnlyDictionary,
-      closeFor: (instance) => closeCollectionFor(ReadOnlyDictionary.$openDescriptor, instance),
-    };
-
-    return ReadOnlyDictionary$rt;
-  }
-
-  static get $runtimeType(): RuntimeType<ReadOnlyDictionary<unknown, unknown>> {
-    return ReadOnlyDictionary.$openDescriptor;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   /** `protected IDictionary<K, V> Dictionary`: the wrapped source, for a subclass. */

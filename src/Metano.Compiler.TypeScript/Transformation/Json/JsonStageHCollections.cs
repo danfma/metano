@@ -15,7 +15,8 @@ namespace Metano.Compiler.TypeScript.Transformation.Json;
 /// <see cref="JsonPropertyKind.Dictionary"/>) and builds its runtime class in
 /// its <c>create</c> closure, as System.Text.Json reads it: a repeated key
 /// keeps its last value, a sorted set ignores duplicates, and a
-/// <c>ReadOnlyCollection&lt;T&gt;</c> serializes but cannot be read.
+/// <c>ReadOnlyCollection&lt;T&gt;</c>, <c>ReadOnlyDictionary&lt;K, V&gt;</c> and
+/// <c>FrozenDictionary&lt;K, V&gt;</c> serialize but cannot be read.
 /// </summary>
 internal static class JsonStageHCollections
 {

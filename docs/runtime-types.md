@@ -109,7 +109,7 @@ Differences from .NET, documented and not diagnosed (OD-11, OD-12):
 
 ## Public type of `$runtimeType` on the collection classes
 
-The static `$runtimeType` getter of `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary` and `SortedList` is typed `RuntimeType`, where it was `CollectionType<…>`, so that a generated subclass can declare its own getter under `strict`. The value is the same collection descriptor, but code that reads `.collection` or `.interfaces` from it no longer type-checks until it narrows on `kind`:
+The static `$runtimeType` getter of `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary` and `SortedList` is typed plain `RuntimeType` (`RuntimeType<unknown>`), so that a generated closed subclass can declare its own getter under `strict`, even when collection members make its type arguments invariant. The value is the same collection descriptor, but code that reads `.collection` or `.interfaces` from it no longer type-checks until it narrows on `kind`:
 
 ```ts
 const type = Dictionary.$runtimeType;
@@ -120,7 +120,7 @@ if (type.kind === "collection") {
 }
 ```
 
-`ReadOnlyDictionary` and `FrozenDictionary` type their getter the same way. The classes C# cannot derive from (`List` keeps its `RuntimeType`, the immutable collections and the dictionary views keep `CollectionType<…>`) are unchanged.
+`ReadOnlyDictionary` and `FrozenDictionary` type their getter the same way. `List<T>` is unsealed in .NET and user C# can derive from it. `FrozenDictionary<K, V>` has internal constructors and cannot be derived from in user C#. The immutable collections and dictionary views keep `CollectionType<…>`.
 
 ## Boxed values
 

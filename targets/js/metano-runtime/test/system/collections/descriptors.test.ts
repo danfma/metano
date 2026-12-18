@@ -39,6 +39,8 @@ import { ImmutableHashSetBuilder } from "#/system/collections/immutable-hash-set
 import { ImmutableList } from "#/system/collections/immutable-list.ts";
 import { ImmutableListBuilder } from "#/system/collections/immutable-list-builder.ts";
 import { ReadOnlyList } from "#/system/collections/read-only-list.ts";
+import { ReadOnlyDictionary } from "#/system/collections/read-only-dictionary.ts";
+import { FrozenDictionary } from "#/system/collections/frozen-dictionary.ts";
 import { SortedDictionary } from "#/system/collections/sorted-dictionary.ts";
 import { SortedList, SortedListView } from "#/system/collections/sorted-list.ts";
 import { SortedSet } from "#/system/collections/sorted-set.ts";
@@ -302,6 +304,8 @@ describe("class literals of the 011h classes (contracts/runtime-collections.md, 
     [SortedDictionary, dictionary],
     [SortedList, dictionary],
     [ConcurrentDictionary, dictionary],
+    [ReadOnlyDictionary, dictionary],
+    [FrozenDictionary, dictionary],
     [
       SortedListView,
       [
@@ -314,7 +318,13 @@ describe("class literals of the 011h classes (contracts/runtime-collections.md, 
   test.each(
     table,
   )("%p lists .NET 10's generic collection interfaces in order", (type, expected) => {
-    const entries: unknown = type.$runtimeType.interfaces?.map((entry) => [
+    const descriptor = type.$runtimeType;
+
+    if (descriptor.kind !== "collection") {
+      throw new Error("Expected a collection descriptor");
+    }
+
+    const entries: unknown = descriptor.interfaces?.map((entry) => [
       entry.collection,
       entry.arguments,
     ]);

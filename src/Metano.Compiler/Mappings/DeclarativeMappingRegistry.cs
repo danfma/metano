@@ -227,7 +227,8 @@ public sealed class DeclarativeMappingRegistry
                 out var entries
             )
             && entries.Any(entry =>
-                entry.HasDartMapping && entry.MatchesOverload(parameterTypes.Count, parameterTypes)
+                entry.DartName is not null
+                && entry.MatchesOverload(parameterTypes.Count, parameterTypes)
             );
     }
 

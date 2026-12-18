@@ -23,6 +23,27 @@ const UNBOUNDED: ViewBounds<never> = { bounded: false };
 
 let SortedSet$rt: CollectionType<SortedSet<unknown>> | undefined;
 
+function openDescriptor(): CollectionType<SortedSet<unknown>> {
+  return (SortedSet$rt ??= {
+    kind: "collection",
+    collection: "SortedSet",
+    name: "SortedSet",
+    fullName: "System.Collections.Generic.SortedSet",
+    namespace: "System.Collections.Generic",
+    ctor: SortedSet,
+    typeArguments: [],
+    variance: ["invariant"],
+    interfaces: [
+      { collection: "ISet", arguments: [0] },
+      { collection: "ICollection", arguments: [0] },
+      { collection: "IReadOnlySet", arguments: [0] },
+      { collection: "IReadOnlyCollection", arguments: [0] },
+    ],
+    test: (value: unknown): value is SortedSet<unknown> => value instanceof SortedSet,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 /**
  * Mirrors `System.Collections.Generic.SortedSet<T>` (spec 011 FR-054): a
  * red-black tree ordered by the comparer, which alone decides equality
@@ -91,32 +112,10 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
     return new SortedSet(items, comparer, typeArguments);
   }
 
-  /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get $openDescriptor(): CollectionType<SortedSet<unknown>> {
-    return (SortedSet$rt ??= {
-      kind: "collection",
-      collection: "SortedSet",
-      name: "SortedSet",
-      fullName: "System.Collections.Generic.SortedSet",
-      namespace: "System.Collections.Generic",
-      ctor: SortedSet,
-      typeArguments: [],
-      variance: ["invariant"],
-      interfaces: [
-        { collection: "ISet", arguments: [0] },
-        { collection: "ICollection", arguments: [0] },
-        { collection: "IReadOnlySet", arguments: [0] },
-        { collection: "IReadOnlyCollection", arguments: [0] },
-      ],
-      test: (value: unknown): value is SortedSet<unknown> => value instanceof SortedSet,
-      closeFor: (instance) => closeCollectionFor(SortedSet.$openDescriptor, instance),
-    });
-  }
-
   // `unknown`, not `SortedSet<unknown>`: the comparer makes the class invariant, so a
   // generated subclass's `ClassType` would not extend a descriptor of the class itself.
   static get $runtimeType(): RuntimeType {
-    return SortedSet.$openDescriptor;
+    return openDescriptor();
   }
 
   get count(): number {

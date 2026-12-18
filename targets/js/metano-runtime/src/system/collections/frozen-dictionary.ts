@@ -35,6 +35,28 @@ import {
 let FrozenDictionary$rt: CollectionType<FrozenDictionary<unknown, unknown>> | undefined;
 let empty: FrozenDictionary<unknown, unknown> | undefined;
 
+function openDescriptor(): CollectionType<FrozenDictionary<unknown, unknown>> {
+  return (FrozenDictionary$rt ??= {
+    kind: "collection",
+    collection: "FrozenDictionary",
+    name: "FrozenDictionary",
+    fullName: "System.Collections.Frozen.FrozenDictionary",
+    namespace: "System.Collections.Frozen",
+    ctor: FrozenDictionary,
+    typeArguments: [],
+    variance: ["invariant", "invariant"],
+    interfaces: [
+      { collection: "IDictionary", arguments: [0, 1] },
+      { collection: "IReadOnlyDictionary", arguments: [0, 1] },
+      { collection: "ICollection", arguments: null },
+      { collection: "IReadOnlyCollection", arguments: null },
+    ],
+    test: (value: unknown): value is FrozenDictionary<unknown, unknown> =>
+      value instanceof FrozenDictionary,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
   declare readonly _store: HashCore<K, V>;
   declare _keys: ImmutableArray<K> | undefined;
@@ -55,7 +77,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   static empty<K, V>(typeArguments?: readonly RuntimeType[] | null): FrozenDictionary<K, V> {
     if (typeArguments) {
       return emptyCollectionFor(
-        FrozenDictionary.$openDescriptor,
+        openDescriptor(),
         typeArguments,
         () => new FrozenDictionary<K, V>(new HashCore<K, V>(), typeArguments),
       );
@@ -124,33 +146,8 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     return FrozenDictionary.keyed(source, keySelector, elementSelector, comparer, typeArguments);
   }
 
-  /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get $openDescriptor(): CollectionType<FrozenDictionary<unknown, unknown>> {
-    FrozenDictionary$rt ??= {
-      kind: "collection",
-      collection: "FrozenDictionary",
-      name: "FrozenDictionary",
-      fullName: "System.Collections.Frozen.FrozenDictionary",
-      namespace: "System.Collections.Frozen",
-      ctor: FrozenDictionary,
-      typeArguments: [],
-      variance: ["invariant", "invariant"],
-      interfaces: [
-        { collection: "IDictionary", arguments: [0, 1] },
-        { collection: "IReadOnlyDictionary", arguments: [0, 1] },
-        { collection: "ICollection", arguments: null },
-        { collection: "IReadOnlyCollection", arguments: null },
-      ],
-      test: (value: unknown): value is FrozenDictionary<unknown, unknown> =>
-        value instanceof FrozenDictionary,
-      closeFor: (instance) => closeCollectionFor(FrozenDictionary.$openDescriptor, instance),
-    };
-
-    return FrozenDictionary$rt;
-  }
-
-  static get $runtimeType(): RuntimeType<FrozenDictionary<unknown, unknown>> {
-    return FrozenDictionary.$openDescriptor;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {
@@ -314,11 +311,9 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
       const value = elementSelector(item);
       const key = requireKey(candidate);
 
-      if (store.has(key)) {
+      if (!store.set(key, value)) {
         throwDuplicateKey(key);
       }
-
-      store.set(key, value);
     }
 
     return FrozenDictionary.sealed(store, typeArguments);

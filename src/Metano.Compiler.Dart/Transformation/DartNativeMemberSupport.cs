@@ -34,7 +34,7 @@ internal static class DartNativeMemberSupport
                 member.ContainingType.GetStableFullName(),
                 member.Name,
                 out var property
-            ) && property.HasDartMapping,
+            ) && property.DartName is not null,
             IMethodSymbol method => mappings.HasDartMappingFor(method),
             _ => false,
         };

@@ -162,7 +162,7 @@ export class ImmutableDictionary<K, V>
     keySelector: (item: S) => K,
     valueSelector?: ((item: S) => V) | null,
     keyComparer?: IEqualityComparer<NoInfer<K>> | null,
-    valueComparer?: IEqualityComparer<S | V> | null,
+    valueComparer?: IEqualityComparer<NoInfer<S | V>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): ImmutableDictionary<K, S | V> {
     if (source === null || source === undefined) {
