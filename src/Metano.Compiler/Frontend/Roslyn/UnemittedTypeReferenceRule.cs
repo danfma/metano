@@ -1397,12 +1397,11 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
     /// <summary>
     /// Whether the extractor lowers <paramref name="method"/>, a <c>string.Concat</c>
-    /// overload: every static one but those over a <c>Span&lt;char&gt;</c>; a
-    /// <c>ReadOnlySpan&lt;char&gt;</c> is the string it views (spec 011 FR-059).
+    /// overload: every static one; a <c>ReadOnlySpan&lt;char&gt;</c> operand is the
+    /// string it views (spec 011 FR-059).
     /// </summary>
     private static bool IsLoweredConcat(IMethodSymbol method) =>
-        method is { Name: nameof(string.Concat), IsStatic: true }
-        && !method.Parameters.Any(IsWritableCharSpanParameter);
+        method is { Name: nameof(string.Concat), IsStatic: true };
 
     /// <summary>
     /// The types of the operands a <c>string.Concat</c> call prints: the element
@@ -2170,9 +2169,6 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 element,
             _ => SpanTypes.ElementTypeOf(collection),
         };
-
-    private static bool IsWritableCharSpanParameter(IParameterSymbol parameter) =>
-        SpanTypes.IsWritableCharSpan(parameter.Type);
 
     private static ITypeSymbol? UnconvertedTypeOf(IOperation value) =>
         value is IConversionOperation { IsImplicit: true } conversion

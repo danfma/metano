@@ -362,7 +362,7 @@ conversion, or a deconstructing `foreach`.
 | `array.IndexOf(item, null)` (a `null` constant comparer, also `Contains` / `LastIndexOf`) | `array.indexOf(item)` |
 | `span.StartsWith(s)` / `EndsWith(s)` / `IndexOf(s)` / `LastIndexOf(s)` / `Trim()` / `TrimStart()` / `TrimEnd()` on a `ReadOnlySpan<char>` | the string method of the same name |
 | `span.SequenceEqual(other)` / `span.Equals(other, comparison)` / `span.StartsWith(s, comparison)` / `span.Trim(c)` / … on a `ReadOnlySpan<char>` (also `text?.M(…)` on a string) | the `string` member it mirrors (`===`, `stringInstanceEquals`, `stringStartsWith`, `stringTrim`, …); a collection expression of chars as an argument is its string (`cs.SequenceEqual(['a', 'b'])` → `cs === "ab"`) |
-| `string.Concat(a, b)` over `ReadOnlySpan<char>` operands | `[a, b].join("")` (a `Span<char>` operand stays unmapped, `MS0001`) |
+| `string.Concat(a, b)` over `ReadOnlySpan<char>` operands | `[a, b].join("")` (a `Span<char>` or `char[]` operand reports `MS0001` as chars that are not a string) |
 | `span.Reverse()` on a `Span<T>` | `span.reverse()` (in place) |
 | `array.Sort(comparison)` / `span.Sort(comparison)` | `array.sort(comparison)` (in place) |
 | any other `MemoryExtensions` call | `MS0001`, throws at run time |
