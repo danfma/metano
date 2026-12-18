@@ -43,6 +43,41 @@ public class StrictDictionaryEmissionTests
             """
         );
 
+    [Test]
+    public async Task IndexerWriteAsAVoidLambdaBody_DeclaresNoUntypedTemporary()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+
+            [Transpile]
+            public static class Probe
+            {
+                public static void Run(Action action) => action();
+
+                public static void Write(Dictionary<string, int> map, List<int> list)
+                {
+                    Run(() => map["a"] = 1);
+                    Run(() => map["a"] += 2);
+                    Run(() => list[0] = 3);
+                }
+
+                public static void Compound(IDictionary<string, int> map, IList<int> list)
+                {
+                    Run(() => map["a"] += 2);
+                    Run(() => map["a"]++);
+                    Run(() => list[0] += 1);
+                }
+            }
+            """;
+
+        var probe = TranspileHelper.Transpile(source)["probe.ts"];
+
+        await Assert.That(probe).Contains("map.set(\"a\", 1);");
+        await Assert.That(probe).DoesNotContain("let $");
+        await AssertTypeChecks(source);
+    }
+
     private static async Task AssertTypeChecks(string source)
     {
         var (exitCode, errors) = await Support.StrictTypeCheck.Run(
