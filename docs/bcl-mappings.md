@@ -156,13 +156,18 @@ FR-107, #786).
 | `DateOnly` | `Temporal.PlainDate` |
 | `TimeOnly` | `Temporal.PlainTime` |
 | `TimeSpan` | `Temporal.Duration` |
-| `DateTime.Now` / `DateTimeOffset.UtcNow` | `Temporal.Now.plainDateTimeISO()` / `Temporal.Now.zonedDateTimeISO("UTC")` |
+| `DateTimeOffset.UtcNow` | `Temporal.Now.zonedDateTimeISO("UTC")` |
 | `DateOnly.DayNumber` | `dayNumber(date)` (runtime helper) |
 | `new TimeSpan(h, m, s)` / `(d, h, m, s)` / `(d, h, m, s, ms)` / `(d, h, m, s, ms, µs)` | `timeSpanFromParts(0, h, m, s)` / `timeSpanFromParts(d, h, m, s)` / … (runtime; `new Temporal.Duration(0, 5, 0)` would be five *months*) |
 | `TimeSpan.Zero` | `timeSpanZero` |
 | `TimeSpan.FromDays(x)` … `FromMicroseconds(x)` (one `double`, `int` or `long` argument) | `timeSpanFromDays(x)` … `timeSpanFromMicroseconds(x)` |
 | `new DateTimeOffset(y, mo, d, h, mi, s, offset)` / `(…, ms, offset)` | `dateTimeOffset(y, mo, d, h, mi, s, 0, offset)` / `dateTimeOffset(…, ms, offset)` |
 | `new DateTimeOffset(dateTime, offset)` / `(ticks, offset)` | `dateTimeOffsetFromDateTime(dateTime, offset)` / `dateTimeOffsetFromTicks(ticks, offset)` |
+| `TimeSpan.FromDays(d, h)`, `FromHours(h, m)` … `FromMilliseconds(ms, µs)` (the .NET 9 overloads that combine units) | `timeSpanFromParts(d, h, 0, 0)`, `timeSpanFromParts(0, h, m, 0)` … `timeSpanFromParts(0, 0, 0, 0, ms, µs)` |
+| `span.TotalDays` / `TotalHours` / `TotalMinutes` / `TotalSeconds` / `TotalMicroseconds` | `(Number(durationTicks(span)) / ticksPerUnit)`, with the ticks of the unit as a literal |
+| `span.TotalNanoseconds` / `TotalMilliseconds` | `(Number(durationTicks(span)) * 100)` / `timeSpanTotalMilliseconds(span)` (clamped to .NET's limits) |
+| `dto.ToUnixTimeSeconds()` / `ToUnixTimeMilliseconds()` | `dateTimeOffsetUnixSeconds(dto)` / `dateTimeOffsetUnixMilliseconds(dto)` (a `bigint`, rounded down) |
+| `dto.Offset` / `dto.UtcDateTime` | `dateTimeOffsetUtcOffset(dto)` / `dto.withTimeZone("UTC").toPlainDateTime()` |
 
 The constructors and factories above (baseline FR-054, #673) check .NET's ranges and throw its
 exceptions: `TimeSpan` components beyond `TimeSpan.MaxValue` throw `ArgumentOutOfRangeException`;
@@ -170,8 +175,7 @@ exceptions: `TimeSpan` components beyond `TimeSpan.MaxValue` throw `ArgumentOutO
 for NaN and `OverflowException` past the range; a `long` argument past the range throws
 `ArgumentOutOfRangeException`, as in .NET, but an `int` argument (`FromDays(int.MaxValue)`)
 throws `OverflowException` where .NET throws `ArgumentOutOfRangeException`, because a `number`
-carries no static type to tell the `int` overload from the `double` one. The .NET 9 `FromHours(2, 30)` forms that combine units stay
-unmapped (MS0076). `DateTimeOffset` takes an offset in whole minutes within fourteen hours
+carries no static type to tell the `int` overload from the `double` one. `DateTimeOffset` takes an offset in whole minutes within fourteen hours
 (`ArgumentException` / `ArgumentOutOfRangeException` otherwise) and a UTC time inside years 1 to
 9999; a `DateTime` argument carries no kind in TypeScript, so the UTC-kind offset check is
 skipped.
@@ -1034,7 +1038,8 @@ Most `Math.X(...)` methods map directly to JavaScript `Math.x(...)`:
 | `Math.Sqrt(x)` | `Math.sqrt(x)` |
 | `Math.Max(a, b)` | `Math.max(a, b)` |
 | `Math.Pow(a, b)` | `Math.pow(a, b)` |
-| `Math.PI` | `Math.PI` |
+| `Math.PI` / `Math.E` | `Math.PI` / `Math.E` |
+| `Math.Tau` | `(2 * Math.PI)` |
 
 `Math.Round` cannot map to JS `Math.round`, which takes no digit count and rounds a
 midpoint toward +Infinity (`Math.round(-2.5)` is `-2`), while C# rounds it to the
@@ -1716,7 +1721,8 @@ an expression or a `metano-runtime` helper; an overload that is not listed stays
 | `b.IsZero`, `IsOne`, `IsEven` | `(b === 0n)`, `(b === 1n)`, `(b % 2n === 0n)` |
 | `Convert.ToDouble(x)` for `int`-sized integers, `double`, `float` | `x` |
 | `Convert.ToDouble(decimal)`, `decimal.ToDouble(d)` | `d.toNumber()` |
-| `Convert.ToDouble(bool)`, `Convert.ToDouble(string)` | `(b ? 1 : 0)`, `convertStringToDouble(s)` (`null` is `0`, bad text throws `FormatException`) |
+| `Convert.ToDouble(bool)` | `(b ? 1 : 0)` |
+| `Convert.ToSByte`, `ToByte`, `ToInt16`, `ToUInt16`, `ToInt32`, `ToUInt32`, `ToSingle`, `ToDouble`, `ToBoolean` of a `string`; the integer and `bool` ones also with an `IFormatProvider` | `convertStringToInt32(s)` and siblings: the target type's `Parse`, except that `null` is `0` (`false`). Bad text throws `FormatException`, an integer out of range `OverflowException`. The provider is dropped without being evaluated. `ToSingle` / `ToDouble` with a provider stay unmapped (`MS0001`), as do the `fromBase` and `object` overloads. |
 | `EqualityComparer<T>.Default` | `defaultEqualityComparerFor()`: value equality for records, structs and boxes |
 | `a.CompareTo(b)` for `int`, `uint`, `double`, `float` | `compareNumber(a, b)`: `-1`, `0`, `1`; `NaN` sorts first |
 | `a.CompareTo(b)` for `short`, `ushort`, `byte`, `sbyte`, `char` | `(a - b)` (the difference, as .NET returns it); a `char` compares by code unit |

@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { durationTicks } from "#/system/temporal-helpers.ts";
+import { ArgumentOutOfRangeException } from "#/system/exceptions/index.ts";
+import { durationFromTicks, durationTicks } from "#/system/temporal-helpers.ts";
 
 import {
   timeSpanFromMinutes,
   timeSpanFromParts,
   timeSpanFromSeconds,
+  timeSpanTotalMilliseconds,
   timeSpanZero,
 } from "#/system/time-span.ts";
 
@@ -41,5 +43,33 @@ describe("timeSpanFromUnit", () => {
 
   test("zero has no ticks", () => {
     expect(durationTicks(timeSpanZero)).toBe(0n);
+  });
+});
+
+describe("timeSpanTotalMilliseconds", () => {
+  test("keeps the fraction of a millisecond", () => {
+    expect(timeSpanTotalMilliseconds(durationFromTicks(-15_001n))).toBe(-1.5001);
+  });
+
+  test("clamps to the whole milliseconds of MinValue and MaxValue", () => {
+    expect(timeSpanTotalMilliseconds(durationFromTicks(9_223_372_036_854_775_807n))).toBe(
+      922_337_203_685_477,
+    );
+
+    expect(timeSpanTotalMilliseconds(durationFromTicks(BigInt("-9223372036854775808")))).toBe(
+      -922_337_203_685_477,
+    );
+  });
+});
+
+describe("timeSpanFromParts with long components", () => {
+  test("sums bigint and number components", () => {
+    expect(durationTicks(timeSpanFromParts(0, 2, 30n, 0))).toBe(90_000_000_000n);
+  });
+
+  test("throws ArgumentOutOfRangeException past MaxValue", () => {
+    expect(() => timeSpanFromParts(0, 1, 9_223_372_036_854_775_807n, 0)).toThrow(
+      ArgumentOutOfRangeException,
+    );
   });
 });

@@ -28,6 +28,9 @@ const MAX_TICKS = 9_223_372_036_854_775_807n;
 // BigInt("-…"), not a negative literal: bun keeps `-…n` in every bundle (spec 011 FR-043).
 const MIN_TICKS = /* @__PURE__ */ BigInt("-9223372036854775808");
 
+/** `TimeSpan.TotalMilliseconds` clamps to `TimeSpan.MaxValue` ticks / 10,000, truncated. */
+const MAX_TOTAL_MILLISECONDS = 922_337_203_685_477;
+
 /** The most microseconds the component constructor accepts (`TimeSpan.MaxValue` in microseconds). */
 const MAX_MICROSECONDS = 922_337_203_685_477_580n;
 
@@ -39,20 +42,21 @@ const NOT_A_NUMBER_MESSAGE = "TimeSpan does not accept floating point Not-a-Numb
 export const timeSpanZero: Temporal.Duration = /* @__PURE__ */ durationFromTicks(0n);
 
 /**
- * `new TimeSpan(hours, minutes, seconds)`, `new TimeSpan(days, hours, minutes, seconds)`
- * and the overloads with milliseconds and microseconds: the duration of the sum of the
- * components, each of which may be negative.
+ * `new TimeSpan(hours, minutes, seconds)`, `new TimeSpan(days, hours, minutes, seconds)`,
+ * the overloads with milliseconds and microseconds, and the factories that combine units
+ * (`TimeSpan.FromHours(hours, minutes)`): the duration of the sum of the components, each of
+ * which may be negative.
  *
  * @throws ArgumentOutOfRangeException when the sum is beyond `TimeSpan.MaxValue` or
  *   `TimeSpan.MinValue`.
  */
 export function timeSpanFromParts(
-  days: number,
-  hours: number,
-  minutes: number,
-  seconds: number,
-  milliseconds = 0,
-  microseconds = 0,
+  days: TimeSpanAmount,
+  hours: TimeSpanAmount,
+  minutes: TimeSpanAmount,
+  seconds: TimeSpanAmount,
+  milliseconds: TimeSpanAmount = 0,
+  microseconds: TimeSpanAmount = 0,
 ): Temporal.Duration {
   const totalSeconds =
     BigInt(days) * 86_400n + BigInt(hours) * 3_600n + BigInt(minutes) * 60n + BigInt(seconds);
@@ -124,6 +128,16 @@ export function timeSpanFromMilliseconds(milliseconds: TimeSpanAmount): Temporal
 /** `TimeSpan.FromMicroseconds(value)`. */
 export function timeSpanFromMicroseconds(microseconds: TimeSpanAmount): Temporal.Duration {
   return timeSpanFromUnit(microseconds, TICKS_PER_MICROSECOND);
+}
+
+/**
+ * `TimeSpan.TotalMilliseconds`: the ticks divided by 10,000, clamped to the whole
+ * milliseconds of `TimeSpan.MinValue` and `TimeSpan.MaxValue`, as .NET does.
+ */
+export function timeSpanTotalMilliseconds(value: Temporal.Duration): number {
+  const milliseconds = Number(durationTicks(value)) / Number(TICKS_PER_MILLISECOND);
+
+  return Math.min(Math.max(milliseconds, -MAX_TOTAL_MILLISECONDS), MAX_TOTAL_MILLISECONDS);
 }
 
 /** Exact Add/Subtract, with the signed 64-bit TimeSpan range check. */
