@@ -11,6 +11,7 @@ import {
   sortArray,
   sortArrayByKeys,
 } from "#/system/collections/array-helpers.ts";
+import type { Span } from "#/system/collections/interfaces.ts";
 
 import { ArgumentException } from "#/system/exceptions/argument-exception.ts";
 import { ArgumentOutOfRangeException } from "#/system/exceptions/argument-out-of-range-exception.ts";
@@ -39,6 +40,15 @@ describe("array-helpers", () => {
     sortArray(values);
 
     expect(values).toEqual([-5, 1, 9, 10, 100]);
+  });
+
+  test("sortArray sorts a span in place, through to the array it views", () => {
+    const values = [3, 1, 2];
+    const span: Span<number> = values;
+
+    sortArray(span);
+
+    expect(values).toEqual([1, 2, 3]);
   });
 
   test("sortArray orders bigint, boolean and null as Comparer<T>.Default does", () => {

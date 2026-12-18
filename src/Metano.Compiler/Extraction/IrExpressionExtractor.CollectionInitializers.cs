@@ -197,11 +197,14 @@ public sealed partial class IrExpressionExtractor
     /// <c>params</c> parameter: a C# 13 <c>params</c> collection (<c>params
     /// List&lt;T&gt; xs</c>, not an array) for a target whose collections are
     /// runtime classes, or a <c>params</c> span of a method the toolchain declares
-    /// (spec 011 FR-059).
+    /// (spec 011 FR-059). The declaration side of the same decision is
+    /// <see cref="IrParameter.IsRestParams"/>: the toolchain declares exactly the
+    /// methods this answers for, so the two agree.
     /// </summary>
     private bool BuildsParamsAtCallSite(IMethodSymbol symbol)
     {
-        var parameter = symbol.Parameters[^1];
+        if (symbol.Parameters is not [.., { IsParams: true } parameter])
+            return false;
 
         if (SpanTypes.IsSpan(parameter.Type))
             return IsToolchainDeclaredCallee(symbol);
@@ -214,55 +217,106 @@ public sealed partial class IrExpressionExtractor
     /// Whether the toolchain emits <paramref name="method"/>'s declaration, so its
     /// <c>params</c> span is declared as one value (<see cref="IrParameter.IsRestParams"/>).
     /// A BCL method keeps its elements one by one: its declarative mappings address
-    /// them by position. So does a hand-written binding (<c>[Emit]</c>,
-    /// <c>[Import]</c>, <c>[External]</c>), whose JavaScript side declares its own
-    /// signature.
+    /// them by position. So does a hand-written binding, whose JavaScript side
+    /// declares its own signature.
     /// </summary>
     private bool IsToolchainDeclaredCallee(IMethodSymbol method) =>
         method.ContainingType is { } type
         && SymbolHelper.IsToolchainDeclared(type, _semantic.Compilation.Assembly)
-        && !method.HasEmit()
-        && !method.HasImport()
-        && !method.HasExternal();
+        && !IsHandWrittenBinding(method);
+
+    private static bool IsHandWrittenBinding(IMethodSymbol method) =>
+        method.HasEmit() || method.HasImport() || method.HasExternal();
 
     /// <summary>
     /// A call whose <c>params</c> value the call site builds
-    /// (<see cref="BuildsParamsAtCallSite"/>): in the expanded form (<c>F(a, b)</c>)
-    /// the call site builds the value C# builds, an <see cref="IrArrayLiteral"/>
-    /// with its <see cref="IrArrayLiteral.TargetCollection"/> (a <c>List</c>, a
-    /// read-only adopted array, a plain array for <c>IEnumerable&lt;T&gt;</c> or a
-    /// span), a <c>HashSet</c> construction or the string of a <c>params
-    /// ReadOnlySpan&lt;char&gt;</c>; the normal form (<c>F(xs)</c>) passes the value
-    /// unchanged, with no array spread.
+    /// (<see cref="BuildsParamsAtCallSite"/>): in the expanded form (<c>F(a, b)</c>,
+    /// <c>F(first: 1, rest: 2)</c>) the elements the call passes become the value C#
+    /// builds, an <see cref="IrArrayLiteral"/> with its
+    /// <see cref="IrArrayLiteral.TargetCollection"/> (a <c>List</c>, a read-only
+    /// adopted array, a plain array for <c>IEnumerable&lt;T&gt;</c> or a span), a
+    /// <c>HashSet</c> construction or the string of a <c>params
+    /// ReadOnlySpan&lt;char&gt;</c>, in the place of the first element; the normal
+    /// form (<c>F(xs)</c>) passes the value unchanged, with no array spread. An
+    /// omitted value is appended to a positional call; a call that names its
+    /// arguments gets it from <see cref="WithOmittedParamsCollection"/>, after every
+    /// argument it evaluates.
     /// </summary>
-    private void ConstructParamsCollection(
+    private void BuildParamsValue(
         List<IrArgument> args,
         IMethodSymbol symbol,
         SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
     )
     {
         var parameter = symbol.Parameters[^1];
+
+        if (ParamsElementPositionsOf(syntaxArgs, symbol) is not { } positions)
+            return;
+
+        if (positions.Count == 0 && syntaxArgs.Any(argument => argument.NameColon is not null))
+            return;
+
+        var elements = positions.Select(position => args[position].Value).ToList();
+        var slot = positions.Count == 0 ? args.Count : positions[0];
+        var name = positions.Count == 0 ? null : args[slot].Name;
+
+        foreach (var position in positions.OrderDescending())
+            args.RemoveAt(position);
+
+        args.Insert(slot, new IrArgument(ParamsCollectionOf(parameter, elements), name));
+    }
+
+    /// <summary>
+    /// The positions, among <paramref name="syntaxArgs"/>, of the elements a call
+    /// passes to the <c>params</c> parameter of <paramref name="symbol"/> in the
+    /// expanded form (none when it omits them); <c>null</c> in the normal form,
+    /// where one argument passes the value itself. Without a bound operation, the
+    /// positional arguments from the <c>params</c> parameter's position.
+    /// </summary>
+    private List<int>? ParamsElementPositionsOf(
+        SeparatedSyntaxList<ArgumentSyntax> syntaxArgs,
+        IMethodSymbol symbol
+    )
+    {
         var first = symbol.Parameters.Length - 1;
 
-        var isNormalForm =
-            syntaxArgs.Count == symbol.Parameters.Length
-            && SymbolEqualityComparer.Default.Equals(
-                _semantic.GetTypeInfo(syntaxArgs[^1].Expression).ConvertedType,
-                parameter.Type
-            );
+        if (ParamsArgumentOf(syntaxArgs, symbol) is not { } bound)
+            return [.. Enumerable.Range(first, Math.Max(0, syntaxArgs.Count - first))];
 
-        if (isNormalForm)
-            return;
+        if (bound.ArgumentKind is not ArgumentKind.ParamCollection)
+            return null;
 
-        // A call with named arguments binds through its bound arguments
-        // (BoundArgumentsOf), which build the collection.
-        if (syntaxArgs.Any(argument => argument.NameColon is not null))
-            return;
+        var elements = (ParamsCollectionElementsOf(bound) ?? [])
+            .Select(element => ElementSyntaxOf(element))
+            .ToHashSet();
 
-        var elements = args.Skip(first).Select(argument => argument.Value).ToList();
+        return
+        [
+            .. Enumerable
+                .Range(0, syntaxArgs.Count)
+                .Where(position => elements.Contains(syntaxArgs[position].Expression)),
+        ];
+    }
 
-        args.RemoveRange(first, args.Count - first);
-        args.Add(new IrArgument(ParamsCollectionOf(parameter, elements)));
+    /// <summary>
+    /// The argument Roslyn binds to the <c>params</c> parameter of the call
+    /// <paramref name="syntaxArgs"/> belong to; <c>null</c> when the call writes
+    /// no argument or is not bound to an invocation or a creation.
+    /// </summary>
+    private IArgumentOperation? ParamsArgumentOf(
+        SeparatedSyntaxList<ArgumentSyntax> syntaxArgs,
+        IMethodSymbol symbol
+    )
+    {
+        var parameter = symbol.Parameters[^1];
+
+        var arguments = syntaxArgs.FirstOrDefault()?.Parent?.Parent is { } call
+            ? WrittenArgumentsOf(_semantic.GetOperation(call))
+            : null;
+
+        return arguments?.FirstOrDefault(argument =>
+            argument.Parameter is { IsParams: true } bound && bound.Name == parameter.Name
+        );
     }
 
     /// <summary>
@@ -275,7 +329,7 @@ public sealed partial class IrExpressionExtractor
         IReadOnlyList<IrExpression> elements
     )
     {
-        if (SpanTypes.IsCharReadOnly(parameter.Type))
+        if (SpanTypes.IsReadOnlyCharSpan(parameter.Type))
             return StringOfChars(elements);
 
         var literal = new IrArrayLiteral(elements);
@@ -396,7 +450,7 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// <paramref name="args"/> with the empty collection C# passes for an
     /// omitted <c>params</c> collection when the call names its arguments (the
-    /// positional form builds it in <see cref="ConstructParamsCollection"/>),
+    /// positional form builds it in <see cref="BuildParamsValue"/>),
     /// appended last, after every argument the source evaluates.
     /// </summary>
     private (List<IrArgument> Args, IReadOnlyList<int>? Order) WithOmittedParamsCollection(

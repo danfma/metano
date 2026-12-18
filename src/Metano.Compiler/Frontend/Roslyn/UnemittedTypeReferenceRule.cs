@@ -2149,18 +2149,14 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         collection switch
         {
             IArrayTypeSymbol array => array.ElementType,
-            INamedTypeSymbol { TypeArguments: [var element] } spanOrSeq
-                when spanOrSeq.GetStableFullName()
-                    is "System.ReadOnlySpan<T>"
-                        or "System.Span<T>"
-                        or "System.Collections.Generic.IEnumerable<T>" => element,
-            _ => null,
+            INamedTypeSymbol { TypeArguments: [var element] } sequence
+                when sequence.GetStableFullName() is "System.Collections.Generic.IEnumerable<T>" =>
+                element,
+            _ => SpanTypes.ElementTypeOf(collection),
         };
 
     private static bool IsCharSpanParameter(IParameterSymbol parameter) =>
-        parameter.Type
-            is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Char }] }
-        && parameter.Type.GetStableFullName() is "System.ReadOnlySpan<T>" or "System.Span<T>";
+        SpanTypes.IsCharSpan(parameter.Type);
 
     private static ITypeSymbol? UnconvertedTypeOf(IOperation value) =>
         value is IConversionOperation { IsImplicit: true } conversion

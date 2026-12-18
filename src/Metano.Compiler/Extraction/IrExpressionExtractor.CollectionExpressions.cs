@@ -72,16 +72,11 @@ public sealed partial class IrExpressionExtractor
     /// <see cref="UnmodeledTargetOf"/>, #581).
     /// </summary>
     private bool IsListShapedTarget(INamedTypeSymbol target) =>
-        IsSpan(target)
+        SpanTypes.IsSpan(target)
         || IrTypeRefMapper.Map(target, _originResolver, _target)
             is IrArrayTypeRef
                 or IrIterableTypeRef
         || TargetCollectionOf(target) is not null;
-
-    private static bool IsSpan(INamedTypeSymbol type) =>
-        type.ContainingType is null
-        && type.ContainingNamespace?.ToDisplayString() == "System"
-        && type.MetadataName is "Span`1" or "ReadOnlySpan`1";
 
     /// <summary>
     /// A collection expression over a type whose construction is not modelled

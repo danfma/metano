@@ -50,10 +50,6 @@ public sealed partial class IrExpressionExtractor
 
     private const string UnloweredSpanCallKind = "UnloweredSpanCall";
 
-    private const string ReadOnlySpanTypeName = "System.ReadOnlySpan<T>";
-
-    private const string SpanTypeName = "System.Span<T>";
-
     // TODO(#657): "a char span over a string is a JavaScript string, any
     // other span is a JavaScript array" is a fact of the TypeScript
     // representation. The receiver rule below (StringSearchMethods,
@@ -119,7 +115,7 @@ public sealed partial class IrExpressionExtractor
         int argumentCount
     ) =>
         LowersOnItsReceiver(call, method)
-        && !SearchesCharsInString(call)
+        && !PassesNonStringCharsAsCharSpan(call)
         && LowersByTargetMapping(method, argumentCount);
 
     /// <summary>
@@ -143,8 +139,7 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private static bool IsSubsequenceSearch(IMethodSymbol method) =>
         method.Name is "IndexOf" or "LastIndexOf"
-        && SearchedValueOf(method)?.Type is INamedTypeSymbol value
-        && value.GetStableFullName() == ReadOnlySpanTypeName;
+        && SpanTypes.IsReadOnly(SearchedValueOf(method)?.Type);
 
     /// <summary>
     /// The constructed parameter that holds the searched value: the first
@@ -161,13 +156,7 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private bool HasStringReceiver(InvocationExpressionSyntax call) =>
         ReceiverOf(call) is { } receiver
-        && WithoutSpanConversion(receiver.Value).Type switch
-        {
-            { SpecialType: SpecialType.System_String } => true,
-            INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Char }] } span =>
-                span.GetStableFullName() == ReadOnlySpanTypeName,
-            _ => false,
-        };
+        && IsStringValued(WithoutSpanConversion(receiver.Value).Type);
 
     private IArgumentOperation? ReceiverOf(InvocationExpressionSyntax call) =>
         (_semantic.GetOperation(call) as IInvocationOperation)?.Arguments.FirstOrDefault(argument =>
@@ -180,8 +169,8 @@ public sealed partial class IrExpressionExtractor
     /// (<c>(string)o</c>) is kept.
     /// </summary>
     private static IOperation WithoutSpanConversion(IOperation value) =>
-        value is IConversionOperation { IsImplicit: true, Type: INamedTypeSymbol target } conversion
-        && target.GetStableFullName() is ReadOnlySpanTypeName or SpanTypeName
+        value is IConversionOperation { IsImplicit: true } conversion
+        && SpanTypes.IsSpan(conversion.Type)
             ? conversion.Operand
             : value;
 

@@ -17,28 +17,24 @@ public sealed partial class IrExpressionExtractor
 {
     private const string CharSpanOverCharsKind = "CharSpanOverChars";
 
+    private const string UnsupportedSpanKind = "UnsupportedSpan";
+
     /// <summary>
     /// A value C# converts to a <c>ReadOnlySpan&lt;char&gt;</c> from something that is
-    /// not a string: a collection expression of chars becomes the string it holds
-    /// (its buffer is fresh, so nothing else sees it); any other source (a
+    /// not a string: a collection expression of chars and strings becomes the string
+    /// it holds (its buffer is fresh, so nothing else sees it); any other source (a
     /// <c>char[]</c>, a <c>Span&lt;char&gt;</c>, a <c>stackalloc</c>) is an array, which
     /// cannot be a string without a copy that would stop seeing its writes, so it
     /// reports <c>MS0001</c> and lowers to the throwing placeholder. <c>null</c> for
-    /// any other expression. A <c>System.MemoryExtensions</c> call owns its
-    /// receiver and arguments: it lowers them on the array or reports them itself
-    /// (<see cref="RewriteUnloweredSpanCall"/>).
+    /// any other expression.
     /// </summary>
     private IrExpression? CharSpanConversionOf(ExpressionSyntax expression)
     {
         if (CharSpanSourceOf(expression) is not { } source)
             return null;
 
-        if (source is CollectionExpressionSyntax collection && IsElementList(collection))
-            return StringOfChars([
-                .. collection
-                    .Elements.Cast<ExpressionElementSyntax>()
-                    .Select(element => Extract(element.Expression)),
-            ]);
+        if (source is CollectionExpressionSyntax collection && IsStringOfChars(collection))
+            return StringOfChars([.. collection.Elements.Select(TextOfCollectionElement)]);
 
         return ReportUnsupported(
             expression,
@@ -50,157 +46,58 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// A span the span type itself produces, on every target: <c>Empty</c> is the
-    /// empty string for a <c>ReadOnlySpan&lt;char&gt;</c> and an empty array for any
-    /// other span; <c>new Span&lt;T&gt;(array)</c> is the array; any other construction
-    /// (over part of an array, a pointer, a reference, or chars that are not a string
-    /// for a <c>ReadOnlySpan&lt;char&gt;</c>) reports <c>MS0001</c> and lowers to the
-    /// throwing placeholder. <c>==</c> / <c>!=</c> between two
-    /// <c>ReadOnlySpan&lt;char&gt;</c> compares where they point, not their text, so it
-    /// reports too. <c>null</c> for any other expression.
-    /// </summary>
-    private IrExpression? SpanValueOf(ExpressionSyntax expression) =>
-        expression switch
-        {
-            MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Empty" } access
-                when _semantic.GetSymbolInfo(access).Symbol
-                    is IPropertySymbol { IsStatic: true } empty
-                    && SpanTypes.IsSpan(empty.ContainingType) => EmptySpanOf(empty.ContainingType),
-            BinaryExpressionSyntax comparison
-                when _semantic.GetSymbolInfo(comparison).Symbol
-                    is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } op
-                    && SpanTypes.IsCharReadOnly(op.ContainingType) => ReportUnsupported(
-                comparison,
-                UnloweredSpanMemberKind,
-                $"'{comparison}' compares where two ReadOnlySpan<char> point, which the "
-                    + "strings they are cannot tell; compare their text with SequenceEqual."
-            ),
-            BaseObjectCreationExpressionSyntax creation
-                when _semantic.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor
-                    && SpanTypes.IsSpan(constructor.ContainingType) => SpanConstructionOf(
-                creation,
-                constructor
-            ),
-            _ => null,
-        };
-
-    private IrExpression EmptySpanOf(INamedTypeSymbol span) =>
-        SpanTypes.IsCharReadOnly(span)
-            ? new IrLiteral(string.Empty, IrLiteralKind.String)
-            : new IrArrayLiteral(
-                [],
-                IrTypeRefMapper.Map(span.TypeArguments[0], _originResolver, _target)
-            );
-
-    /// <summary>
-    /// <c>new Span&lt;T&gt;(array)</c> / <c>new ReadOnlySpan&lt;T&gt;(array)</c> as the
-    /// array it views; any other construction reported.
-    /// </summary>
-    private IrExpression SpanConstructionOf(
-        BaseObjectCreationExpressionSyntax creation,
-        IMethodSymbol constructor
-    )
-    {
-        var viewsWholeArray =
-            !SpanTypes.IsCharReadOnly(constructor.ContainingType)
-            && constructor.Parameters is [{ Type: IArrayTypeSymbol, RefKind: RefKind.None }];
-
-        if (viewsWholeArray && creation.ArgumentList?.Arguments is [var array])
-            return Extract(array.Expression);
-
-        return ReportUnsupported(
-            creation,
-            UnloweredSpanMemberKind,
-            $"'{creation}' builds a span the target cannot represent as the value it views "
-                + "(a span over part of an array, a pointer or a reference, or a "
-                + "ReadOnlySpan<char> over chars that are not a string); the expression "
-                + "throws at run time."
-        );
-    }
-
-    /// <summary>
-    /// A <c>stackalloc</c> a span takes (<c>Span&lt;int&gt; s = stackalloc int[n]</c>):
-    /// a fresh array that only the span sees, so the array is the buffer. With an
-    /// initializer it is the array literal of the elements; without one, the array
-    /// of <paramref name="expression"/>'s length filled with the element default, as
-    /// <c>new T[n]</c> is. <c>null</c> for a <c>stackalloc</c> a pointer takes, or
-    /// whose element default the target cannot share across the slots (a struct),
-    /// which stays unsupported.
-    /// </summary>
-    private IrExpression? StackAllocatedSpanOf(ExpressionSyntax expression)
-    {
-        var (initializer, size) = expression switch
-        {
-            StackAllocArrayCreationExpressionSyntax sized => (
-                sized.Initializer,
-                sized.Type is ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var length] }] }
-                    ? length
-                    : null
-            ),
-            ImplicitStackAllocArrayCreationExpressionSyntax inferred => (
-                inferred.Initializer,
-                null
-            ),
-            _ => (null, null),
-        };
-
-        if (
-            SpanTypes.ElementTypeOf(_semantic.GetTypeInfo(expression).ConvertedType)
-            is not { } element
-        )
-            return null;
-
-        var elementType = IrTypeRefMapper.Map(element, _originResolver, _target);
-
-        if (initializer is not null)
-            return new IrArrayLiteral([.. initializer.Expressions.Select(Extract)], elementType);
-
-        if (size is null or OmittedArraySizeExpressionSyntax)
-            return null;
-
-        return
-            SizedArrayElementDefault(element, expression) is { } elementDefault
-            && CanCreateArrayElements(elementDefault)
-            ? new IrArrayCreation(
-                elementType,
-                Extract(size),
-                elementDefault,
-                SixtyFourBitKindOf(size),
-                IsNonNegativeConstant(size)
-            )
-            : null;
-    }
-
-    /// <summary>
     /// The expression whose value C# views as a <c>ReadOnlySpan&lt;char&gt;</c> when it
     /// is not a string: <paramref name="expression"/> itself under an implicit
-    /// conversion, or the operand of an explicit cast; <c>null</c> otherwise.
+    /// conversion, or the operand of an explicit cast; <c>null</c> otherwise. A
+    /// <c>System.MemoryExtensions</c> call owns its receiver and arguments (it
+    /// lowers them on the array or reports them itself,
+    /// <see cref="RewriteUnloweredSpanCall"/>), and a conditional or a switch
+    /// expression converts each branch, where each is checked.
     /// </summary>
     private ExpressionSyntax? CharSpanSourceOf(ExpressionSyntax expression)
     {
+        if (expression is CastExpressionSyntax cast)
+            return CastsCharsToCharSpan(cast) ? cast.Expression : null;
+
+        var convertsBranches = expression is ConditionalExpressionSyntax or SwitchExpressionSyntax;
+
+        if (convertsBranches || IsMemoryExtensionsOperand(expression))
+            return null;
+
+        return ConvertsNonStringCharsToCharSpan(expression) ? expression : null;
+    }
+
+    private bool CastsCharsToCharSpan(CastExpressionSyntax cast) =>
+        SpanTypes.IsReadOnlyCharSpan(_semantic.GetTypeInfo(cast).Type)
+        && !IsStringValued(_semantic.GetTypeInfo(cast.Expression).Type);
+
+    /// <summary>
+    /// Whether C# implicitly converts <paramref name="expression"/>, whose value is
+    /// not a string, to a <c>ReadOnlySpan&lt;char&gt;</c>. <c>null</c> and
+    /// <c>default</c> are the empty span (<see cref="SpanValueOf"/>), and a
+    /// conversion operator the toolchain declares returns a span its own body
+    /// builds.
+    /// </summary>
+    private bool ConvertsNonStringCharsToCharSpan(ExpressionSyntax expression)
+    {
         var info = _semantic.GetTypeInfo(expression);
 
-        if (expression is CastExpressionSyntax cast && SpanTypes.IsCharReadOnly(info.Type))
-            return IsStringValued(_semantic.GetTypeInfo(cast.Expression).Type)
-                ? null
-                : cast.Expression;
-
-        var convertsToCharSpan =
-            SpanTypes.IsCharReadOnly(info.ConvertedType)
+        return SpanTypes.IsReadOnlyCharSpan(info.ConvertedType)
             && !IsStringValued(info.Type)
             && !IsNullOrDefaultLiteral(expression)
-            && !IsMemoryExtensionsOperand(expression);
-
-        return convertsToCharSpan ? expression : null;
+            && !ConvertsThroughToolchainOperator(expression);
     }
+
+    private bool ConvertsThroughToolchainOperator(ExpressionSyntax expression) =>
+        _semantic.GetConversion(expression).MethodSymbol?.ContainingType is { } owner
+        && SymbolHelper.IsToolchainDeclared(owner, _semantic.Compilation.Assembly);
 
     /// <summary>Whether a value of <paramref name="type"/> is a string on every target.</summary>
     private static bool IsStringValued(ITypeSymbol? type) =>
-        type?.SpecialType == SpecialType.System_String || SpanTypes.IsCharReadOnly(type);
+        type?.SpecialType == SpecialType.System_String || SpanTypes.IsReadOnlyCharSpan(type);
 
     private static bool IsNullOrDefaultLiteral(ExpressionSyntax expression) =>
-        expression is LiteralExpressionSyntax literal
-        && literal.Kind()
+        expression.Kind()
             is SyntaxKind.NullLiteralExpression
                 or SyntaxKind.DefaultLiteralExpression;
 
@@ -222,29 +119,212 @@ public sealed partial class IrExpressionExtractor
             && IsMemoryExtensionsCall(_semantic.GetSymbolInfo(call).Symbol as IMethodSymbol);
     }
 
-    private static bool IsElementList(CollectionExpressionSyntax collection) =>
-        collection.Elements.All(element => element is ExpressionElementSyntax);
+    /// <summary>
+    /// Whether <paramref name="collection"/> holds chars and spread strings only, so
+    /// the string it views is their concatenation.
+    /// </summary>
+    private bool IsStringOfChars(CollectionExpressionSyntax collection) =>
+        collection.Elements.All(element =>
+            element switch
+            {
+                ExpressionElementSyntax => true,
+                SpreadElementSyntax spread => IsStringValued(
+                    _semantic.GetTypeInfo(spread.Expression).Type
+                ),
+                _ => false,
+            }
+        );
+
+    private IrExpression TextOfCollectionElement(CollectionElementSyntax element) =>
+        element switch
+        {
+            ExpressionElementSyntax value => Extract(value.Expression),
+            SpreadElementSyntax spread => Extract(spread.Expression),
+            _ => throw new InvalidOperationException(
+                $"A string collection element has unexpected syntax '{element.Kind()}'."
+            ),
+        };
 
     /// <summary>
-    /// The string C# views as a <c>ReadOnlySpan&lt;char&gt;</c> built from the chars
-    /// <paramref name="elements"/> (the expanded call of a <c>params
-    /// ReadOnlySpan&lt;char&gt;</c>, a collection expression): one string literal
-    /// when every char is a constant, else the chars interpolated in order. The
-    /// buffer is fresh, so a string holds what the span sees.
+    /// The string C# views as a <c>ReadOnlySpan&lt;char&gt;</c> built from
+    /// <paramref name="texts"/>, chars or strings (the expanded call of a <c>params
+    /// ReadOnlySpan&lt;char&gt;</c>, a collection expression): one string literal when
+    /// every one is a constant, else the texts interpolated in order. The buffer is
+    /// fresh, so a string holds what the span sees.
     /// </summary>
-    private static IrExpression StringOfChars(IReadOnlyList<IrExpression> elements)
+    private static IrExpression StringOfChars(IReadOnlyList<IrExpression> texts)
     {
-        if (elements.All(IsCharConstant))
+        if (texts.All(IsTextConstant))
             return new IrLiteral(
-                string.Concat(elements.Select(element => ((IrLiteral)element).Value)),
+                string.Concat(texts.Select(text => ((IrLiteral)text).Value)),
                 IrLiteralKind.String
             );
 
         return new IrStringInterpolation([
-            .. elements.Select(element => new IrInterpolationExpression(element)),
+            .. texts.Select(text => new IrInterpolationExpression(text)),
         ]);
     }
 
-    private static bool IsCharConstant(IrExpression element) =>
-        element is IrLiteral { Kind: IrLiteralKind.Char, Value: char };
+    private static bool IsTextConstant(IrExpression text) =>
+        text is IrLiteral { Kind: IrLiteralKind.Char or IrLiteralKind.String, Value: not null };
+
+    /// <summary>
+    /// A span the span type itself produces, on every target: the empty span
+    /// (<c>Span&lt;T&gt;.Empty</c>, <c>default</c>, <c>null</c>, <c>new Span&lt;T&gt;()</c>)
+    /// is the empty string for a <c>ReadOnlySpan&lt;char&gt;</c> and an empty array for
+    /// any other span; <c>new Span&lt;T&gt;(array)</c> is the array; any other
+    /// construction (over part of an array, a pointer, a reference, or chars that
+    /// are not a string for a <c>ReadOnlySpan&lt;char&gt;</c>) reports <c>MS0001</c>
+    /// and lowers to the throwing placeholder. <c>==</c> / <c>!=</c> between two
+    /// <c>ReadOnlySpan&lt;char&gt;</c> compares where they point, not their text, so it
+    /// reports too. <c>null</c> for any other expression.
+    /// </summary>
+    private IrExpression? SpanValueOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            _ when EmptySpanTypeOf(expression) is { } empty => EmptySpanOf(empty),
+            BinaryExpressionSyntax comparison when ComparesCharSpans(comparison) =>
+                ReportCharSpanComparison(comparison),
+            BaseObjectCreationExpressionSyntax creation
+                when _semantic.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor
+                    && SpanTypes.IsSpan(constructor.ContainingType) => SpanConstructionOf(
+                creation,
+                constructor
+            ),
+            _ => null,
+        };
+
+    /// <summary>
+    /// The span type whose empty span <paramref name="expression"/> is: a read of
+    /// <c>Empty</c>, or a <c>null</c> / <c>default</c> converted to a span; <c>null</c>
+    /// for any other expression.
+    /// </summary>
+    private INamedTypeSymbol? EmptySpanTypeOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            MemberAccessExpressionSyntax { Name.Identifier.ValueText: nameof(Span<int>.Empty) }
+                when _semantic.GetSymbolInfo(expression).Symbol
+                    is IPropertySymbol { IsStatic: true, ContainingType: var owner }
+                    && SpanTypes.IsSpan(owner) => owner,
+            LiteralExpressionSyntax or DefaultExpressionSyntax when IsEmptyValue(expression) =>
+                _semantic.GetTypeInfo(expression).ConvertedType as INamedTypeSymbol is { } span
+                && SpanTypes.IsSpan(span)
+                    ? span
+                    : null,
+            _ => null,
+        };
+
+    private static bool IsEmptyValue(ExpressionSyntax expression) =>
+        expression is DefaultExpressionSyntax || IsNullOrDefaultLiteral(expression);
+
+    private IrExpression EmptySpanOf(INamedTypeSymbol span) =>
+        SpanTypes.IsReadOnlyCharSpan(span)
+            ? new IrLiteral(string.Empty, IrLiteralKind.String)
+            : new IrArrayLiteral(
+                [],
+                IrTypeRefMapper.Map(span.TypeArguments[0], _originResolver, _target)
+            );
+
+    private bool ComparesCharSpans(BinaryExpressionSyntax comparison) =>
+        _semantic.GetSymbolInfo(comparison).Symbol
+            is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } comparer
+        && SpanTypes.IsReadOnlyCharSpan(comparer.ContainingType);
+
+    private static IrUnsupportedExpression ReportCharSpanComparison(
+        BinaryExpressionSyntax comparison
+    ) =>
+        ReportUnsupported(
+            comparison,
+            UnsupportedSpanKind,
+            $"'{comparison}' compares where two ReadOnlySpan<char> point, which the strings "
+                + "they are cannot tell; compare their text with SequenceEqual."
+        );
+
+    /// <summary>
+    /// <c>new Span&lt;T&gt;()</c> as the empty span, <c>new Span&lt;T&gt;(array)</c> /
+    /// <c>new ReadOnlySpan&lt;T&gt;(array)</c> as the array it views; any other
+    /// construction reported.
+    /// </summary>
+    private IrExpression SpanConstructionOf(
+        BaseObjectCreationExpressionSyntax creation,
+        IMethodSymbol constructor
+    )
+    {
+        if (constructor.Parameters.IsEmpty)
+            return EmptySpanOf(constructor.ContainingType);
+
+        if (ViewsWholeArray(constructor) && creation.ArgumentList?.Arguments is [var array])
+            return Extract(array.Expression);
+
+        return ReportUnsupported(
+            creation,
+            UnsupportedSpanKind,
+            $"'{creation}' builds a span the target cannot represent as the value it views "
+                + "(a span over part of an array, a pointer or a reference, or a "
+                + "ReadOnlySpan<char> over chars that are not a string); the expression "
+                + "throws at run time."
+        );
+    }
+
+    private static bool ViewsWholeArray(IMethodSymbol constructor) =>
+        !SpanTypes.IsReadOnlyCharSpan(constructor.ContainingType)
+        && constructor.Parameters is [{ Type: IArrayTypeSymbol, RefKind: RefKind.None }];
+
+    /// <summary>
+    /// A <c>stackalloc</c> a span takes (<c>Span&lt;int&gt; s = stackalloc int[n]</c>):
+    /// a fresh array that only the span sees, so the array is the buffer. With an
+    /// initializer it is the array literal of the elements; without one, the array
+    /// of the given length filled with the element default, as <c>new T[n]</c> is.
+    /// <c>null</c> for a <c>stackalloc</c> a pointer takes, or whose element default
+    /// the target cannot share across the slots (a struct), which stays unsupported.
+    /// </summary>
+    private IrExpression? StackAllocatedSpanOf(ExpressionSyntax expression)
+    {
+        var element = SpanTypes.ElementTypeOf(_semantic.GetTypeInfo(expression).ConvertedType);
+
+        if (element is null)
+            return null;
+
+        var (initializer, size) = StackAllocShapeOf(expression);
+        var elementType = IrTypeRefMapper.Map(element, _originResolver, _target);
+
+        if (initializer is not null)
+            return new IrArrayLiteral([.. initializer.Expressions.Select(Extract)], elementType);
+
+        if (size is null or OmittedArraySizeExpressionSyntax)
+            return null;
+
+        var elementDefault = SizedArrayElementDefault(element, expression);
+
+        if (elementDefault is null || !CanCreateArrayElements(elementDefault))
+            return null;
+
+        return new IrArrayCreation(
+            elementType,
+            Extract(size),
+            elementDefault,
+            SixtyFourBitKindOf(size),
+            IsNonNegativeConstant(size)
+        );
+    }
+
+    /// <summary>The initializer and the length a <c>stackalloc</c> writes.</summary>
+    private static (
+        InitializerExpressionSyntax? Initializer,
+        ExpressionSyntax? Size
+    ) StackAllocShapeOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            StackAllocArrayCreationExpressionSyntax sized => (
+                sized.Initializer,
+                sized.Type is ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var length] }] }
+                    ? length
+                    : null
+            ),
+            ImplicitStackAllocArrayCreationExpressionSyntax inferred => (
+                inferred.Initializer,
+                null
+            ),
+            _ => (null, null),
+        };
 }

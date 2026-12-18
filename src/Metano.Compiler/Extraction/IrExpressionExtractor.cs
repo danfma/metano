@@ -212,7 +212,7 @@ public sealed partial class IrExpressionExtractor
             // These three must stay last: they lower or report the span member
             // (#730), LINQ (#648) and MemoryExtensions (#657) calls none of the
             // entries above lowered.
-            new Invocation.SpanMemberCallRewriter(RewriteSpanMemberCall),
+            new Invocation.SpanCallRewriter(RewriteSpanCall),
             new Invocation.UnsupportedLinqCallRewriter(RewriteUnsupportedLinqCall),
             new Invocation.UnsupportedSpanCallRewriter(RewriteUnloweredSpanCall),
         };
@@ -3645,7 +3645,7 @@ public sealed partial class IrExpressionExtractor
 
         var evaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), args);
 
-        if (!_context.KeepsNativeCollections)
+        if (symbol is not null && BuildsParamsAtCallSite(symbol))
             (args, evaluationOrder) = WithOmittedParamsCollection(inv, args, evaluationOrder);
 
         var reifiedCallArgs = symbol is not null
@@ -5401,7 +5401,7 @@ public sealed partial class IrExpressionExtractor
 
         if (BuildsParamsAtCallSite(symbol))
         {
-            ConstructParamsCollection(args, symbol, syntaxArgs);
+            BuildParamsValue(args, symbol, syntaxArgs);
 
             return;
         }

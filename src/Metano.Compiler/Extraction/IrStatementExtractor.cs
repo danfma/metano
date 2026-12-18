@@ -20,6 +20,8 @@ public sealed partial class IrStatementExtractor(
     LocalBindingNames? inheritedLocalNames = null
 )
 {
+    private const string RefForEachKind = "RefForEach";
+
     private readonly SemanticModel _semantic = semanticModel;
     private readonly IrExtractionContext _context = context;
     private readonly IrTypeOriginResolver? _originResolver = context.OriginResolver;
@@ -546,8 +548,8 @@ public sealed partial class IrStatementExtractor(
 
     private IrStatement ExtractForEach(ForEachStatementSyntax fe)
     {
-        if (IsWritableRefIteration(fe))
-            return ReportWritableRefIteration(fe);
+        if (WritableRefIterationTypeOf(fe) is { } refType)
+            return ReportWritableRefIteration(fe, refType);
 
         var variable = LocalIrName(_semantic.GetDeclaredSymbol(fe), fe.Identifier.ValueText);
         var typeSymbol = _semantic.GetTypeInfo(fe.Type).Type;
@@ -591,25 +593,33 @@ public sealed partial class IrStatementExtractor(
     /// element, so a write to it writes the element (spec 011 FR-059). A
     /// <c>for..of</c> variable holds a copy, which would drop the write, so the
     /// loop reports <c>MS0001</c> and throws at run time; a <c>ref readonly</c>
-    /// variable cannot be written and iterates as a value.
+    /// variable cannot be written and iterates as a value. The rule holds for any
+    /// collection with a <c>ref</c> enumerator, not only a span. A <c>scoped</c>
+    /// modifier wraps the <c>ref</c> type.
     /// </summary>
-    private static bool IsWritableRefIteration(ForEachStatementSyntax fe) =>
-        fe.Type is RefTypeSyntax { ReadOnlyKeyword.RawKind: (int)SyntaxKind.None };
+    private static RefTypeSyntax? WritableRefIterationTypeOf(ForEachStatementSyntax fe) =>
+        (fe.Type is ScopedTypeSyntax scoped ? scoped.Type : fe.Type)
+            is RefTypeSyntax { ReadOnlyKeyword.RawKind: (int)SyntaxKind.None } refType
+            ? refType
+            : null;
 
-    private static IrExpressionStatement ReportWritableRefIteration(ForEachStatementSyntax fe)
+    private static IrExpressionStatement ReportWritableRefIteration(
+        ForEachStatementSyntax fe,
+        RefTypeSyntax refType
+    )
     {
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
                 DiagnosticCodes.UnsupportedFeature,
-                $"'foreach (ref {((RefTypeSyntax)fe.Type).Type} {fe.Identifier.ValueText} in …)' "
+                $"'foreach (ref {refType.Type} {fe.Identifier.ValueText} in …)' "
                     + "is not supported: a write to the variable must write the element, "
                     + "which a loop over the values does not. Index the elements instead.",
                 fe.Type.GetLocation()
             )
         );
 
-        return new IrExpressionStatement(new IrUnsupportedExpression("RefForEach"));
+        return new IrExpressionStatement(new IrUnsupportedExpression(RefForEachKind));
     }
 
     /// <summary>

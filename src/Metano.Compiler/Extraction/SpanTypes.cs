@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.Extraction;
@@ -15,14 +16,15 @@ public static class SpanTypes
     public const string ReadOnlySpanTypeName = "System.ReadOnlySpan<T>";
 
     /// <summary>Whether <paramref name="type"/> is <c>Span&lt;T&gt;</c> or <c>ReadOnlySpan&lt;T&gt;</c>.</summary>
-    public static bool IsSpan(ITypeSymbol? type) => IsWritable(type) || IsReadOnly(type);
+    public static bool IsSpan([NotNullWhen(true)] ITypeSymbol? type) =>
+        IsWritable(type) || IsReadOnly(type);
 
     /// <summary>Whether <paramref name="type"/> is <c>Span&lt;T&gt;</c>.</summary>
-    public static bool IsWritable(ITypeSymbol? type) =>
+    public static bool IsWritable([NotNullWhen(true)] ITypeSymbol? type) =>
         type is INamedTypeSymbol { Arity: 1 } named && named.GetStableFullName() == SpanTypeName;
 
     /// <summary>Whether <paramref name="type"/> is <c>ReadOnlySpan&lt;T&gt;</c>.</summary>
-    public static bool IsReadOnly(ITypeSymbol? type) =>
+    public static bool IsReadOnly([NotNullWhen(true)] ITypeSymbol? type) =>
         type is INamedTypeSymbol { Arity: 1 } named
         && named.GetStableFullName() == ReadOnlySpanTypeName;
 
@@ -30,17 +32,21 @@ public static class SpanTypes
     /// Whether <paramref name="type"/> is <c>ReadOnlySpan&lt;char&gt;</c>, which every
     /// target represents as the string it views.
     /// </summary>
-    public static bool IsCharReadOnly(ITypeSymbol? type) =>
-        IsReadOnly(type) && HasCharElements(type!);
+    public static bool IsReadOnlyCharSpan([NotNullWhen(true)] ITypeSymbol? type) =>
+        IsReadOnly(type) && HasCharElements(type);
 
     /// <summary>Whether <paramref name="type"/> is <c>Span&lt;char&gt;</c>.</summary>
-    public static bool IsCharWritable(ITypeSymbol? type) =>
-        IsWritable(type) && HasCharElements(type!);
+    public static bool IsWritableCharSpan([NotNullWhen(true)] ITypeSymbol? type) =>
+        IsWritable(type) && HasCharElements(type);
+
+    /// <summary>Whether <paramref name="type"/> is <c>Span&lt;char&gt;</c> or <c>ReadOnlySpan&lt;char&gt;</c>.</summary>
+    public static bool IsCharSpan([NotNullWhen(true)] ITypeSymbol? type) =>
+        IsSpan(type) && HasCharElements(type);
 
     /// <summary>The element type of a span; <c>null</c> for any other type.</summary>
     public static ITypeSymbol? ElementTypeOf(ITypeSymbol? type) =>
-        IsSpan(type) ? ((INamedTypeSymbol)type!).TypeArguments[0] : null;
+        IsSpan(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : null;
 
     private static bool HasCharElements(ITypeSymbol type) =>
-        ((INamedTypeSymbol)type).TypeArguments[0].SpecialType == SpecialType.System_Char;
+        type is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Char }] };
 }

@@ -318,7 +318,7 @@ public sealed partial class IrExpressionExtractor
     /// be a copy.
     /// </summary>
     private static bool IsCharSpanSlice(IMethodSymbol method) =>
-        SpanTypes.IsCharReadOnly(method.ContainingType) && method.Name == "Slice";
+        SpanTypes.IsReadOnlyCharSpan(method.ContainingType) && method.Name == "Slice";
 
     private static bool IsStringSubstring(IMethodSymbol method) =>
         method.ContainingType.SpecialType == SpecialType.System_String

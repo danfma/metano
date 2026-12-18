@@ -213,6 +213,21 @@ public sealed class DeclarativeMappingRegistry
         );
 
     /// <summary>
+    /// Whether <paramref name="method"/>, called with
+    /// <paramref name="argumentCount"/> arguments, lowers through a Dart mapping,
+    /// matched by overload as <see cref="HasJsMappingFor(IMethodSymbol, int)"/> is.
+    /// </summary>
+    public bool HasDartMappingFor(IMethodSymbol method, int argumentCount) =>
+        TryGetMethodsByFullName(
+            method.ContainingType.GetStableFullName(),
+            method.Name,
+            out var entries
+        )
+        && entries.Any(entry =>
+            entry.HasDartMapping && entry.MatchesOverload(argumentCount, ParameterTypesOf(method))
+        );
+
+    /// <summary>
     /// All JavaScript mapping entries matching <paramref name="method"/> called
     /// with <paramref name="argumentCount"/> arguments by overload filter.
     /// </summary>

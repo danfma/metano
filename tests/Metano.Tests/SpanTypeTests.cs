@@ -120,13 +120,51 @@ public class SpanTypeTests
                         first + rest.Length;
 
                     public static int Calls(int[] xs) => Sum(first: 1, rest: xs) + Sum(rest: [2, 3], first: 1);
+
+                    public static int Expanded() => Sum(first: 1, rest: 5) + Sum(rest: 6, first: 1) + Sum(first: 1, 2, 3) + Sum(first: 1);
                 """
             )
         );
 
+        var output = files["spans.ts"];
+
+        await Assert.That(output).Contains("return (Spans.sum(1, xs) + Spans.sum(1, [2, 3])) | 0;");
+
         await Assert
-            .That(files["spans.ts"])
-            .Contains("return (Spans.sum(1, xs) + Spans.sum(1, [2, 3])) | 0;");
+            .That(output)
+            .Contains(
+                "return (Spans.sum(1, [5]) + Spans.sum(1, [6]) + Spans.sum(1, [2, 3]) + Spans.sum(1, [])) | 0;"
+            );
+    }
+
+    /// <summary>
+    /// A collection initializer calls <c>Add</c> with the value the call site
+    /// builds, as a call does.
+    /// </summary>
+    [Test]
+    public async Task ParamsSpanAdd_BuildsTheValueInACollectionInitializer()
+    {
+        var files = TranspileHelper.Transpile(
+            Host
+                + """
+                    public static Bag Make(int[] a) => new() { 1, { 2, 3 }, a };
+                }
+
+                [Transpile]
+                public class Bag : System.Collections.IEnumerable
+                {
+                    public int Count { get; private set; }
+
+                    public void Add(params ReadOnlySpan<int> xs) => Count += xs.Length;
+
+                    public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();
+                }
+                """
+        );
+
+        await Assert.That(files["spans.ts"]).Contains(".add([1])");
+        await Assert.That(files["spans.ts"]).Contains(".add([2, 3])");
+        await Assert.That(files["spans.ts"]).Contains(".add(a)");
     }
 
     /// <summary>
@@ -151,6 +189,8 @@ public class SpanTypeTests
     [Arguments("array.AsSpan().Length", "array.length")]
     [Arguments("new Span<int>(array).Length", "array.length")]
     [Arguments("Span<int>.Empty.Length", "([] as number[]).length")]
+    [Arguments("new Span<int>().Length", "([] as number[]).length")]
+    [Arguments("default(Span<int>).Length", "([] as number[]).length")]
     public async Task SpanMember_LowersOnTheArray(string expression, string expected)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
@@ -187,6 +227,13 @@ public class SpanTypeTests
     [Arguments("text.AsSpan(1, 2)", "stringSubstring(text, 1, 2)")]
     [Arguments("new string(cs)", "cs")]
     [Arguments("ReadOnlySpan<char>.Empty", "\"\"")]
+    [Arguments("default(ReadOnlySpan<char>)", "\"\"")]
+    [Arguments("text.AsSpan(length: 1, start: 2)", "stringSubstring(text, 2, 1)")]
+    [Arguments("cs.Slice(length: 1, start: 2)", "stringSubstring(cs, 2, 1)")]
+    [Arguments(
+        "cs.StartsWith(comparisonType: StringComparison.OrdinalIgnoreCase, value: \"x\")",
+        "stringStartsWith(cs, \"x\", StringComparison.OrdinalIgnoreCase)"
+    )]
     public async Task CharSpan_LowersAsTheString(string expression, string expected)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
@@ -218,6 +265,11 @@ public class SpanTypeTests
     [Arguments("Span<bool> s = stackalloc[] { true };", "const s = [true] as boolean[];")]
     [Arguments("ReadOnlySpan<int> s = [1, 2];", "const s = [1, 2];")]
     [Arguments("ReadOnlySpan<char> s = ['a', 'b'];", "const s = \"ab\";")]
+    [Arguments("ReadOnlySpan<char> s = ['a', .. \"bc\"];", "const s = \"abc\";")]
+    [Arguments("ReadOnlySpan<char> s = n > 0 ? \"a\" : ['b'];", "const s = n > 0 ? \"a\" : \"b\";")]
+    [Arguments("Span<int> s = default;", "const s = [] as number[];")]
+    [Arguments("ReadOnlySpan<int> s = n > 0 ? stackalloc int[n] : default;", "[] as number[]")]
+    [Arguments("Span<int> s = [1]; foreach (ref readonly var x in s) { }", "for (const x of s)")]
     public async Task SpanBuffer_IsAFreshArray(string statement, string expected)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
@@ -250,6 +302,14 @@ public class SpanTypeTests
     [Arguments("var same = text.AsSpan() == text.AsSpan();", "'text.AsSpan() == text.AsSpan()'")]
     [Arguments("var found = text.AsSpan().StartsWith(chars);", "'MemoryExtensions.StartsWith'")]
     [Arguments("Span<int> s = array; foreach (ref var x in s) x++;", "'foreach (ref var x in …)'")]
+    [Arguments(
+        "Span<int> s = array; foreach (scoped ref var x in s) x++;",
+        "'foreach (ref var x in …)'"
+    )]
+    [Arguments(
+        "var s = new ArraySegment<int>(array, 1, 1).AsSpan();",
+        "'System.MemoryExtensions.AsSpan'"
+    )]
     public async Task CopyingShape_Reports(string statement, string message)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
@@ -291,6 +351,8 @@ public class SpanTypeTests
                             xs[i] *= 10;
                     }
 
+                    public static void Order(Span<int> xs) => xs.Sort();
+
                     public static string Run()
                     {
                         var array = new[] { 1, 2, 3 };
@@ -305,6 +367,7 @@ public class SpanTypeTests
                         Span<int> buffer = stackalloc int[2];
 
                         buffer.Fill(4);
+                        Order(array);
 
                         return Sum(view) + "|" + Sum(1, 2) + "|" + Sum() + "|" + view[2] + "|"
                             + trimmed.Slice(1, 3).ToString() + "|" + trimmed.Length + "|"
@@ -325,7 +388,7 @@ public class SpanTypeTests
             """
         );
 
-        await Assert.That(output).IsEqualTo("95|3|0|5|ell|5|True|8");
+        await Assert.That(output).IsEqualTo("95|3|0|70|ell|5|True|8");
     }
 
     [Test]
@@ -341,6 +404,10 @@ public class SpanTypeTests
                     public static int Calls(int[] array) => Sum(1, 2) + Sum(array);
 
                     public static void Fill(Span<int> ys) => ys.Fill(1);
+
+                    public static int Omitted() => Sum2(first: 1);
+
+                    public static int Sum2(int first, params Span<int> rest) => first + rest.Length;
                 """
             )
         );
@@ -350,12 +417,13 @@ public class SpanTypeTests
         await Assert.That(output).Contains("static int sum(List<int> xs) => xs.length;");
         await Assert.That(output).Contains("static String text(String cs, List<int> ys) => cs;");
         await Assert.That(output).Contains("Spans.sum([1, 2]) + Spans.sum(array)");
+        await Assert.That(output).Contains("Spans.sum2(1, [])");
 
         var report = UnsupportedFeatures(diagnostics).Single();
 
         await Assert
             .That(report.Message)
-            .StartsWith("'System.Span<T>.Fill' has no Dart counterpart");
+            .StartsWith("'System.Span<int>.Fill' has no counterpart on the value the span views");
     }
 
     private static async Task AssertTypeChecks(IReadOnlyDictionary<string, string> files)

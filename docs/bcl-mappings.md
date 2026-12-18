@@ -414,7 +414,7 @@ view (spec 011 FR-059), never a copy:
 | `array.AsSpan()`, `text.AsSpan()`, `new Span<T>(array)` | `array`, `text`, `array` |
 | `stackalloc int[n]` / `stackalloc[] { 1, 2 }` taken by a span | `new Array<number>(arrayLength(n)).fill(0)` / `[1, 2]` |
 | `span.Length` / `span[i]` / `span.IsEmpty` / `span.ToArray()` / `span.Fill(v)` | `span.length` / `span[i]` / `span.length === 0` / `span.slice()` (the copy C# makes) / `span.fill(v)` |
-| `Span<T>.Empty` / `ReadOnlySpan<char>.Empty` | `[]` / `""` |
+| `Span<T>.Empty`, `default`, `new Span<T>()` / the same for `ReadOnlySpan<char>` | `[]` / `""` |
 | `chars.Slice(1, 2)` / `chars[1..]` / `text.AsSpan(1, 2)` on a `ReadOnlySpan<char>` or a string | `stringSubstring(chars, 1, 2)` / `chars.slice(1)` / `stringSubstring(text, 1, 2)` (a string never changes, so the copy sees what the span sees) |
 | `chars.ToString()` / `chars.ToArray()` / `new string(chars)` on a `ReadOnlySpan<char>` | `chars` / `stringToCharArray(chars)` / `chars` |
 | `buffer.ToString()` on a `Span<char>` | `buffer.join("")` |
@@ -426,7 +426,8 @@ which would be a copy that neither sees nor makes the writes to the array;
 `ReadOnlySpan<char>` over chars that are not a string (`ReadOnlySpan<char> s =
 chars;`, a `Span<char>`, a `stackalloc char[n]`, a cast, `new
 ReadOnlySpan<char>(chars)`); `==` / `!=` between two `ReadOnlySpan<char>` (they
-compare where the spans point); and `foreach (ref var x in span)`. A BCL method
+compare where the spans point); `AsSpan()` of a value that is neither an array nor a
+string (`ArraySegment<T>`); and `foreach (ref var x in span)`. A BCL method
 with a `params` span (`string.Join(",", a, b)`) keeps its arguments one by one for
 its mapping. Divergence: a `null` array or string viewed as a span is an empty span
 in .NET and `null` in TypeScript.

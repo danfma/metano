@@ -365,9 +365,8 @@ public sealed partial class IrExpressionExtractor
             ArgumentKind.Explicit => argument.Syntax is ArgumentSyntax
                 || IsReducedExtensionReceiver(argument),
             ArgumentKind.ParamArray => argument.Value is IArrayCreationOperation,
-            ArgumentKind.ParamCollection => BuildsParamsAtCallSite(
-                (IMethodSymbol)argument.Parameter.ContainingSymbol
-            ) && ParamsCollectionElementsOf(argument) is not null,
+            ArgumentKind.ParamCollection => IsBuiltByCallSite(argument)
+                && ParamsCollectionElementsOf(argument) is not null,
             ArgumentKind.DefaultValue => true,
             _ => false,
         };

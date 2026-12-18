@@ -416,8 +416,8 @@ public static class IrTypeRefMapper
         Metano.Annotations.TargetLanguage? target
     )
     {
-        if (SpanTypes.IsCharReadOnly(span))
-            return new IrPrimitiveTypeRef(IrPrimitive.String);
+        if (SpanTypes.IsReadOnlyCharSpan(span))
+            return new IrPrimitiveTypeRef(IrPrimitive.String) { IsCharSpan = true };
 
         return new IrArrayTypeRef(Map(span.TypeArguments[0], originResolver, target))
         {

@@ -58,6 +58,15 @@ public sealed record IrPrimitiveTypeRef(IrPrimitive Primitive) : IrTypeRef
     /// </summary>
     public IrNumericKind? ExactKind { get; init; }
 
+    /// <summary>
+    /// Whether the source type is <c>ReadOnlySpan&lt;char&gt;</c>, which every target
+    /// represents as the string it views (spec 011 FR-059): a <c>params</c> one is
+    /// built by the call site (<see cref="IrParameter.IsRestParams"/>). Like
+    /// <see cref="ExactKind"/> it is a fact of the source type only and takes no
+    /// part in equality.
+    /// </summary>
+    public bool IsCharSpan { get; init; }
+
     /// <summary>Equality by <see cref="Primitive"/> alone.</summary>
     public bool Equals(IrPrimitiveTypeRef? other) =>
         other is not null && other.Primitive == Primitive;
@@ -344,8 +353,8 @@ public sealed record IrArrayTypeRef(IrTypeRef ElementType) : IrTypeRef
     /// <c>ReadOnlySpan&lt;T&gt;</c> with <see cref="IsReadOnly"/>): a fixed-length
     /// view of the array it is taken over, never a copy (spec 011 FR-059). A
     /// <c>params</c> span is built by the call site, not declared as a rest
-    /// parameter, and TypeScript names a writable span the runtime
-    /// <c>Span&lt;T&gt;</c> interface, so it participates in equality.
+    /// parameter. A span is another source type than an array, which a target may
+    /// name differently, so it participates in equality.
     /// </summary>
     public bool IsSpan { get; init; }
 

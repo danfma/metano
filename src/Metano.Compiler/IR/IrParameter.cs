@@ -85,21 +85,24 @@ public sealed record IrParameter(
     /// with rest parameters declares it as one: a <c>params</c> array, not a
     /// C# 13 <c>params</c> collection or span, which the call site constructs.
     /// </summary>
-    public bool IsRestParams => IsParams && !IsBuiltByCallSite(DeclaredType);
+    public bool IsRestParams => IsParams && !ReceivesOneBuiltValue(DeclaredType);
 
     private IrTypeRef DeclaredType => (Type as IrNullableTypeRef)?.Inner ?? Type;
 
     /// <summary>
     /// Whether a <c>params</c> parameter of <paramref name="type"/> receives one
     /// value that the call site builds: a collection, an iterable, a span, or the
-    /// string a <c>params ReadOnlySpan&lt;char&gt;</c> is.
+    /// string a <c>params ReadOnlySpan&lt;char&gt;</c> is. The call side of the same
+    /// decision is the extractor's <c>BuildsParamsAtCallSite</c>, which answers for
+    /// the methods the toolchain declares, the only ones whose declaration this
+    /// shapes.
     /// </summary>
-    private static bool IsBuiltByCallSite(IrTypeRef type) =>
+    private static bool ReceivesOneBuiltValue(IrTypeRef type) =>
         type
             is IrCollectionTypeRef
                 or IrIterableTypeRef
                 or IrArrayTypeRef { IsSpan: true }
-                or IrPrimitiveTypeRef { Primitive: IrPrimitive.String };
+                or IrPrimitiveTypeRef { IsCharSpan: true };
 }
 
 /// <summary>

@@ -80,7 +80,5 @@ public sealed partial class IntrinsicBclLoweringTable
         && only.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Object);
 
     private static bool IsCharSpan(IParameterSymbol parameter) =>
-        IsSpan(parameter.Type)
-        && parameter.Type
-            is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Char }] };
+        SpanTypes.IsCharSpan(parameter.Type);
 }

@@ -695,6 +695,7 @@ public sealed class TypeScriptTransformContext(
             LowersStaticallySatisfiedPatterns = true,
             LowersLocalFunctions = true,
             LowersByDeclarativeMapping = DeclarativeMappings.HasJsMappingFor,
+            LowersSpanMember = DeclarativeMappings.HasJsMappingFor,
             ReifiedTypeAnalysis = ReifiedTypeAnalysis,
         };
 
