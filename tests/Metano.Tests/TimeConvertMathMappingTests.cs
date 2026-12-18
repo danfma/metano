@@ -233,8 +233,8 @@ public class TimeConvertMathMappingTests
         await Assert.That(files["clock.ts"]).DoesNotContain("@js-temporal/polyfill");
     }
 
-    // A mapping template means the polyfill, which cannot share the name with the
-    // user's binding: two `Temporal` imports would not load.
+    // A mapping template means the polyfill, which cannot share a module with the
+    // user's binding of the name: two `Temporal` imports would not load.
     [Test]
     [Arguments("""[Import(name: "Temporal", from: "host-clock")]""")]
     [Arguments("[Transpile]")]
@@ -264,6 +264,63 @@ public class TimeConvertMathMappingTests
             .That(diagnostics.Select(d => d.Code))
             .Contains(DiagnosticCodes.ImportedNameClash);
         await Assert.That(files["clock.ts"]).DoesNotContain("@js-temporal/polyfill");
+    }
+
+    [Test]
+    public async Task PolyfillTemplateInTheTemporalTypeItself_ReportsTheNameClash()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+
+            [Transpile]
+            public static class Temporal
+            {
+                public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Select(d => d.Code))
+            .Contains(DiagnosticCodes.ImportedNameClash);
+        await Assert.That(files["temporal.ts"]).DoesNotContain("@js-temporal/polyfill");
+    }
+
+    // The clash is decided per module: a `Temporal` another file binds is no obstacle.
+    [Test]
+    [Arguments("""[Import(name: "Temporal", from: "host-clock")]""")]
+    [Arguments("[Transpile]")]
+    public async Task PolyfillTemplateApartFromAUserTemporal_ImportsThePolyfill(string binding)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System;
+
+            {{binding}}
+            public static class Temporal
+            {
+                public static int Ticks() => 1;
+            }
+
+            [Transpile]
+            public static class Reader
+            {
+                public static int Read() => Temporal.Ticks();
+            }
+
+            [Transpile]
+            public static class Clock
+            {
+                public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(files["clock.ts"]).Contains(PolyfillImport);
+        await Assert.That(files["reader.ts"]).Contains("import { Temporal }");
+        await Assert.That(files["reader.ts"]).DoesNotContain("@js-temporal/polyfill");
     }
 
     [Test]

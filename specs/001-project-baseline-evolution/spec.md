@@ -527,12 +527,15 @@ Product requirements added after the migration (normative; each one is traced by
   `byte`, `short`, `ushort`, `int`, `uint`, `float`, `double` and `bool` (`null` converts to
   `0` / `false`) MUST lower with .NET's values and exceptions. Generated code that names
   `Temporal` only as a value (a `compare` for `<`, `DateTimeOffset.UtcNow`) MUST import it.
+  A module that calls the polyfill through a mapping and declares or imports a `Temporal` of
+  its own MUST report `MS0070`; a `Temporal` only other modules bind has no effect on it.
   These members are compared with real .NET by the conformance set (`tests/Conformance`).
   Not covered: `DateTimeOffset(DateTime)` without an offset, the `X` GUID format, the
   `ReadOnlySpan<char>` forms of `Parse`, the `fromBase` and `object` overloads of `Convert`,
   and `Convert.ToSingle` / `ToDouble` of a `string` with an `IFormatProvider` (`MS0001`).
   Known divergence: the integer and `bool` `Convert.ToX(string, IFormatProvider)` overloads
-  never evaluate the provider argument, so its side effects do not happen.
+  never evaluate the provider argument, so its side effects do not happen. In a project with
+  its own `Temporal`, a `compare` for `<` still binds to it (#950).
 
 - **FR-055** (decimal precision and rounding, #465 part a): The class the TypeScript target
   generates for `decimal` MUST be decimal.js configured for `System.Decimal` — 29 significant
