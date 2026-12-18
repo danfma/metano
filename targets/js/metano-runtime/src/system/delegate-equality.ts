@@ -7,7 +7,8 @@
  * importing this module.
  *
  * The symbols are registered, so that two copies of the runtime read each
- * other's delegates.
+ * other's delegates and agree on equality. Each copy numbers objects for itself,
+ * though, so a collection may miss an equal delegate built by the other one.
  */
 
 export const INVOCATION_LIST = /* @__PURE__ */ Symbol.for("metano.delegate.invocationList");
