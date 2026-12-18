@@ -6,9 +6,13 @@ import {
   collectionCopyTypeArguments,
 } from "./close-collection.ts";
 import { collectionTypeName } from "./collection-type-name.ts";
-import { defaultEqualityComparerFor, type IEqualityComparer } from "./default-comparer.ts";
+import {
+  defaultEqualityComparerFor,
+  type IEqualityComparer,
+  normalizedComparer,
+} from "./default-comparer.ts";
 import type { IImmutableSet } from "./immutable-interfaces.ts";
-import { ImmutableHashStorage, normalizedComparer } from "./immutable-storage.ts";
+import { ImmutableHashStorage } from "./immutable-storage.ts";
 import type { IReadOnlySet } from "./interfaces.ts";
 import * as setAlgebra from "./set-algebra.ts";
 import { throwArgumentNull } from "./throw-helpers.ts";

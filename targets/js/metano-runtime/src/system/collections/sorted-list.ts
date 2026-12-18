@@ -39,6 +39,28 @@ interface SortedListSource {
 }
 
 let SortedList$rt: CollectionType<SortedList<unknown, unknown>> | undefined;
+
+function openDescriptor(): CollectionType<SortedList<unknown, unknown>> {
+  return (SortedList$rt ??= {
+    kind: "collection",
+    collection: "SortedList",
+    name: "SortedList",
+    fullName: "System.Collections.Generic.SortedList",
+    namespace: "System.Collections.Generic",
+    ctor: SortedList,
+    typeArguments: [],
+    variance: ["invariant", "invariant"],
+    interfaces: [
+      { collection: "IDictionary", arguments: [0, 1] },
+      { collection: "IReadOnlyDictionary", arguments: [0, 1] },
+      { collection: "ICollection", arguments: null },
+      { collection: "IReadOnlyCollection", arguments: null },
+    ],
+    test: (value: unknown): value is SortedList<unknown, unknown> => value instanceof SortedList,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 let SortedListView$rt: CollectionType<SortedListView<unknown>> | undefined;
 
 /**
@@ -138,25 +160,10 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
     return list;
   }
 
-  static get $runtimeType(): CollectionType<SortedList<unknown, unknown>> {
-    return (SortedList$rt ??= {
-      kind: "collection",
-      collection: "SortedList",
-      name: "SortedList",
-      fullName: "System.Collections.Generic.SortedList",
-      namespace: "System.Collections.Generic",
-      ctor: SortedList,
-      typeArguments: [],
-      variance: ["invariant", "invariant"],
-      interfaces: [
-        { collection: "IDictionary", arguments: [0, 1] },
-        { collection: "IReadOnlyDictionary", arguments: [0, 1] },
-        { collection: "ICollection", arguments: null },
-        { collection: "IReadOnlyCollection", arguments: null },
-      ],
-      test: (value: unknown): value is SortedList<unknown, unknown> => value instanceof SortedList,
-      closeFor: (instance) => closeCollectionFor(SortedList.$runtimeType, instance),
-    });
+  // `unknown`, not `SortedList<unknown, …>`: the comparer makes the class invariant, so a
+  // generated subclass's `ClassType` would not extend a descriptor of the class itself.
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

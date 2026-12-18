@@ -337,6 +337,8 @@ public sealed partial class IrExpressionExtractor
         var value = UnsupportedUserTruthTest(expression)
             ?? CharSpanConversionOf(expression)
             ?? SpanValueOf(expression)
+            ?? UnsupportedNativeReadOnlyDictionaryUse(expression)
+            ?? UnsupportedRuntimeDictionaryCall(expression)
             ?? UnsupportedInteropUse(expression)
             ?? UnsupportedDynamicUserConversion(expression)
             ?? ImportFacadeMethodGroupOf(expression)
@@ -1012,7 +1014,14 @@ public sealed partial class IrExpressionExtractor
     /// else surfaces as <see cref="IrUnsupportedPattern"/> so backends can emit a
     /// visible TODO without silently producing wrong code.
     /// </summary>
-    private IrPattern ExtractPattern(PatternSyntax pattern) =>
+    private IrPattern ExtractPattern(PatternSyntax pattern)
+    {
+        ReportNativeDictionaryPattern(pattern);
+
+        return ExtractPatternByKind(pattern);
+    }
+
+    private IrPattern ExtractPatternByKind(PatternSyntax pattern) =>
         pattern switch
         {
             ConstantPatternSyntax constant when NamedPatternType(constant.Expression) is { } type =>
@@ -1340,6 +1349,8 @@ public sealed partial class IrExpressionExtractor
 
         if (segments is null)
             return null;
+
+        ReportNativeDictionaryPropertySubpattern(segments);
 
         var current = PropertySubpattern(segments[^1], ExtractPattern(subpattern.Pattern));
 
@@ -6264,6 +6275,9 @@ public sealed partial class IrExpressionExtractor
 /// </summary>
 public sealed record IrUnsupportedExpression(string Kind) : IrExpression
 {
+    /// <summary>Locals declared by rejected out arguments, kept for source scoping.</summary>
+    public IReadOnlyList<IrOutLocalDeclaration> DeclaredOutLocals { get; init; } = [];
+
     /// <summary>The expected result type of rejected source code, so unreachable uses remain typed.</summary>
     public IrTypeRef? ResultType { get; init; }
 

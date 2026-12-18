@@ -245,6 +245,26 @@ public sealed class DeclarativeMappingRegistry
         );
 
     /// <summary>
+    /// Whether an entry with a Dart name mapping covers <paramref name="method"/>,
+    /// by the overload filter the Dart BCL mapper applies, with the declared
+    /// parameters counted as the arguments.
+    /// </summary>
+    public bool HasDartMappingFor(IMethodSymbol method)
+    {
+        var parameterTypes = ParameterTypesOf(method);
+
+        return TryGetMethodsByFullName(
+                method.ContainingType.GetStableFullName(),
+                method.Name,
+                out var entries
+            )
+            && entries.Any(entry =>
+                entry.DartName is not null
+                && entry.MatchesOverload(parameterTypes.Count, parameterTypes)
+            );
+    }
+
+    /// <summary>
     /// All JavaScript mapping entries matching <paramref name="method"/> called
     /// with <paramref name="argumentCount"/> arguments by overload filter.
     /// </summary>

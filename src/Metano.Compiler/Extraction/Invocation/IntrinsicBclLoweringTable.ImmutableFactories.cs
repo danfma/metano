@@ -113,21 +113,14 @@ public sealed partial class IntrinsicBclLoweringTable
             return null;
 
         var create = ctx.Symbol!;
-        var arguments = ArgumentsInParameterOrder(BoundInvocation(ctx));
-        var comparer = arguments.Where(argument => IsComparerParameter(argument.Parameter!));
-        var leading = comparer.Select(argument => new IrArgument(ArgumentValue(ctx, argument)));
+        var (leading, elements) = SplitLeadingComparer(ctx);
 
-        var elements = arguments
-            .Where(argument => !IsComparerParameter(argument.Parameter!))
-            .ToList();
-
-        var (canonical, value) =
-            elements is [var sequence] && IsExistingSequence(sequence)
-                ? (
-                    CanonicalOverload(create, CreateRangeName, IsEnumerable),
-                    ArgumentValue(ctx, sequence)
-                )
-                : (CanonicalOverload(create, create.Name, IsArray), FreshArrayOf(ctx, elements));
+        var (canonical, value) = SoleExistingSequence(elements) is { } sequence
+            ? (
+                CanonicalOverload(create, CreateRangeName, IsEnumerable),
+                ArgumentValue(ctx, sequence)
+            )
+            : (CanonicalOverload(create, create.Name, IsArray), FreshArrayOf(ctx, elements));
 
         return new IrCallExpression(
             new IrMemberAccess(FactoryReceiverOf(ctx), canonical.Name),
@@ -135,6 +128,29 @@ public sealed partial class IntrinsicBclLoweringTable
             [.. create.TypeArguments.Select(_helpers.MapTypeRef)],
             _helpers.BuildOrigin(canonical)
         );
+    }
+
+    /// <summary>
+    /// A factory call's arguments as the leading comparer, already extracted,
+    /// and the element arguments, both in parameter order.
+    /// </summary>
+    private (
+        IReadOnlyList<IrArgument> Comparers,
+        IReadOnlyList<IArgumentOperation> Elements
+    ) SplitLeadingComparer(InvocationRewriteContext ctx)
+    {
+        var arguments = ArgumentsInParameterOrder(BoundInvocation(ctx));
+
+        var comparers = arguments
+            .Where(argument => IsComparerParameter(argument.Parameter!))
+            .Select(argument => new IrArgument(ArgumentValue(ctx, argument)))
+            .ToList();
+
+        var elements = arguments
+            .Where(argument => !IsComparerParameter(argument.Parameter!))
+            .ToList();
+
+        return (comparers, elements);
     }
 
     /// <summary>
@@ -163,6 +179,14 @@ public sealed partial class IntrinsicBclLoweringTable
             Origin: _helpers.BuildOrigin(member)
         );
     }
+
+    /// <summary>
+    /// The one element argument when it is an array or span passed as it is, so
+    /// no fresh array is built; <c>null</c> for expanded elements.
+    /// </summary>
+    private static IArgumentOperation? SoleExistingSequence(
+        IReadOnlyList<IArgumentOperation> elements
+    ) => elements is [var only] && IsExistingSequence(only) ? only : null;
 
     /// <summary>
     /// An argument that passes an existing array or span in normal form: an

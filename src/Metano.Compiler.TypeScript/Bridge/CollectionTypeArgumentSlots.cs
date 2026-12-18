@@ -31,6 +31,7 @@ internal static class CollectionTypeArgumentSlots
         FromRange,
         FromArray,
         FromSelectors,
+        FromKeys,
         AsReadOnly,
         ToImmutableList,
         ToImmutableArray,
@@ -112,6 +113,12 @@ internal static class CollectionTypeArgumentSlots
         [(IrCollectionKind.ConcurrentDictionary, Member.From)] = 2,
         [(IrCollectionKind.ConcurrentDictionary, Member.Assign)] = 2,
         [(IrCollectionKind.ConcurrentDictionary, Member.WithCapacity)] = 3,
+        [(IrCollectionKind.ReadOnlyDictionary, Member.New)] = 1,
+        [(IrCollectionKind.ReadOnlyDictionary, Member.Empty)] = 0,
+        [(IrCollectionKind.FrozenDictionary, Member.Empty)] = 0,
+        [(IrCollectionKind.FrozenDictionary, Member.From)] = 2,
+        [(IrCollectionKind.FrozenDictionary, Member.FromKeys)] = 3,
+        [(IrCollectionKind.FrozenDictionary, Member.FromSelectors)] = 4,
     };
 
     /// <summary>

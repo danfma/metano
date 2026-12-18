@@ -2317,10 +2317,32 @@ public static partial class IrToTsExpressionBridge
                 ReturnType: IrPrimitiveTypeRef { Primitive: IrPrimitive.Void },
                 Body: [IrReturnStatement { Value: { } discarded and not IrLetExpression }],
             }
-            ? TsTemporaries.Around(context, scoped =>
-                [new TsReturnStatement(MapNullTolerant(discarded, scoped))]
-            )
+            ? MapDiscardedExpressionBody(discarded, context)
             : IrToTsStatementBridge.MapBody(lambda.Body, context);
+
+    /// <summary>
+    /// A discarded collection write is a statement: as a value it would hold the
+    /// written element in a temporary nothing reads or types. Any other
+    /// expression stays the arrow's (ignored) result.
+    /// </summary>
+    private static IReadOnlyList<TsStatement> MapDiscardedExpressionBody(
+        IrExpression discarded,
+        IrToTsBridgeContext context
+    ) =>
+        IsCollectionWrite(discarded)
+            ? IrToTsStatementBridge.MapBody([new IrExpressionStatement(discarded)], context)
+            : TsTemporaries.Around(context, scoped =>
+                [new TsReturnStatement(MapNullTolerant(discarded, scoped))]
+            );
+
+    /// <summary>A plain or compound write through a collection indexer.</summary>
+    private static bool IsCollectionWrite(IrExpression expression) =>
+        expression switch
+        {
+            IrIndexerUpdateExpression => true,
+            IrBinaryExpression store => IsIndexerStore(store),
+            _ => false,
+        };
 
     /// <summary>
     /// Drops a trailing C# discard parameter (named <c>_</c>) ONLY when its TS type

@@ -11,6 +11,27 @@ import { throwArgumentNull, throwOOR, throwReadOnly } from "./throw-helpers.ts";
 let ReadOnlyList$rt: CollectionType<ReadOnlyList<unknown>> | undefined;
 let empty: ReadOnlyList<unknown> | undefined;
 
+function openDescriptor(): CollectionType<ReadOnlyList<unknown>> {
+  return (ReadOnlyList$rt ??= {
+    kind: "collection",
+    collection: "ReadOnlyList",
+    name: "ReadOnlyCollection",
+    fullName: "System.Collections.ObjectModel.ReadOnlyCollection",
+    namespace: "System.Collections.ObjectModel",
+    ctor: ReadOnlyList,
+    typeArguments: [],
+    variance: ["invariant"],
+    interfaces: [
+      { collection: "IList", arguments: [0] },
+      { collection: "ICollection", arguments: [0] },
+      { collection: "IReadOnlyList", arguments: [0] },
+      { collection: "IReadOnlyCollection", arguments: [0] },
+    ],
+    test: (value: unknown): value is ReadOnlyList<unknown> => value instanceof ReadOnlyList,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 /**
  * Mirrors `System.Collections.ObjectModel.ReadOnlyCollection<T>` (spec 011
  * FR-054): its own class (`instanceof List` is `false`, as `is List<T>` in
@@ -51,7 +72,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   static empty<T>(typeArguments?: readonly RuntimeType[] | null): ReadOnlyList<T> {
     if (typeArguments) {
       return emptyCollectionFor(
-        ReadOnlyList.$runtimeType,
+        openDescriptor(),
         typeArguments,
         () => new ReadOnlyList<T>([], typeArguments),
       );
@@ -63,27 +84,8 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
     return empty as ReadOnlyList<T>;
   }
 
-  static get $runtimeType(): CollectionType<ReadOnlyList<unknown>> {
-    ReadOnlyList$rt ??= {
-      kind: "collection",
-      collection: "ReadOnlyList",
-      name: "ReadOnlyCollection",
-      fullName: "System.Collections.ObjectModel.ReadOnlyCollection",
-      namespace: "System.Collections.ObjectModel",
-      ctor: ReadOnlyList,
-      typeArguments: [],
-      variance: ["invariant"],
-      interfaces: [
-        { collection: "IList", arguments: [0] },
-        { collection: "ICollection", arguments: [0] },
-        { collection: "IReadOnlyList", arguments: [0] },
-        { collection: "IReadOnlyCollection", arguments: [0] },
-      ],
-      test: (value: unknown): value is ReadOnlyList<unknown> => value instanceof ReadOnlyList,
-      closeFor: (instance) => closeCollectionFor(ReadOnlyList.$runtimeType, instance),
-    };
-
-    return ReadOnlyList$rt;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

@@ -19,6 +19,27 @@ import { throwArgumentNull, throwModified, throwNegative } from "./throw-helpers
 
 let HashSet$rt: CollectionType<HashSet<unknown>> | undefined;
 
+function openDescriptor(): CollectionType<HashSet<unknown>> {
+  return (HashSet$rt ??= {
+    kind: "collection",
+    collection: "HashSet",
+    name: "HashSet",
+    fullName: "System.Collections.Generic.HashSet",
+    namespace: "System.Collections.Generic",
+    ctor: HashSet,
+    typeArguments: [],
+    variance: ["invariant"],
+    interfaces: [
+      { collection: "ISet", arguments: [0] },
+      { collection: "IReadOnlySet", arguments: [0] },
+      { collection: "ICollection", arguments: [0] },
+      { collection: "IReadOnlyCollection", arguments: [0] },
+    ],
+    test: (value: unknown): value is HashSet<unknown> => value instanceof HashSet,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   declare readonly _store: HashCore<T, T>;
   declare _version: number;
@@ -76,27 +97,8 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   /** The runtime type descriptor of the open `HashSet<T>`: a data literal, built on first read. */
-  static get $runtimeType(): CollectionType<HashSet<unknown>> {
-    HashSet$rt ??= {
-      kind: "collection",
-      collection: "HashSet",
-      name: "HashSet",
-      fullName: "System.Collections.Generic.HashSet",
-      namespace: "System.Collections.Generic",
-      ctor: HashSet,
-      typeArguments: [],
-      variance: ["invariant"],
-      interfaces: [
-        { collection: "ISet", arguments: [0] },
-        { collection: "IReadOnlySet", arguments: [0] },
-        { collection: "ICollection", arguments: [0] },
-        { collection: "IReadOnlyCollection", arguments: [0] },
-      ],
-      test: (value: unknown): value is HashSet<unknown> => value instanceof HashSet,
-      closeFor: (instance) => closeCollectionFor(HashSet.$runtimeType, instance),
-    };
-
-    return HashSet$rt;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

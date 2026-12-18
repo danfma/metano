@@ -135,6 +135,26 @@
       "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 2679 B / esbuild 2620 B; was 1228 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up."
     },
     {
+      "name": "FrozenDictionary alone (with Keys)",
+      "entry": "entries/frozen-dictionary-only.js",
+      "maxGzip": 7258,
+      "mustNotContain": [
+        "Queue empty.",
+        "Stack empty."
+      ],
+      "$comment": "001 FR-125 (#416), round 2: bun 6598 B / esbuild 6538 B; ceil(larger * 1.10) = 7258 B, preserving measured + 10%. ImmutableArray is always in this bundle, read `.keys` or not: a bundler keeps every member of a class, so the `keys` / `values` getters retain it."
+    },
+    {
+      "name": "ReadOnlyDictionary alone (with the key view)",
+      "entry": "entries/read-only-dictionary-only.js",
+      "maxGzip": 3699,
+      "mustNotContain": [
+        "Queue empty.",
+        "Stack empty."
+      ],
+      "$comment": "001 FR-125 (#416), round 2: bun 3362 B / esbuild 3296 B; ceil(larger * 1.10) = 3699 B, preserving measured + 10%. Empty uses noEntries rather than importing Dictionary."
+    },
+    {
       "name": "List + Dictionary + HashSet together",
       "entry": "entries/list-dictionary-hash-set.js",
       "maxGzip": 7112,
@@ -301,6 +321,7 @@
     "system/collections/dictionary-helpers",
     "system/collections/dictionary-views",
     "system/collections/dictionary",
+    "system/collections/frozen-dictionary",
     "system/collections/hash-core",
     "system/collections/hash-set",
     "system/collections/helpers",
@@ -320,6 +341,7 @@
     "system/collections/interfaces",
     "system/collections/list",
     "system/collections/queue",
+    "system/collections/read-only-dictionary",
     "system/collections/read-only-list",
     "system/collections/red-black-tree",
     "system/collections/set-algebra",
