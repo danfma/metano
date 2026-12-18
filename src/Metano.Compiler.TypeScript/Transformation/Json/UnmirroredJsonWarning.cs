@@ -1,4 +1,5 @@
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Frontend.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -27,16 +28,20 @@ internal static class UnmirroredJsonWarning
     public static string TypeName(ITypeSymbol type) =>
         type.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
 
-    /// <summary>Where <paramref name="attribute"/> is applied, if in source.</summary>
-    public static Location? At(AttributeData attribute) =>
-        attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation();
+    /// <summary>Where <paramref name="attribute"/> is applied to <paramref name="owner"/>, if in source.</summary>
+    public static Location? At(ISymbol owner, AttributeData attribute) =>
+        attribute.ApplicationSyntaxOn(owner)?.GetLocation();
 
     /// <summary>
     /// The named argument <paramref name="name"/> of <paramref name="attribute"/>
     /// in source (<c>DefaultIgnoreCondition = …</c>), else the attribute.
     /// </summary>
-    public static Location? At(AttributeData attribute, string name) =>
-        attribute.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syntax
+    public static Location? At(
+        INamedTypeSymbol contextType,
+        AttributeData attribute,
+        string name
+    ) =>
+        attribute.ApplicationSyntaxOn(contextType) is AttributeSyntax syntax
             ? syntax
                 .ArgumentList?.Arguments.FirstOrDefault(argument =>
                     argument.NameEquals?.Name.Identifier.ValueText == name

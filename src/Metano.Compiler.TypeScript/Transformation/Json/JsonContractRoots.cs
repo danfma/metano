@@ -1,4 +1,5 @@
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Frontend.Roslyn;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Transformation.Json;
@@ -58,7 +59,7 @@ internal sealed class JsonContractRoots(
         contextType
             .GetAttributes()
             .Where(IsJsonSerializable)
-            .Select(ToCandidate)
+            .Select(attribute => ToCandidate(contextType, attribute))
             .OfType<JsonContractRoot>();
 
     private static bool IsJsonSerializable(AttributeData attribute) =>
@@ -66,7 +67,10 @@ internal sealed class JsonContractRoots(
 
     private static bool IsObjectRoot(JsonContractRoot root) => root.Kind == JsonPropertyKind.Ref;
 
-    private static JsonContractRoot? ToCandidate(AttributeData attribute)
+    private static JsonContractRoot? ToCandidate(
+        INamedTypeSymbol contextType,
+        AttributeData attribute
+    )
     {
         if (attribute.ConstructorArguments is not [{ Value: ITypeSymbol type }, ..])
             return null;
@@ -76,7 +80,7 @@ internal sealed class JsonContractRoots(
             .Select(argument => argument.Value.Value as string)
             .FirstOrDefault(name => !string.IsNullOrEmpty(name));
 
-        var location = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation();
+        var location = attribute.ApplicationSyntaxOn(contextType)?.GetLocation();
 
         return new JsonContractRoot(type, typeInfoPropertyName, location);
     }
