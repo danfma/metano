@@ -176,6 +176,8 @@ public class ParamsNormalFormTests
             """
         );
 
+        await Assert.That(output).Contains("new Card(\"t\", null, null, Caller.p(), Caller.p())");
+        await Assert.That(output).Contains("card.count(\"x\", 1, Caller.p(), Caller.p())");
         await Assert.That(output).DoesNotContain("...");
     }
 
@@ -187,6 +189,7 @@ public class ParamsNormalFormTests
             "public Card Make() => new Card(\"t\", onClose: () => { }, content: null!);"
         );
 
+        await Assert.That(output).Contains("return new Card(\"t\", null, () => {");
         await Assert.That(output).DoesNotContain("...null");
         await Assert.That(output).DoesNotContain("null)");
     }

@@ -23,11 +23,21 @@ namespace Metano.Compiler.Extraction;
 /// </summary>
 internal static class ReferenceNullability
 {
+    private const string CodeAnalysisNamespace = "System.Diagnostics.CodeAnalysis";
+
+    private static readonly ImmutableHashSet<ISymbol> EmptyJudging =
+        ImmutableHashSet.Create<ISymbol>(SymbolEqualityComparer.Default);
+
     /// <summary>Whether a value written to a <c>var</c> local is never <c>null</c>.</summary>
     private delegate bool NeverNullJudge(SemanticModel model, ExpressionSyntax value);
 
     public static bool MayBeNull(SemanticModel model, ExpressionSyntax expression)
     {
+        // A user-defined conversion replaces the value with its operator's result,
+        // whatever the operand is (a struct included).
+        if (UserDefinedConversionOf(model, expression) is { } conversion)
+            return MayBeNullAsReturnOf(conversion);
+
         // Never null by construction, whatever the type says (a collection
         // expression has no natural type to read below).
         if (IsNeverNull(model, expression))
@@ -71,7 +81,7 @@ internal static class ReferenceNullability
     public static bool MayBeNullThroughVarLocalAssignments(
         SemanticModel model,
         ExpressionSyntax expression
-    ) => MayBeNullThroughVarLocalAssignments(model, expression, []);
+    ) => MayBeNullThroughVarLocalAssignments(model, expression, EmptyJudging);
 
     private static bool MayBeNullThroughVarLocalAssignments(
         SemanticModel model,
@@ -90,28 +100,37 @@ internal static class ReferenceNullability
 
         var judgingLocal = judging.Add(local);
 
-        return !IsNeverNullVarLocal(model, expression, (valueModel, value) =>
-            !MayBeNullThroughVarLocalAssignments(valueModel, value, judgingLocal)
-        );
+        bool IsNeverNullValue(SemanticModel valueModel, ExpressionSyntax value) =>
+            !MayBeNullThroughVarLocalAssignments(valueModel, value, judgingLocal);
+
+        return !IsNeverNullVarLocal(model, expression, IsNeverNullValue);
     }
 
     /// <summary>
-    /// Whether the body of <paramref name="variable"/>'s declaring member writes
+    /// Whether the body of <paramref name="parameter"/>'s declaring member writes
     /// it (<see cref="IsWrite"/>), closures included. A member whose body has no
     /// operation to inspect (a primary constructor, whose parameter every part of a
     /// partial type may write) or lies in another syntax tree than
     /// <paramref name="model"/>'s counts as writing it.
     /// </summary>
-    public static bool IsWrittenInItsMember(SemanticModel model, IParameterSymbol variable) =>
-        variable.ContainingSymbol.DeclaringSyntaxReferences is not [var member]
-        || member.SyntaxTree != model.SyntaxTree
-        || model.GetOperation(member.GetSyntax()) is not { } body
-        || body.DescendantsAndSelf()
+    public static bool IsWrittenInItsMember(SemanticModel model, IParameterSymbol parameter)
+    {
+        if (parameter.ContainingSymbol.DeclaringSyntaxReferences is not [var member])
+            return true;
+
+        if (member.SyntaxTree != model.SyntaxTree)
+            return true;
+
+        if (model.GetOperation(member.GetSyntax()) is not { } body)
+            return true;
+
+        return body.DescendantsAndSelf()
             .OfType<IParameterReferenceOperation>()
-            .Any(reference =>
-                SymbolEqualityComparer.Default.Equals(reference.Parameter, variable)
-                && IsWrite(reference)
-            );
+            .Where(reference =>
+                SymbolEqualityComparer.Default.Equals(reference.Parameter, parameter)
+            )
+            .Any(IsWrite);
+    }
 
     /// <summary>
     /// Whether <paramref name="target"/> is a <c>var</c> local whose initializer and
@@ -132,14 +151,18 @@ internal static class ReferenceNullability
 
         // A top-level statement has no operation to scan, and the other statements
         // may write the local, so the local is not judged there.
-        return member is not null and not GlobalStatementSyntax
-            && model.GetOperation(member) is { } body
-            && body.DescendantsAndSelf()
-                .OfType<ILocalReferenceOperation>()
-                .Where(reference => SymbolEqualityComparer.Default.Equals(reference.Local, local))
-                .All(reference =>
-                    !IsWrite(reference) || IsNeverNullWrite(model, reference, isNeverNull)
-                );
+        if (member is null or GlobalStatementSyntax)
+            return false;
+
+        if (model.GetOperation(member) is not { } body)
+            return false;
+
+        return body.DescendantsAndSelf()
+            .OfType<ILocalReferenceOperation>()
+            .Where(reference => SymbolEqualityComparer.Default.Equals(reference.Local, local))
+            .All(reference =>
+                !IsWrite(reference) || IsNeverNullWrite(model, reference, isNeverNull)
+            );
     }
 
     /// <summary>
@@ -169,13 +192,13 @@ internal static class ReferenceNullability
         node is MemberDeclarationSyntax or AccessorDeclarationSyntax;
 
     /// <summary>
-    /// Whether the reference is written: the target of any assignment (simple, compound,
-    /// coalescing, an element of a deconstruction), an <c>out</c> / <c>ref</c> argument
-    /// or an increment. Every other use reads the variable.
+    /// Whether a reference to a local or parameter writes it: the target of any
+    /// assignment (simple, compound, coalescing, an element of a deconstruction), an
+    /// <c>out</c> / <c>ref</c> argument or an increment. Every other use reads it.
     /// </summary>
     private static bool IsWrite(IOperation reference)
     {
-        IOperation current = reference;
+        var current = reference;
 
         while (current.Parent is ITupleOperation tuple)
             current = tuple;
@@ -208,7 +231,8 @@ internal static class ReferenceNullability
             ICompoundAssignmentOperation
             {
                 OperatorKind: BinaryOperatorKind.Add,
-                OperatorMethod: null
+                OperatorMethod: null,
+                Type.SpecialType: SpecialType.System_String
             } compound => compound.Target == reference,
             _ => false,
         };
@@ -267,6 +291,9 @@ internal static class ReferenceNullability
         ExpressionSyntax expression
     )
     {
+        if (UserDefinedConversionOf(model, expression) is { } conversion)
+            return AnnotationOf(conversion.ReturnType, conversion.GetReturnTypeAttributes());
+
         if (model.GetConstantValue(expression) is { HasValue: true } constant)
             return constant.Value is null
                 ? NullableAnnotation.Annotated
@@ -332,12 +359,17 @@ internal static class ReferenceNullability
         CastExpressionSyntax cast
     ) =>
         model.GetOperation(cast) is IConversionOperation { OperatorMethod: { } conversion }
-            ? conversion.ReturnType.NullableAnnotation
+            ? AnnotationOf(conversion.ReturnType, conversion.GetReturnTypeAttributes())
             : DeclaredAnnotation(model, cast.Expression);
 
     private static NullableAnnotation Either(NullableAnnotation first, NullableAnnotation second) =>
         first == NullableAnnotation.NotAnnotated ? second : first;
 
+    /// <summary>
+    /// The declared annotation of the symbol <paramref name="expression"/> reads. A
+    /// <c>[MaybeNull]</c> field or property and a <c>[return: MaybeNull]</c> method
+    /// may yield <c>null</c> whatever their type says.
+    /// </summary>
     private static NullableAnnotation AnnotationOfSymbol(
         SemanticModel model,
         ExpressionSyntax expression
@@ -346,9 +378,39 @@ internal static class ReferenceNullability
         {
             ILocalSymbol local => local.Type.NullableAnnotation,
             IParameterSymbol parameter => parameter.Type.NullableAnnotation,
-            IFieldSymbol field => field.Type.NullableAnnotation,
-            IPropertySymbol property => property.Type.NullableAnnotation,
-            IMethodSymbol method => method.ReturnType.NullableAnnotation,
+            IFieldSymbol field => AnnotationOf(field.Type, field.GetAttributes()),
+            IPropertySymbol property => AnnotationOf(property.Type, property.GetAttributes()),
+            IMethodSymbol method => AnnotationOf(
+                method.ReturnType,
+                method.GetReturnTypeAttributes()
+            ),
             _ => model.GetTypeInfo(expression).Nullability.Annotation,
         };
+
+    private static NullableAnnotation AnnotationOf(
+        ITypeSymbol type,
+        ImmutableArray<AttributeData> attributes
+    ) => HasMaybeNull(attributes) ? NullableAnnotation.Annotated : type.NullableAnnotation;
+
+    private static bool MayBeNullAsReturnOf(IMethodSymbol method) =>
+        HasMaybeNull(method.GetReturnTypeAttributes()) || MayBeNull(method.ReturnType);
+
+    private static bool HasMaybeNull(ImmutableArray<AttributeData> attributes) =>
+        attributes.Any(attribute =>
+            attribute.AttributeClass is { Name: "MaybeNullAttribute" } attributeClass
+            && attributeClass.ContainingNamespace.ToDisplayString() == CodeAnalysisNamespace
+        );
+
+    /// <summary>
+    /// The operator of the user-defined conversion C# applies to
+    /// <paramref name="expression"/> where it stands (an implicit one into an
+    /// argument, an assignment, a branch); <c>null</c> for any other conversion.
+    /// </summary>
+    private static IMethodSymbol? UserDefinedConversionOf(
+        SemanticModel model,
+        ExpressionSyntax expression
+    ) =>
+        model.GetConversion(expression) is { IsUserDefined: true, MethodSymbol: { } conversion }
+            ? conversion
+            : null;
 }
