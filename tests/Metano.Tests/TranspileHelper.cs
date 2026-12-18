@@ -189,7 +189,7 @@ public static class TranspileHelper
         return (ir, new TypeTransformer(ir, compilation));
     }
 
-    private static (
+    internal static (
         Dictionary<string, string> Files,
         IReadOnlyList<Metano.Compiler.Diagnostics.MetanoDiagnostic> Diagnostics
     ) TranspileCore(

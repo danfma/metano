@@ -789,6 +789,7 @@ internal sealed class UnemittedTypeBackstop(
 
     public bool TryReport(
         INamedTypeSymbol currentType,
+        IReadOnlyList<INamedTypeSymbol> fileTypes,
         string outputFileKey,
         string typeName,
         [NotNullWhen(true)] out MetanoDiagnostic? diagnostic
@@ -798,7 +799,7 @@ internal sealed class UnemittedTypeBackstop(
 
         if (
             !_unemittedTypes.TryGetValue(rootName, out var unemitted)
-            || IsReportedByFrontend(currentType, unemitted.Message)
+            || IsReportedByFrontend(fileTypes, unemitted.Message)
             || !_reported.TryAdd((outputFileKey, unemitted.TsName), 0)
         )
         {
@@ -815,17 +816,21 @@ internal sealed class UnemittedTypeBackstop(
         return true;
     }
 
-    private bool IsReportedByFrontend(INamedTypeSymbol currentType, string message)
+    /// <summary>
+    /// An <c>[EmitInFile]</c> module merges types from several source files, and the
+    /// frontend reports at whichever file spells the reference, so every type of the
+    /// module is checked.
+    /// </summary>
+    private bool IsReportedByFrontend(IReadOnlyList<INamedTypeSymbol> fileTypes, string message) =>
+        fileTypes.Any(type => IsReportedInFilesOf(type, message));
+
+    private bool IsReportedInFilesOf(INamedTypeSymbol type, string message)
     {
-        if (currentType.DeclaringSyntaxReferences.IsDefaultOrEmpty)
+        if (type.DeclaringSyntaxReferences.IsDefaultOrEmpty)
             return _frontendMessages.Contains(message);
 
-        foreach (var reference in currentType.DeclaringSyntaxReferences)
-        {
-            if (_frontendByFile.Contains((reference.SyntaxTree.FilePath ?? string.Empty, message)))
-                return true;
-        }
-
-        return false;
+        return type.DeclaringSyntaxReferences.Any(reference =>
+            _frontendByFile.Contains((reference.SyntaxTree.FilePath ?? string.Empty, message))
+        );
     }
 }

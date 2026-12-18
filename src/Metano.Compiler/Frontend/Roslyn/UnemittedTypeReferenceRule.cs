@@ -1406,6 +1406,21 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                     yield break;
                 }
 
+                var concatOp = semantic.GetOperation(invocation) as IInvocationOperation;
+
+                // Expanded `params` (4+ arguments): the parameter's element type
+                // (`object`) hides each argument's, so walk the source arguments.
+                if (concatOp is { Arguments: [{ ArgumentKind: not ArgumentKind.Explicit }] })
+                {
+                    foreach (var arg in invocation.ArgumentList.Arguments)
+                    {
+                        if (semantic.GetTypeInfo(arg.Expression).Type is { } argType)
+                            yield return argType;
+                    }
+
+                    yield break;
+                }
+
                 if (CollectionElementTypeOf(only.Type) is { } onlyElem)
                 {
                     yield return onlyElem;
@@ -1413,10 +1428,8 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 }
 
                 if (
-                    semantic.GetOperation(invocation) is IInvocationOperation concatOp
-                    && concatOp.Arguments.Length == 1
-                    && CollectionElementTypeOf(UnconvertedTypeOf(concatOp.Arguments[0].Value))
-                        is { } exprElem
+                    concatOp is { Arguments: [var singleArg] }
+                    && CollectionElementTypeOf(UnconvertedTypeOf(singleArg.Value)) is { } exprElem
                 )
                     yield return exprElem;
 

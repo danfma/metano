@@ -2,6 +2,8 @@ using Metano.Annotations;
 using Metano.Compiler;
 using Metano.Compiler.Diagnostics;
 using Metano.Tests.Support;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Metano.Tests;
 
@@ -105,6 +107,8 @@ public class UnemittedTypeReferenceRuleTests
             internal (Secret First, int Count) InternalTuple() => (new(), 1);
 
             internal SecretEnum InternalEnum() => SecretEnum.One;
+
+            internal SecretNoZeroEnum InternalNoZeroEnum() => SecretNoZeroEnum.One;
 
             internal SecretStruct GetStruct() => default;
 
@@ -1477,4 +1481,165 @@ public class UnemittedTypeReferenceRuleTests
 
         await Assert.That(ignoredCount).IsGreaterThanOrEqualTo(3);
     }
+
+    /// <summary>
+    /// The frontend reports at the file that spells the reference, which need not be
+    /// the file of the <c>[EmitInFile]</c> module's first type.
+    /// </summary>
+    [Test]
+    public async Task EmitInFileModule_ReferencingFromALaterFile_ReportsMS0002Once()
+    {
+        var library = TranspileHelper.CompileLibrary(FriendLibrary);
+        var clean = ParseFile(
+            "A.cs",
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            [EmitInFile("shared")]
+            public static class ClientA
+            {
+                public static int Run() => 1;
+            }
+            """
+        );
+        var referencing = ParseFile(
+            "B.cs",
+            """
+            using Metano.Annotations;
+
+            namespace App;
+
+            [EmitInFile("shared")]
+            public static class ClientB
+            {
+                public static int Run() => new MyLib.Secret().V;
+            }
+            """
+        );
+        var consumer = CSharpCompilation.Create(
+            "TestConsumer",
+            [clean, referencing],
+            TranspileHelper.BaseReferences.Append(library.ToMetadataReference()),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var (_, diagnostics) = TranspileHelper.TranspileCore(consumer);
+
+        var reportedFiles = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .Select(diagnostic => diagnostic.Location?.SourceTree?.FilePath ?? string.Empty)
+            .ToList();
+
+        await Assert.That(reportedFiles).IsEquivalentTo(["B.cs"]);
+    }
+
+    /// <summary>
+    /// Four or more arguments bind the expanded <c>params</c> overload of
+    /// <c>string.Concat</c>. With boxing disabled the enum is passed raw, so only the
+    /// walk over the arguments can report it.
+    /// </summary>
+    [Test]
+    [Arguments("", "api.InternalEnum()", "SecretEnum")]
+    [Arguments("", "api.InternalNoZeroEnum()", "SecretNoZeroEnum")]
+    [Arguments("[assembly: DisableBoxing]", "api.InternalEnum()", "SecretEnum")]
+    [Arguments("[assembly: DisableBoxing]", "api.InternalNoZeroEnum()", "SecretNoZeroEnum")]
+    public async Task ExpandedParamsStringConcat_OfUnemittedEnum_ReportsMS0002(
+        string assemblyAttribute,
+        string argument,
+        string expectedType
+    )
+    {
+        var consumer = $$"""
+            [assembly: TranspileAssembly]
+            {{assemblyAttribute}}
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    var api = new MyLib.Api();
+                    return string.Concat("a", {{argument}}, "b", 1).Length;
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var reports = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .Select(diagnostic => diagnostic.Message)
+            .ToList();
+
+        await Assert.That(reports.Count).IsEqualTo(1);
+        await Assert.That(reports[0]).Contains($"'{expectedType}'");
+    }
+
+    [Test]
+    public async Task ExpandedParamsStringConcat_OfEmittedInternalEnum_TypeChecks()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            internal enum Tone
+            {
+                Low = 1,
+            }
+
+            public static class Client
+            {
+                public static string Run() => string.Concat("a", Tone.Low, "b", 1);
+            }
+            """
+        );
+
+        var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    /// <summary>
+    /// Boxing another package's internal enum used to stop the transpiler: the bridge
+    /// took the library's source symbol for a described type that reachability never
+    /// reaches.
+    /// </summary>
+    [Test]
+    public async Task BoxingAnotherPackagesInternalEnum_OnTypeScript_KeepsTheRawValue()
+    {
+        var consumer = """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static bool Run()
+                {
+                    object value = new MyLib.Api().InternalEnum();
+                    return value != null;
+                }
+            }
+            """;
+
+        var files = TranspileHelper.TranspileWithLibrary(FriendLibrary, consumer);
+
+        await Assert.That(files["app/client.ts"]).Contains("const value = new Api().internalEnum();");
+    }
+
+    private static SyntaxTree ParseFile(string path, string source) =>
+        CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview), path);
 }

@@ -237,6 +237,11 @@ internal sealed partial class RuntimeTypeReachability
             return;
         }
 
+        // Another package's internal enum has no descriptor to import, but its source
+        // symbol can pass for transpilable in a bridge, which then has to leave it raw.
+        if (!IsPublic(boxed))
+            _undescribable.Add(KeyOf(boxed));
+
         ReportUnboxedConversion(question, $"'{boxed.ToDisplayString()}' has no runtime descriptor");
     }
 
