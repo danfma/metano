@@ -96,7 +96,8 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     return dictionary;
   }
 
-  static get $runtimeType(): CollectionType<ConcurrentDictionary<unknown, unknown>> {
+  /** The open descriptor, typed as the collection descriptor this class's closers take. */
+  private static get openDescriptor(): CollectionType<ConcurrentDictionary<unknown, unknown>> {
     ConcurrentDictionary$rt ??= {
       kind: "collection",
       collection: "ConcurrentDictionary",
@@ -114,10 +115,14 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
       ],
       test: (value: unknown): value is ConcurrentDictionary<unknown, unknown> =>
         value instanceof ConcurrentDictionary,
-      closeFor: (instance) => closeCollectionFor(ConcurrentDictionary.$runtimeType, instance),
+      closeFor: (instance) => closeCollectionFor(ConcurrentDictionary.openDescriptor, instance),
     };
 
     return ConcurrentDictionary$rt;
+  }
+
+  static get $runtimeType(): RuntimeType<ConcurrentDictionary<unknown, unknown>> {
+    return ConcurrentDictionary.openDescriptor;
   }
 
   get count(): number {

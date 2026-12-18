@@ -78,6 +78,64 @@ public class StrictDictionaryEmissionTests
         await AssertTypeChecks(source);
     }
 
+    [Test]
+    public async Task ASubclassOfARuntimeCollection_TypeChecks() =>
+        await AssertTypeChecks(
+            """
+            using System;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+
+            [Transpile]
+            public sealed class Scores : ReadOnlyDictionary<string, int>
+            {
+                public Scores(IDictionary<string, int> source) : base(source) { }
+
+                public int Total => Dictionary.Count;
+            }
+
+            [Transpile]
+            public class Names : Dictionary<string, int> { }
+
+            [Transpile]
+            public class Tags : HashSet<string> { }
+
+            [Transpile]
+            public class Jobs : Queue<int> { }
+
+            [Transpile]
+            public class Trail : Stack<int> { }
+
+            [Transpile]
+            public class Frozen : ReadOnlyCollection<int>
+            {
+                public Frozen(IList<int> list) : base(list) { }
+            }
+
+            [Transpile]
+            public class Ordered : SortedSet<int> { }
+
+            [Transpile]
+            public class Ledger : SortedDictionary<string, int> { }
+
+            [Transpile]
+            public class Ranking : SortedList<string, int> { }
+
+            [Transpile]
+            public class Shared : System.Collections.Concurrent.ConcurrentDictionary<string, int> { }
+
+            [Transpile]
+            public static class Probe
+            {
+                public static Type[] Described() =>
+                [
+                    typeof(Scores), typeof(Names), typeof(Tags), typeof(Jobs),
+                    typeof(Trail), typeof(Frozen), typeof(Ordered), typeof(Ledger), typeof(Ranking), typeof(Shared),
+                ];
+            }
+            """
+        );
+
     private static async Task AssertTypeChecks(string source)
     {
         var (exitCode, errors) = await Support.StrictTypeCheck.Run(

@@ -91,7 +91,8 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
     return new SortedSet(items, comparer, typeArguments);
   }
 
-  static get $runtimeType(): CollectionType<SortedSet<unknown>> {
+  /** The open descriptor, typed as the collection descriptor this class's closers take. */
+  private static get openDescriptor(): CollectionType<SortedSet<unknown>> {
     return (SortedSet$rt ??= {
       kind: "collection",
       collection: "SortedSet",
@@ -108,8 +109,14 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
         { collection: "IReadOnlyCollection", arguments: [0] },
       ],
       test: (value: unknown): value is SortedSet<unknown> => value instanceof SortedSet,
-      closeFor: (instance) => closeCollectionFor(SortedSet.$runtimeType, instance),
+      closeFor: (instance) => closeCollectionFor(SortedSet.openDescriptor, instance),
     });
+  }
+
+  // `unknown`, not `SortedSet<unknown>`: the comparer makes the class invariant, so a
+  // generated subclass's `ClassType` would not extend a descriptor of the class itself.
+  static get $runtimeType(): RuntimeType {
+    return SortedSet.openDescriptor;
   }
 
   get count(): number {
