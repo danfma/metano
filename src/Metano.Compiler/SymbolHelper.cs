@@ -422,6 +422,13 @@ public static partial class SymbolHelper
 
     public static bool HasEmit(this ISymbol symbol) => HasAttribute(symbol, "Emit");
 
+    public static string? GetEmitTemplate(this ISymbol symbol) =>
+        symbol
+            .GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.Name is "EmitAttribute" or "Emit")
+            ?.ConstructorArguments.FirstOrDefault()
+            .Value as string;
+
     public static bool HasName(this ISymbol symbol) => HasAttribute(symbol, "Name");
 
     public static bool HasGenerateGuard(this ISymbol symbol) =>

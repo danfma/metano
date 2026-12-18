@@ -12,6 +12,14 @@ internal interface ITranspiledReferenceRule
     /// <summary>A named type referenced at <paramref name="location"/>.</summary>
     void CheckType(INamedTypeSymbol type, Location location);
 
+    /// <summary>
+    /// An inferred type referenced by an unspelled syntax position (such as an
+    /// implicitly typed lambda parameter, collection expression, implicitly typed
+    /// array, <c>default</c> literal, or inferred generic call), which rules that
+    /// police emitted output still inspect.
+    /// </summary>
+    void CheckInferredType(INamedTypeSymbol type, Location location) { }
+
     /// <summary>A method, property, field or event referenced at <paramref name="location"/>.</summary>
     void CheckMember(ISymbol member, Location location);
 }

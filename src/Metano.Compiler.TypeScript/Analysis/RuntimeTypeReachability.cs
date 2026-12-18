@@ -48,6 +48,7 @@ internal sealed partial class RuntimeTypeReachability
     private readonly Action<MetanoDiagnostic> _report;
     private readonly IReadOnlyList<DescribableType> _types;
     private readonly Dictionary<SupertypeKey, DescribableType> _typesByKey;
+    private readonly HashSet<SupertypeKey> _emittedKeys;
     private readonly IReadOnlyList<INamedTypeSymbol> _plainObjects;
     private readonly List<SupertypeKey> _reachedOrder = [];
     private readonly HashSet<SupertypeKey> _reached = [];
@@ -80,6 +81,7 @@ internal sealed partial class RuntimeTypeReachability
             .GroupBy(type => type.Key)
             .ToDictionary(group => group.Key, group => group.First());
 
+        _emittedKeys = [.. emittedTypes.Select(KeyOf)];
         _plainObjects = [.. emittedTypes.Where(SymbolHelper.HasPlainObject)];
         _boxingEnabled = !compilation.Assembly.HasAttribute(nameof(DisableBoxingAttribute));
 
@@ -112,6 +114,7 @@ internal sealed partial class RuntimeTypeReachability
             ir.ReifiedTypeAnalysis
         );
 
+        analysis.MarkUnimportableDescriptors();
         analysis.ReachRoots(ir);
         analysis.ReachJsonRoots(json?.ConstructedClasses ?? []);
         analysis.ReachCollectionConstructions(ir, json?.CollectionTypes ?? []);
@@ -120,6 +123,45 @@ internal sealed partial class RuntimeTypeReachability
 
         return analysis.ToResult(ir);
     }
+
+    /// <summary>
+    /// The non-public types of the assemblies that show this compilation their
+    /// internals have no descriptor it can import, yet their source symbols can
+    /// classify them as transpilable. Recording them as undescribable makes every
+    /// bridge leave them alone, whether or not a runtime question names them.
+    /// </summary>
+    private void MarkUnimportableDescriptors()
+    {
+        var friendAssemblies = _compilation.SourceModule.ReferencedAssemblySymbols.Where(assembly =>
+            assembly.GivesAccessTo(_compilation.Assembly)
+        );
+
+        foreach (var assembly in friendAssemblies)
+            MarkUnimportableDescriptorsIn(assembly.GlobalNamespace);
+    }
+
+    private void MarkUnimportableDescriptorsIn(INamespaceOrTypeSymbol container)
+    {
+        if (
+            container is INamedTypeSymbol type
+            && !IsPublic(type)
+            && !HasRuntimeDescriptor(type)
+            && IsOnlyTypeOfItsKey(type)
+        )
+            _undescribable.Add(KeyOf(type));
+
+        foreach (var nested in container.GetMembers().OfType<INamespaceOrTypeSymbol>())
+            MarkUnimportableDescriptorsIn(nested);
+    }
+
+    /// <summary>
+    /// A <see cref="SupertypeKey"/> names no assembly, so marking one that a type of
+    /// this compilation or of another assembly also answers to would take that type's
+    /// descriptor away.
+    /// </summary>
+    private bool IsOnlyTypeOfItsKey(INamedTypeSymbol type) =>
+        !_emittedKeys.Contains(KeyOf(type))
+        && _compilation.GetTypesByMetadataName(IrTypeKeys.Of(type).MetadataName).Length == 1;
 
     private void ReachRoots(IrCompilation ir)
     {

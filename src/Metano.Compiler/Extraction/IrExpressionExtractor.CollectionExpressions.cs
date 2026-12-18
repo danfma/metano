@@ -223,19 +223,9 @@ public sealed partial class IrExpressionExtractor
         && IrTypeRefMapper.Map(named, _originResolver, _target) is IrCollectionTypeRef collection
             ? collection with
             {
-                Kind = BuiltImmutableKind(collection.Kind),
+                Kind = IrCollectionKinds.BuiltImmutableKind(collection.Kind),
             }
             : null;
-
-    /// <summary>The immutable class a collection expression builds for an <c>IImmutable*</c> target; any other kind is its own.</summary>
-    private static IrCollectionKind BuiltImmutableKind(IrCollectionKind kind) =>
-        kind switch
-        {
-            IrCollectionKind.IImmutableList => IrCollectionKind.ImmutableList,
-            IrCollectionKind.IImmutableSet => IrCollectionKind.ImmutableHashSet,
-            IrCollectionKind.IImmutableDictionary => IrCollectionKind.ImmutableDictionary,
-            _ => kind,
-        };
 
     /// <summary>
     /// What C# builds for a list-shaped target: a <c>List&lt;T&gt;</c> for

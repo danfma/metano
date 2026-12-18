@@ -5668,9 +5668,8 @@ public sealed partial class IrExpressionExtractor
                 IsObjectArgsCtor: true
             )
             {
-                HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(
-                    ctor
-                ),
+                HasUnreferencedConstructorTypeParameter =
+                    Analysis.ReifiedSymbols.HasUnreferencedConstructorTypeParameter(ctor),
             };
 
             // The TypeScript `create` factory of an [ObjectArgs] constructor does
@@ -5710,9 +5709,8 @@ public sealed partial class IrExpressionExtractor
                     )
                     : null,
                 ExpandedParamsIndex = overload is null ? ExpandedParamsIndexOf(ctor, args) : null,
-                HasUnreferencedConstructorTypeParameter = HasUnreferencedConstructorTypeParameter(
-                    ctor
-                ),
+                HasUnreferencedConstructorTypeParameter =
+                    Analysis.ReifiedSymbols.HasUnreferencedConstructorTypeParameter(ctor),
             },
             typeSymbol,
             ctor,
