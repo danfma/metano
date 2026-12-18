@@ -387,7 +387,7 @@ using Metano.Annotations;
 )]
 
 // ─── ToDouble from the numbers that are `number` or `Decimal` (#686) ─────────────────
-// `ToDouble(string)` parses as `double.Parse` (null converts to 0); `bool` is 0 or 1.
+// `bool` is 0 or 1.
 [assembly: MapMethod(
     typeof(Convert),
     nameof(Convert.ToDouble),
@@ -448,10 +448,122 @@ using Metano.Annotations;
     JsTemplate = "$0.toNumber()",
     WhenParameterTypes = [typeof(decimal)]
 )]
+
+// ─── From a string (#686) ────────────────────────────────────────────────────────────
+// Each parses as the target type's `Parse` does, with its exceptions, except that `null`
+// converts to `0` (`false` for `ToBoolean`). The integer and `bool` overloads drop the
+// `IFormatProvider` argument without evaluating it. The `float` and `double` overloads with a
+// provider stay unmapped (MS0001), as `double.Parse(s, provider)` does: the culture changes
+// how a fraction reads, and the runtime parses in the invariant one.
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToSByte),
+    JsTemplate = "convertStringToSByte($0)",
+    RuntimeImports = "convertStringToSByte",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToSByte),
+    JsTemplate = "convertStringToSByte($0)",
+    RuntimeImports = "convertStringToSByte",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToByte),
+    JsTemplate = "convertStringToByte($0)",
+    RuntimeImports = "convertStringToByte",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToByte),
+    JsTemplate = "convertStringToByte($0)",
+    RuntimeImports = "convertStringToByte",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToInt16),
+    JsTemplate = "convertStringToInt16($0)",
+    RuntimeImports = "convertStringToInt16",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToInt16),
+    JsTemplate = "convertStringToInt16($0)",
+    RuntimeImports = "convertStringToInt16",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToUInt16),
+    JsTemplate = "convertStringToUInt16($0)",
+    RuntimeImports = "convertStringToUInt16",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToUInt16),
+    JsTemplate = "convertStringToUInt16($0)",
+    RuntimeImports = "convertStringToUInt16",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToInt32),
+    JsTemplate = "convertStringToInt32($0)",
+    RuntimeImports = "convertStringToInt32",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToInt32),
+    JsTemplate = "convertStringToInt32($0)",
+    RuntimeImports = "convertStringToInt32",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToUInt32),
+    JsTemplate = "convertStringToUInt32($0)",
+    RuntimeImports = "convertStringToUInt32",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToUInt32),
+    JsTemplate = "convertStringToUInt32($0)",
+    RuntimeImports = "convertStringToUInt32",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToSingle),
+    JsTemplate = "convertStringToSingle($0)",
+    RuntimeImports = "convertStringToSingle",
+    WhenParameterTypes = [typeof(string)]
+)]
 [assembly: MapMethod(
     typeof(Convert),
     nameof(Convert.ToDouble),
     JsTemplate = "convertStringToDouble($0)",
     RuntimeImports = "convertStringToDouble",
     WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToBoolean),
+    JsTemplate = "convertStringToBoolean($0)",
+    RuntimeImports = "convertStringToBoolean",
+    WhenParameterTypes = [typeof(string)]
+)]
+[assembly: MapMethod(
+    typeof(Convert),
+    nameof(Convert.ToBoolean),
+    JsTemplate = "convertStringToBoolean($0)",
+    RuntimeImports = "convertStringToBoolean",
+    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
 )]

@@ -16,6 +16,12 @@
 
 using Metano.Annotations;
 
+// The constants (#686): without an entry the name is emitted camel-cased (`Math.pI`).
+// JavaScript has no `Math.TAU`.
+[assembly: MapProperty(typeof(Math), nameof(Math.PI), JsTemplate = "Math.PI")]
+[assembly: MapProperty(typeof(Math), nameof(Math.E), JsTemplate = "Math.E")]
+[assembly: MapProperty(typeof(Math), nameof(Math.Tau), JsTemplate = "(2 * Math.PI)")]
+
 [assembly: MapMethod(
     typeof(Math),
     nameof(Math.Round),
