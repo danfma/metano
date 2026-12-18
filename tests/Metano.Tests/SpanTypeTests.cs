@@ -327,8 +327,17 @@ public class SpanTypeTests
             [Transpile]
             public static class Calls
             {
-                public static object Run() =>
-                    (new Bag("a", 1, 2), new Bag("b"), Opts.Make("t", 1, 2), Opts.Make("u"));
+                public static Bag Full() => new Bag("a", 1, 2);
+
+                public static Bag Bare() => new Bag("b");
+
+                public static int Elements() => Opts.Make("t", 1, 2);
+
+                public static int Omitted() => Opts.Make("u");
+
+                public static int Named() => Opts.Make(tag: "u");
+
+                public static int Null() => Opts.Make("u", null);
             }
             """
         );
@@ -336,11 +345,55 @@ public class SpanTypeTests
         var output = files["calls.ts"];
 
         await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
-        await Assert.That(output).Contains("tag: \"a\",");
-        await Assert.That(output).Contains("xs: [1, 2],");
-        await Assert.That(output).Contains("{ tag: \"b\", xs: [] }");
-        await Assert.That(output).Contains("Opts.make({ tag: \"u\", xs: [] })");
-        await Assert.That(output).DoesNotContain("[[1, 2]]");
+        await Assert
+            .That(output)
+            .Contains(
+                """
+                  static full(): Bag {
+                    return {
+                      tag: "a",
+                      xs: [1, 2],
+                    };
+                  }
+                """
+            );
+
+        await Assert
+            .That(output)
+            .Contains(
+                """
+                  static elements(): number {
+                    return Opts.make({
+                      tag: "t",
+                      xs: [1, 2],
+                    });
+                  }
+                """
+            );
+
+        await Assert.That(output).Contains("return { tag: \"b\", xs: [] };");
+
+        await Assert
+            .That(output)
+            .Contains(
+                """
+                  static named(): number {
+                    return Opts.make({ tag: "u", xs: [] });
+                  }
+                """
+            );
+
+        await Assert
+            .That(output)
+            .Contains(
+                """
+                  static null(): number {
+                    return Opts.make({ tag: "u", xs: [] as number[] });
+                  }
+                """
+            );
+
+        await Assert.That(output).DoesNotContain("}, [])");
     }
 
     /// <summary>
@@ -395,17 +448,53 @@ public class SpanTypeTests
         "text == null ? null : stringInstanceEquals(text, cs, StringComparison.OrdinalIgnoreCase)"
     )]
     [Arguments("(chars).Contains('a')", "arrayContains(chars, \"a\")")]
+    [Arguments("chars?.Contains('a')", "chars == null ? null : arrayContains(chars, \"a\")")]
     public async Task StringAndArrayReceivers_KeepTheirLowering(string expression, string expected)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Members(
-                "public static object? Run(string? text, ReadOnlySpan<char> cs, char[] chars) => "
+                "public static object? Run(string? text, ReadOnlySpan<char> cs, char[]? chars) => "
                     + $"{expression};"
             )
         );
 
         await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
         await Assert.That(files["spans.ts"]).Contains($"return {expected};");
+    }
+
+    /// <summary>
+    /// A conversion operator the toolchain declares builds the span its own body
+    /// returns, so a cast through it is not reported as chars that are not a string.
+    /// </summary>
+    [Test]
+    public async Task CastThroughToolchainOperator_IsNotReported()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile]
+            public readonly struct Name
+            {
+                public readonly string Value;
+
+                public Name(string value) => Value = value;
+
+                public static explicit operator ReadOnlySpan<char>(Name name) => name.Value;
+            }
+
+            [Transpile]
+            public static class Calls
+            {
+                public static int Length(Name name) => ((ReadOnlySpan<char>)name).Length;
+            }
+            """
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+        await Assert.That(files["calls.ts"]).DoesNotContain("CharSpanOverChars");
+        await Assert.That(files["calls.ts"]).Contains(".length;");
     }
 
     /// <summary>
@@ -478,6 +567,8 @@ public class SpanTypeTests
     [Arguments("cs[1..^1]", "cs.slice(1, cs.length - 1)")]
     [Arguments("cs.ToArray()", "stringToCharArray(cs)")]
     [Arguments("cs.SequenceEqual(\"ab\")", "(cs === \"ab\")")]
+    [Arguments("cs.SequenceEqual(['a', 'b'])", "(cs === \"ab\")")]
+    [Arguments("((ReadOnlySpan<char>)null).Length", "\"\".length")]
     [Arguments("cs.StartsWith(\"a\")", "cs.startsWith(\"a\")")]
     [Arguments(
         "cs.StartsWith(\"A\", StringComparison.OrdinalIgnoreCase)",

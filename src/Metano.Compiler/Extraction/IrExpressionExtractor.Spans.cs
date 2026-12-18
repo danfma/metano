@@ -72,10 +72,21 @@ public sealed partial class IrExpressionExtractor
         return ConvertsNonStringCharsToCharSpan(expression) ? expression : null;
     }
 
-    private bool CastsCharsToCharSpan(CastExpressionSyntax cast) =>
-        SpanTypes.IsReadOnlyCharSpan(_semantic.GetTypeInfo(cast).Type)
-        && !IsStringValued(_semantic.GetTypeInfo(cast.Expression).Type)
-        && !ConvertsThroughToolchainOperator(cast);
+    /// <summary>
+    /// Whether <paramref name="cast"/> converts to a <c>ReadOnlySpan&lt;char&gt;</c> a
+    /// value that is not a string, as <see cref="ConvertsNonStringCharsToCharSpan"/>
+    /// answers for an implicit conversion.
+    /// </summary>
+    private bool CastsCharsToCharSpan(CastExpressionSyntax cast)
+    {
+        var castsToCharSpan = SpanTypes.IsReadOnlyCharSpan(_semantic.GetTypeInfo(cast).Type);
+
+        if (!castsToCharSpan || IsNullOrDefaultLiteral(cast.Expression))
+            return false;
+
+        return !IsStringValued(_semantic.GetTypeInfo(cast.Expression).Type)
+            && !ConvertsThroughToolchainOperator(cast);
+    }
 
     private bool IsConvertedToCharSpan(ExpressionSyntax expression) =>
         SpanTypes.IsReadOnlyCharSpan(_semantic.GetTypeInfo(expression).ConvertedType);
@@ -104,7 +115,7 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private bool BuildsAString(ExpressionSyntax expression) =>
         IsNullOrDefaultLiteral(expression)
-        || expression is CollectionExpressionSyntax collection && IsStringOfChars(collection);
+        || (expression is CollectionExpressionSyntax collection && IsStringOfChars(collection));
 
     /// <summary>
     /// Whether the conversion C# applies to <paramref name="expression"/> (the
@@ -243,8 +254,8 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The span type whose empty span <paramref name="expression"/> is: a read of
-    /// <c>Empty</c>, or a <c>null</c> / <c>default</c> converted to a span; <c>null</c>
-    /// for any other expression.
+    /// <c>Empty</c>, or a <c>null</c> / <c>default</c> converted or cast to a span;
+    /// <c>null</c> for any other expression.
     /// </summary>
     private INamedTypeSymbol? EmptySpanTypeOf(ExpressionSyntax expression) =>
         expression switch
@@ -254,12 +265,15 @@ public sealed partial class IrExpressionExtractor
                     is IPropertySymbol { IsStatic: true, ContainingType: var owner }
                     && SpanTypes.IsSpan(owner) => owner,
             LiteralExpressionSyntax or DefaultExpressionSyntax when IsEmptyValue(expression) =>
-                _semantic.GetTypeInfo(expression).ConvertedType as INamedTypeSymbol is { } span
-                && SpanTypes.IsSpan(span)
-                    ? span
-                    : null,
+                SpanTypeOf(_semantic.GetTypeInfo(expression).ConvertedType),
+            CastExpressionSyntax cast when IsEmptyValue(cast.Expression) => SpanTypeOf(
+                _semantic.GetTypeInfo(cast).Type
+            ),
             _ => null,
         };
+
+    private static INamedTypeSymbol? SpanTypeOf(ITypeSymbol? type) =>
+        SpanTypes.IsSpan(type) ? (INamedTypeSymbol)type : null;
 
     private static bool IsEmptyValue(ExpressionSyntax expression) =>
         expression is DefaultExpressionSyntax || IsNullOrDefaultLiteral(expression);
@@ -318,6 +332,9 @@ public sealed partial class IrExpressionExtractor
     private IrExpression ViewedValueOf(ExpressionSyntax viewed, INamedTypeSymbol span)
     {
         var value = Extract(viewed);
+
+        if (value is IrUnsupportedExpression)
+            return value;
 
         return _semantic.GetTypeInfo(viewed).Nullability.FlowState == NullableFlowState.MaybeNull
             ? EmptyWhenNull(value, span)

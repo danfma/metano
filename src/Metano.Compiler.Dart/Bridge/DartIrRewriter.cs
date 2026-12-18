@@ -324,6 +324,7 @@ public sealed class DartIrRewriter
             return mapped is IrCallExpression mappedCall
                 ? DartEvaluationOrder.BindCall(mappedCall)
                 : mapped;
+
         return DartEvaluationOrder.BindCall(rewrittenCall);
     }
 

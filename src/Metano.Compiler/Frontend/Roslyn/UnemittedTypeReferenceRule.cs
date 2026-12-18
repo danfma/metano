@@ -645,6 +645,10 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         return false;
     }
 
+    private static bool IsSpanEmpty(IPropertySymbol property) =>
+        property is { IsStatic: true, Name: nameof(Span<int>.Empty) }
+        && SpanTypes.IsSpan(property.ContainingType);
+
     /// <summary>
     /// Whether the empty span of <paramref name="type"/> names its element type: an
     /// empty array of it (<c>[] as T[]</c>), not the empty string of a
@@ -1125,7 +1129,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         if (symbol is IPropertySymbol property)
         {
-            if (property is { IsStatic: true, Name: nameof(Span<int>.Empty) })
+            if (IsSpanEmpty(property))
                 return EmptySpanEmitsElementType(property.ContainingType);
 
             var emitTemplate = property.GetEmitTemplate() ?? property.GetMethod?.GetEmitTemplate();
@@ -1436,10 +1440,14 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
     private static bool TakesOneCollectionOperand(
         IMethodSymbol method,
         IInvocationOperation? concatOp
-    ) =>
-        method.Parameters is [var only]
-        && only.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Object)
-        && !BindsExpandedParams(concatOp);
+    )
+    {
+        if (method.Parameters is not [var only] || BindsExpandedParams(concatOp))
+            return false;
+
+        return only.Type.SpecialType
+            is not (SpecialType.System_String or SpecialType.System_Object);
+    }
 
     private static IEnumerable<ITypeSymbol> WrittenArgumentTypesOf(
         IEnumerable<ArgumentSyntax> arguments,

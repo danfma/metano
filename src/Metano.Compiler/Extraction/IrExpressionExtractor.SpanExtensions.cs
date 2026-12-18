@@ -113,10 +113,13 @@ public sealed partial class IrExpressionExtractor
         InvocationExpressionSyntax call,
         IMethodSymbol method,
         int argumentCount
-    ) =>
-        LowersOnItsReceiver(call, method)
-        && !PassesNonStringCharsAsCharSpan(call)
-        && LowersByTargetMapping(method, argumentCount);
+    )
+    {
+        if (!LowersOnItsReceiver(call, method) || PassesNonStringCharsAsCharSpan(call))
+            return false;
+
+        return LowersByTargetMapping(method, argumentCount);
+    }
 
     /// <summary>
     /// Whether <paramref name="call"/> is not a string search, or is one on a

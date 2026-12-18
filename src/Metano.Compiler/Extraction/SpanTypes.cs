@@ -39,10 +39,6 @@ public static class SpanTypes
     public static bool IsWritableCharSpan([NotNullWhen(true)] ITypeSymbol? type) =>
         IsWritable(type) && HasCharElements(type);
 
-    /// <summary>Whether <paramref name="type"/> is <c>Span&lt;char&gt;</c> or <c>ReadOnlySpan&lt;char&gt;</c>.</summary>
-    public static bool IsCharSpan([NotNullWhen(true)] ITypeSymbol? type) =>
-        IsSpan(type) && HasCharElements(type);
-
     /// <summary>The element type of a span; <c>null</c> for any other type.</summary>
     public static ITypeSymbol? ElementTypeOf(ITypeSymbol? type) =>
         IsSpan(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : null;

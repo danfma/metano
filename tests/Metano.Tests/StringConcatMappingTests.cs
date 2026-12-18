@@ -129,15 +129,28 @@ public class StringConcatMappingTests
     [Test]
     public async Task WritableCharSpanOperands_Report()
     {
-        var diagnostics = Diagnostics(
-            """
-            public static string Spans(char[] a, char[] b) => string.Concat(new Span<char>(a), new Span<char>(b));
-            """
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Source(
+                """
+                public static string Spans(char[] a, char[] b) => string.Concat(new Span<char>(a), new Span<char>(b));
+                """
+            )
         );
 
+        var reports = diagnostics
+            .Where(d => d.Message.Contains("views chars that are not a string"))
+            .ToList();
+
+        await Assert.That(reports.Count).IsEqualTo(2);
+        await Assert.That(reports.All(d => d.Code == "MS0001")).IsTrue();
+
         await Assert
-            .That(diagnostics.Count(d => d.Message.Contains("views chars that are not a string")))
-            .IsEqualTo(2);
+            .That(reports.All(d => d.Severity == MetanoDiagnosticSeverity.Warning))
+            .IsTrue();
+
+        await Assert
+            .That(files["text.ts"])
+            .Contains("throwError(new Error(\"Unsupported expression: CharSpanOverChars\"))");
     }
 
     private static IReadOnlyList<MetanoDiagnostic> Diagnostics(string members) =>
