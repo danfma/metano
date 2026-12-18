@@ -115,13 +115,12 @@ public sealed partial class IntrinsicBclLoweringTable
         var create = ctx.Symbol!;
         var (leading, elements) = SplitLeadingComparer(ctx);
 
-        var (canonical, value) =
-            elements is [var sequence] && IsExistingSequence(sequence)
-                ? (
-                    CanonicalOverload(create, CreateRangeName, IsEnumerable),
-                    ArgumentValue(ctx, sequence)
-                )
-                : (CanonicalOverload(create, create.Name, IsArray), FreshArrayOf(ctx, elements));
+        var (canonical, value) = SoleExistingSequence(elements) is { } sequence
+            ? (
+                CanonicalOverload(create, CreateRangeName, IsEnumerable),
+                ArgumentValue(ctx, sequence)
+            )
+            : (CanonicalOverload(create, create.Name, IsArray), FreshArrayOf(ctx, elements));
 
         return new IrCallExpression(
             new IrMemberAccess(FactoryReceiverOf(ctx), canonical.Name),
@@ -180,6 +179,14 @@ public sealed partial class IntrinsicBclLoweringTable
             Origin: _helpers.BuildOrigin(member)
         );
     }
+
+    /// <summary>
+    /// The one element argument when it is an array or span passed as it is, so
+    /// no fresh array is built; <c>null</c> for expanded elements.
+    /// </summary>
+    private static IArgumentOperation? SoleExistingSequence(
+        IReadOnlyList<IArgumentOperation> elements
+    ) => elements is [var only] && IsExistingSequence(only) ? only : null;
 
     /// <summary>
     /// An argument that passes an existing array or span in normal form: an

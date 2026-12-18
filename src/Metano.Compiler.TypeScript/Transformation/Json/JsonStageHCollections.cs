@@ -166,7 +166,7 @@ internal static class JsonStageHCollections
 
     /// <summary>.NET 10's text for a collection it can neither build nor fill.</summary>
     private static string NotPopulatableMessage(ITypeSymbol type) =>
-        $"The collection type '{ClrTypeName.Of((INamedTypeSymbol)type)}' is abstract, "
+        $"The collection type '{ClrNameOf(type)}' is abstract, "
         + "an interface, or is read only, and could not be instantiated and populated.";
 
     /// <summary>System.Text.Json's text for a type with no constructor it can read into.</summary>
@@ -174,5 +174,7 @@ internal static class JsonStageHCollections
         "Deserialization of types without a parameterless constructor, a singular "
         + "parameterized constructor, or a parameterized constructor annotated with "
         + "'JsonConstructorAttribute' is not supported. "
-        + $"Type '{ClrTypeName.Of((INamedTypeSymbol)type)}'.";
+        + $"Type '{ClrNameOf(type)}'.";
+
+    private static string ClrNameOf(ITypeSymbol type) => ClrTypeName.Of((INamedTypeSymbol)type);
 }
