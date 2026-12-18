@@ -88,10 +88,11 @@ public static class ProjectReferenceSources
 
         // A retargeted symbol lists its attributes in its source symbol's order.
         var index = owner.GetAttributes().IndexOf(attribute);
+        var declaredAttributes = declaredOwner.GetAttributes();
 
-        return index < 0
+        return index < 0 || index >= declaredAttributes.Length
             ? null
-            : declaredOwner.GetAttributes()[index].ApplicationSyntaxReference?.GetSyntax();
+            : declaredAttributes[index].ApplicationSyntaxReference?.GetSyntax();
     }
 
     private static bool IsRetargetedCopy(IAssemblySymbol assembly) =>

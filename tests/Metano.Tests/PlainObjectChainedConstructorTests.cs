@@ -10,7 +10,7 @@ public class PlainObjectChainedConstructorTests
     [Test]
     public async Task ChainedPlainObjectOfAGenericType_BindsTheChainsParameter()
     {
-        var (files, _) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+        var output = TranspileHelper.TranspileWithLibrary(
             """
             [assembly: TranspileAssembly]
             [assembly: EmitPackage("acme-lib")]
@@ -34,10 +34,10 @@ public class PlainObjectChainedConstructorTests
                 public static MyLib.Pair<int> Run() => new MyLib.Pair<int>(4);
             }
             """
-        );
+        )["app/client.ts"];
 
-        await Assert.That(files["app/client.ts"]).Contains("return { first: 4, second: 4 };");
-        await Assert.That(files["app/client.ts"]).DoesNotContain("first: both");
+        await Assert.That(output).Contains("return { first: 4, second: 4 };");
+        await Assert.That(output).DoesNotContain("first: both");
     }
 
     [Test]

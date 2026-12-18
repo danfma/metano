@@ -143,6 +143,36 @@ public class RetargetedProjectReferenceTests
         }
         """;
 
+    private const string UnmirroredJsonLibrary = """
+        using System.Text.Json.Serialization;
+
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("acme-lib")]
+
+        namespace MyLib;
+
+        [PlainObject]
+        public sealed record Payload(
+            [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] int Count
+        );
+        """;
+
+    private const string JsonConsumer = """
+        using System.Text.Json.Serialization;
+
+        [assembly: TranspileAssembly]
+
+        namespace App;
+
+        [JsonSerializable(typeof(MyLib.Payload))]
+        public partial class JsonContext : JsonSerializerContext
+        {
+            public JsonContext() : base(new System.Text.Json.JsonSerializerOptions()) { }
+            protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+            public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+        }
+        """;
+
     private const string EmptyConsumer = """
         [assembly: TranspileAssembly]
 
@@ -270,6 +300,7 @@ public class RetargetedProjectReferenceTests
     [Arguments(InlineLibrary, InlineConsumer)]
     [Arguments(ChainedPlainObjectLibrary, ChainedPlainObjectConsumer)]
     [Arguments(ConflictingMappingLibrary, EmptyConsumer)]
+    [Arguments(UnmirroredJsonLibrary, JsonConsumer)]
     public async Task RetargetedProjectReference_GivesTheResultOfTheSourceOne(
         string library,
         string consumer
@@ -282,11 +313,25 @@ public class RetargetedProjectReferenceTests
             TranspileHelper.CompileConsumer(EmptyConsumer, retargetedLibrary)
         );
 
-        await Assert.That(referencedAssembly is not ISourceAssemblySymbol).IsTrue();
+        await Assert.That(referencedAssembly is ISourceAssemblySymbol).IsFalse();
 
-        var retargetedOutput = Render(
-            TranspileHelper.TranspileConsumerAndDiagnostics(consumer, retargetedLibrary)
+        var retargetedResult = TranspileHelper.TranspileConsumerAndDiagnostics(
+            consumer,
+            retargetedLibrary
         );
+
+        if (library == UnmirroredJsonLibrary)
+        {
+            var warning = retargetedResult.Diagnostics.Single(diagnostic =>
+                diagnostic.Code == DiagnosticCodes.UnmirroredJsonOption
+            );
+
+            await Assert.That(warning.Message).Contains("'Payload.Count' has [JsonNumberHandling]");
+            await Assert.That(warning.Location?.IsInSource).IsTrue();
+            await Assert.That(warning.Location?.SourceTree?.GetText().ToString()).Contains(library);
+        }
+
+        var retargetedOutput = Render(retargetedResult);
 
         var sourceOutput = Render(
             TranspileHelper.TranspileConsumerAndDiagnostics(consumer, sourceLibrary)
@@ -323,9 +368,12 @@ public class RetargetedProjectReferenceTests
         // Guard against an empty or accidentally reduced fixture passing vacuously.
         const int MinimumSymbolsInFixture = 40;
         var consumer = RegisteredRetargetingConsumer(EveryMemberKindLibrary);
+        var referencedAssembly = ReferencedAssemblySeenBy(consumer);
+
+        await Assert.That(referencedAssembly is ISourceAssemblySymbol).IsFalse();
 
         // Compiler-generated names (a record's `<Clone>$`) are ones no source can bind.
-        var symbols = SymbolsUnder(ReferencedAssemblySeenBy(consumer).GlobalNamespace)
+        var symbols = SymbolsUnder(referencedAssembly.GlobalNamespace)
             .Where(symbol => !symbol.Name.StartsWith('<'))
             .ToList();
 
@@ -348,10 +396,10 @@ public class RetargetedProjectReferenceTests
 
         TranspileHelper.RegisterRetargetingConsumer(consumer);
 
-        var seen = ReferencedAssemblySeenBy(consumer);
+        var referencedAssembly = ReferencedAssemblySeenBy(consumer);
 
-        await Assert.That(seen is ISourceAssemblySymbol).IsFalse();
-        await Assert.That(seen.IsBclAssembly()).IsFalse();
+        await Assert.That(referencedAssembly is ISourceAssemblySymbol).IsFalse();
+        await Assert.That(referencedAssembly.IsBclAssembly()).IsFalse();
     }
 
     private static CSharpCompilation RegisteredRetargetingConsumer(string librarySource)

@@ -170,6 +170,7 @@ public static class TranspileHelper
         var tree = ParseSource(csharpSource);
 
         var frameworkReferences = baseReferences ?? BaseReferences;
+
         var references = extraReferences is null
             ? frameworkReferences
             : frameworkReferences.Concat(extraReferences);

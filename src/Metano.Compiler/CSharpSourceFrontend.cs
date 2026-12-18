@@ -2278,15 +2278,27 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         {
             foreach (var attr in assembly.GetAttributes())
             {
-                var location = attr.ApplicationSyntaxOn(assembly)?.GetLocation();
-
                 switch (attr.AttributeClass?.Name)
                 {
                     case "MapMethodAttribute":
-                        TryRegisterMapping(location, attr, "JsMethod", methods, diagnostics);
+                        TryRegisterMapping(
+                            () => attr.ApplicationSyntaxOn(assembly)?.GetLocation(),
+                            attr,
+                            "JsMethod",
+                            methods,
+                            diagnostics
+                        );
+
                         break;
                     case "MapPropertyAttribute":
-                        TryRegisterProperty(location, attr, "JsProperty", properties, diagnostics);
+                        TryRegisterProperty(
+                            () => attr.ApplicationSyntaxOn(assembly)?.GetLocation(),
+                            attr,
+                            "JsProperty",
+                            properties,
+                            diagnostics
+                        );
+
                         break;
                 }
             }
@@ -2325,7 +2337,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterMapping(
-        Location? location,
+        Func<Location?> location,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), List<DeclarativeMappingEntry>> target,
@@ -2352,7 +2364,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterProperty(
-        Location? location,
+        Func<Location?> location,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), DeclarativeMappingEntry> target,
@@ -2386,7 +2398,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static DeclarativeMappingEntry? ReadMappingEntry(
-        Location? location,
+        Func<Location?> location,
         AttributeData attr,
         string renameNamedArg,
         List<MetanoDiagnostic> diagnostics
@@ -2535,7 +2547,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void ReportConflict(
-        Location? location,
+        Func<Location?> location,
         AttributeData attr,
         string renameArg,
         string templateArg,
@@ -2550,6 +2562,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             && attr.ConstructorArguments[1].Value is string memberName
                 ? $"{owner.ToDisplayString()}.{memberName}"
                 : attr.AttributeClass?.ToDisplayString() ?? "<unknown>";
+
         diagnostics.Add(
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Warning,
@@ -2558,7 +2571,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                     + $"{renameArg} ('{nameValue}') and {templateArg} ('{templateValue}') — "
                     + $"these are mutually exclusive. Keeping {templateArg} and ignoring "
                     + $"{renameArg}.",
-                location
+                location()
             )
         );
     }
