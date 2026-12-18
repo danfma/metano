@@ -84,6 +84,7 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
     Object.defineProperty(this, "_source", { value: dictionary });
     Object.defineProperty(this, "_keys", { value: undefined, writable: true });
     Object.defineProperty(this, "_values", { value: undefined, writable: true });
+
     Object.defineProperty(this, "$typeArguments$ReadOnlyDictionary", {
       value: typeArguments ?? undefined,
     });

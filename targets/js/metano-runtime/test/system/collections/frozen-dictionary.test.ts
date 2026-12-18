@@ -148,9 +148,10 @@ describe("FrozenDictionary", () => {
 
   test("all factories accept StringComparer.ordinalIgnoreCase without widening keys", () => {
     const comparer = StringComparer.ordinalIgnoreCase;
-    const copied = FrozenDictionary.from<string, number>([["A", 1], ["a", 2]], comparer);
-    const keyed = FrozenDictionary.fromKeys(["A"], (word) => word, comparer);
-    const projected = FrozenDictionary.fromSelectors(["A"], (word) => word, (word) => word.length, comparer);
+    const entries: [string, number][] = [["A", 1], ["a", 2]];
+    const copied: FrozenDictionary<string, number> = FrozenDictionary.from(entries, comparer);
+    const keyed: FrozenDictionary<string, string> = FrozenDictionary.fromKeys(["A"], (word) => word, comparer);
+    const projected: FrozenDictionary<string, number> = FrozenDictionary.fromSelectors(["A"], (word) => word, (word) => word.length, comparer);
 
     expect(copied.count).toBe(1);
     expect(copied.get("a")).toBe(2);

@@ -543,12 +543,15 @@ export function iReadOnlySetType<T>(element: RuntimeType<T>): CollectionType<IRe
 - `CollectionType` amendment (contracts/runtime-types.md, D30): optional `interfaces: ReadonlyArray<{ readonly collection: CollectionKindName; readonly arguments: ReadonlyArray<number> | null }>` on class kinds. 011h's classes follow the same rules.
 - 011h adds `immutableListType`, `readOnlyListType`, `immutableHashSetType`, `immutableDictionaryType`, `sortedSetType`, `sortedDictionaryType`, `sortedListType`, `concurrentDictionaryType` and `iImmutableListType`, `iImmutableSetType`, `iImmutableDictionaryType` to `descriptors.ts` in the same shape.
 
+**#416 amendment (supersedes the open-literal getter typing above).** Derivable runtime collections, including `List`, expose `$runtimeType` as plain `RuntimeType`; a module-private `openDescriptor()` retains the precise `CollectionType` literal for closure and specialization. The public getter returns `openDescriptor()`, so closed user subclasses can override it with their own class descriptor.
+
 ## Type-argument descriptors (FR-008) and `GetType()`
 
-**J fix round 1 (#335).** `List.$runtimeType` is declared as `RuntimeType<List<unknown>>`,
-while its value remains the same collection literal. This lets a reached C# subclass
-override the getter with its own `ClassType` without TS2417/TS4114. The descriptor
-factories narrow the open descriptor to `kind: "collection"` before specializing it.
+**J fix round 1 (#335), superseded by #416.** `List.$runtimeType` is declared as plain
+`RuntimeType`, while its value remains the same collection literal from module-private
+`openDescriptor()`. This lets even a closed C# subclass override the getter with its own
+`ClassType` without TS2417/TS4114; descriptor factories narrow the public descriptor
+to `kind: "collection"` before specializing it.
 A class descriptor's `base` thunk names class descriptors only; collection-interface
 tests walk the constructor chain to the nearest collection literal instead.
 Reference nullable annotations are erased from generic argument descriptors;

@@ -75,9 +75,6 @@ public sealed partial class IrExpressionExtractor
 
     private IrExpression ExtractInvocation(InvocationExpressionSyntax inv)
     {
-        if (UnsupportedRuntimeDictionaryCall(inv) is { } unsupported)
-            return unsupported;
-
         var outArguments = inv
             .ArgumentList.Arguments.Where(a => a.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword))
             .ToList();
@@ -104,6 +101,31 @@ public sealed partial class IrExpressionExtractor
         _semantic.GetSymbolInfo(inv).Symbol is IMethodSymbol method && ReturnsOutValues(method)
             ? method
             : null;
+
+    /// <summary>
+    /// Keeps the scope of locals declared by a rejected call, without extracting
+    /// arguments or naming types that the target cannot emit. The placeholder
+    /// throws before any read, so these locals never hold a value at run time.
+    /// </summary>
+    private IReadOnlyList<IrOutLocalDeclaration> RejectedOutLocalsOf(
+        InvocationExpressionSyntax inv
+    ) =>
+        inv
+            .ArgumentList.Arguments.Where(argument =>
+                argument.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword)
+            )
+            .Select(argument => argument.Expression)
+            .OfType<DeclarationExpressionSyntax>()
+            .Select(declaration => declaration.Designation)
+            .OfType<SingleVariableDesignationSyntax>()
+            .Select(designation => new IrOutLocalDeclaration(
+                LocalIrNameOf(
+                    _semantic.GetDeclaredSymbol(designation),
+                    designation.Identifier.ValueText
+                ),
+                new IrDynamicTypeRef()
+            ))
+            .ToList();
 
     /// <summary>
     /// Whether calls to <paramref name="method"/> can return their

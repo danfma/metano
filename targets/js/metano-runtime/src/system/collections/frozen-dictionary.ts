@@ -68,6 +68,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     Object.defineProperty(this, "_store", { value: store });
     Object.defineProperty(this, "_keys", { value: undefined, writable: true });
     Object.defineProperty(this, "_values", { value: undefined, writable: true });
+
     Object.defineProperty(this, "$typeArguments$FrozenDictionary", {
       value: typeArguments ?? undefined,
     });

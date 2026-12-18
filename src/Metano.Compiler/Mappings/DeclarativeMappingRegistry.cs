@@ -213,7 +213,7 @@ public sealed class DeclarativeMappingRegistry
         );
 
     /// <summary>
-    /// Whether an entry with a Dart mapping covers <paramref name="method"/>,
+    /// Whether an entry with a Dart name mapping covers <paramref name="method"/>,
     /// by the overload filter the Dart BCL mapper applies, with the declared
     /// parameters counted as the arguments.
     /// </summary>

@@ -151,6 +151,81 @@ public class ReadOnlyAndFrozenDictionaryTests
     }
 
     [Test]
+    public async Task RejectedAlternateLookup_KeepsOutLocalAndTypeChecksUnderStrict()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using System.Collections.Frozen;
+
+            [Transpile]
+            public static class Probe
+            {
+                public static bool Contains(FrozenDictionary<string, int> frozen, string key)
+                {
+                    if (frozen.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup))
+                        return lookup.ContainsKey(key);
+
+                    return false;
+                }
+            }
+            """
+        );
+
+        var rejectedCalls = diagnostics
+            .Where(IsUnsupported)
+            .Where(d => d.Message.Contains("this target's runtime collection"))
+            .ToList();
+
+        await Assert.That(rejectedCalls.Count).IsEqualTo(1);
+        await Assert.That(rejectedCalls[0].Message).Contains("TryGetAlternateLookup");
+        await Assert.That(files["probe.ts"]).Contains("let lookup: any;");
+        await Assert.That(files["probe.ts"]).DoesNotContain("AlternateLookup<");
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task DictionaryEnumerators_HaveRuntimeMappingsAndTypeCheck()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Collections.Frozen;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+
+            [Transpile]
+            public static class Probe
+            {
+                public static IEnumerator<KeyValuePair<string, int>> View(ReadOnlyDictionary<string, int> view) =>
+                    view.GetEnumerator();
+
+                public static IEnumerator<KeyValuePair<string, int>> Frozen(FrozenDictionary<string, int> frozen) =>
+                    frozen.GetEnumerator();
+            }
+            """
+        );
+
+        await Assert.That(diagnostics.Where(IsUnsupported)).IsEmpty();
+        await Assert.That(files["probe.ts"]).Contains("view[Symbol.iterator]()");
+        await Assert.That(files["probe.ts"]).Contains("frozen[Symbol.iterator]()");
+
+        var (exitCode, errors) = await Support.StrictTypeCheck.Run(
+            files,
+            new Dictionary<string, string>()
+        );
+
+        await Assert.That(errors).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task JsonContext_DescribesBothAsKeyedObjectsThatCannotBeRead()
     {
         var files = TranspileHelper.Transpile(
@@ -484,7 +559,7 @@ public class ReadOnlyAndFrozenDictionaryTests
 
                 public bool Present(FrozenDictionary<string, int>? frozen) => frozen is not null;
 
-                public bool Filled(FrozenDictionary<string, int> frozen) => frozen is { Count: > 0 };
+                public bool Filled(FrozenDictionary<string, int> frozen) => frozen.Count > 0;
 
                 public FrozenDictionary<string, int> Same(FrozenDictionary<string, int> frozen) =>
                     (FrozenDictionary<string, int>)frozen;
@@ -590,6 +665,10 @@ public class ReadOnlyAndFrozenDictionaryTests
         "public int Property(Holder<FrozenDictionary<string, int>> holder) => holder.Value;"
     )]
     [Arguments("public int Field(Holder<FrozenDictionary<string, int>> holder) => holder.Field;")]
+    [Arguments("public int Index(Holder<FrozenDictionary<string, int>> holder) => holder[\"a\"];")]
+    [Arguments(
+        "public int? ConditionalIndex(Holder<FrozenDictionary<string, int>>? holder) => holder?[\"a\"];"
+    )]
     [Arguments(
         "public int Nested(Holder<FrozenDictionary<string, int>>.Nested holder) => holder.Value;"
     )]
@@ -603,6 +682,7 @@ public class ReadOnlyAndFrozenDictionaryTests
                 {
                     public int Value => 1;
                     public int Field;
+                    public int this[string key] => 1;
                     public class Nested { public int Value => 1; }
                 }
                 """

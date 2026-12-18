@@ -83,7 +83,7 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The type arguments <paramref name="expression"/> binds, of its method and
-    /// of the method's type, each as the source of a view of the type its
+    /// of enclosing containers (also for member and indexer accesses), each as the source of a view of the type its
     /// parameter is constrained to (the target).
     /// </summary>
     private IEnumerable<(ITypeSymbol Source, ITypeSymbol Target)> BoundConstraintsOf(
@@ -201,6 +201,8 @@ public sealed partial class IrExpressionExtractor
                 is SimpleNameSyntax
                     or MemberAccessExpressionSyntax
                     or MemberBindingExpressionSyntax
+                    or ElementAccessExpressionSyntax
+                    or ElementBindingExpressionSyntax
             && !IsCallee(expression)
         );
 

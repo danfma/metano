@@ -192,10 +192,14 @@ public class StrictDictionaryEmissionTests
             public sealed class ClosedMap : Dictionary<string, int> { }
 
             [Transpile]
+            public sealed class ClosedList : List<int> { }
+
+            [Transpile]
             public static class Probe
             {
                 public static Type ViewType() => typeof(ClosedView);
                 public static Type MapType() => typeof(ClosedMap);
+                public static Type ListType() => typeof(ClosedList);
             }
             """
         );

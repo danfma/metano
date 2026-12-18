@@ -132,7 +132,7 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// The types <paramref name="expression"/>'s value goes from and to: a cast,
     /// an implicit conversion, the left side of <c>??</c>, and the elements a
-    /// typed <c>foreach</c> reads.
+    /// typed <c>foreach</c> reads, conditional-receiver conversions, and spread-element conversions.
     /// </summary>
     private IEnumerable<(ITypeSymbol Source, ITypeSymbol Target)> ConversionsOf(
         ExpressionSyntax expression
@@ -172,13 +172,16 @@ public sealed partial class IrExpressionExtractor
         if (ForEachElementConversionOf(expression) is { } elementConversion)
             yield return elementConversion;
 
-        if (
-            expression.Parent is SpreadElementSyntax spread
-            && spread.Expression == expression
-            && SpreadElementTypesOf(spread) is { } spreadConversion
-        )
+        if (SpreadElementConversionOf(expression) is { } spreadConversion)
             yield return spreadConversion;
     }
+
+    private (ITypeSymbol Source, ITypeSymbol Target)? SpreadElementConversionOf(
+        ExpressionSyntax expression
+    ) =>
+        expression.Parent is SpreadElementSyntax spread && spread.Expression == expression
+            ? SpreadElementTypesOf(spread)
+            : null;
 
     private (ITypeSymbol Source, ITypeSymbol Target)? ForEachElementConversionOf(
         ExpressionSyntax expression
@@ -255,19 +258,21 @@ public sealed partial class IrExpressionExtractor
     private ITypeSymbol? DictionaryTypeOf(
         IMethodSymbol method,
         InvocationExpressionSyntax invocation
-    ) =>
-        method.Name switch
+    )
+    {
+        if (
+            method.ContainingType.GetStableFullName()
+            != CollectionKindResolver.CollectionExtensionsName
+        )
+            return method.ContainingType;
+
+        return method.Name switch
         {
-            "AsReadOnly"
-                when method.ContainingType.GetStableFullName()
-                    == CollectionKindResolver.CollectionExtensionsName => method.ReturnType,
-            "GetValueOrDefault"
-                when method.ContainingType.GetStableFullName()
-                    == CollectionKindResolver.CollectionExtensionsName => ReceiverTypeOf(
-                invocation
-            ),
+            "AsReadOnly" => method.ReturnType,
+            "GetValueOrDefault" => ReceiverTypeOf(invocation),
             _ => method.ContainingType,
         };
+    }
 
     private string? UnsupportedReadOnlyDictionaryPropertyOf(
         ExpressionSyntax expression,
@@ -306,14 +311,12 @@ public sealed partial class IrExpressionExtractor
                 continue;
 
             var support = supportOf(property.OriginalDefinition);
+
             var nextIsLength =
                 index + 1 < segments.Count
                 && segments[index + 1].Identifier.ValueText == LengthMemberName;
 
-            if (
-                support is NativeMemberSupport.None
-                || support is NativeMemberSupport.IterationOnly && !nextIsLength
-            )
+            if (IsUnsupportedSubpatternSupport(support, nextIsLength))
                 ReportUnsupportedFeature(
                     segment,
                     NativeDictionaryMessage(
@@ -323,6 +326,13 @@ public sealed partial class IrExpressionExtractor
                 );
         }
     }
+
+    private static bool IsUnsupportedSubpatternSupport(
+        NativeMemberSupport support,
+        bool nextIsLength
+    ) =>
+        support is NativeMemberSupport.None
+        || (support is NativeMemberSupport.IterationOnly && !nextIsLength);
 
     /// <summary>
     /// The receiver's type however the call is written (reduced, static,
@@ -409,7 +419,7 @@ public sealed partial class IrExpressionExtractor
 
     private static bool IsReadOnlyOrFrozenDictionaryOrFactory(ITypeSymbol? type) =>
         IsReadOnlyOrFrozenDictionary(type)
-        || type?.ToDisplayString() == CollectionKindResolver.FrozenDictionaryFactoryName;
+        || type?.GetStableFullName() == CollectionKindResolver.FrozenDictionaryFactoryName;
 
     private static bool IsReadOnlyOrFrozenDictionary(ITypeSymbol? type) =>
         KindOf(type) is IrCollectionKind.ReadOnlyDictionary or IrCollectionKind.FrozenDictionary;

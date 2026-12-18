@@ -53,7 +53,8 @@ public sealed partial class IntrinsicBclLoweringTable
         // The immutable dictionary is a stage 011h class: a target that keeps
         // native collections keeps the call's source shape.
         if (
-            ctx.Symbol!.ContainingType.Name != "CollectionExtensions"
+            ctx.Symbol!.ContainingType.GetStableFullName()
+                != CollectionKindResolver.CollectionExtensionsName
             && IrExtractionContext.KeepsNativeCollectionsFor(_helpers.Target)
         )
             return null;

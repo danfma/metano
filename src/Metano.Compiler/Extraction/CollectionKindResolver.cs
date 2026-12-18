@@ -113,12 +113,13 @@ public static class CollectionKindResolver
     public static IrCollectionKind? NativeTargetKindOf(INamedTypeSymbol type) =>
         KindOf(type) is { } kind
         && NativeTargetKinds.Contains(kind)
-        && (
-            type.ContainingType is null
-            || TopLevelKindOf(type.ContainingType) is IrCollectionKind.Dictionary
-        )
+        && IsTopLevelOrDictionaryNested(type)
             ? kind
             : null;
+
+    private static bool IsTopLevelOrDictionaryNested(INamedTypeSymbol type) =>
+        type.ContainingType is null
+        || TopLevelKindOf(type.ContainingType) is IrCollectionKind.Dictionary;
 
     /// <summary>
     /// The type arguments a <see cref="IrCollectionTypeRef"/> of

@@ -334,6 +334,7 @@ public sealed partial class IrExpressionExtractor
         // IrExpressionExtractor.NumericConversions.cs and .CheckedContext.cs.
         var value = UnsupportedUserTruthTest(expression)
             ?? UnsupportedNativeReadOnlyDictionaryUse(expression)
+            ?? UnsupportedRuntimeDictionaryCall(expression)
             ?? UnsupportedInteropUse(expression)
             ?? UnsupportedDynamicUserConversion(expression)
             ?? ImportFacadeMethodGroupOf(expression)
@@ -6223,6 +6224,9 @@ public sealed partial class IrExpressionExtractor
 /// </summary>
 public sealed record IrUnsupportedExpression(string Kind) : IrExpression
 {
+    /// <summary>Locals declared by rejected out arguments, kept for source scoping.</summary>
+    public IReadOnlyList<IrOutLocalDeclaration> DeclaredOutLocals { get; init; } = [];
+
     /// <summary>The expected result type of rejected source code, so unreachable uses remain typed.</summary>
     public IrTypeRef? ResultType { get; init; }
 

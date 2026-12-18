@@ -148,7 +148,7 @@ internal static class JsonStageHCollections
         );
 
     /// <summary>
-    /// <c>() =&gt; { throw new NotSupportedException(message) }</c>: the closure of a
+    /// <c>(parameter) =&gt; { throw new NotSupportedException(message) }</c>: the closure of a
     /// read-only or frozen collection, which System.Text.Json writes but cannot read
     /// (its messages, read from .NET 10, without the reader's position).
     /// </summary>

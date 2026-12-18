@@ -60,6 +60,7 @@ function openDescriptor(): CollectionType<SortedList<unknown, unknown>> {
     closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
   });
 }
+
 let SortedListView$rt: CollectionType<SortedListView<unknown>> | undefined;
 
 /**

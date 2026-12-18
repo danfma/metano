@@ -77,7 +77,7 @@
     {
       "name": "List alone (full surface)",
       "entry": "entries/list-only.js",
-      "maxGzip": 4827,
+      "maxGzip": 4586,
       "mustNotContain": [
         "Queue empty.",
         "Stack empty.",
@@ -85,24 +85,24 @@
         "IReadOnlyDictionary",
         "@js-temporal"
       ],
-      "$comment": "#416 round 2: bun 4388 B / esbuild 4351 B; ceil(larger * 1.10) = 4827 B, preserving maintainer W4-25 (d)'s measured + 10% rule. Includes exception classes and shared element equality; openDescriptor is module-private."
+      "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 4169 B / esbuild 4113 B; was 2560 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up."
     },
     {
       "name": "Dictionary alone (with KeyCollection / ValueCollection)",
       "entry": "entries/dictionary-only.js",
-      "maxGzip": 4694,
+      "maxGzip": 4666,
       "mustNotContain": [
         "Queue empty.",
         "Stack empty.",
         "Index must be within the bounds of the List.",
         "@js-temporal"
       ],
-      "$comment": "#416 round 2: bun 4647 B / esbuild 4580 B; ceil(larger * 1.01) = 4694 B, preserving the #915/#923 measured + 1% rule. Includes exception classes, shared equality and generic descriptor closure; openDescriptor is module-private."
+      "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 4096 B / esbuild 4030 B; was 3072 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up. #915: raised from 4506 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 4619 B / esbuild 4529 B (+224 B over origin/main's bun 4395 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "HashSet alone",
       "entry": "entries/hash-set-only.js",
-      "maxGzip": 4601,
+      "maxGzip": 4283,
       "mustNotContain": [
         "Queue empty.",
         "Stack empty.",
@@ -110,29 +110,29 @@
         "Index must be within the bounds of the List.",
         "@js-temporal"
       ],
-      "$comment": "#416 round 2: bun 4182 B / esbuild 4156 B; ceil(larger * 1.10) = 4601 B, preserving maintainer W4-25 (d)'s measured + 10% rule. Includes exception classes and shared equality; openDescriptor is module-private."
+      "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 3893 B / esbuild 3849 B; was 1638 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up."
     },
     {
       "name": "Queue alone",
       "entry": "entries/queue-only.js",
-      "maxGzip": 3281,
+      "maxGzip": 3128,
       "mustNotContain": [
         "Stack empty.",
         "same key has already",
         "Index must be within the bounds of the List."
       ],
-      "$comment": "#416 round 2: bun 2982 B / esbuild 2951 B; ceil(larger * 1.10) = 3281 B, preserving maintainer W4-25 (d)'s measured + 10% rule. Includes exception classes and shared equality; openDescriptor is module-private."
+      "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 2843 B / esbuild 2786 B; was 1228 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up."
     },
     {
       "name": "Stack alone",
       "entry": "entries/stack-only.js",
-      "maxGzip": 3170,
+      "maxGzip": 2947,
       "mustNotContain": [
         "Queue empty.",
         "same key has already",
         "Index must be within the bounds of the List."
       ],
-      "$comment": "#416 round 2: bun 2881 B / esbuild 2837 B; ceil(larger * 1.10) = 3170 B, preserving maintainer W4-25 (d)'s measured + 10% rule. Includes exception classes and shared equality; openDescriptor is module-private."
+      "$comment": "Raised by the maintainer (W4-25 (d), 2026-11-19) to the measured size + 10% (bun 2679 B / esbuild 2620 B; was 1228 B): FR-016's exception classes (about 0.97 KB) plus elementEquals / defaultEquals (about 0.5 KB), shared when several collections are used (see the combined row); slimming the exceptions is a follow-up."
     },
     {
       "name": "FrozenDictionary alone (with Keys)",
@@ -157,70 +157,70 @@
     {
       "name": "List + Dictionary + HashSet together",
       "entry": "entries/list-dictionary-hash-set.js",
-      "maxGzip": 7714,
+      "maxGzip": 7112,
       "mustNotContain": [
         "Queue empty.",
         "Stack empty.",
         "@js-temporal"
       ],
-      "$comment": "#416 round 2: bun 7012 B / esbuild 6920 B; ceil(larger * 1.10) = 7714 B, preserving W4-25 (d)'s + 10% rule. The shared cost (exception classes, elementEquals, hash core) is counted once."
+      "$comment": "W4-25 (d): the shared cost (exception classes, elementEquals, hash core) counted once; measured bun 6465 B / esbuild 6357 B, budget + 10%."
     },
     {
       "name": "SortedSet alone",
       "entry": "entries/sorted-set-only.js",
-      "maxGzip": 5162,
+      "maxGzip": 4866,
       "mustNotContain": [
         "Mutating a key collection",
         "An item with the same key"
       ],
-      "$comment": "#416 round 2: bun 4692 B / esbuild 4674 B; ceil(larger * 1.10) = 5162 B, preserving W4-42/W4-25 (d)'s + 10% rule. Includes exceptions, shared comparison and descriptor closure; openDescriptor is module-private."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 4424 B / esbuild 4372 B (proposed 2560 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used."
     },
     {
       "name": "SortedDictionary alone",
       "entry": "entries/sorted-dictionary-only.js",
-      "maxGzip": 5126,
+      "maxGzip": 5107,
       "mustNotContain": [
         "Mutating a key collection",
         "upperValue"
       ],
-      "$comment": "#416 round 2: bun 5075 B / esbuild 5015 B; ceil(larger * 1.01) = 5126 B, preserving the #915/#923 measured + 1% rule. Includes exceptions, shared comparison and generic descriptor closure; openDescriptor is module-private."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 4578 B / esbuild 4529 B (proposed 3072 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 5035 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 5056 B / esbuild 4970 B (+235 B over origin/main's bun 4821 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "SortedList alone",
       "entry": "entries/sorted-list-only.js",
-      "maxGzip": 4623,
+      "maxGzip": 4600,
       "mustNotContain": [
         "upperValue",
         "Must be less than or equal"
       ],
-      "$comment": "#416 round 2: bun 4577 B / esbuild 4507 B; ceil(larger * 1.01) = 4623 B, preserving the #915/#923 measured + 1% rule. Includes exceptions, shared comparison and generic descriptor closure; openDescriptor is module-private."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 4112 B / esbuild 4035 B (proposed 2560 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 4523 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 4554 B / esbuild 4460 B (+228 B over origin/main's bun 4326 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "ReadOnlyList alone",
       "entry": "entries/read-only-list-only.js",
-      "maxGzip": 2925,
+      "maxGzip": 2904,
       "mustNotContain": [
         "Queue empty.",
         "upperValue"
       ],
-      "$comment": "#416 round 2: bun 2896 B / esbuild 2829 B; ceil(larger * 1.01) = 2925 B, preserving the #915/#923 and #416 merge measured + 1% rule. Module-private openDescriptor replaces the static getter, saving 13 B in Bun versus the merge's 2909 B (esbuild was 2831 B). Includes structural delegate equality and generic descriptor closure."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 2549 B / esbuild 2462 B (proposed 819 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 2803 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 2875 B / esbuild 2789 B (+226 B over origin/main's bun 2649 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "ConcurrentDictionary alone (with the shared hash core, without Dictionary)",
       "entry": "entries/concurrent-dictionary-only.js",
-      "maxGzip": 4916,
+      "maxGzip": 4874,
       "mustNotContain": [
         "Queue empty.",
         "upperValue"
       ],
-      "$comment": "#416 round 2: bun 4867 B / esbuild 4807 B; ceil(larger * 1.01) = 4916 B, preserving the #915/#923 and #416 merge measured + 1% rule. Module-private openDescriptor replaces the static getter, saving 15 B in Bun versus the merge's 4882 B (esbuild was 4804 B). Includes structural delegate equality and generic descriptor closure."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 4372 B / esbuild 4299 B (proposed 3584 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 4809 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 4825 B / esbuild 4753 B (+223 B over origin/main's bun 4602 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "ReadOnlyList over List (List + ReadOnlyList minus List alone)",
       "entry": "entries/list-read-only-list.js",
       "baselineEntry": "entries/list-only.js",
       "maxGzip": 819,
-      "$comment": "Maintainer decision W4-42: the marginal cost of ReadOnlyList where List is already used, NFR-008's fixed 0.8 KB cap (819 B). #416 round 2: measured bun 494 B / esbuild 462 B."
+      "$comment": "Maintainer decision W4-42: the marginal cost of ReadOnlyList where List is already used, NFR-008's proposed 0.8 KB. Measured bun 395 B (4527 - 4132) / esbuild 362 B (4440 - 4078)."
     },
     {
       "name": "ImmutableList alone",
@@ -267,13 +267,13 @@
     {
       "name": "ImmutableArrayBuilder alone",
       "entry": "entries/immutable-array-builder-only.js",
-      "maxGzip": 6682,
+      "maxGzip": 6631,
       "mustNotContain": [
         "Queue empty.",
         "upperValue",
         "ImmutableList`1"
       ],
-      "$comment": "#416 round 2: bun 6615 B / esbuild 6538 B; ceil(larger * 1.01) = 6682 B, preserving the #915/#923 measured + 1% rule. The builder holds a List and builds an ImmutableArray, so it carries both and is affected by List's module-private openDescriptor."
+      "$comment": "Stage 011h compiler half, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 5829 B / esbuild 5739 B. The builder holds a List and builds an ImmutableArray, so it carries both; NFR-008 reason as the other 011h rows. #915: raised from 6412 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 6565 B / esbuild 6479 B (+216 B over origin/main's bun 6349 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
     },
     {
       "name": "default erased value text",

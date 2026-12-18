@@ -120,7 +120,7 @@ if (type.kind === "collection") {
 }
 ```
 
-`ReadOnlyDictionary` and `FrozenDictionary` type their getter the same way. `List<T>` is unsealed in .NET and user C# can derive from it. `FrozenDictionary<K, V>` has internal constructors and cannot be derived from in user C#. The immutable collections and dictionary views keep `CollectionType<…>`.
+`ReadOnlyDictionary` and `FrozenDictionary` type their getter the same way. `List<T>` is unsealed in .NET and user C# can derive from it. `FrozenDictionary<K, V>` has internal constructors and cannot be derived from in user C#. The immutable collections, immutable builders, dictionary views, and `SortedListView` keep `CollectionType<…>`.
 
 ## Boxed values
 
