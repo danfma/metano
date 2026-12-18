@@ -17,11 +17,11 @@ internal static partial class ForwardingImplementations
     private static bool IsPurePropertyForwarder(IPropertySymbol property, IPropertySymbol target) =>
         !property.IsIndexer
         && !target.IsIndexer
-        && (property.GetMethod is null || IsSameProperty(ReadPropertyOf(property), target))
+        && (property.GetMethod is null || IsSameMember(ReadPropertyOf(property), target))
         && (property.SetMethod is null || WritesProperty(property, target));
 
     private static bool IsPureEventForwarder(IEventSymbol evt, IEventSymbol target) =>
-        IsSameEvent(AddedEventOf(evt), target) && RemovesEvent(evt, target);
+        IsSameMember(AddedEventOf(evt), target) && RemovesEvent(evt, target);
 
     private static IPropertySymbol? ReadPropertyOf(IPropertySymbol property) =>
         GetterExpressionOf(property) is { } expression
@@ -52,14 +52,14 @@ internal static partial class ForwardingImplementations
                 Value: var value,
             }
         && IsOnThis(instance)
-        && IsSameProperty(written, target)
+        && IsSameMember(written, target)
         && IsAccessorValue(value, property.SetMethod);
 
     private static bool RemovesEvent(IEventSymbol evt, IEventSymbol target) =>
         EventAccessorOperationOf(evt, SyntaxKind.RemoveAccessorDeclaration)
             is { Adds: false, EventReference: IEventReferenceOperation reference } operation
         && IsOnThis(reference.Instance)
-        && IsSameEvent(reference.Event, target)
+        && IsSameMember(reference.Event, target)
         && IsAccessorValue(operation.HandlerValue, evt.RemoveMethod);
 
     private static IEventAssignmentOperation? EventAccessorOperationOf(
@@ -93,13 +93,4 @@ internal static partial class ForwardingImplementations
         value is IParameterReferenceOperation { Parameter: var parameter }
         && accessor?.Parameters is [.., var implicitValue]
         && SymbolEqualityComparer.Default.Equals(parameter, implicitValue);
-
-    private static bool IsSameProperty(IPropertySymbol? property, IPropertySymbol target) =>
-        SymbolEqualityComparer.Default.Equals(
-            property?.OriginalDefinition,
-            target.OriginalDefinition
-        );
-
-    private static bool IsSameEvent(IEventSymbol? evt, IEventSymbol target) =>
-        SymbolEqualityComparer.Default.Equals(evt?.OriginalDefinition, target.OriginalDefinition);
 }

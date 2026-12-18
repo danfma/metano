@@ -1,4 +1,5 @@
 using Metano.Compiler.Analysis;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -76,9 +77,16 @@ public sealed partial class IrExpressionExtractor
 
         var bindsEach = !values.All(IrEvaluationTraits.IsSideEffectFree);
         var substitutions = new Dictionary<ISymbol, IrExpression>(SymbolEqualityComparer.Default);
+        // The body binds the definition's parameters, so a generic type's constructed
+        // constructor is keyed by them too.
+        var declaredCtor = ctor.OriginalDefinition.AsDeclared();
 
         for (var i = 0; i < values.Count; i++)
-            substitutions[ctor.Parameters[i]] = BindHopValue(values[i], bindsEach, bindings);
+            substitutions[declaredCtor.Parameters[i]] = BindHopValue(
+                values[i],
+                bindsEach,
+                bindings
+            );
 
         var model = SymbolHelper.TryGetSemanticModel(
             _semantic.Compilation,
@@ -91,7 +99,7 @@ public sealed partial class IrExpressionExtractor
         var hopExtractor = new IrExpressionExtractor(
             model,
             _context,
-            LocalBindingDisambiguator.ForMember(ctor, _context),
+            LocalBindingDisambiguator.ForMember(declaredCtor, _context),
             _inlineExpanding,
             inlineParameterSubs: substitutions,
             temporaries: _temporaries
@@ -174,9 +182,9 @@ public sealed partial class IrExpressionExtractor
     }
 
     private static SemanticModel? ModelOf(IMethodSymbol ctor, SyntaxNode declaration) =>
-        ctor.ContainingAssembly is ISourceAssemblySymbol source
-            ? source.Compilation.GetSemanticModel(declaration.SyntaxTree)
-            : null;
+        ProjectReferenceSources
+            .CompilationOf(ctor.ContainingAssembly)
+            ?.GetSemanticModel(declaration.SyntaxTree);
 
     /// <summary>
     /// A resolved <c>: this(...)</c> chain: the constructor that ends it, the

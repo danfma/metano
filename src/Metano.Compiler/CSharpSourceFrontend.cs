@@ -130,6 +130,11 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         OverloadGroupingPolicy? groupingPolicy = null
     )
     {
+        // Project references Roslyn retargeted are mapped to their source before any
+        // symbol is read (#947).
+        if (compilation is not null)
+            ProjectReferenceSources.Register(compilation);
+
         // The queryable-extraction diagnostic sink (#205 / MS0024) is
         // opened by each target's transformer (TransformAll) — body
         // extraction, which spawns the walker, runs there rather than
@@ -2270,10 +2275,10 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                 switch (attr.AttributeClass?.Name)
                 {
                     case "MapMethodAttribute":
-                        TryRegisterMapping(attr, "JsMethod", methods, diagnostics);
+                        TryRegisterMapping(assembly, attr, "JsMethod", methods, diagnostics);
                         break;
                     case "MapPropertyAttribute":
-                        TryRegisterProperty(attr, "JsProperty", properties, diagnostics);
+                        TryRegisterProperty(assembly, attr, "JsProperty", properties, diagnostics);
                         break;
                 }
             }
@@ -2312,6 +2317,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterMapping(
+        IAssemblySymbol assembly,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), List<DeclarativeMappingEntry>> target,
@@ -2323,7 +2329,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (key is null)
             return;
 
-        var entry = ReadMappingEntry(attr, renameNamedArg, diagnostics);
+        var entry = ReadMappingEntry(assembly, attr, renameNamedArg, diagnostics);
 
         if (entry is null)
             return;
@@ -2338,6 +2344,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void TryRegisterProperty(
+        IAssemblySymbol assembly,
         AttributeData attr,
         string renameNamedArg,
         Dictionary<(string, string), DeclarativeMappingEntry> target,
@@ -2349,7 +2356,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         if (key is null)
             return;
 
-        var entry = ReadMappingEntry(attr, renameNamedArg, diagnostics);
+        var entry = ReadMappingEntry(assembly, attr, renameNamedArg, diagnostics);
 
         if (entry is null)
             return;
@@ -2371,6 +2378,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static DeclarativeMappingEntry? ReadMappingEntry(
+        IAssemblySymbol assembly,
         AttributeData attr,
         string renameNamedArg,
         List<MetanoDiagnostic> diagnostics
@@ -2445,12 +2453,22 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
         // Template wins on conflict — it's the more specific lowering.
         if (jsName is not null && jsTemplate is not null)
         {
-            ReportConflict(attr, renameNamedArg, "JsTemplate", jsName, jsTemplate, diagnostics);
+            ReportConflict(
+                assembly,
+                attr,
+                renameNamedArg,
+                "JsTemplate",
+                jsName,
+                jsTemplate,
+                diagnostics
+            );
+
             jsName = null;
         }
         if (dartName is not null && dartTemplate is not null)
         {
             ReportConflict(
+                assembly,
                 attr,
                 dartRenameNamedArg,
                 "DartTemplate",
@@ -2458,6 +2476,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                 dartTemplate,
                 diagnostics
             );
+
             dartName = null;
         }
 
@@ -2507,6 +2526,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     }
 
     private static void ReportConflict(
+        IAssemblySymbol assembly,
         AttributeData attr,
         string renameArg,
         string templateArg,
@@ -2529,7 +2549,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                     + $"{renameArg} ('{nameValue}') and {templateArg} ('{templateValue}') — "
                     + $"these are mutually exclusive. Keeping {templateArg} and ignoring "
                     + $"{renameArg}.",
-                attr.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+                attr.ApplicationSyntaxOn(assembly)?.GetLocation()
             )
         );
     }

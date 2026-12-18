@@ -40,7 +40,7 @@ internal static partial class ForwardingImplementations
     /// event whose every accessor only reads, writes, adds to or removes from it.
     /// </summary>
     public static bool IsPureForwarder(ISymbol member, ISymbol claiming) =>
-        (member, claiming) switch
+        (member.AsDeclared(), claiming) switch
         {
             (IMethodSymbol method, IMethodSymbol target) => ForwardedCallOf(method) is { } call
                 && IsForwardingCall(call, method, target),
@@ -91,24 +91,32 @@ internal static partial class ForwardingImplementations
 
     /// <summary>
     /// The operation of <paramref name="expression"/>, a part of the source of
-    /// <paramref name="member"/>; <c>null</c> for a member of a referenced assembly.
+    /// <paramref name="member"/>; <c>null</c> for a member of a metadata reference.
     /// </summary>
     private static IOperation? OperationOf(ISymbol member, ExpressionSyntax expression) =>
-        member.ContainingAssembly is ISourceAssemblySymbol { Compilation: var compilation }
-            ? compilation.GetSemanticModel(expression.SyntaxTree).GetOperation(expression)
-            : null;
+        ProjectReferenceSources
+            .CompilationOf(member.ContainingAssembly)
+            ?.GetSemanticModel(expression.SyntaxTree)
+            .GetOperation(expression);
 
     private static bool IsForwardingCall(
         IInvocationOperation call,
         IMethodSymbol method,
         IMethodSymbol target
     ) =>
-        SymbolEqualityComparer.Default.Equals(
-            call.TargetMethod.OriginalDefinition,
-            target.OriginalDefinition
-        )
+        IsSameMember(call.TargetMethod, target)
         && IsOnThis(call.Instance)
         && PassesParametersInOrder(call, method);
+
+    /// <summary>
+    /// Whether two symbols name one member, an operation's and a declared one possibly
+    /// seen through different compilations.
+    /// </summary>
+    private static bool IsSameMember(ISymbol? member, ISymbol other) =>
+        SymbolEqualityComparer.Default.Equals(
+            member?.OriginalDefinition.AsDeclared(),
+            other.OriginalDefinition.AsDeclared()
+        );
 
     /// <summary>
     /// An implicit or explicit <c>this</c> receiver: <c>base.M()</c> skips the overrides

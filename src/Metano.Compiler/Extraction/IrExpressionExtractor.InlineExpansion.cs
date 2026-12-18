@@ -1,4 +1,5 @@
 using Metano.Annotations;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -25,13 +26,9 @@ public sealed partial class IrExpressionExtractor
         IMethodSymbol symbol
     )
     {
-        // For a reduced extension call (`receiver.Method(args)`) Roslyn
-        // hides the static declaration behind `ReducedFrom`; its first
-        // parameter is the receiver slot the body references. Use that
-        // form so parameter-symbol identity lines up with the body's
-        // identifiers.
-        var declaringMethod = symbol.ReducedFrom ?? symbol.OriginalDefinition;
-        var cycleKey = declaringMethod.OriginalDefinition;
+        var declaringMethod = DeclaringMethodOf(symbol);
+        var cycleKey = InlineCycleKey(symbol);
+
         if (!_inlineExpanding.Add(cycleKey))
             return null;
 
@@ -248,7 +245,7 @@ public sealed partial class IrExpressionExtractor
 
     private IrExpression? TryMaterializeInlineMethodAsLambda(IMethodSymbol method)
     {
-        var declaringMethod = method.ReducedFrom ?? method.OriginalDefinition;
+        var declaringMethod = DeclaringMethodOf(method);
         var bodyExpr = TryFindInlineMethodBody(declaringMethod);
         if (bodyExpr is null)
             return null;
@@ -349,6 +346,24 @@ public sealed partial class IrExpressionExtractor
         }
         return false;
     }
+
+    /// <summary>
+    /// The declaration an <c>[Inline]</c> method expands from, as its own compilation sees
+    /// it, so its parameters are the ones the body binds. A reduced extension call
+    /// (<c>receiver.Method(args)</c>) hides the static declaration behind
+    /// <see cref="IMethodSymbol.ReducedFrom"/>, whose first parameter is the receiver.
+    /// </summary>
+    private static IMethodSymbol DeclaringMethodOf(IMethodSymbol method) =>
+        (method.ReducedFrom ?? method.OriginalDefinition).AsDeclared();
+
+    /// <summary>
+    /// The key under which an <c>[Inline]</c> member is being expanded: one per declaration,
+    /// whichever way and through whichever compilation the member is reached.
+    /// </summary>
+    private static ISymbol InlineCycleKey(ISymbol member) =>
+        member is IMethodSymbol method
+            ? DeclaringMethodOf(method)
+            : member.OriginalDefinition.AsDeclared();
 
     private static ExpressionSyntax? TryFindInlineMethodBody(IMethodSymbol method)
     {

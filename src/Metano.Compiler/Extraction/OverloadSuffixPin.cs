@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Frontend.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -55,7 +56,7 @@ internal sealed partial class OverloadSuffixPin
             return null;
 
         return SymbolHelper.NameOverrideValueOf(attribute) is { } value
-            ? new OverloadSuffixPin(overload, value, LocationOf(attribute))
+            ? new OverloadSuffixPin(overload, value, LocationOf(overload, attribute))
             : null;
     }
 
@@ -133,8 +134,8 @@ internal sealed partial class OverloadSuffixPin
         );
     }
 
-    private static Location? LocationOf(AttributeData attribute) =>
-        attribute.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syntax
+    private static Location? LocationOf(IMethodSymbol overload, AttributeData attribute) =>
+        attribute.ApplicationSyntaxOn(overload) is AttributeSyntax syntax
             ? (syntax.ArgumentList?.Arguments.LastOrDefault() ?? (SyntaxNode)syntax).GetLocation()
             : null;
 

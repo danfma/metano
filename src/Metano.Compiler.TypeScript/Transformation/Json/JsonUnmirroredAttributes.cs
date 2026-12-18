@@ -161,7 +161,7 @@ internal sealed class JsonUnmirroredAttributes(JsonPropertyCollector properties)
         string message
     ) =>
         JsonSerializationAttributes.Find(symbol, attributeName) is { } attribute
-            ? UnmirroredJsonWarning.Create(message, UnmirroredJsonWarning.At(attribute))
+            ? UnmirroredJsonWarning.Create(message, UnmirroredJsonWarning.At(symbol, attribute))
             : null;
 
     /// <summary>
@@ -375,7 +375,7 @@ internal sealed class JsonUnmirroredAttributes(JsonPropertyCollector properties)
         JsonSerializationAttributes.Find(symbol, JsonSerializationAttributes.Converter)
             is { } attribute
         && !(target is not null && BuiltinStringEnumConverter.Matches(attribute, target))
-            ? UnmirroredJsonWarning.Create(message, UnmirroredJsonWarning.At(attribute))
+            ? UnmirroredJsonWarning.Create(message, UnmirroredJsonWarning.At(symbol, attribute))
             : null;
 
     private static ITypeSymbol? SerializedTypeOf(ISymbol member) =>

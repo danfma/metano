@@ -1,4 +1,5 @@
 using Metano.Annotations;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -1398,7 +1399,7 @@ public static partial class SymbolHelper
             ReadNonEmptyNamedString(attr, nameof(EmitPackageAttribute.Version)),
             subpathRoot,
             hasValidSubpathRoot ? null : declaredSubpathRoot,
-            attr.ApplicationSyntaxReference?.GetSyntax().GetLocation()
+            attr.ApplicationSyntaxOn(assembly)?.GetLocation()
         );
     }
 

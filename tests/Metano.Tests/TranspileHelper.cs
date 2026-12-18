@@ -32,6 +32,15 @@ public static class TranspileHelper
         using Metano.Annotations;
         """;
 
+    /// <summary>
+    /// A second set of <see cref="MetadataReference"/>s over the same files. A library
+    /// compiled against it binds its own base class library symbols, so a consumer built
+    /// on <see cref="BaseReferences"/> has to retarget it.
+    /// </summary>
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> RetargetingBaseReferences = new(
+        BuildBaseReferences
+    );
+
     /// <summary>The lines the compiled source has before the given one.</summary>
     internal static int PreludeLineCount { get; } = Prelude.Split('\n').Length;
 
@@ -122,14 +131,16 @@ public static class TranspileHelper
         string csharpSource,
         string assemblyName,
         OutputKind outputKind,
-        IEnumerable<MetadataReference>? extraReferences = null
+        IEnumerable<MetadataReference>? extraReferences = null,
+        IReadOnlyList<MetadataReference>? baseReferences = null
     )
     {
         var compilation = CreateCompilation(
             csharpSource,
             assemblyName,
             outputKind,
-            extraReferences
+            extraReferences,
+            baseReferences
         );
 
         ThrowOnErrors(compilation.GetDiagnostics(), $"C# compilation ({assemblyName})");
@@ -151,14 +162,14 @@ public static class TranspileHelper
         string csharpSource,
         string assemblyName,
         OutputKind outputKind,
-        IEnumerable<MetadataReference>? extraReferences = null
+        IEnumerable<MetadataReference>? extraReferences = null,
+        IReadOnlyList<MetadataReference>? baseReferences = null
     )
     {
         var tree = ParseSource(csharpSource);
 
-        var references = extraReferences is null
-            ? (IEnumerable<MetadataReference>)BaseReferences
-            : BaseReferences.Concat(extraReferences);
+        var shared = baseReferences ?? BaseReferences;
+        var references = extraReferences is null ? shared : shared.Concat(extraReferences);
 
         return CSharpCompilation.Create(
             assemblyName,
@@ -781,6 +792,30 @@ public static class TranspileHelper
     /// </summary>
     public static CSharpCompilation CompileLibrary(string librarySource, string assemblyName) =>
         CompileAssembly(librarySource, assemblyName, OutputKind.DynamicallyLinkedLibrary);
+
+    /// <summary>
+    /// <see cref="CompileLibrary(string)"/> for a library whose consumer sees it
+    /// retargeted, never as its own source symbols: the form Roslyn hands out at random
+    /// when compilations bind at once (#947), and for projects of different target
+    /// frameworks.
+    /// </summary>
+    public static CSharpCompilation CompileLibraryToBeRetargeted(string librarySource) =>
+        CompileAssembly(
+            librarySource,
+            "TestLibrary",
+            OutputKind.DynamicallyLinkedLibrary,
+            baseReferences: RetargetingBaseReferences.Value
+        );
+
+    /// <summary>
+    /// <see cref="TranspileWithLibraryAndDiagnostics(string, string)"/> over an
+    /// already compiled library.
+    /// </summary>
+    public static (
+        Dictionary<string, string> Files,
+        IReadOnlyList<Metano.Compiler.Diagnostics.MetanoDiagnostic> Diagnostics
+    ) TranspileConsumerAndDiagnostics(string consumerSource, CSharpCompilation library) =>
+        TranspileCore(CompileConsumer(consumerSource, library));
 
     /// <summary>
     /// Compiles a consumer source that references a previously built library
