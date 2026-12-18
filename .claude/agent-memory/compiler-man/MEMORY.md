@@ -9,4 +9,3 @@
 - [NoContainer module state](nocontainer_module_state.md) — module fields lower via TsModuleExportReference; cross-file writes are MS0001.
 - [Implicit conversion blind spots](implicit_conversion_blind_spots.md) — GetConversion(expr) misses `??`/foreach conversions; tuple literals double-convert.
 - [Target-specific lowering placement](target_specific_lowering_placement.md) — Dart ignores params/spread/setters; TS-shaped fixes go in the TS bridge, facts in core.
-- [Params call-site gaps](params_collection_call_site_gaps.md) — call-site-built params miss Add initializers, named expanded form, Dart omitted; syntax redirects drop named order.
