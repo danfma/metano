@@ -14,7 +14,7 @@ namespace Metano.Compiler.Extraction;
 /// call on the receiver (<c>array.sequenceEqual(…)</c>) that a JavaScript
 /// array does not have. A call no declarative mapping of the target lowers
 /// reports MS0001 and lowers to the throwing placeholder, as an unlowered
-/// LINQ call does. Three rules sit beside the mappings:
+/// LINQ call does. Four rules sit beside the mappings:
 /// <list type="bullet">
 ///   <item>
 ///     A string search (<c>StartsWith</c>, <c>EndsWith</c>, the <c>Trim</c>

@@ -13,9 +13,9 @@ namespace Metano.Compiler.Extraction.Invocation;
 public sealed partial class IntrinsicBclLoweringTable
 {
     /// <summary>
-    /// Every <c>string.Concat</c> overload but the ones over char-span operands
-    /// (<c>ReadOnlySpan&lt;char&gt;</c> / <c>Span&lt;char&gt;</c>), which stay unmapped
-    /// (<c>MS0001</c>):
+    /// Every <c>string.Concat</c> overload but the ones over writable char-span
+    /// operands (<c>Span&lt;char&gt;</c>), which stay unmapped (<c>MS0001</c>); a
+    /// <c>ReadOnlySpan&lt;char&gt;</c> operand is the string it views (spec 011 FR-059):
     /// <list type="bullet">
     /// <item>the fixed <c>(string, string[, string[, string]])</c> and
     /// <c>(object[, object[, object]])</c> overloads, and expanded <c>params</c> elements,
@@ -37,7 +37,7 @@ public sealed partial class IntrinsicBclLoweringTable
             var method in stringType
                 .GetMembers("Concat")
                 .OfType<IMethodSymbol>()
-                .Where(m => m.IsStatic && !m.Parameters.Any(IsCharSpan))
+                .Where(m => m.IsStatic && !m.Parameters.Any(IsWritableCharSpan))
         )
         {
             _entries[method.OriginalDefinition] = BuildStringConcatCall;
@@ -79,6 +79,6 @@ public sealed partial class IntrinsicBclLoweringTable
         method.Parameters is [var only]
         && only.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Object);
 
-    private static bool IsCharSpan(IParameterSymbol parameter) =>
-        SpanTypes.IsCharSpan(parameter.Type);
+    private static bool IsWritableCharSpan(IParameterSymbol parameter) =>
+        SpanTypes.IsWritableCharSpan(parameter.Type);
 }

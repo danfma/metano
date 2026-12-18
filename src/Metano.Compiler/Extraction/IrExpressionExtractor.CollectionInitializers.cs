@@ -315,7 +315,7 @@ public sealed partial class IrExpressionExtractor
     )
     {
         var first = symbol.Parameters.Length - 1;
-        List<int> positional = [.. Enumerable.Range(first, Math.Max(0, syntaxArgs.Count - first))];
+        var positional = Enumerable.Range(first, Math.Max(0, syntaxArgs.Count - first)).ToList();
 
         if (ParamsArgumentOf(syntaxArgs, symbol) is not { } bound)
             return positional;
@@ -354,9 +354,11 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// The collection C# builds for a <c>params</c> collection parameter from
-    /// <paramref name="elements"/>: a set construction, or an
-    /// <see cref="IrArrayLiteral"/> with the collection it targets.
+    /// The value C# builds for a <c>params</c> collection or span parameter from
+    /// <paramref name="elements"/>: the string of a <c>params
+    /// ReadOnlySpan&lt;char&gt;</c> (<see cref="StringOfChars"/>), a set
+    /// construction, or an <see cref="IrArrayLiteral"/> with the collection it
+    /// targets (none for a span, which is the array itself).
     /// </summary>
     private IrExpression ParamsCollectionOf(
         IParameterSymbol parameter,
@@ -482,6 +484,22 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
+    /// <paramref name="args"/>, in parameter order, with the value of an omitted
+    /// <c>params</c> parameter appended when <paramref name="callee"/> builds it
+    /// at the call site and <paramref name="invocation"/> names its arguments
+    /// (<see cref="WithOmittedParamsCollection"/>), for a call that keeps no
+    /// evaluation order of its own.
+    /// </summary>
+    private IReadOnlyList<IrArgument> WithOmittedParamsValue(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol callee,
+        IReadOnlyList<IrArgument> args
+    ) =>
+        BuildsParamsAtCallSite(callee)
+            ? WithOmittedParamsCollection(invocation, [.. args], order: null).Args
+            : args;
+
+    /// <summary>
     /// <paramref name="args"/> with the empty collection C# passes for an
     /// omitted <c>params</c> collection when the call names its arguments (the
     /// positional form builds it in <see cref="BuildParamsValue"/>),
@@ -498,7 +516,7 @@ public sealed partial class IrExpressionExtractor
             && _semantic.GetOperation(invocation) is IInvocationOperation operation
                 ? operation.Arguments.FirstOrDefault(argument =>
                     argument.ArgumentKind is ArgumentKind.ParamCollection
-                    && argument.Value.DescendantsAndSelf().All(value => value.IsImplicit)
+                    && IsOmittedParams(argument)
                 )
                 : null;
 

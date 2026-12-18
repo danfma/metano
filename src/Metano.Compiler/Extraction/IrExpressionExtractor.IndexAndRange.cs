@@ -105,10 +105,14 @@ public sealed partial class IrExpressionExtractor
             _ when AsIndexFromEnd(operand) is not null =>
                 $"Index-from-end access '{elem}' is not supported on '{receiverType}': only "
                     + "arrays, strings and lists are lowered.",
+            RangeExpressionSyntax when IsArraySpanRange(access) =>
+                $"Range access '{elem}' is not supported on '{receiverType}': a slice of a "
+                    + "span over an array would be a copy that neither sees nor makes the "
+                    + "writes to the array.",
             RangeExpressionSyntax when !IsSliceableRangeAccess(access) =>
                 $"Range access '{elem}' is not supported on '{receiverType}': only arrays, "
-                    + "strings and List<T> are sliced; a custom Slice(start, length) method does "
-                    + "not match the target's slice(start, end).",
+                    + "strings, ReadOnlySpan<char> and List<T> are sliced; a custom "
+                    + "Slice(start, length) method does not match the target's slice(start, end).",
             RangeExpressionSyntax =>
                 $"Range access '{elem}' is not supported: each bound must be omitted, an "
                     + "inline '^n', or an int offset, not an Index value held in a variable.",
@@ -310,6 +314,11 @@ public sealed partial class IrExpressionExtractor
         !_context.KeepsNativeCollections
         && method.Name == nameof(List<int>.Slice)
         && CollectionKindResolver.KindOf(method.ContainingType) is IrCollectionKind.ImmutableArray;
+
+    private static bool IsArraySpanRange(IOperation? access) =>
+        access is IImplicitIndexerReferenceOperation { IndexerSymbol: IMethodSymbol slice }
+        && SpanTypes.IsSpan(slice.ContainingType)
+        && !SpanTypes.IsReadOnlyCharSpan(slice.ContainingType);
 
     /// <summary>
     /// <c>ReadOnlySpan&lt;char&gt;.Slice</c>: the span is the string it views, which

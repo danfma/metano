@@ -15,6 +15,9 @@ namespace Metano.Compiler.Extraction;
 /// </summary>
 public sealed partial class IrExpressionExtractor
 {
+    private INamedTypeSymbol StringType =>
+        _semantic.Compilation.GetSpecialType(SpecialType.System_String);
+
     /// <summary>
     /// A <c>System.MemoryExtensions</c> call on a string (a <c>string</c> or a
     /// <c>ReadOnlySpan&lt;char&gt;</c>) that no mapping of the target lowers, as the
@@ -35,7 +38,7 @@ public sealed partial class IrExpressionExtractor
         if (!IsReducedCallOnString(call, method))
             return null;
 
-        var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
+        var receiver = QualifiedMemberSyntax.From(call.Expression)!.Value.Receiver;
 
         if (IsTextComparison(call, method))
             return StringEqualsCall(receiver, call.ArgumentList.Arguments[0].Expression);
@@ -47,13 +50,17 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Whether <paramref name="call"/> is a reduced extension call
-    /// (<c>text.M(…)</c>) on a string that passes no chars that are not a string.
+    /// (<c>text.M(…)</c>, <c>text?.M(…)</c>) on a string that passes no chars that
+    /// are not a string.
     /// </summary>
     private bool IsReducedCallOnString(InvocationExpressionSyntax call, IMethodSymbol method) =>
-        method.ReducedFrom is not null
-        && call.Expression is MemberAccessExpressionSyntax
-        && HasStringReceiver(call)
-        && !PassesNonStringCharsAsCharSpan(call);
+        IsReducedCall(call, method) && IsCallOnStringOnly(call);
+
+    private static bool IsReducedCall(InvocationExpressionSyntax call, IMethodSymbol method) =>
+        method.ReducedFrom is not null && QualifiedMemberSyntax.From(call.Expression) is not null;
+
+    private bool IsCallOnStringOnly(InvocationExpressionSyntax call) =>
+        HasStringReceiver(call) && !PassesNonStringCharsAsCharSpan(call);
 
     private static bool IsTextComparison(InvocationExpressionSyntax call, IMethodSymbol method) =>
         method.Name == nameof(MemoryExtensions.SequenceEqual)
@@ -65,11 +72,12 @@ public sealed partial class IrExpressionExtractor
     /// <paramref name="argumentCount"/> arguments; <c>null</c> otherwise.
     /// </summary>
     private IMethodSymbol? LoweredStringMirrorOf(IMethodSymbol method, int argumentCount) =>
-        MirroredStringMethodOf(method) is { } mirrored
-        && argumentCount == mirrored.Parameters.Length
-        && LowersByTargetMapping(mirrored, argumentCount)
+        MirroredStringMethodOf(method) is { } mirrored && IsLoweredWith(mirrored, argumentCount)
             ? mirrored
             : null;
+
+    private bool IsLoweredWith(IMethodSymbol method, int argumentCount) =>
+        argumentCount == method.Parameters.Length && LowersMappedMember(method, argumentCount);
 
     /// <summary>
     /// The instance <c>string</c> method of <paramref name="method"/>'s name whose
@@ -110,13 +118,19 @@ public sealed partial class IrExpressionExtractor
             ConvertsNonStringCharsToCharSpan(argument.Expression)
         );
 
-    /// <summary><c>string.Equals(left, right)</c>, the ordinal comparison of two strings.</summary>
-    private IrCallExpression StringEqualsCall(ExpressionSyntax left, ExpressionSyntax right)
+    /// <summary>
+    /// <c>string.Equals(left, right)</c>, the ordinal comparison of two strings;
+    /// <c>null</c> when the target does not lower it, so the call reports.
+    /// </summary>
+    private IrCallExpression? StringEqualsCall(ExpressionSyntax left, ExpressionSyntax right)
     {
         var equals = StringType
             .GetMembers(nameof(string.Equals))
             .OfType<IMethodSymbol>()
             .First(IsTwoStringEquals);
+
+        if (!LowersMappedMember(equals, 2))
+            return null;
 
         return new IrCallExpression(
             new IrMemberAccess(new IrTypeReference(nameof(String)), equals.Name),
@@ -210,7 +224,4 @@ public sealed partial class IrExpressionExtractor
             .GetMembers(name)
             .OfType<IMethodSymbol>()
             .First(method => !method.IsStatic && method.Parameters.Length == parameterCount);
-
-    private INamedTypeSymbol StringType =>
-        _semantic.Compilation.GetSpecialType(SpecialType.System_String);
 }

@@ -573,6 +573,8 @@ public class UnemittedTypeReferenceRuleTests
     [Arguments("return new MyLib.Api().TakeList([new MyLib.Api().Internal()]);", "Secret")]
     [Arguments("var a = new[] { new MyLib.Api().Internal(), null }; return a.Length;", "Secret")]
     [Arguments("var s = new MyLib.Api().Internal(); return new[] { s, null }.Length;", "Secret")]
+    [Arguments("return default(System.Span<MyLib.Secret>).Length;", "Secret")]
+    [Arguments("return System.Span<MyLib.Secret>.Empty.Length;", "Secret")]
     [Arguments("return new MyLib.Api().TakeStruct(default);", "SecretStruct")]
     [Arguments("return new MyLib.Api().TakeCtorStruct(default);", "SecretCtorStruct")]
     [Arguments("return new MyLib.Api().TakeEnum(default);", "SecretEnum")]

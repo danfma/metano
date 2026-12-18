@@ -28,8 +28,9 @@ public sealed partial class IrExpressionExtractor
     /// <paramref name="call"/> — a <c>new</c> or a constructor initializer,
     /// explicit or implicit — bound to <paramref name="target"/>, or
     /// <c>null</c> when it is no call or an argument has no form this
-    /// extractor can lower (a <c>params</c> collection that is not an array),
-    /// so the caller keeps the dispatcher call.
+    /// extractor can lower (a <c>params</c> collection or span whose value the
+    /// call site does not build, <see cref="BuildsParamsAtCallSite"/>), so the
+    /// caller keeps the dispatcher call.
     /// </summary>
     internal BoundOverloadCall? ExtractBoundCall(IOperation? call, IrOverloadRef target)
     {

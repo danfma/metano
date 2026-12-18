@@ -11,6 +11,7 @@ import {
   sortArray,
   sortArrayByKeys,
 } from "#/system/collections/array-helpers.ts";
+
 import type { Span } from "#/system/collections/interfaces.ts";
 
 import { ArgumentException } from "#/system/exceptions/argument-exception.ts";
@@ -49,6 +50,30 @@ describe("array-helpers", () => {
     sortArray(span);
 
     expect(values).toEqual([1, 2, 3]);
+  });
+
+  test("sortArrayByKeys sorts spans in place, through to the arrays they view", () => {
+    const keyValues = [3, 1, 2];
+    const itemValues = ["c", "a", "b"];
+    const keys: Span<number> = keyValues;
+    const items: Span<string> = itemValues;
+
+    sortArrayByKeys(keys, items);
+
+    expect(keyValues).toEqual([1, 2, 3]);
+    expect(itemValues).toEqual(["a", "b", "c"]);
+  });
+
+  test("a read-only span cannot be sorted", () => {
+    const view: readonly number[] = [2, 1];
+
+    // @ts-expect-error a ReadOnlySpan<T> (readonly T[]) is not a Span<T>
+    sortArray(view);
+
+    // @ts-expect-error a ReadOnlySpan<T> (readonly T[]) is not a Span<T>
+    sortArrayByKeys(view, null);
+
+    expect(view).toEqual([1, 2]);
   });
 
   test("sortArray orders bigint, boolean and null as Comparer<T>.Default does", () => {

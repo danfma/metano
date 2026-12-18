@@ -17,6 +17,8 @@ public static class IrTypeRefEquivalence
         {
             (null, null) => true,
             (null, _) or (_, null) => false,
+            // A string and a ReadOnlySpan<char> (IsCharSpan) render the same type, as
+            // the folded numeric kinds (ExactKind) do: neither flag takes part.
             (IrPrimitiveTypeRef l, IrPrimitiveTypeRef r) => l.Primitive == r.Primitive,
             (IrTypeParameterRef l, IrTypeParameterRef r) => l.Name == r.Name,
             (IrNamedTypeRef l, IrNamedTypeRef r) => l.Name == r.Name

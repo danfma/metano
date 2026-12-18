@@ -23,6 +23,9 @@ public sealed record IrExtractionContext(
 {
     private readonly bool _keepsCallEvaluationOrder;
 
+    /// <summary>Shape-only extraction: no resolver, compilation or target.</summary>
+    public static IrExtractionContext Empty { get; } = new();
+
     /// <summary>Whether the target lowers block-scoped callable declarations.</summary>
     public bool LowersLocalFunctions { get; init; }
 
@@ -204,13 +207,6 @@ public sealed record IrExtractionContext(
     public bool RejectsRectangularArrayCreation { get; init; }
 
     /// <summary>
-    /// <see cref="KeepsNativeCollections"/> for a code path that holds only the
-    /// target language (the type mapper, the overload-group reporters).
-    /// </summary>
-    internal static bool KeepsNativeCollectionsFor(Metano.Annotations.TargetLanguage? target) =>
-        target == Metano.Annotations.TargetLanguage.Dart;
-
-    /// <summary>
     /// The port through which a target says which types it emits with an
     /// addressable form per constructor overload — TypeScript a selector and,
     /// for a concrete type, a factory (spec 013 FR-007, FR-008, DECIDED-10),
@@ -347,6 +343,13 @@ public sealed record IrExtractionContext(
     public IFormatStringCapability? FormatStrings { get; init; }
 
     /// <summary>
+    /// <see cref="KeepsNativeCollections"/> for a code path that holds only the
+    /// target language (the type mapper, the overload-group reporters).
+    /// </summary>
+    internal static bool KeepsNativeCollectionsFor(Metano.Annotations.TargetLanguage? target) =>
+        target == Metano.Annotations.TargetLanguage.Dart;
+
+    /// <summary>
     /// The context of a constant parameter default: the origin resolver
     /// alone. It names no local, so it needs no local naming, and it drops
     /// the target and the compilation as defaults always have: a constant
@@ -356,10 +359,10 @@ public sealed record IrExtractionContext(
     /// <see cref="EmitsBrandedFastPath"/>,
     /// <see cref="KeepsArgumentEvaluationOrder"/>,
     /// <see cref="HasExceptionRuntimeClass"/>,
-    /// <see cref="FormatStrings"/>) are dropped on purpose: each one binds a
-    /// constructor call, a method call, a call with
-    /// named arguments or a formatted value, or answers for an exception
-    /// construction or type test, and a C# default value is a constant,
+    /// <see cref="FormatStrings"/>, <see cref="LowersMappedMember"/>) are dropped
+    /// on purpose: each one binds a constructor call, a method call, a call with
+    /// named arguments or a formatted value, answers for an exception
+    /// construction or type test, or for a mapped member call, and a C# default value is a constant,
     /// <c>default</c> or a parameterless struct construction, which holds
     /// none of them. <see cref="EmitsStructZeroValue"/> is kept: a <c>default</c>
     /// parameter value of a struct is exactly the zero value it answers for, and
@@ -374,7 +377,4 @@ public sealed record IrExtractionContext(
             ErasesCancellationToken = ErasesCancellationToken,
             ReifiedTypeAnalysis = ReifiedTypeAnalysis,
         };
-
-    /// <summary>Shape-only extraction: no resolver, compilation or target.</summary>
-    public static IrExtractionContext Empty { get; } = new();
 }

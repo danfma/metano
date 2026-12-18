@@ -607,10 +607,14 @@ public sealed partial class IrExpressionExtractor
         // TODO(#611): named arguments out of parameter order bind their
         // parameters but are evaluated in parameter order: a null delegate
         // evaluates none of them, so they cannot be bound ahead of the call.
-        var passed = WithCallerArgumentExpressions(
-            _semantic.GetOperation(inv),
-            InParameterOrder(args, method),
-            method
+        var passed = WithOmittedParamsValue(
+            inv,
+            method,
+            WithCallerArgumentExpressions(
+                _semantic.GetOperation(inv),
+                InParameterOrder(args, method),
+                method
+            )
         );
 
         return new IrCallExpression(receiver, passed, Origin: BuildOrigin(method), IsOptional: true)
@@ -3748,6 +3752,7 @@ public sealed partial class IrExpressionExtractor
             thisCall.ArgumentList,
             ChainTargetBuildingParams(thisCall)
         );
+
         var boundArguments = BoundArgumentsOf(_semantic.GetOperation(thisCall)) ?? [];
 
         var callerTexts = boundArguments
@@ -4118,6 +4123,12 @@ public sealed partial class IrExpressionExtractor
                         )
                         .ToList()
                 );
+            }
+            else if (arg.ArgumentKind == ArgumentKind.ParamCollection)
+            {
+                // A params span or collection is one required property of the
+                // argument object, the empty value included (spec 011 FR-059).
+                value = ExpandedParamsCollectionOf(arg).Value;
             }
             else if (arg.Value.Syntax is ExpressionSyntax valueSyntax)
             {
@@ -4784,11 +4795,18 @@ public sealed partial class IrExpressionExtractor
         // argument normalization key off the right parameter list.
         ApplyParamsSpread(extensionArgs, extensionCallee, inv.ArgumentList.Arguments);
 
-        extensionArgs = WithCallerArgumentExpressions(
-            _semantic.GetOperation(inv),
-            InParameterOrder(extensionArgs, extensionCallee),
-            extensionCallee
-        );
+        extensionArgs =
+        [
+            .. WithOmittedParamsValue(
+                inv,
+                extensionCallee,
+                WithCallerArgumentExpressions(
+                    _semantic.GetOperation(inv),
+                    InParameterOrder(extensionArgs, extensionCallee),
+                    extensionCallee
+                )
+            ),
+        ];
 
         IReadOnlyList<IrTypeRef>? extensionTypeArgs = null;
         if (extensionCallee is { TypeArguments.Length: > 0 })
@@ -5464,7 +5482,9 @@ public sealed partial class IrExpressionExtractor
     /// parameter as one array-valued argument, since the object literal holds one
     /// property per parameter and no rest parameter: the array passed in normal form
     /// as it is (a collection expression included), the elements of an expanded call
-    /// gathered into an array literal, an omitted <c>params</c> an empty one.
+    /// gathered into an array literal, an omitted <c>params</c> an empty one. A
+    /// <c>params</c> span or collection arrives already as that one value, built
+    /// by the call site (<see cref="BuildsParamsAtCallSite"/>), and stays as it is.
     /// </summary>
     private IReadOnlyList<IrArgument> WithParamsAsArray(
         IMethodSymbol constructor,
@@ -5472,6 +5492,9 @@ public sealed partial class IrExpressionExtractor
     )
     {
         if (constructor.Parameters is not [.., { IsParams: true }])
+            return args;
+
+        if (BuildsParamsAtCallSite(constructor))
             return args;
 
         var index = constructor.Parameters.Length - 1;

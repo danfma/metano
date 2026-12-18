@@ -111,6 +111,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         "SortedDictionary",
         "SortedList",
         "SortedSet",
+        "Span",
         "Stack",
         "String",
         "Symbol",
@@ -622,6 +623,9 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         if (type.IsTupleType)
             return _target is TargetLanguage.TypeScript;
 
+        if (SpanTypes.IsSpan(type))
+            return EmptySpanEmitsElementType(type);
+
         if (type.TypeKind is TypeKind.Enum)
         {
             return SymbolHelper.HasStringEnum(type) || _target is TargetLanguage.Dart
@@ -640,6 +644,14 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         return false;
     }
+
+    /// <summary>
+    /// Whether the empty span of <paramref name="type"/> names its element type: an
+    /// empty array of it (<c>[] as T[]</c>), not the empty string of a
+    /// <c>ReadOnlySpan&lt;char&gt;</c> (spec 011 FR-059).
+    /// </summary>
+    private static bool EmptySpanEmitsElementType(ITypeSymbol type) =>
+        SpanTypes.IsSpan(type) && !SpanTypes.IsReadOnlyCharSpan(type);
 
     private bool ArrayCreationEmitsType(
         ArrayCreationExpressionSyntax arrayCreation,
@@ -1113,6 +1125,9 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         if (symbol is IPropertySymbol property)
         {
+            if (property is { IsStatic: true, Name: nameof(Span<int>.Empty) })
+                return EmptySpanEmitsElementType(property.ContainingType);
+
             var emitTemplate = property.GetEmitTemplate() ?? property.GetMethod?.GetEmitTemplate();
 
             if (
@@ -1341,98 +1356,99 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
     )
     {
         if (method.ContainingType.SpecialType != SpecialType.System_String)
-            yield break;
+            return [];
 
-        if (method.Name == "Join" && DefaultTextSites.IsJoin(method))
-        {
-            if (
-                semantic.GetOperation(invocation) is IInvocationOperation joinOp
-                && joinOp.Arguments.Length == 2
-            )
-            {
-                var valuesArg = joinOp.Arguments[1];
+        if (method.Name == nameof(string.Join) && DefaultTextSites.IsJoin(method))
+            return JoinElementTypesOf(invocation, method, semantic);
 
-                if (valuesArg.ArgumentKind != ArgumentKind.Explicit)
-                {
-                    foreach (var arg in invocation.ArgumentList.Arguments.Skip(1))
-                    {
-                        if (semantic.GetTypeInfo(arg.Expression).Type is { } argType)
-                            yield return argType;
-                    }
+        if (IsLoweredConcat(method))
+            return ConcatElementTypesOf(invocation, method, semantic);
 
-                    yield break;
-                }
-
-                if (method is { IsGenericMethod: true, TypeArguments: [var joinArg] })
-                {
-                    yield return joinArg;
-                    yield break;
-                }
-
-                if (
-                    CollectionElementTypeOf(method.Parameters.LastOrDefault()?.Type) is
-                    { } paramElem
-                )
-                {
-                    yield return paramElem;
-                    yield break;
-                }
-
-                if (CollectionElementTypeOf(UnconvertedTypeOf(valuesArg.Value)) is { } exprElem)
-                    yield return exprElem;
-            }
-
-            yield break;
-        }
-
-        if (
-            method.Name == "Concat"
-            && method.IsStatic
-            && !method.Parameters.Any(IsCharSpanParameter)
-        )
-        {
-            var concatOp = semantic.GetOperation(invocation) as IInvocationOperation;
-
-            // Expanded `params` spells its values one by one and the parameter's element
-            // type (`object`) hides theirs, so they are walked like fixed arguments.
-            if (
-                method.Parameters is [var only]
-                && only.Type.SpecialType
-                    is not (SpecialType.System_String or SpecialType.System_Object)
-                && !BindsExpandedParams(concatOp)
-            )
-            {
-                if (
-                    DefaultTextSites.IsGenericConcat(method)
-                    && method.TypeArguments is [var concatArg]
-                )
-                {
-                    yield return concatArg;
-                    yield break;
-                }
-
-                if (CollectionElementTypeOf(only.Type) is { } onlyElem)
-                {
-                    yield return onlyElem;
-                    yield break;
-                }
-
-                if (
-                    concatOp is { Arguments: [var singleArg] }
-                    && CollectionElementTypeOf(UnconvertedTypeOf(singleArg.Value)) is { } exprElem
-                )
-                    yield return exprElem;
-
-                yield break;
-            }
-
-            foreach (var arg in invocation.ArgumentList.Arguments)
-            {
-                if (semantic.GetTypeInfo(arg.Expression).Type is { } argType)
-                    yield return argType;
-            }
-        }
+        return [];
     }
+
+    /// <summary>
+    /// The types of the values a <c>string.Join</c> call prints: the written ones
+    /// of an expanded <c>params</c> call, else the element type of the values.
+    /// </summary>
+    private static IEnumerable<ITypeSymbol> JoinElementTypesOf(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        SemanticModel semantic
+    )
+    {
+        if (
+            semantic.GetOperation(invocation)
+            is not IInvocationOperation { Arguments: [_, var valuesArg] }
+        )
+            return [];
+
+        if (valuesArg.ArgumentKind != ArgumentKind.Explicit)
+            return WrittenArgumentTypesOf(invocation.ArgumentList.Arguments.Skip(1), semantic);
+
+        if (method is { IsGenericMethod: true, TypeArguments: [var joinArg] })
+            return [joinArg];
+
+        var element = CollectionElementTypeOf(method.Parameters.LastOrDefault()?.Type)
+            ?? CollectionElementTypeOf(UnconvertedTypeOf(valuesArg.Value));
+
+        return element is null ? [] : [element];
+    }
+
+    /// <summary>
+    /// Whether the extractor lowers <paramref name="method"/>, a <c>string.Concat</c>
+    /// overload: every static one but those over a <c>Span&lt;char&gt;</c>; a
+    /// <c>ReadOnlySpan&lt;char&gt;</c> is the string it views (spec 011 FR-059).
+    /// </summary>
+    private static bool IsLoweredConcat(IMethodSymbol method) =>
+        method is { Name: nameof(string.Concat), IsStatic: true }
+        && !method.Parameters.Any(IsWritableCharSpanParameter);
+
+    /// <summary>
+    /// The types of the operands a <c>string.Concat</c> call prints: the element
+    /// type of one collection operand, else the type of each written operand
+    /// (expanded <c>params</c> spells its values one by one and the parameter's
+    /// element type, <c>object</c>, hides theirs).
+    /// </summary>
+    private static IEnumerable<ITypeSymbol> ConcatElementTypesOf(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        SemanticModel semantic
+    )
+    {
+        var concatOp = semantic.GetOperation(invocation) as IInvocationOperation;
+
+        if (!TakesOneCollectionOperand(method, concatOp))
+            return WrittenArgumentTypesOf(invocation.ArgumentList.Arguments, semantic);
+
+        if (DefaultTextSites.IsGenericConcat(method) && method.TypeArguments is [var concatArg])
+            return [concatArg];
+
+        var element = CollectionElementTypeOf(method.Parameters[0].Type)
+            ?? (
+                concatOp is { Arguments: [var singleArg] }
+                    ? CollectionElementTypeOf(UnconvertedTypeOf(singleArg.Value))
+                    : null
+            );
+
+        return element is null ? [] : [element];
+    }
+
+    private static bool TakesOneCollectionOperand(
+        IMethodSymbol method,
+        IInvocationOperation? concatOp
+    ) =>
+        method.Parameters is [var only]
+        && only.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Object)
+        && !BindsExpandedParams(concatOp);
+
+    private static IEnumerable<ITypeSymbol> WrittenArgumentTypesOf(
+        IEnumerable<ArgumentSyntax> arguments,
+        SemanticModel semantic
+    ) =>
+        arguments
+            .Select(argument => semantic.GetTypeInfo(argument.Expression).Type)
+            .OfType<ITypeSymbol>();
 
     private static bool BindsExpandedParams(IInvocationOperation? invocation) =>
         invocation
@@ -2155,8 +2171,8 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             _ => SpanTypes.ElementTypeOf(collection),
         };
 
-    private static bool IsCharSpanParameter(IParameterSymbol parameter) =>
-        SpanTypes.IsCharSpan(parameter.Type);
+    private static bool IsWritableCharSpanParameter(IParameterSymbol parameter) =>
+        SpanTypes.IsWritableCharSpan(parameter.Type);
 
     private static ITypeSymbol? UnconvertedTypeOf(IOperation value) =>
         value is IConversionOperation { IsImplicit: true } conversion

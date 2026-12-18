@@ -2,6 +2,7 @@ using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Metano.Compiler.Extraction;
 
@@ -51,13 +52,17 @@ public sealed partial class IrExpressionExtractor
     /// conversion, or the operand of an explicit cast; <c>null</c> otherwise. A
     /// <c>System.MemoryExtensions</c> call owns its receiver and arguments (it
     /// lowers them on the array or reports them itself,
-    /// <see cref="RewriteUnloweredSpanCall"/>), and a conditional or a switch
-    /// expression converts each branch, where each is checked.
+    /// <see cref="RewriteUnloweredSpanCall"/>), except a collection expression,
+    /// which is a string on every receiver; a conditional or a switch expression
+    /// converts each branch, where each is checked.
     /// </summary>
     private ExpressionSyntax? CharSpanSourceOf(ExpressionSyntax expression)
     {
         if (expression is CastExpressionSyntax cast)
             return CastsCharsToCharSpan(cast) ? cast.Expression : null;
+
+        if (expression is CollectionExpressionSyntax)
+            return IsConvertedToCharSpan(expression) ? expression : null;
 
         var convertsBranches = expression is ConditionalExpressionSyntax or SwitchExpressionSyntax;
 
@@ -69,28 +74,53 @@ public sealed partial class IrExpressionExtractor
 
     private bool CastsCharsToCharSpan(CastExpressionSyntax cast) =>
         SpanTypes.IsReadOnlyCharSpan(_semantic.GetTypeInfo(cast).Type)
-        && !IsStringValued(_semantic.GetTypeInfo(cast.Expression).Type);
+        && !IsStringValued(_semantic.GetTypeInfo(cast.Expression).Type)
+        && !ConvertsThroughToolchainOperator(cast);
+
+    private bool IsConvertedToCharSpan(ExpressionSyntax expression) =>
+        SpanTypes.IsReadOnlyCharSpan(_semantic.GetTypeInfo(expression).ConvertedType);
 
     /// <summary>
     /// Whether C# implicitly converts <paramref name="expression"/>, whose value is
     /// not a string, to a <c>ReadOnlySpan&lt;char&gt;</c>. <c>null</c> and
-    /// <c>default</c> are the empty span (<see cref="SpanValueOf"/>), and a
-    /// conversion operator the toolchain declares returns a span its own body
-    /// builds.
+    /// <c>default</c> are the empty span (<see cref="SpanValueOf"/>), a collection
+    /// expression of chars is the string it holds, and a conversion operator the
+    /// toolchain declares returns a span its own body builds.
     /// </summary>
     private bool ConvertsNonStringCharsToCharSpan(ExpressionSyntax expression)
     {
         var info = _semantic.GetTypeInfo(expression);
 
-        return SpanTypes.IsReadOnlyCharSpan(info.ConvertedType)
-            && !IsStringValued(info.Type)
-            && !IsNullOrDefaultLiteral(expression)
-            && !ConvertsThroughToolchainOperator(expression);
+        if (!SpanTypes.IsReadOnlyCharSpan(info.ConvertedType) || IsStringValued(info.Type))
+            return false;
+
+        return !BuildsAString(expression) && !ConvertsThroughToolchainOperator(expression);
     }
 
-    private bool ConvertsThroughToolchainOperator(ExpressionSyntax expression) =>
-        _semantic.GetConversion(expression).MethodSymbol?.ContainingType is { } owner
-        && SymbolHelper.IsToolchainDeclared(owner, _semantic.Compilation.Assembly);
+    /// <summary>
+    /// Whether <paramref name="expression"/>, converted to a
+    /// <c>ReadOnlySpan&lt;char&gt;</c>, lowers to a string: the empty one for
+    /// <c>null</c> / <c>default</c>, the chars of a collection expression.
+    /// </summary>
+    private bool BuildsAString(ExpressionSyntax expression) =>
+        IsNullOrDefaultLiteral(expression)
+        || expression is CollectionExpressionSyntax collection && IsStringOfChars(collection);
+
+    /// <summary>
+    /// Whether the conversion C# applies to <paramref name="expression"/> (the
+    /// explicit one of a cast, else the implicit one) calls an operator the
+    /// toolchain declares.
+    /// </summary>
+    private bool ConvertsThroughToolchainOperator(ExpressionSyntax expression)
+    {
+        var conversionOperator =
+            expression is CastExpressionSyntax
+                ? (_semantic.GetOperation(expression) as IConversionOperation)?.OperatorMethod
+                : _semantic.GetConversion(expression).MethodSymbol;
+
+        return conversionOperator?.ContainingType is { } owner
+            && SymbolHelper.IsToolchainDeclared(owner, _semantic.Compilation.Assembly);
+    }
 
     /// <summary>Whether a value of <paramref name="type"/> is a string on every target.</summary>
     private static bool IsStringValued(ITypeSymbol? type) =>
@@ -107,16 +137,32 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private bool IsMemoryExtensionsOperand(ExpressionSyntax expression)
     {
-        var call = expression.Parent switch
+        var operand = OutermostParenthesesOf(expression);
+
+        var call = operand.Parent switch
         {
             ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax invocation } => invocation,
             MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax invocation } access
-                when access.Expression == expression => invocation,
+                when access.Expression == operand => invocation,
             _ => null,
         };
 
         return call is not null
             && IsMemoryExtensionsCall(_semantic.GetSymbolInfo(call).Symbol as IMethodSymbol);
+    }
+
+    /// <summary>
+    /// <paramref name="expression"/> with the parentheses written around it, so
+    /// <c>(chars).Contains('a')</c> finds its call.
+    /// </summary>
+    private static ExpressionSyntax OutermostParenthesesOf(ExpressionSyntax expression)
+    {
+        var outermost = expression;
+
+        while (outermost.Parent is ParenthesizedExpressionSyntax parentheses)
+            outermost = parentheses;
+
+        return outermost;
     }
 
     /// <summary>
@@ -245,22 +291,25 @@ public sealed partial class IrExpressionExtractor
     /// array that may be <c>null</c>, as the empty span when it is: C# views a
     /// <c>null</c> string or array as the empty span
     /// (<c>ReadOnlySpan&lt;char&gt; r = maybe ? "x" : null;</c> → <c>(…) ?? ""</c>).
-    /// Unchanged for any other expression.
+    /// Unchanged for any other expression, and for the throwing placeholder of an
+    /// unsupported one.
     /// </summary>
     private IrExpression WithEmptySpanForNull(ExpressionSyntax expression, IrExpression value)
     {
         var info = _semantic.GetTypeInfo(expression);
 
-        var viewsNullableValue =
-            info.ConvertedType is INamedTypeSymbol span
-            && SpanTypes.IsSpan(span)
-            && info.Type is IArrayTypeSymbol or { SpecialType: SpecialType.System_String }
-            && info.Nullability.FlowState == NullableFlowState.MaybeNull;
+        if (value is IrUnsupportedExpression || !ViewsAsSpan(info))
+            return value;
 
-        return viewsNullableValue
+        return info.Nullability.FlowState == NullableFlowState.MaybeNull
             ? EmptyWhenNull(value, (INamedTypeSymbol)info.ConvertedType!)
             : value;
     }
+
+    /// <summary>Whether C# converts a string or an array to a span.</summary>
+    private static bool ViewsAsSpan(TypeInfo info) =>
+        SpanTypes.IsSpan(info.ConvertedType)
+        && info.Type is IArrayTypeSymbol or { SpecialType: SpecialType.System_String };
 
     /// <summary>
     /// <paramref name="viewed"/>, a string or an array a span views, as the

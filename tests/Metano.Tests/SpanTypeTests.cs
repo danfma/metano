@@ -229,7 +229,7 @@ public class SpanTypeTests
     [Test]
     public async Task ParamsSpanAdd_BuildsTheValueInACollectionInitializer()
     {
-        var files = TranspileHelper.Transpile(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Host
                 + """
                     public static Bag Make(int[] a) => new() { 1, { 2, 3 }, a };
@@ -247,6 +247,7 @@ public class SpanTypeTests
                 """
         );
 
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
         await Assert.That(files["spans.ts"]).Contains(".add([1])");
         await Assert.That(files["spans.ts"]).Contains(".add([2, 3])");
         await Assert.That(files["spans.ts"]).Contains(".add(a)");
@@ -259,11 +260,192 @@ public class SpanTypeTests
     [Test]
     public async Task BclParamsSpan_KeepsTheElements()
     {
-        var files = TranspileHelper.Transpile(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Members("public static string Join() => string.Join(\"-\", \"a\", \"b\");")
         );
 
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
         await Assert.That(files["spans.ts"]).Contains("return [\"a\", \"b\"].join(\"-\");");
+    }
+
+    /// <summary>
+    /// <c>string.Concat</c> over <c>ReadOnlySpan&lt;char&gt;</c> operands joins the
+    /// strings they are, and <c>string.Join</c> takes a span of values as the array
+    /// it views.
+    /// </summary>
+    [Test]
+    [Arguments("string.Concat(cs, ds)", "[cs, ds].join(\"\")")]
+    [Arguments("string.Concat(cs, ds, \"x\")", "[cs, ds, \"x\"].join(\"\")")]
+    [Arguments("string.Join(\",\", parts)", "parts.join(\",\")")]
+    public async Task StringConcatAndJoin_TakeSpans(string expression, string expected)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Members(
+                "public static string Run(ReadOnlySpan<char> cs, ReadOnlySpan<char> ds, "
+                    + $"ReadOnlySpan<string> parts) => {expression};"
+            )
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+        await Assert.That(files["spans.ts"]).Contains($"return {expected};");
+    }
+
+    /// <summary>
+    /// A <c>[PlainObject]</c> construction holds the <c>params</c> span as the one
+    /// value the call site builds, and an <c>[ObjectArgs]</c> call passes it as one
+    /// property, the empty value included.
+    /// </summary>
+    [Test]
+    public async Task ParamsSpan_IsOneValueOfAnObjectShapedCall()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile, PlainObject]
+            public class Bag
+            {
+                public Bag(string tag, params ReadOnlySpan<int> xs)
+                {
+                    Tag = tag;
+                    Xs = xs.ToArray();
+                }
+
+                public string Tag { get; }
+
+                public int[] Xs { get; }
+            }
+
+            [Transpile]
+            public static class Opts
+            {
+                [ObjectArgs]
+                public static int Make(string tag, params ReadOnlySpan<int> xs) => xs.Length;
+            }
+
+            [Transpile]
+            public static class Calls
+            {
+                public static object Run() =>
+                    (new Bag("a", 1, 2), new Bag("b"), Opts.Make("t", 1, 2), Opts.Make("u"));
+            }
+            """
+        );
+
+        var output = files["calls.ts"];
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+        await Assert.That(output).Contains("tag: \"a\",");
+        await Assert.That(output).Contains("xs: [1, 2],");
+        await Assert.That(output).Contains("{ tag: \"b\", xs: [] }");
+        await Assert.That(output).Contains("Opts.make({ tag: \"u\", xs: [] })");
+        await Assert.That(output).DoesNotContain("[[1, 2]]");
+    }
+
+    /// <summary>
+    /// A call that names its arguments and omits a <c>params</c> span gets the empty
+    /// value through an extension helper and a null-conditional delegate invoke too.
+    /// </summary>
+    [Test]
+    public async Task ParamsSpan_OmittedWithNamedArgumentsInHelpersAndDelegates()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile]
+            public delegate int Summer(int first, params ReadOnlySpan<int> rest);
+
+            [Transpile]
+            public static class Ext
+            {
+                public static int Plus(this int a, int first, params ReadOnlySpan<int> rest) =>
+                    a + first + rest.Length;
+            }
+
+            [Transpile]
+            public static class Calls
+            {
+                public static object Run(Summer? d) => (3.Plus(first: 1), d?.Invoke(first: 1));
+            }
+            """
+        );
+
+        var output = files["calls.ts"];
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+        await Assert.That(output).Contains("plus(3, 1, [])");
+        await Assert.That(output).Contains("d?.(1, [])");
+    }
+
+    /// <summary>
+    /// A <c>MemoryExtensions</c> call on a string lowers as the string member it
+    /// mirrors behind <c>?.</c>, and a parenthesized <c>char[]</c> receiver stays an
+    /// array, not a char span over chars.
+    /// </summary>
+    [Test]
+    [Arguments(
+        "text?.StartsWith(cs, StringComparison.OrdinalIgnoreCase)",
+        "text == null ? null : stringStartsWith(text, cs, StringComparison.OrdinalIgnoreCase)"
+    )]
+    [Arguments(
+        "text?.Equals(cs, StringComparison.OrdinalIgnoreCase)",
+        "text == null ? null : stringInstanceEquals(text, cs, StringComparison.OrdinalIgnoreCase)"
+    )]
+    [Arguments("(chars).Contains('a')", "arrayContains(chars, \"a\")")]
+    public async Task StringAndArrayReceivers_KeepTheirLowering(string expression, string expected)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Members(
+                "public static object? Run(string? text, ReadOnlySpan<char> cs, char[] chars) => "
+                    + $"{expression};"
+            )
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
+        await Assert.That(files["spans.ts"]).Contains($"return {expected};");
+    }
+
+    /// <summary>
+    /// The static form of a <c>MemoryExtensions</c> call reports as before, and its
+    /// parenthesized <c>char[]</c> operand is not also reported as a char span over
+    /// chars.
+    /// </summary>
+    [Test]
+    public async Task StaticFormOverParenthesizedChars_ReportsOnce()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Members(
+                "public static bool Run(char[] chars) => MemoryExtensions.Contains((chars), 'a');"
+            )
+        );
+
+        var report = UnsupportedFeatures(diagnostics).Single();
+
+        await Assert.That(report.Message).StartsWith("The span method 'MemoryExtensions.Contains'");
+    }
+
+    /// <summary>
+    /// A nullable <c>char[]</c> viewed as a <c>ReadOnlySpan&lt;char&gt;</c> reports and
+    /// throws, with no empty-string fallback around the placeholder.
+    /// </summary>
+    [Test]
+    public async Task NullableCharsAsCharSpan_ReportsWithoutFallback()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            "#nullable enable\n"
+                + Members("public static void Run(char[]? cs) { ReadOnlySpan<char> r = cs; }")
+        );
+
+        await Assert.That(UnsupportedFeatures(diagnostics).Count()).IsEqualTo(1);
+
+        await Assert
+            .That(files["spans.ts"])
+            .Contains(
+                "const r = throwError(new Error(\"Unsupported expression: CharSpanOverChars\"));"
+            );
     }
 
     [Test]
@@ -334,10 +516,11 @@ public class SpanTypeTests
     [Test]
     public async Task WritableCharSpan_ToStringJoinsTheChars()
     {
-        var files = TranspileHelper.Transpile(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Members("public static string Text(Span<char> cs) => cs.ToString();")
         );
 
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
         await Assert.That(files["spans.ts"]).Contains("return cs.join(\"\");");
     }
 
@@ -353,7 +536,10 @@ public class SpanTypeTests
     [Arguments("ReadOnlySpan<char> s = ['a', .. \"bc\"];", "const s = \"abc\";")]
     [Arguments("ReadOnlySpan<char> s = n > 0 ? \"a\" : ['b'];", "const s = n > 0 ? \"a\" : \"b\";")]
     [Arguments("Span<int> s = default;", "const s = [] as number[];")]
-    [Arguments("ReadOnlySpan<int> s = n > 0 ? stackalloc int[n] : default;", "[] as number[]")]
+    [Arguments(
+        "ReadOnlySpan<int> s = n > 0 ? stackalloc int[n] : default;",
+        "const s = n > 0 ? new Array<number>(arrayLength(n)).fill(0) : [] as number[];"
+    )]
     [Arguments("Span<int> s = [1]; foreach (ref readonly var x in s) { }", "for (const x of s)")]
     public async Task SpanBuffer_IsAFreshArray(string statement, string expected)
     {
@@ -372,31 +558,82 @@ public class SpanTypeTests
     [Test]
     [Arguments(
         "ReadOnlySpan<int> s = array; var t = s.Slice(1);",
-        "'System.ReadOnlySpan<int>.Slice'"
+        "'System.ReadOnlySpan<int>.Slice'",
+        "UnsupportedSpan"
     )]
-    [Arguments("Span<int> s = array; s.Clear();", "'System.Span<int>.Clear'")]
-    [Arguments("Span<int> s = array; s.CopyTo(array);", "'System.Span<int>.CopyTo'")]
-    [Arguments("Span<int> s = array; var t = s.ToString();", "'System.Span<int>.ToString'")]
-    [Arguments("var s = array.AsSpan(1);", "'System.MemoryExtensions.AsSpan'")]
-    [Arguments("var s = new Span<int>(array, 1, 2);", "'new Span<int>(array, 1, 2)'")]
-    [Arguments("ReadOnlySpan<char> s = chars;", "'chars' views chars that are not a string")]
-    [Arguments("Span<char> w = chars; ReadOnlySpan<char> s = w;", "'w' views chars")]
-    [Arguments("var s = (ReadOnlySpan<char>)chars;", "'(ReadOnlySpan<char>)chars' views chars")]
-    [Arguments("ReadOnlySpan<char> s = stackalloc char[2];", "'stackalloc char[2]' views chars")]
-    [Arguments("var s = new ReadOnlySpan<char>(chars);", "'new ReadOnlySpan<char>(chars)'")]
-    [Arguments("var same = text.AsSpan() == text.AsSpan();", "'text.AsSpan() == text.AsSpan()'")]
-    [Arguments("Span<int> s = array; var empty = s == default;", "'s == default'")]
-    [Arguments("var found = text.AsSpan().StartsWith(chars);", "'MemoryExtensions.StartsWith'")]
-    [Arguments("Span<int> s = array; foreach (ref var x in s) x++;", "'foreach (ref var x in …)'")]
+    [Arguments("Span<int> s = array; s.Clear();", "'System.Span<int>.Clear'", "UnsupportedSpan")]
+    [Arguments(
+        "Span<int> s = array; s.CopyTo(array);",
+        "'System.Span<int>.CopyTo'",
+        "UnsupportedSpan"
+    )]
+    [Arguments(
+        "Span<int> s = array; var t = s.ToString();",
+        "'System.Span<int>.ToString'",
+        "UnsupportedSpan"
+    )]
+    [Arguments("var s = array.AsSpan(1);", "'System.MemoryExtensions.AsSpan'", "UnsupportedSpan")]
+    [Arguments(
+        "var s = new Span<int>(array, 1, 2);",
+        "'new Span<int>(array, 1, 2)'",
+        "UnsupportedSpan"
+    )]
+    [Arguments(
+        "ReadOnlySpan<char> s = chars;",
+        "'chars' views chars that are not a string",
+        "CharSpanOverChars"
+    )]
+    [Arguments(
+        "Span<char> w = chars; ReadOnlySpan<char> s = w;",
+        "'w' views chars",
+        "CharSpanOverChars"
+    )]
+    [Arguments(
+        "var s = (ReadOnlySpan<char>)chars;",
+        "'(ReadOnlySpan<char>)chars' views chars",
+        "CharSpanOverChars"
+    )]
+    [Arguments(
+        "ReadOnlySpan<char> s = stackalloc char[2];",
+        "'stackalloc char[2]' views chars",
+        "CharSpanOverChars"
+    )]
+    [Arguments(
+        "var s = new ReadOnlySpan<char>(chars);",
+        "'new ReadOnlySpan<char>(chars)'",
+        "UnsupportedSpan"
+    )]
+    [Arguments(
+        "var same = text.AsSpan() == text.AsSpan();",
+        "'text.AsSpan() == text.AsSpan()'",
+        "UnsupportedSpan"
+    )]
+    [Arguments(
+        "Span<int> s = array; var empty = s == default;",
+        "'s == default'",
+        "UnsupportedSpan"
+    )]
+    [Arguments(
+        "var found = text.AsSpan().StartsWith(chars);",
+        "'MemoryExtensions.StartsWith'",
+        "UnloweredSpanCall"
+    )]
+    [Arguments(
+        "Span<int> s = array; foreach (ref var x in s) x++;",
+        "'foreach (ref var x in …)'",
+        "RefForEach"
+    )]
     [Arguments(
         "Span<int> s = array; foreach (scoped ref var x in s) x++;",
-        "'foreach (ref var x in …)'"
+        "'foreach (ref var x in …)'",
+        "RefForEach"
     )]
     [Arguments(
         "var s = new ArraySegment<int>(array, 1, 1).AsSpan();",
-        "'System.MemoryExtensions.AsSpan'"
+        "'System.MemoryExtensions.AsSpan'",
+        "UnsupportedSpan"
     )]
-    public async Task CopyingShape_Reports(string statement, string message)
+    public async Task CopyingShape_Reports(string statement, string message, string kind)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Members(
@@ -408,7 +645,9 @@ public class SpanTypeTests
 
         await Assert.That(report.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
         await Assert.That(report.Message).Contains(message);
-        await Assert.That(files["spans.ts"]).Contains("Unsupported");
+        await Assert
+            .That(files["spans.ts"])
+            .Contains($"throwError(new Error(\"Unsupported expression: {kind}\"))");
     }
 
     /// <summary>
@@ -418,7 +657,7 @@ public class SpanTypeTests
     [Test]
     public async Task Spans_TypeCheckAndShareTheArray()
     {
-        var files = TranspileHelper.Transpile(
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Members(
                 """
                     public static int Sum(params ReadOnlySpan<int> xs)
@@ -463,6 +702,7 @@ public class SpanTypeTests
             )
         );
 
+        await Assert.That(UnsupportedFeatures(diagnostics)).IsEmpty();
         await AssertTypeChecks(files);
 
         var output = await BunTestRunner.Run(
@@ -493,6 +733,12 @@ public class SpanTypeTests
 
                     public static int Omitted() => Sum2(first: 1);
 
+                    public static bool Empty(Span<int> ys) => ys.IsEmpty;
+
+                    public static int[] Copy(Span<int> ys) => ys.ToArray();
+
+                    public static string Rest(ReadOnlySpan<char> cs) => cs.Slice(1).ToString();
+
                     public static int Sum2(int first, params Span<int> rest) => first + rest.Length;
                 """
             )
@@ -505,11 +751,28 @@ public class SpanTypeTests
         await Assert.That(output).Contains("Spans.sum([1, 2]) + Spans.sum(array)");
         await Assert.That(output).Contains("Spans.sum2(1, [])");
 
-        var report = UnsupportedFeatures(diagnostics).Single();
+        await Assert.That(output).Contains("static bool empty(List<int> ys) => ys.isEmpty;");
+        await Assert.That(output).Contains("static List<int> copy(List<int> ys) => ys.toList();");
+
+        var reports = UnsupportedFeatures(diagnostics).Select(report => report.Message).ToList();
+
+        await Assert.That(reports.Count).IsEqualTo(2);
 
         await Assert
-            .That(report.Message)
-            .StartsWith("'System.Span<int>.Fill' has no counterpart on the value the span views");
+            .That(reports)
+            .Contains(message =>
+                message.StartsWith(
+                    "'System.Span<int>.Fill' has no counterpart on the value the span views"
+                )
+            );
+
+        await Assert
+            .That(reports)
+            .Contains(message =>
+                message.StartsWith(
+                    "'System.ReadOnlySpan<char>.Slice' has no counterpart on the value the span views"
+                )
+            );
     }
 
     private static async Task AssertTypeChecks(IReadOnlyDictionary<string, string> files)

@@ -7,6 +7,7 @@
 import type { DelegateEquatable } from "../delegate-equality.ts";
 import { type ComparisonArgument, comparisonOf, elementEquals } from "./default-comparer.ts";
 import type { Span } from "./interfaces.ts";
+
 import {
   throwArgumentNull,
   throwArrayTooSmall,
@@ -55,7 +56,11 @@ export function sortArray<T>(
   }
 }
 
-/** `Array.Sort(keys, items, comparer?)`: both arrays are permuted by the order of the keys. */
+/**
+ * `Array.Sort(keys, items, comparer?)`: both arrays are permuted by the order of the keys.
+ * Each one may be a `Span<T>` over an array, which the sort writes through to; a
+ * `readonly T[]` (a `ReadOnlySpan<T>`) cannot be sorted.
+ */
 export function sortArrayByKeys<K, V>(
   keys: Span<K> | null | undefined,
   items: Span<V> | null | undefined,

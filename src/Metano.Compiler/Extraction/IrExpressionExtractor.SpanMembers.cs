@@ -46,16 +46,16 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     internal IrExpression? RewriteSpanCall(InvocationExpressionSyntax call, IMethodSymbol? symbol)
     {
-        if (call.Expression is not MemberAccessExpressionSyntax access)
+        if (QualifiedMemberSyntax.From(call.Expression) is not { } access)
             return null;
 
         if (IsAsSpanCall(symbol))
-            return SpanOverValueOf(call, access.Expression, symbol);
+            return SpanOverValueOf(call, access.Receiver, symbol);
 
         if (!IsSpanInstanceMethod(symbol))
             return null;
 
-        if (CharSpanMemberCallOf(call, access.Expression, symbol) is { } stringCall)
+        if (CharSpanMemberCallOf(call, access.Receiver, symbol) is { } stringCall)
             return stringCall;
 
         return LowersSpanMember(symbol, call.ArgumentList.Arguments.Count)
