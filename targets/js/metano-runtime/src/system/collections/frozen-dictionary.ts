@@ -55,7 +55,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   static empty<K, V>(typeArguments?: readonly RuntimeType[] | null): FrozenDictionary<K, V> {
     if (typeArguments) {
       return emptyCollectionFor(
-        FrozenDictionary.openDescriptor,
+        FrozenDictionary.$openDescriptor,
         typeArguments,
         () => new FrozenDictionary<K, V>(new HashCore<K, V>(), typeArguments),
       );
@@ -73,7 +73,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
    */
   static from<K, V>(
     source: Iterable<readonly [K, V]> | null | undefined,
-    comparer?: IEqualityComparer<K> | null,
+    comparer?: IEqualityComparer<NoInfer<K>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): FrozenDictionary<K, V> {
     if (source === null || source === undefined) {
@@ -107,7 +107,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   static fromKeys<S, K>(
     source: Iterable<S> | null | undefined,
     keySelector: (item: S) => K,
-    comparer?: IEqualityComparer<K> | null,
+    comparer?: IEqualityComparer<NoInfer<K>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): FrozenDictionary<K, S> {
     return FrozenDictionary.keyed(source, keySelector, (item: S) => item, comparer, typeArguments);
@@ -118,14 +118,14 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     source: Iterable<S> | null | undefined,
     keySelector: (item: S) => K,
     elementSelector: (item: S) => V,
-    comparer?: IEqualityComparer<K> | null,
+    comparer?: IEqualityComparer<NoInfer<K>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): FrozenDictionary<K, V> {
     return FrozenDictionary.keyed(source, keySelector, elementSelector, comparer, typeArguments);
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<FrozenDictionary<unknown, unknown>> {
+  private static get $openDescriptor(): CollectionType<FrozenDictionary<unknown, unknown>> {
     FrozenDictionary$rt ??= {
       kind: "collection",
       collection: "FrozenDictionary",
@@ -143,14 +143,14 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
       ],
       test: (value: unknown): value is FrozenDictionary<unknown, unknown> =>
         value instanceof FrozenDictionary,
-      closeFor: (instance) => closeCollectionFor(FrozenDictionary.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(FrozenDictionary.$openDescriptor, instance),
     };
 
     return FrozenDictionary$rt;
   }
 
   static get $runtimeType(): RuntimeType<FrozenDictionary<unknown, unknown>> {
-    return FrozenDictionary.openDescriptor;
+    return FrozenDictionary.$openDescriptor;
   }
 
   get count(): number {
@@ -309,8 +309,10 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     const store = new HashCore<K, V>(comparer);
 
     for (const item of source) {
-      const key = requireKey(keySelector(item));
+      // .NET runs both selectors before `Add` rejects the key.
+      const candidate = keySelector(item);
       const value = elementSelector(item);
+      const key = requireKey(candidate);
 
       if (store.has(key)) {
         throwDuplicateKey(key);

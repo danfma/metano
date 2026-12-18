@@ -142,7 +142,7 @@
         "Queue empty.",
         "Stack empty."
       ],
-      "$comment": "001 FR-124 (#416): measured size + 10% (bun 6596 B / esbuild 6517 B)."
+      "$comment": "001 FR-124 (#416): measured size + 10% (bun 6596 B / esbuild 6517 B). ImmutableArray is always in this bundle, read `.keys` or not: a bundler keeps every member of a class, so the `keys` / `values` getters retain it."
     },
     {
       "name": "ReadOnlyDictionary alone (with the key view)",

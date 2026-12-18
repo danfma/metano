@@ -51,7 +51,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   static empty<T>(typeArguments?: readonly RuntimeType[] | null): ReadOnlyList<T> {
     if (typeArguments) {
       return emptyCollectionFor(
-        ReadOnlyList.openDescriptor,
+        ReadOnlyList.$openDescriptor,
         typeArguments,
         () => new ReadOnlyList<T>([], typeArguments),
       );
@@ -64,7 +64,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<ReadOnlyList<unknown>> {
+  private static get $openDescriptor(): CollectionType<ReadOnlyList<unknown>> {
     ReadOnlyList$rt ??= {
       kind: "collection",
       collection: "ReadOnlyList",
@@ -81,14 +81,14 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
         { collection: "IReadOnlyCollection", arguments: [0] },
       ],
       test: (value: unknown): value is ReadOnlyList<unknown> => value instanceof ReadOnlyList,
-      closeFor: (instance) => closeCollectionFor(ReadOnlyList.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(ReadOnlyList.$openDescriptor, instance),
     };
 
     return ReadOnlyList$rt;
   }
 
   static get $runtimeType(): RuntimeType<ReadOnlyList<unknown>> {
-    return ReadOnlyList.openDescriptor;
+    return ReadOnlyList.$openDescriptor;
   }
 
   get count(): number {

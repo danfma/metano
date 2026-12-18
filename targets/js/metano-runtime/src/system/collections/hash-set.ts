@@ -76,7 +76,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<HashSet<unknown>> {
+  private static get $openDescriptor(): CollectionType<HashSet<unknown>> {
     HashSet$rt ??= {
       kind: "collection",
       collection: "HashSet",
@@ -93,7 +93,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
         { collection: "IReadOnlyCollection", arguments: [0] },
       ],
       test: (value: unknown): value is HashSet<unknown> => value instanceof HashSet,
-      closeFor: (instance) => closeCollectionFor(HashSet.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(HashSet.$openDescriptor, instance),
     };
 
     return HashSet$rt;
@@ -101,7 +101,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** The runtime type descriptor of the open `HashSet<T>`: a data literal, built on first read. */
   static get $runtimeType(): RuntimeType<HashSet<unknown>> {
-    return HashSet.openDescriptor;
+    return HashSet.$openDescriptor;
   }
 
   get count(): number {

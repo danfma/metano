@@ -99,6 +99,19 @@ describe("FrozenDictionary", () => {
     );
   });
 
+  test("both selectors run before a null key is rejected, as .NET does", () => {
+    const failingElement = () => {
+      throw new Error("element selector ran");
+    };
+
+    expect(() => FrozenDictionary.fromSelectors(["a"], () => null, failingElement)).toThrow(
+      "element selector ran",
+    );
+    expect(() => FrozenDictionary.fromSelectors(["a"], () => null, (w) => w)).toThrow(
+      "Value cannot be null. (Parameter 'key')",
+    );
+  });
+
   test("null arguments throw as .NET", () => {
     expect(() => FrozenDictionary.from(null)).toThrow(
       "Value cannot be null. (Parameter 'source')",

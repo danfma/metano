@@ -71,7 +71,7 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
   static empty<K, V>(typeArguments?: readonly RuntimeType[] | null): ReadOnlyDictionary<K, V> {
     if (typeArguments) {
       return emptyCollectionFor(
-        ReadOnlyDictionary.openDescriptor,
+        ReadOnlyDictionary.$openDescriptor,
         typeArguments,
         () => new ReadOnlyDictionary<K, V>(noEntries<K, V>(), typeArguments),
       );
@@ -84,7 +84,7 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<ReadOnlyDictionary<unknown, unknown>> {
+  private static get $openDescriptor(): CollectionType<ReadOnlyDictionary<unknown, unknown>> {
     ReadOnlyDictionary$rt ??= {
       kind: "collection",
       collection: "ReadOnlyDictionary",
@@ -102,14 +102,14 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
       ],
       test: (value: unknown): value is ReadOnlyDictionary<unknown, unknown> =>
         value instanceof ReadOnlyDictionary,
-      closeFor: (instance) => closeCollectionFor(ReadOnlyDictionary.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(ReadOnlyDictionary.$openDescriptor, instance),
     };
 
     return ReadOnlyDictionary$rt;
   }
 
   static get $runtimeType(): RuntimeType<ReadOnlyDictionary<unknown, unknown>> {
-    return ReadOnlyDictionary.openDescriptor;
+    return ReadOnlyDictionary.$openDescriptor;
   }
 
   /** `protected IDictionary<K, V> Dictionary`: the wrapped source, for a subclass. */

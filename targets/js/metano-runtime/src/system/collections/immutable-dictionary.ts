@@ -107,8 +107,8 @@ export class ImmutableDictionary<K, V>
    */
   static from<K, V>(
     entries: Iterable<readonly [K, V]> | null | undefined,
-    keyComparer?: IEqualityComparer<K> | null,
-    valueComparer?: IEqualityComparer<V> | null,
+    keyComparer?: IEqualityComparer<NoInfer<K>> | null,
+    valueComparer?: IEqualityComparer<NoInfer<V>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): ImmutableDictionary<K, V> {
     if (entries === null || entries === undefined) {
@@ -142,8 +142,8 @@ export class ImmutableDictionary<K, V>
     source: Iterable<S> | null | undefined,
     keySelector: (item: S) => K,
     valueSelector?: null,
-    keyComparer?: IEqualityComparer<K> | null,
-    valueComparer?: IEqualityComparer<S> | null,
+    keyComparer?: IEqualityComparer<NoInfer<K>> | null,
+    valueComparer?: IEqualityComparer<NoInfer<S>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): ImmutableDictionary<K, S>;
 
@@ -152,8 +152,8 @@ export class ImmutableDictionary<K, V>
     source: Iterable<S> | null | undefined,
     keySelector: (item: S) => K,
     valueSelector: (item: S) => V,
-    keyComparer?: IEqualityComparer<K> | null,
-    valueComparer?: IEqualityComparer<V> | null,
+    keyComparer?: IEqualityComparer<NoInfer<K>> | null,
+    valueComparer?: IEqualityComparer<NoInfer<V>> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): ImmutableDictionary<K, V>;
 
@@ -161,7 +161,7 @@ export class ImmutableDictionary<K, V>
     source: Iterable<S> | null | undefined,
     keySelector: (item: S) => K,
     valueSelector?: ((item: S) => V) | null,
-    keyComparer?: IEqualityComparer<K> | null,
+    keyComparer?: IEqualityComparer<NoInfer<K>> | null,
     valueComparer?: IEqualityComparer<S | V> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ): ImmutableDictionary<K, S | V> {

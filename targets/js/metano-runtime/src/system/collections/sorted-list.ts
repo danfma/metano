@@ -139,7 +139,7 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<SortedList<unknown, unknown>> {
+  private static get $openDescriptor(): CollectionType<SortedList<unknown, unknown>> {
     return (SortedList$rt ??= {
       kind: "collection",
       collection: "SortedList",
@@ -156,14 +156,14 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
         { collection: "IReadOnlyCollection", arguments: null },
       ],
       test: (value: unknown): value is SortedList<unknown, unknown> => value instanceof SortedList,
-      closeFor: (instance) => closeCollectionFor(SortedList.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(SortedList.$openDescriptor, instance),
     });
   }
 
   // `unknown`, not `SortedList<unknown, …>`: the comparer makes the class invariant, so a
   // generated subclass's `ClassType` would not extend a descriptor of the class itself.
   static get $runtimeType(): RuntimeType {
-    return SortedList.openDescriptor;
+    return SortedList.$openDescriptor;
   }
 
   get count(): number {

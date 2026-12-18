@@ -1190,7 +1190,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 | `FrozenDictionary<K,V> x = [];` | `FrozenDictionary.empty()` |
 | `GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef`, `CopyTo(Span<…>)` | `MS0001` |
 
-**Public type of `$runtimeType`.** A class that C# can derive from types its static getter as `RuntimeType<X<…>>` (the three sorted classes and `SortedListView` excepted: plain `RuntimeType`, or the collection descriptor where nothing derives from it), so a generated subclass's own getter stays assignable to the base's under `strict`. The collection descriptor itself is the private `openDescriptor`, which the class's closers take.
+**Public type of `$runtimeType`.** A class that C# can derive from types its static getter as `RuntimeType<X<…>>` (the three sorted classes and `SortedListView` excepted: plain `RuntimeType`, or the collection descriptor where nothing derives from it), so a generated subclass's own getter stays assignable to the base's under `strict`. The collection descriptor itself is the private `$openDescriptor`, which the class's closers take; the `$` keeps it clear of a C# subclass's static members. This is a public typing change: these getters were `CollectionType<…>`, so code that reads `.collection` or `.interfaces` from them narrows on `kind === "collection"` first.
 
 ### JSON kinds (FR-028, runtime side)
 

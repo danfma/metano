@@ -66,7 +66,7 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<Queue<unknown>> {
+  private static get $openDescriptor(): CollectionType<Queue<unknown>> {
     Queue$rt ??= {
       kind: "collection",
       collection: "Queue",
@@ -78,7 +78,7 @@ export class Queue<T> implements IReadOnlyCollection<T> {
       variance: ["invariant"],
       interfaces: [{ collection: "IReadOnlyCollection", arguments: [0] }],
       test: (value: unknown): value is Queue<unknown> => value instanceof Queue,
-      closeFor: (instance) => closeCollectionFor(Queue.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(Queue.$openDescriptor, instance),
     };
 
     return Queue$rt;
@@ -86,7 +86,7 @@ export class Queue<T> implements IReadOnlyCollection<T> {
 
   /** The runtime type descriptor of the open `Queue<T>`: a data literal, built on first read. */
   static get $runtimeType(): RuntimeType<Queue<unknown>> {
-    return Queue.openDescriptor;
+    return Queue.$openDescriptor;
   }
 
   get count(): number {

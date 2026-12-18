@@ -101,7 +101,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<Dictionary<unknown, unknown>> {
+  private static get $openDescriptor(): CollectionType<Dictionary<unknown, unknown>> {
     Dictionary$rt ??= {
       kind: "collection",
       collection: "Dictionary",
@@ -118,7 +118,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
         { collection: "IReadOnlyCollection", arguments: null },
       ],
       test: (value: unknown): value is Dictionary<unknown, unknown> => value instanceof Dictionary,
-      closeFor: (instance) => closeCollectionFor(Dictionary.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(Dictionary.$openDescriptor, instance),
     };
 
     return Dictionary$rt;
@@ -126,7 +126,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   /** The runtime type descriptor of the open `Dictionary<K, V>`: a data literal, built on first read. */
   static get $runtimeType(): RuntimeType<Dictionary<unknown, unknown>> {
-    return Dictionary.openDescriptor;
+    return Dictionary.$openDescriptor;
   }
 
   get count(): number {

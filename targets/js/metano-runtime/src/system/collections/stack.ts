@@ -59,7 +59,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
   }
 
   /** The open descriptor, typed as the collection descriptor this class's closers take. */
-  private static get openDescriptor(): CollectionType<Stack<unknown>> {
+  private static get $openDescriptor(): CollectionType<Stack<unknown>> {
     Stack$rt ??= {
       kind: "collection",
       collection: "Stack",
@@ -71,7 +71,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
       variance: ["invariant"],
       interfaces: [{ collection: "IReadOnlyCollection", arguments: [0] }],
       test: (value: unknown): value is Stack<unknown> => value instanceof Stack,
-      closeFor: (instance) => closeCollectionFor(Stack.openDescriptor, instance),
+      closeFor: (instance) => closeCollectionFor(Stack.$openDescriptor, instance),
     };
 
     return Stack$rt;
@@ -79,7 +79,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
 
   /** The runtime type descriptor of the open `Stack<T>`: a data literal, built on first read. */
   static get $runtimeType(): RuntimeType<Stack<unknown>> {
-    return Stack.openDescriptor;
+    return Stack.$openDescriptor;
   }
 
   get count(): number {

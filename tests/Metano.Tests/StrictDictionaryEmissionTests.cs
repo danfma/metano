@@ -44,6 +44,39 @@ public class StrictDictionaryEmissionTests
         );
 
     [Test]
+    public async Task ANullableKeyComparerOverNonNullKeys_TypeChecks() =>
+        await AssertTypeChecks(
+            """
+            using System;
+            using System.Collections.Frozen;
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+
+            [Transpile]
+            public static class Probe
+            {
+                public static FrozenDictionary<string, int> Copy(Dictionary<string, int> source) =>
+                    source.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+                public static FrozenDictionary<string, string> ByKey(string[] words) =>
+                    words.ToFrozenDictionary(word => word, StringComparer.OrdinalIgnoreCase);
+
+                public static FrozenDictionary<string, int> Lengths(string[] words) =>
+                    words.ToFrozenDictionary(word => word, word => word.Length, StringComparer.OrdinalIgnoreCase);
+
+                public static ImmutableDictionary<string, int> Immutable(Dictionary<string, int> source) =>
+                    source.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
+
+                public static ImmutableDictionary<string, string> ImmutableByKey(string[] words) =>
+                    words.ToImmutableDictionary(word => word, StringComparer.OrdinalIgnoreCase);
+
+                public static ImmutableDictionary<string, int> ImmutableLengths(string[] words) =>
+                    words.ToImmutableDictionary(word => word, word => word.Length, StringComparer.OrdinalIgnoreCase);
+            }
+            """
+        );
+
+    [Test]
     public async Task IndexerWriteAsAVoidLambdaBody_DeclaresNoUntypedTemporary()
     {
         const string source = """
@@ -73,7 +106,12 @@ public class StrictDictionaryEmissionTests
 
         var probe = TranspileHelper.Transpile(source)["probe.ts"];
 
+        // Each lambda shape is the write itself, with no temporary for its value.
         await Assert.That(probe).Contains("map.set(\"a\", 1);");
+        await Assert.That(probe).Contains("map.set(\"a\", (map.get(\"a\") + 2) | 0);");
+        await Assert.That(probe).Contains("list.set(0, 3);");
+        await Assert.That(probe).Contains("map.set(\"a\", (map.get(\"a\") + 1) | 0);");
+        await Assert.That(probe).Contains("list.set(0, (list.get(0) + 1) | 0);");
         await Assert.That(probe).DoesNotContain("let $");
         await AssertTypeChecks(source);
     }
@@ -107,9 +145,9 @@ public class StrictDictionaryEmissionTests
             public class Trail : Stack<int> { }
 
             [Transpile]
-            public class Frozen : ReadOnlyCollection<int>
+            public class Readable : ReadOnlyCollection<int>
             {
-                public Frozen(IList<int> list) : base(list) { }
+                public Readable(IList<int> list) : base(list) { }
             }
 
             [Transpile]
@@ -130,7 +168,7 @@ public class StrictDictionaryEmissionTests
                 public static Type[] Described() =>
                 [
                     typeof(Scores), typeof(Names), typeof(Tags), typeof(Jobs),
-                    typeof(Trail), typeof(Frozen), typeof(Ordered), typeof(Ledger), typeof(Ranking), typeof(Shared),
+                    typeof(Trail), typeof(Readable), typeof(Ordered), typeof(Ledger), typeof(Ranking), typeof(Shared),
                 ];
             }
             """
