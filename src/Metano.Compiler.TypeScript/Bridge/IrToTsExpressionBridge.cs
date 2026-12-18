@@ -962,9 +962,14 @@ public static partial class IrToTsExpressionBridge
             )
         );
 
+        // A function with no parameters is assignable to every delegate signature.
+        TsExpression placeholder = unsupported.ThunkArity is null
+            ? failure
+            : new TsArrowFunction([], [new TsReturnStatement(failure)]);
+
         return unsupported.ResultType is { } type
-            ? new TsCastExpression(failure, IrToTsTypeMapper.Map(type))
-            : failure;
+            ? new TsCastExpression(placeholder, IrToTsTypeMapper.Map(type))
+            : placeholder;
     }
 
     private static TsExpression MapMemberAccess(IrMemberAccess ma, IrToTsBridgeContext context)

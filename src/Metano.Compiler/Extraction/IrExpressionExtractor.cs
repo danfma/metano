@@ -3070,6 +3070,9 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not IMethodSymbol method)
             return reference;
 
+        if (ReportAndLowerUnmodeledMethodGroup(expression, method) is { } unmodeled)
+            return unmodeled;
+
         var dispatched = WithDispatchedFastPath(method, reference, expression);
 
         if (
@@ -3442,8 +3445,7 @@ public sealed partial class IrExpressionExtractor
 
         var symbol = _semantic.GetSymbolInfo(inv).Symbol as IMethodSymbol;
         ReportTupleValueLookup(inv, symbol);
-        ReportUnmodeledBclMember(inv, symbol);
-        ReportAsyncCursorDisposal(inv, symbol);
+        ReportUnmodeledBclCall(inv, symbol);
 
         if (TryExtractSequenceConfiguration(inv, symbol) is { } sequence)
             return sequence;
@@ -6147,4 +6149,10 @@ public sealed record IrUnsupportedExpression(string Kind) : IrExpression
 {
     /// <summary>The expected result type of rejected source code, so unreachable uses remain typed.</summary>
     public IrTypeRef? ResultType { get; init; }
+
+    /// <summary>
+    /// When set, the placeholder stands for a delegate of that many parameters: a function that
+    /// throws when invoked, not where it is written. <see cref="ResultType"/> is the delegate type.
+    /// </summary>
+    public int? ThunkArity { get; init; }
 }

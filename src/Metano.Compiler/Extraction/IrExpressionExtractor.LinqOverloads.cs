@@ -13,9 +13,10 @@ namespace Metano.Compiler.Extraction;
 /// method of <c>System.Linq.Enumerable</c> / <c>System.Linq.Queryable</c>
 /// that nothing lowers, in the extension or the static form. Each reports
 /// MS0001 and lowers to the throwing placeholder rather than to another
-/// overload or to a member call on the receiver. A <c>null</c> comparer and a
-/// tree an operator reads nowhere are dropped instead: the call then means
-/// what it means in C#.
+/// overload or to a member call on the receiver. A default comparer
+/// (<c>null</c> or <c>EqualityComparer&lt;T&gt;.Default</c>) and a tree an
+/// operator reads nowhere are dropped instead: the call then means what it
+/// means in C#.
 /// </summary>
 public sealed partial class IrExpressionExtractor
 {
@@ -75,7 +76,7 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// Why the runtime operator cannot run the overload <paramref name="site"/>
     /// binds to — it lacks the overload, or would ignore a comparer that is
-    /// not <c>null</c> — or <c>null</c> when it can or the target does not
+    /// not the default one — or <c>null</c> when it can or the target does not
     /// lower LINQ chains.
     /// </summary>
     private UnsupportedLinqStage? UnsupportedStageOf(LinqStageSite site) =>
@@ -108,8 +109,8 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The report for a comparer the runtime operator would ignore, or
-    /// <c>null</c> when the comparer is the <c>null</c> constant, which the
-    /// comparer-less overload means (<see cref="NullComparerArgumentOf"/>).
+    /// <c>null</c> when the comparer is the default one, which the
+    /// comparer-less overload means (<see cref="DefaultComparerArgumentOf"/>).
     /// </summary>
     private UnsupportedLinqStage? IgnoredComparerStageOf(
         InvocationExpressionSyntax call,
@@ -119,7 +120,7 @@ public sealed partial class IrExpressionExtractor
     {
         var comparer = ComparerArgumentOf(arguments, method);
 
-        if (comparer is not null && IsNullConstant(comparer))
+        if (comparer is not null && AsksForDefaultComparer(comparer))
             return null;
 
         return new UnsupportedLinqStage(
@@ -130,17 +131,17 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The argument <paramref name="site"/> passes as a comparer the runtime
-    /// operator does not take when it is the <c>null</c> constant, so the
-    /// stage lowers as the comparer-less overload without extracting it;
-    /// <c>null</c> otherwise.
+    /// operator does not take when it is the default one, so the stage lowers
+    /// as the comparer-less overload without extracting it; <c>null</c>
+    /// otherwise.
     /// </summary>
-    private ArgumentSyntax? NullComparerArgumentOf(LinqStageSite site) =>
+    private ArgumentSyntax? DefaultComparerArgumentOf(LinqStageSite site) =>
         LowersLinqChains
         && IrLinqMapping.OverloadSupportOf(site.Method, site.Op)
             is IrLinqOverloadSupport.IgnoredComparer
         && ComparerArgumentOf(site.Arguments, site.Method)
             is { Parent: ArgumentSyntax comparer } value
-        && IsNullConstant(value)
+        && AsksForDefaultComparer(value)
             ? comparer
             : null;
 

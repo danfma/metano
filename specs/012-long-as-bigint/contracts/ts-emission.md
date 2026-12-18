@@ -196,7 +196,7 @@ unchecked form (`checked((byte)i)` → `i.toUnsigned(8)`).
 | `Math.Max(l, m)`, `Math.Min(u, v)` | `maxInt64(l, m)`, `minUInt64(u, v)` |
 | `Math.Max(i, l)` | `maxInt64(BigInt(i), l)` |
 | `Math.Sign(l)` | `signInt64(l)` |
-| `Math.Clamp(l, lo, hi)` | `clampInt64(l, lo, hi)` |
+| `Math.Clamp(l, lo, hi)` / `long.Clamp` / `nint.Clamp` | `clampInt64(l, lo, hi)` |
 | `Math.DivRem(l, m)` | `divRemInt64(l, m)` (a `[quotient, remainder]` tuple) |
 | `Math.BigMul(l, m, out var low)` | `const [high, low] = bigMulInt64(l, m)` (out-parameter lowering) |
 | `Math.Pow(l, 2)` | `Math.pow(Number(l), 2)` |

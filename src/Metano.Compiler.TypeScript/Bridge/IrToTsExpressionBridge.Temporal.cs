@@ -59,17 +59,6 @@ public static partial class IrToTsExpressionBridge
         },
     };
 
-    // UnmodeledBclMembers already reports these during IR extraction.
-    private static readonly HashSet<(
-        string Type,
-        string Member
-    )> ExtractorReportedTemporalMembers =
-    [
-        ("System.DateTime", "Kind"),
-        ("System.DateTime", "ToUniversalTime"),
-        ("System.DateTime", "ToLocalTime"),
-    ];
-
     private static bool IsTemporalType(string typeName) =>
         MatchingTemporalProperties.ContainsKey(typeName);
 
@@ -95,9 +84,7 @@ public static partial class IrToTsExpressionBridge
                 member.DeclaringTypeFullName,
                 out var matchingProperties
             )
-            || ExtractorReportedTemporalMembers.Contains(
-                (member.DeclaringTypeFullName, member.MemberName)
-            )
+            || UnmodeledBclCatalog.ListsMember(member.DeclaringTypeFullName, member.MemberName)
             || (
                 isPropertyRead && !member.IsStatic && matchingProperties.Contains(member.MemberName)
             )

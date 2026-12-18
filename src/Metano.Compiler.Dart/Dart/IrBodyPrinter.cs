@@ -578,11 +578,7 @@ public static class IrBodyPrinter
                 sb.Append("null");
                 break;
             case IrUnsupportedExpression u:
-                // Already reported as MS0001 by the extractor; `throw` is an
-                // expression in Dart, so the placeholder parses anywhere.
-                sb.Append("(throw UnsupportedError('Unsupported expression: ")
-                    .Append(u.Kind)
-                    .Append("'))");
+                PrintUnsupported(sb, u);
                 break;
             default:
                 AppendDropped(
@@ -1299,6 +1295,26 @@ public static class IrBodyPrinter
         }
 
         sb.Append(')');
+    }
+
+    /// <summary>
+    /// The placeholder of an expression the extractor already reported as MS0001. `throw` is an
+    /// expression in Dart, so it parses anywhere; a thunk declares the delegate's parameters,
+    /// whose count Dart function types check.
+    /// </summary>
+    private static void PrintUnsupported(StringBuilder sb, IrUnsupportedExpression unsupported)
+    {
+        var failure = $"(throw UnsupportedError('Unsupported expression: {unsupported.Kind}'))";
+
+        if (unsupported.ThunkArity is not { } arity)
+        {
+            sb.Append(failure);
+            return;
+        }
+
+        var parameters = Enumerable.Range(1, arity).Select(position => $"arg{position}");
+
+        sb.Append("((").AppendJoin(", ", parameters).Append(") => ").Append(failure).Append(')');
     }
 
     private static void PrintLambda(StringBuilder sb, IrLambdaExpression lambda)
