@@ -114,7 +114,7 @@ public sealed partial class IrExpressionExtractor
         var definition = handlerType.OriginalDefinition;
 
         if (
-            !IrTypeRefMapper.IsTranspilableType(definition, _target)
+            (!IrTypeRefMapper.IsTranspilableType(definition, _target) || definition.IsAmbient())
             && !SymbolHelper.HasImport(definition)
         )
             return "the handler type is neither transpiled nor imported";

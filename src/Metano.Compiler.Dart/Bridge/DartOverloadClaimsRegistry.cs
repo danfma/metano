@@ -107,7 +107,7 @@ public sealed class DartOverloadClaimsRegistry : IDartOverloadNames
     ) =>
         ir.BaseType is IrNamedTypeRef { Semantics.IsTranspilable: true }
         && type.BaseType is { } baseType
-        && !SymbolHelper.HasExternal(baseType)
+        && !baseType.IsAmbient()
             ? ClaimsOf(baseType).Members
             : DartOverloadClaims.None.Members;
 }

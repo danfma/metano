@@ -1306,7 +1306,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         type.DeclaredAccessibility
                             is Accessibility.Public
                                 or Accessibility.Protected
-                        && !SymbolHelper.HasAttribute(type, "ExternalAttribute")
+                        && !type.IsAmbient()
                         && !SymbolHelper.HasAttribute(type, "ImportAttribute")
                         && type.Constructors.Any(c =>
                             !c.IsStatic
@@ -1659,7 +1659,7 @@ public sealed class ReifiedTypeParameterAnalysis
             if (
                 SymbolHelper.HasAttribute(named, "JsTupleAttribute")
                 || SymbolHelper.HasAttribute(named, "BrandedAttribute")
-                || SymbolHelper.HasAttribute(named, "ExternalAttribute")
+                || named.IsAmbient()
                 || SymbolHelper.HasAttribute(named, "ImportAttribute")
             )
                 return false;
@@ -1794,7 +1794,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     named.TypeKind is TypeKind.Interface or TypeKind.Delegate
                     || named.IsAbstract
                     || SymbolHelper.HasAttribute(named, "PlainObjectAttribute")
-                    || SymbolHelper.HasAttribute(named, "ExternalAttribute")
+                    || named.IsAmbient()
                     || SymbolHelper.HasAttribute(named, "ImportAttribute")
                     || !SymbolHelper.IsTranspilable(
                         named.OriginalDefinition,
@@ -1837,7 +1837,7 @@ public sealed class ReifiedTypeParameterAnalysis
                 return true;
             }
 
-            if (SymbolHelper.HasAttribute(method.ContainingType, "ExternalAttribute"))
+            if (SymbolHelper.HasExternal(method) || method.ContainingType.IsAmbient())
             {
                 reason = "an [External] interface or type member";
                 return true;
