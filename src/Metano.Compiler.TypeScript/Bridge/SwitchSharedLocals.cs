@@ -11,12 +11,13 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// declaring section having run. In JS such a section-level <c>let</c> or
 /// <c>const</c> would hit the temporal dead zone (#755), and a section that
 /// binds pattern designators is emitted in a block of its own, which would
-/// hide the local altogether. Each local another section uses is therefore
-/// declared ahead of the switch and its declaration in the section becomes a
-/// plain assignment. An <c>out</c> call in statement position declares its
-/// locals too (its result and its <c>out</c> locals): when one of them is
-/// hoisted, all of them are, and the call stores into them
-/// (<c>[$found0, p] = call</c>) instead of declaring them.
+/// hide the local altogether. Each local another section uses — in its body or
+/// in its labels — is therefore declared ahead of the switch and its
+/// declaration in the section becomes a plain assignment. A deconstruction, and
+/// an <c>out</c> call in statement position (its result and its <c>out</c>
+/// locals), declare several locals at once: when one of them is hoisted, all of
+/// them are, and the statement stores into them (<c>[$found0, p] = call</c>,
+/// <c>({ x, y } = point)</c>) instead of declaring them.
 /// </summary>
 internal static class SwitchSharedLocals
 {
@@ -51,7 +52,7 @@ internal static class SwitchSharedLocals
         if (shared.Count == 0 && functions.Count == 0)
             return ([], sw);
 
-        var hoistedNames = WithOutDeclarationSiblings(WithConstantDependencies(shared, sw), sw);
+        var hoistedNames = WithDeconstructionSiblings(WithConstantDependencies(shared, sw), sw);
 
         var declarations = SectionDeclarations(sw)
             .Where(declaration => hoistedNames.Contains(declaration.Name))
@@ -166,17 +167,28 @@ internal static class SwitchSharedLocals
 
     /// <summary>
     /// The locals a section-level statement declares: a variable declaration,
-    /// or the <c>out var</c> locals of a call in statement position (#755),
-    /// as uninitialized declarations of their types.
+    /// the <c>out var</c> locals of a call in statement position (#755), or the
+    /// parts of a declaring deconstruction (#783), as uninitialized declarations
+    /// of their types.
     /// </summary>
     private static IEnumerable<IrVariableDeclaration> DeclarationsOf(IrStatement statement) =>
         statement switch
         {
             IrVariableDeclaration declaration => [declaration],
-            IrTupleDeconstruction { Initializer: IrOutArgumentCall call } deconstruction =>
-                OutCallLocalsOf(deconstruction, call),
+            IrTupleDeconstruction { IsAssignment: false } deconstruction => PartsDeclaredBy(
+                deconstruction
+            ),
             _ => [],
         };
+
+    private static IEnumerable<IrVariableDeclaration> PartsDeclaredBy(
+        IrTupleDeconstruction deconstruction
+    ) =>
+        deconstruction.Initializer is IrOutArgumentCall call
+            ? OutCallLocalsOf(deconstruction, call)
+            : IrDeconstructionElement
+                .BoundElementsOf(deconstruction.Elements)
+                .Select(element => new IrVariableDeclaration(element.Name!, element.Type, null));
 
     /// <summary>
     /// Every local an <c>out</c> call's deconstruction binds, in slot order
@@ -207,11 +219,11 @@ internal static class SwitchSharedLocals
     }
 
     /// <summary>
-    /// <paramref name="hoisted"/> plus every other <c>out var</c> local of a
-    /// call that declares a hoisted one: the call then stores into all of
-    /// them, so none may stay declared in its section.
+    /// <paramref name="hoisted"/> plus every other local of a deconstruction or
+    /// <c>out</c> call that declares a hoisted one: the statement then stores
+    /// into all of them, so none may stay declared in its section.
     /// </summary>
-    private static HashSet<string> WithOutDeclarationSiblings(
+    private static HashSet<string> WithDeconstructionSiblings(
         HashSet<string> hoisted,
         IrSwitchStatement sw
     )
@@ -273,7 +285,19 @@ internal static class SwitchSharedLocals
     ) =>
         sw
             .Cases.Where(section => !ReferenceEquals(section, owner))
-            .Any(section => IrReferencedNames.AnyIn(section.Body, [name]));
+            .Any(section =>
+                IrReferencedNames.AnyIn(section.Body, [name]) || IsReadByLabels(section, name)
+            );
+
+    /// <summary>
+    /// True when a label of <paramref name="section"/> reads <paramref name="name"/>.
+    /// C# tests the labels before the body of any later section runs, so a local that
+    /// another section declares is hoisted for the label to see it.
+    /// </summary>
+    private static bool IsReadByLabels(IrSwitchCase section, string name) =>
+        section
+            .Labels.SelectMany(IrNodeChildren.ExpressionsOf)
+            .Any(expression => IrReferencedNames.AnyIn(expression, [name]));
 
     private static IrSwitchCase AssignHoisted(IrSwitchCase section, HashSet<string> names) =>
         section with
@@ -291,8 +315,8 @@ internal static class SwitchSharedLocals
         HashSet<string> names
     )
     {
-        if (statement is IrTupleDeconstruction { Initializer: IrOutArgumentCall } deconstruction)
-            return [StoringOutLocals(deconstruction, names)];
+        if (statement is IrTupleDeconstruction { IsAssignment: false } deconstruction)
+            return [StoringParts(deconstruction, names)];
 
         if (statement is not IrVariableDeclaration declaration || !names.Contains(declaration.Name))
             return [statement];
@@ -315,16 +339,16 @@ internal static class SwitchSharedLocals
     }
 
     /// <summary>
-    /// The <c>out</c> call deconstruction storing into its locals, declared
-    /// ahead of the switch, when any of them is hoisted (all of them are, see
-    /// <see cref="WithOutDeclarationSiblings"/>); the declaration itself
+    /// The deconstruction storing into its locals, declared ahead of the
+    /// switch, when any of them is hoisted (all of them are, see
+    /// <see cref="WithDeconstructionSiblings"/>); the declaration itself
     /// otherwise.
     /// </summary>
-    private static IrTupleDeconstruction StoringOutLocals(
+    private static IrTupleDeconstruction StoringParts(
         IrTupleDeconstruction deconstruction,
         HashSet<string> names
     ) =>
-        deconstruction.Elements.Any(element => element.Name is { } name && names.Contains(name))
+        deconstruction.BoundNames.Any(names.Contains)
             ? deconstruction with
             {
                 IsAssignment = true,

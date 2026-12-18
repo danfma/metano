@@ -167,9 +167,9 @@ public sealed partial class IrStatementExtractor(
     /// <see cref="ExpressionVariableLowering"/>, which places the results of its
     /// <c>out</c>-argument calls in this same list — the scope C# gives an
     /// <c>out var</c> declared in an expression statement, a declaration, a
-    /// <c>return</c>, an <c>if</c> condition — or, for a loop, inside the loop.
-    /// A lowered <c>using</c> declaration wraps the rest of the list in its
-    /// <c>try</c> (<see cref="ExtractUpToUsingDeclaration"/>).
+    /// <c>return</c>, an <c>if</c> condition, a <c>lock</c> gate — or, for a loop,
+    /// inside the loop. A lowered <c>using</c> declaration wraps the rest of the
+    /// list in its <c>try</c> (<see cref="ExtractUpToUsingDeclaration"/>).
     /// </summary>
     private List<IrStatement> ExtractStatementSequence(IReadOnlyList<StatementSyntax> source) =>
         LowerStatementSequence(ExtractUpToUsingDeclaration(source));
@@ -300,7 +300,8 @@ public sealed partial class IrStatementExtractor(
     /// The statements one C# statement of a scope extracts to: a local
     /// declaration contributes one declaration per declarator
     /// (<c>int a = 1, b = 2;</c>), a deconstruction the statements that bind
-    /// and write its parts, an empty statement (<c>;</c>) none, every other
+    /// and write its parts, an empty statement (<c>;</c>) none, a <c>lock</c> its
+    /// gate check and its body block (<see cref="ExtractLock"/>), every other
     /// statement exactly one. A declaration statement only appears directly in
     /// a scope — C# rejects it as an embedded statement — so it never needs a
     /// single-statement form.
@@ -314,8 +315,16 @@ public sealed partial class IrStatementExtractor(
             ExpressionStatementSyntax expression
                 when _expressions.TryLowerDeconstruction(expression.Expression) is { } lowered =>
                 lowered,
+            LockStatementSyntax locked => ExtractLock(locked),
+            // A label only matters on a loop or a switch, so a labeled `lock` joins the
+            // scope as an unlabeled one does.
+            LabeledStatementSyntax labeled
+                when WithoutLabels(labeled) is LockStatementSyntax locked => ExtractLock(locked),
             _ => [ExtractStatement(statement)],
         };
+
+    private static StatementSyntax WithoutLabels(StatementSyntax statement) =>
+        statement is LabeledStatementSyntax labeled ? WithoutLabels(labeled.Statement) : statement;
 
     /// <summary>
     /// A target with block-scoped callables receives the signature, body and neutral
@@ -446,6 +455,9 @@ public sealed partial class IrStatementExtractor(
                 jump.Name?.Identifier.ValueText
             ),
             LabeledStatementSyntax labeled => ExtractLabeled(labeled),
+            // In a statement list, ExtractStatementInScope expands a `lock` through
+            // ExtractLock; a `lock` extracted as a single statement is a block of its own.
+            LockStatementSyntax locked => new IrBlockStatement(ExtractStatementSequence([locked])),
             YieldStatementSyntax ys
                 when ys.IsKind(SyntaxKind.YieldReturnStatement) && ys.Expression is not null =>
                 new IrExpressionStatement(

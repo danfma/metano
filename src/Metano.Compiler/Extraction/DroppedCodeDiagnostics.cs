@@ -124,7 +124,7 @@ public static partial class DroppedCodeDiagnostics
     private static Location? CurrentLocation() =>
         CurrentStatement.Value is { } span ? IrSourceSpanLocations.ToLocation(span) : null;
 
-    /// <summary><c>LockStatement</c> → "lock statement".</summary>
+    /// <summary><c>FixedStatement</c> → "fixed statement".</summary>
     private static string Humanize(string pascalCase) =>
         WordStart().Replace(pascalCase, " $1").Trim().ToLowerInvariant();
 

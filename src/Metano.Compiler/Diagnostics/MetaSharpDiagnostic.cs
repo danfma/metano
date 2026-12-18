@@ -655,4 +655,9 @@ public static class DiagnosticCodes
     /// call or read would otherwise silently target a nonexistent or incompatible
     /// JavaScript member (#864, FR-117).</summary>
     public const string UnmappedTemporalMember = "MS0076";
+
+    /// <summary>MS0077 — a <c>lock</c> statement lowered to the check of its gate and
+    /// its body: the generated code runs on a single thread, so no lock is taken.
+    /// A note, never a warning (#783).</summary>
+    public const string LockStatementErased = "MS0077";
 }

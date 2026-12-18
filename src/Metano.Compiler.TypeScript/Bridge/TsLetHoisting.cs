@@ -97,6 +97,7 @@ internal static class TsLetHoisting
             IrExpressionStatement expression => expression.Expression,
             IrReturnStatement { Value: { } returned } => returned,
             IrThrowStatement thrown => thrown.Expression,
+            IrLockGateCheckStatement gateCheck => gateCheck.Gate,
             IrVariableDeclaration { Initializer: { } initializer } => initializer,
             _ => null,
         };
@@ -138,6 +139,7 @@ internal static class TsLetHoisting
             IrExpressionStatement => new IrExpressionStatement(value),
             IrReturnStatement => new IrReturnStatement(value),
             IrThrowStatement => new IrThrowStatement(value),
+            IrLockGateCheckStatement gateCheck => gateCheck with { Gate = value },
             IrVariableDeclaration declaration => declaration with { Initializer = value },
             _ => throw new InvalidOperationException(
                 $"No value to replace in {statement.GetType().Name}."

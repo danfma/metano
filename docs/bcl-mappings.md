@@ -682,9 +682,31 @@ native array methods directly:
 | `ValueTask<T>` | `Promise<T>` |
 | `Task.CompletedTask` | `Promise.resolve()` |
 | `Task.FromResult(x)` | `Promise.resolve(x)` |
+| `Task.Delay(ms)` | `taskDelay(ms)` (`metano-runtime`) |
+| `Task.Delay(timeSpan)` | `taskDelayTimeSpan(timeSpan)` (`metano-runtime`) |
+| `Timeout.Infinite` / `Timeout.InfiniteTimeSpan` | `-1` / `timeSpanFromMilliseconds(-1)` |
 | `new TaskCompletionSource<T>()` | `new TaskCompletionSource<T>()` (`metano-runtime`; `.Task` is `.task`) |
 | `async Task<T> Foo()` | `async foo(): Promise<T>` |
 | `await expr` | `await expr` |
+
+`Task.Delay` accepts and rejects what .NET does (spec 001 FR-121): -1 never settles, 0 settles
+at once, and a value .NET rejects (an `int` below -1, a `TimeSpan` below -1 ms or above
+4294967294 ms) throws `ArgumentOutOfRangeException` at the call. The overloads that take a
+`CancellationToken` or a `TimeProvider` report `MS0001`.
+
+### `lock` statements (spec 001 FR-122, #783)
+
+The generated code runs on a single thread, so `lock (gate) body` lowers to the check C# runs
+on the gate and then the body, with the `MS0077` note:
+
+| C# | TypeScript |
+|----|----|
+| `lock (gate) body` | `if (gate == null) throw new ArgumentNullException(); { body }` |
+| `lock (gate) body`, `gate` a `System.Threading.Lock` | `if (gate == null) throw new NullReferenceException(); { body }` |
+| `lock (this) body`, `lock (typeof(T)) body` | `{ body }` |
+| `System.Threading.Lock`, `new Lock()` | `Lock`, `new Lock()` from `metano-runtime` (Dart: `Object`) |
+
+Members of `System.Threading.Lock` (`Enter`, `Exit`, `EnterScope`, …) report `MS0001`.
 
 ### Asynchronous streams (spec 001 FR-120, #625)
 

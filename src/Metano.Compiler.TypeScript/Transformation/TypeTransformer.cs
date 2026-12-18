@@ -229,13 +229,14 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     ///   <c>Outer.Inner</c> reads as in C# without the IIFE a namespace compiles
     ///   to.</item>
     /// </list>
-    /// Every other nested type becomes a member of the companion namespace added to
-    /// <paramref name="statements"/>, which TS declaration merging reads as
-    /// <c>Outer.Inner</c>.
+    /// Every other nested type becomes a member of the owner's
+    /// <see cref="CompanionNamespace"/>, added to <paramref name="statements"/>, where
+    /// the owner's declarations start at <paramref name="ownerStart"/>.
     /// </summary>
     private void TransformNestedTypes(
         INamedTypeSymbol parent,
         List<TsTopLevel> statements,
+        int ownerStart,
         ModuleLocalDeclarations moduleLocal,
         IrToTsBridgeContext lowering
     )
@@ -245,10 +246,21 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         if (nested.Count == 0)
             return;
 
-        var namespaceMembers = new List<TsTopLevel>();
+        var companion = new CompanionNamespace(
+            Context.ResolveTsName(parent),
+            // A module-local owner is itself unexported.
+            exported: !Context.NestedTypes.IsModuleLevel(parent)
+        );
 
         foreach (var nestedType in nested)
         {
+            if (Context.NestedTypes.CollidesWithCompanionConst(nestedType))
+            {
+                ReportNestedTypeOfBrandedType(nestedType);
+
+                continue;
+            }
+
             // Use BuildTypeStatements directly so the nested type's declarations are
             // emitted without going through the file-grouping pipeline. Imports and
             // path computation are the parent file's responsibility (the parent's
@@ -257,7 +269,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             {
                 BuildTypeStatements(
                     nestedType,
-                    namespaceMembers,
+                    companion.SinkFor(nestedType),
                     lowering,
                     moduleLocal: moduleLocal
                 );
@@ -271,23 +283,51 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 moduleLocal,
                 lowering
             );
+
+            if (Context.NestedTypes.GuardsStayWithOwner(nestedType))
+                EmitOwnerMemberGuards(nestedType, companion.SinkFor(nestedType));
         }
 
-        if (namespaceMembers.Count > 0)
-        {
-            statements.Add(
-                new TsNamespaceDeclaration(
-                    Context.ResolveTsName(parent),
-                    Functions: [],
-                    // A companion merged with an emitted class must share its `export`
-                    // modifier (TS2395); a module-local container is itself unexported.
-                    Exported: !Context.NestedTypes.IsModuleLevel(parent),
-                    Members: namespaceMembers
-                )
-            );
-        }
-
+        companion.PlaceAround(statements, ownerStart);
         ExposeHoistedNestedTypes(parent, statements, moduleLocal);
+    }
+
+    private void ReportNestedTypeOfBrandedType(INamedTypeSymbol nestedType) =>
+        ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Error,
+                DiagnosticCodes.UnsupportedFeature,
+                $"'{nestedType.ToDisplayString()}' is not supported: the const of a [Branded] "
+                    + "type cannot merge with the namespace of its nested types. Declare it "
+                    + "beside the type.",
+                nestedType.Locations.FirstOrDefault()
+            )
+        );
+
+    /// <summary>
+    /// The guards of a nested enum declared at module level, as members of its owner's
+    /// namespace. A closed owner lowered to a union exports a <c>const</c>, which a
+    /// namespace holding values cannot merge with (TS2300), so they are reported.
+    /// </summary>
+    private void EmitOwnerMemberGuards(INamedTypeSymbol nestedType, List<TsTopLevel> sink)
+    {
+        if (!Context.ClosedFamilies.IsLowered(nestedType.ContainingType))
+        {
+            sink.AddRange(new TypeGuardBuilder(Context).GenerateAsOwnerMember(nestedType));
+
+            return;
+        }
+
+        ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Error,
+                DiagnosticCodes.UnsupportedFeature,
+                $"The guards of '{nestedType.ToDisplayString()}' are not supported: the const of "
+                    + "a closed type lowered to a union cannot merge with the namespace that "
+                    + "holds them. Declare the enum beside the type.",
+                nestedType.Locations.FirstOrDefault()
+            )
+        );
     }
 
     /// <summary>
@@ -340,7 +380,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             ],
         };
 
-        if (parent.ContainingType is null)
+        // A module-level parent is aliased by its owner's namespace (TypeAliasOf); a
+        // top-level one, or a member of a companion namespace, declares its own.
+        if (!Context.NestedTypes.IsModuleLevel(parent))
         {
             statements.Insert(
                 index + 1,
@@ -409,12 +451,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     }
 
     private bool DeclaresNestedGetters(INamedTypeSymbol type) =>
-        Context.NestedTypes.Emits(type)
-        && Context.NestedTypes.IsExposed(type)
-        && Context.NestedTypes.HoistsNestedTypesOf(type);
+        Context.NestedTypes.Emits(type) && Context.NestedTypes.IsExposed(type);
 
     private bool IsExposedHoisted(INamedTypeSymbol nested) =>
-        Context.NestedTypes.Emits(nested) && !SymbolHelper.IsContainerPrivateNestedType(nested);
+        Context.NestedTypes.IsModuleLevel(nested)
+        && !SymbolHelper.IsContainerPrivateNestedType(nested);
 
     private IEnumerable<string> NestedGetterNames(INamedTypeSymbol nested)
     {
@@ -1219,7 +1260,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         var collectedModuleLocal = moduleLocal
             ?? new ModuleLocalDeclarations(type, Context.Compilation, Context.NestedTypes);
 
-        TransformNestedTypes(type, sink, collectedModuleLocal, lowering);
+        TransformNestedTypes(type, sink, startCount, collectedModuleLocal, lowering);
 
         // A nested caller owns the collection; the module-level type places it.
         if (moduleLocal is null)
@@ -1238,13 +1279,14 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// <c>variants</c> table. Without it, a <c>[PlainObject]</c>
     /// variant (or concrete base) of a polymorphic JSON hierarchy still gets
     /// <c>isT</c>, which the serializer selects it with on write (FR-019
-    /// rule 1), the predicate only.
+    /// rule 1), the predicate only. Those of a nested enum declared at module level
+    /// go to its owner instead (<see cref="NestedTypeHoisting.GuardsStayWithOwner"/>).
     /// </summary>
     private void EmitGuards(INamedTypeSymbol type, List<TsTopLevel> sink)
     {
         var guardBuilder = new TypeGuardBuilder(Context);
 
-        if (HasGuardModule(type))
+        if (HasGuardModule(type) || Context.NestedTypes.GuardsStayWithOwner(type))
             return;
 
         if (TypeGuardBuilder.IsStrictUnionBase(type))

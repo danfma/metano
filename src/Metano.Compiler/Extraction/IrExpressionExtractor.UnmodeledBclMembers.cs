@@ -35,6 +35,9 @@ public sealed partial class IrExpressionExtractor
     private const string AsyncCursorReason =
         "manual enumeration of an asynchronous sequence is not supported; use 'await foreach'";
 
+    private const string LockTypeMemberReason =
+        "a System.Threading.Lock only serves as the gate of a 'lock' statement";
+
     private static readonly IReadOnlyDictionary<
         (string Type, string Member),
         string
@@ -52,6 +55,11 @@ public sealed partial class IrExpressionExtractor
         [(AsyncStreamTypes.ConfiguredSequenceTypeName, "GetAsyncEnumerator")] = AsyncCursorReason,
         [(AsyncStreamTypes.CursorTypeName, "MoveNextAsync")] = AsyncCursorReason,
         [(AsyncStreamTypes.CursorTypeName, "Current")] = AsyncCursorReason,
+        [(ThreadingLockType.TypeName, "Enter")] = LockTypeMemberReason,
+        [(ThreadingLockType.TypeName, "TryEnter")] = LockTypeMemberReason,
+        [(ThreadingLockType.TypeName, "Exit")] = LockTypeMemberReason,
+        [(ThreadingLockType.TypeName, "EnterScope")] = LockTypeMemberReason,
+        [(ThreadingLockType.TypeName, "IsHeldByCurrentThread")] = LockTypeMemberReason,
     };
 
     /// <summary>

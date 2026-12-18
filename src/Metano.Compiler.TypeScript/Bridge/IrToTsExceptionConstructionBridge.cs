@@ -238,6 +238,13 @@ public static class IrToTsExceptionConstructionBridge
         return new TsNewExpression(exceptionClass.ValueReference(), arguments);
     }
 
+    /// <summary><c>new X()</c> for the BCL exception <paramref name="typeName"/> names.</summary>
+    internal static TsExpression NewException(string typeName) =>
+        new TsNewExpression(
+            IrToTsTypeMapper.ExceptionClasses.ClassOf(typeName).ValueReference(),
+            []
+        );
+
     /// <summary>
     /// .NET's message for an unmatched value: <c>Non-exhaustive switch
     /// expression failed to match its input.</c>, followed by

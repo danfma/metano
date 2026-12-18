@@ -305,6 +305,10 @@ public static class IrToTsJsxComponentBridge
                 RewriteList(ifs.Then, propNames, referenced, capturing),
                 ifs.Else is null ? null : RewriteList(ifs.Else, propNames, referenced, capturing)
             ),
+            IrLockGateCheckStatement gateCheck => gateCheck with
+            {
+                Gate = Rewrite(gateCheck.Gate, propNames, referenced, capturing),
+            },
             IrThrowStatement th => new IrThrowStatement(
                 Rewrite(th.Expression, propNames, referenced, capturing)
             ),
