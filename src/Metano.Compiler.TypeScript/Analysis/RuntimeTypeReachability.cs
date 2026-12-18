@@ -162,6 +162,8 @@ internal sealed partial class RuntimeTypeReachability
 
     private void Answer(IrRuntimeQuestion question)
     {
+        MarkUnimportableDescriptor(question.Type);
+
         if (question.IsStaticallySatisfied)
             return;
 
@@ -202,6 +204,26 @@ internal sealed partial class RuntimeTypeReachability
     }
 
     /// <summary>
+    /// Another package's non-public type has no descriptor this compilation can
+    /// import, yet its source symbol can classify it as transpilable. Recording it as
+    /// undescribable makes every bridge leave it alone.
+    /// </summary>
+    private void MarkUnimportableDescriptor(IrQuestionedType questioned)
+    {
+        if (
+            questioned is { Shape: IrQuestionedTypeShape.Named, Key: { } key }
+            && IrTypeKeys.Find(key, _compilation) is { } type
+            && !SymbolEqualityComparer.Default.Equals(
+                type.ContainingAssembly,
+                _compilation.Assembly
+            )
+            && !IsPublic(type)
+            && !HasRuntimeDescriptor(type)
+        )
+            _undescribable.Add(KeyOf(type));
+    }
+
+    /// <summary>
     /// A boxing conversion (FR-050): to <c>object</c>, <c>ValueType</c> or
     /// <c>Enum</c>, an enum with a descriptor is boxed with it, so the
     /// conversion reaches it; an enum without one, or any conversion to an
@@ -236,11 +258,6 @@ internal sealed partial class RuntimeTypeReachability
 
             return;
         }
-
-        // Another package's internal enum has no descriptor to import, but its source
-        // symbol can pass for transpilable in a bridge, which then has to leave it raw.
-        if (!IsPublic(boxed))
-            _undescribable.Add(KeyOf(boxed));
 
         ReportUnboxedConversion(question, $"'{boxed.ToDisplayString()}' has no runtime descriptor");
     }

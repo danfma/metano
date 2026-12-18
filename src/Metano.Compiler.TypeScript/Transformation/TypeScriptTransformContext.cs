@@ -791,7 +791,7 @@ internal sealed class UnemittedTypeBackstop(
 
     public bool TryReport(
         INamedTypeSymbol currentType,
-        IReadOnlyList<INamedTypeSymbol> fileTypes,
+        IReadOnlyList<INamedTypeSymbol> moduleTypes,
         string outputFileKey,
         string typeName,
         [NotNullWhen(true)] out MetanoDiagnostic? diagnostic
@@ -801,7 +801,7 @@ internal sealed class UnemittedTypeBackstop(
 
         if (
             !_unemittedTypes.TryGetValue(rootName, out var unemitted)
-            || IsReportedByFrontend(fileTypes, unemitted.Message)
+            || IsReportedByFrontend(moduleTypes, unemitted.Message)
             || !_reported.TryAdd((outputFileKey, unemitted.TsName), 0)
         )
         {
@@ -823,8 +823,10 @@ internal sealed class UnemittedTypeBackstop(
     /// frontend reports at whichever file spells the reference, so every type of the
     /// module is checked.
     /// </summary>
-    private bool IsReportedByFrontend(IReadOnlyList<INamedTypeSymbol> fileTypes, string message) =>
-        fileTypes.Any(type => IsReportedInFilesOf(type, message));
+    private bool IsReportedByFrontend(
+        IReadOnlyList<INamedTypeSymbol> moduleTypes,
+        string message
+    ) => moduleTypes.Any(type => IsReportedInFilesOf(type, message));
 
     private bool IsReportedInFilesOf(INamedTypeSymbol type, string message)
     {

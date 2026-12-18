@@ -1704,7 +1704,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 Context,
                 irRequirements,
                 _sameNameBindings.GetValueOrDefault(GroupKey(group))
-            ).Collect(primaryType, statements, groupTypes: group.Types);
+            ).Collect(primaryType, statements, moduleTypes: group.Types);
 
             statements.InsertRange(0, collected.Imports);
 
@@ -1747,7 +1747,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             Context,
             irRuntimeRequirements: null,
             _sameNameBindings.GetValueOrDefault(GroupKey(group))
-        ).Collect(strictBase, statements, fileName: group.FileName, groupTypes: group.Types);
+        ).Collect(strictBase, statements, fileName: group.FileName, moduleTypes: group.Types);
 
         statements.InsertRange(0, collected.Imports);
 

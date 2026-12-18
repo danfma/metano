@@ -1391,10 +1391,15 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             && !method.Parameters.Any(IsCharSpanParameter)
         )
         {
+            var concatOp = semantic.GetOperation(invocation) as IInvocationOperation;
+
+            // Expanded `params` spells its values one by one and the parameter's element
+            // type (`object`) hides theirs, so they are walked like fixed arguments.
             if (
                 method.Parameters is [var only]
                 && only.Type.SpecialType
                     is not (SpecialType.System_String or SpecialType.System_Object)
+                && !BindsExpandedParams(concatOp)
             )
             {
                 if (
@@ -1403,21 +1408,6 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 )
                 {
                     yield return concatArg;
-                    yield break;
-                }
-
-                var concatOp = semantic.GetOperation(invocation) as IInvocationOperation;
-
-                // Expanded `params` (4+ arguments): the parameter's element type
-                // (`object`) hides each argument's, so walk the source arguments.
-                if (concatOp is { Arguments: [{ ArgumentKind: not ArgumentKind.Explicit }] })
-                {
-                    foreach (var arg in invocation.ArgumentList.Arguments)
-                    {
-                        if (semantic.GetTypeInfo(arg.Expression).Type is { } argType)
-                            yield return argType;
-                    }
-
                     yield break;
                 }
 
@@ -1443,6 +1433,14 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             }
         }
     }
+
+    private static bool BindsExpandedParams(IInvocationOperation? invocation) =>
+        invocation
+            is {
+                Arguments: [
+                    { ArgumentKind: ArgumentKind.ParamArray or ArgumentKind.ParamCollection },
+                ]
+            };
 
     public static UnemittedTypeReferenceRule For(
         Compilation compilation,

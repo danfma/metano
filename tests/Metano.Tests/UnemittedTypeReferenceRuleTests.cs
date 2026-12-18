@@ -1489,8 +1489,7 @@ public class UnemittedTypeReferenceRuleTests
     [Test]
     public async Task EmitInFileModule_ReferencingFromALaterFile_ReportsMS0002Once()
     {
-        var library = TranspileHelper.CompileLibrary(FriendLibrary);
-        var clean = ParseFile(
+        var nonReferencingFile = (
             "A.cs",
             """
             using Metano.Annotations;
@@ -1506,7 +1505,8 @@ public class UnemittedTypeReferenceRuleTests
             }
             """
         );
-        var referencing = ParseFile(
+
+        var referencingFile = (
             "B.cs",
             """
             using Metano.Annotations;
@@ -1520,14 +1520,12 @@ public class UnemittedTypeReferenceRuleTests
             }
             """
         );
-        var consumer = CSharpCompilation.Create(
-            "TestConsumer",
-            [clean, referencing],
-            TranspileHelper.BaseReferences.Append(library.ToMetadataReference()),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
 
-        var (_, diagnostics) = TranspileHelper.TranspileCore(consumer);
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            nonReferencingFile,
+            referencingFile
+        );
 
         var reportedFiles = diagnostics
             .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
@@ -1540,7 +1538,7 @@ public class UnemittedTypeReferenceRuleTests
     /// <summary>
     /// Four or more arguments bind the expanded <c>params</c> overload of
     /// <c>string.Concat</c>. With boxing disabled the enum is passed raw, so only the
-    /// walk over the arguments can report it.
+    /// walk over the arguments can report it; with boxing on it is still reported once.
     /// </summary>
     [Test]
     [Arguments("", "api.InternalEnum()", "SecretEnum")]
@@ -1584,7 +1582,7 @@ public class UnemittedTypeReferenceRuleTests
     }
 
     [Test]
-    public async Task ExpandedParamsStringConcat_OfEmittedInternalEnum_TypeChecks()
+    public async Task ExpandedParamsStringConcat_OfEmittedInternalEnum_ReportsNothingAndTypeChecks()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -1604,42 +1602,56 @@ public class UnemittedTypeReferenceRuleTests
             """
         );
 
+        await Assert
+            .That(
+                diagnostics.Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            )
+            .IsEmpty();
+
         var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
 
-        await Assert
-            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
-            .IsEmpty();
         await Assert.That(exitCode).IsEqualTo(0).Because(output);
     }
 
     /// <summary>
-    /// Boxing another package's internal enum used to stop the transpiler: the bridge
-    /// took the library's source symbol for a described type that reachability never
-    /// reaches.
+    /// Another package's internal enum has no descriptor to import, so a box keeps the
+    /// raw value and a type test reads none.
     /// </summary>
     [Test]
-    public async Task BoxingAnotherPackagesInternalEnum_OnTypeScript_KeepsTheRawValue()
+    [Arguments(
+        "object value = new MyLib.Api().InternalEnum(); return value != null ? 1 : 0;",
+        "const value = new Api().internalEnum();"
+    )]
+    [Arguments("object value = 1; return value is MyLib.SecretEnum ? 1 : 0;", "const value = 1;")]
+    [Arguments(
+        "object value = 1; switch (value) { case MyLib.SecretEnum.One: return 1; default: return 0; }",
+        "const value = 1;"
+    )]
+    public async Task RuntimeUseOfAnotherPackagesInternalEnum_OnTypeScript_ReadsNoDescriptor(
+        string body,
+        string expectedLine
+    )
     {
-        var consumer = """
+        var consumer = $$"""
             [assembly: TranspileAssembly]
 
             namespace App;
 
             public static class Client
             {
-                public static bool Run()
+                public static int Run()
                 {
-                    object value = new MyLib.Api().InternalEnum();
-                    return value != null;
+                    {{body}}
                 }
             }
             """;
 
-        var files = TranspileHelper.TranspileWithLibrary(FriendLibrary, consumer);
+        var (files, _) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
 
-        await Assert.That(files["app/client.ts"]).Contains("const value = new Api().internalEnum();");
+        await Assert.That(files["app/client.ts"]).Contains(expectedLine);
+        await Assert.That(files["app/client.ts"]).DoesNotContain("$runtimeType");
     }
-
-    private static SyntaxTree ParseFile(string path, string source) =>
-        CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview), path);
 }

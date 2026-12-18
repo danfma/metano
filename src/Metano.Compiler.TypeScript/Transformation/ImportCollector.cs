@@ -143,7 +143,7 @@ public sealed partial class ImportCollector(
         INamedTypeSymbol currentType,
         List<TsTopLevel> statements,
         string? fileName = null,
-        IReadOnlyList<INamedTypeSymbol>? groupTypes = null
+        IReadOnlyList<INamedTypeSymbol>? moduleTypes = null
     )
     {
         var referencedTypes = new HashSet<string>();
@@ -175,7 +175,6 @@ public sealed partial class ImportCollector(
         // A file that is not its type's own (a strict base's guard module)
         // names itself, so the type's own file is imported, not elided.
         _currentFileName = fileName ?? GetFileName(currentType);
-        var fileTypes = groupTypes ?? [currentType];
         CollectReferencedTypeNames(statements, sink);
 
         // A function or variable the module declares binds its name here, so
@@ -746,7 +745,7 @@ public sealed partial class ImportCollector(
                     && !declaredTypeAndTypeParamNames.Contains(typeName)
                     && _context.UnemittedBackstop?.TryReport(
                         currentType,
-                        fileTypes,
+                        moduleTypes ?? [currentType],
                         _context.PathNaming.FileKey(currentNs, currentFileName),
                         typeName,
                         out var unemittedDiagnostic

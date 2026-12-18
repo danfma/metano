@@ -198,7 +198,7 @@ public static class TranspileHelper
         return (ir, new TypeTransformer(ir, compilation));
     }
 
-    internal static (
+    private static (
         Dictionary<string, string> Files,
         IReadOnlyList<Metano.Compiler.Diagnostics.MetanoDiagnostic> Diagnostics
     ) TranspileCore(
@@ -672,6 +672,38 @@ public static class TranspileHelper
         IReadOnlyList<Metano.Compiler.Diagnostics.MetanoDiagnostic> Diagnostics
     ) TranspileWithLibraryAndDiagnostics(string librarySource, string consumerSource) =>
         TranspileWithLibraryCore(librarySource, consumerSource);
+
+    /// <summary>
+    /// <see cref="TranspileWithLibraryAndDiagnostics(string, string)"/> for a consumer
+    /// of several files, each compiled under its own path and as written: no
+    /// <c>using</c> is prepended.
+    /// </summary>
+    public static (
+        Dictionary<string, string> Files,
+        IReadOnlyList<Metano.Compiler.Diagnostics.MetanoDiagnostic> Diagnostics
+    ) TranspileWithLibraryAndDiagnostics(
+        string librarySource,
+        params (string Path, string Source)[] consumerFiles
+    )
+    {
+        var trees = consumerFiles.Select(file =>
+            CSharpSyntaxTree.ParseText(
+                file.Source,
+                new CSharpParseOptions(LanguageVersion.Preview),
+                file.Path
+            )
+        );
+        var compilation = CSharpCompilation.Create(
+            "TestConsumer",
+            trees,
+            BaseReferences.Append(CompileLibrary(librarySource).ToMetadataReference()),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        ThrowOnErrors(compilation.GetDiagnostics(), "C# compilation (TestConsumer)");
+
+        return TranspileCore(compilation);
+    }
 
     /// <summary>
     /// Cross-package variant that references the library as a compiled PE image, the way
