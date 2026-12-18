@@ -61,6 +61,26 @@ public class UnemittedTypeReferenceRuleTests
             public U Value { get; } = value;
         }
 
+        public sealed class CustomFlag(bool value)
+        {
+            public bool Value { get; } = value;
+
+            public static bool operator ==(CustomFlag left, CustomFlag right) =>
+                left.Value == right.Value;
+
+            public static bool operator !=(CustomFlag left, CustomFlag right) =>
+                left.Value != right.Value;
+
+            public static bool operator !(CustomFlag flag) => !flag.Value;
+
+            public static explicit operator bool(CustomFlag flag) => flag.Value;
+
+            public override bool Equals(object? obj) =>
+                obj is CustomFlag other && Value == other.Value;
+
+            public override int GetHashCode() => Value.GetHashCode();
+        }
+
         public sealed class Api
         {
             internal bool FlagProp => true;
@@ -104,6 +124,33 @@ public class UnemittedTypeReferenceRuleTests
             {
                 value = new();
                 return true;
+            }
+
+            internal void TryGetVoid(out Secret value) => value = new();
+
+            internal bool TryGetWithFlag(out Secret value, out bool ok)
+            {
+                value = new();
+                ok = true;
+                return true;
+            }
+
+            internal bool TryGetInt(out int value)
+            {
+                value = 1;
+                return true;
+            }
+
+            internal CustomFlag TryGetCustom(out Secret value)
+            {
+                value = new();
+                return new(true);
+            }
+
+            internal int[] TryGetNumbers(out Secret value)
+            {
+                value = new();
+                return [1, 2];
             }
         }
         """;
@@ -567,11 +614,6 @@ public class UnemittedTypeReferenceRuleTests
                         break;
                     }
 
-                    if (flag && api.TryGet(out var splitOut))
-                    {
-                        total += splitOut.V;
-                    }
-
                     var staticCount = MyLib.PublicBox<MyLib.Secret>.StaticCount();
                     var classDefault = api.TakeClass(default);
                     var refFirst = api.Internals().FirstOrDefault();
@@ -735,6 +777,7 @@ public class UnemittedTypeReferenceRuleTests
                     var api = new Api();
                     var total = 0;
 
+                    api.TryGetVoid(out var voidOut);
                     api.TryGet(out var discarded);
                     var ok = api.TryGet(out var boundLocal);
 
@@ -763,6 +806,20 @@ public class UnemittedTypeReferenceRuleTests
                         break;
                     }
 
+                    switch (api.TryGet(out var swOut))
+                    {
+                        case true:
+                            total += swOut.V;
+                            break;
+                        case false:
+                            break;
+                    }
+
+                    foreach (var n in api.TryGetNumbers(out var feOut))
+                    {
+                        total += n + feOut.V;
+                    }
+
                     var staticCount = PublicBox<Secret>.StaticCount();
                     var eq = EqualityComparer<Secret>.Default;
                     var eqQualified = EqualityComparer<MyLib.Secret>.Default;
@@ -770,9 +827,16 @@ public class UnemittedTypeReferenceRuleTests
 
                     return total
                         + staticCount
+                        + (Check(api) ? 1 : 0)
                         + (eq is not null && eqQualified is not null ? 1 : 0)
                         + explicitArray.Length
+                        + (voidOut is null ? 0 : 1)
                         + (discarded is null ? 0 : 1);
+                }
+
+                private static bool Check(Api api)
+                {
+                    return api.TryGet(out var retOut);
                 }
             }
             """;
@@ -794,6 +858,91 @@ public class UnemittedTypeReferenceRuleTests
         var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
 
         await Assert.That(exitCode).IsEqualTo(0).Because(output);
+    }
+
+    [Test]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (flag && api.TryGetWithFlag(out var x, out var ok)) { return x.V; } ok = true; return ok ? 1 : 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (flag && api.TryGet(out var x) && api.TryGetInt(out var n)) { return x.V + n; } n = 5; return n;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; object o = 1; if (flag && api.TryGet(out var x) && o is int n) { return x.V + n; } n = 5; return n;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (flag && api.TryGet(out var x)) { return x.V; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); decimal d1 = 1m, d2 = 1m; if ((d1 == d2) == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); decimal d1 = 1m, d2 = 1m; if ((d1 + d2 == 2m) == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var a = new MyLib.CustomFlag(true); var b = new MyLib.CustomFlag(true); if ((a == b) == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var a = new MyLib.CustomFlag(true); if ((!a) == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var a = new MyLib.CustomFlag(true); if (((bool)a) == api.TryGet(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); if (!api.TryGetCustom(out var x)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (flag == api.TryGetWithFlag(out var x, out flag)) { return 1; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); object boxed = api.TryGet(out var x); return boxed is null ? 0 : 1;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var flag = true; if (api.TryGet(out var x) && flag) { return x.V; } return 0;",
+        "Secret"
+    )]
+    public async Task Round3OutVarBlockers_OnTypeScript_ReportMS0002(
+        string body,
+        string expectedType
+    )
+    {
+        var consumer = $$"""
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .ToList();
+
+        await Assert.That(unresolved).IsNotEmpty();
+        await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
     }
 
     [Test]

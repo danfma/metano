@@ -1230,265 +1230,90 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
     {
         if (
             argument.Parent
-                is not ArgumentListSyntax { Parent: ExpressionSyntax invocationOrCreation }
-            || invocationOrCreation
-                is not (InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax)
+            is not ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation }
         )
             return false;
 
-        if (TrySplitAtSingleGuardedCall(invocationOrCreation, argument))
-            return true;
-
-        if (!IsDirectStatementHeadExpression(invocationOrCreation, semantic, out var topExpression))
+        if (
+            semantic.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method
+            || method.MethodKind
+                is not (
+                    MethodKind.Ordinary
+                    or MethodKind.ReducedExtension
+                    or MethodKind.LocalFunction
+                )
+            || SymbolHelper.HasEmit(method)
+            || SymbolHelper.HasInline(method)
+        )
             return false;
 
-        return topExpression.Parent
-            is ExpressionStatementSyntax
-                or EqualsValueClauseSyntax
-                {
-                    Parent: VariableDeclaratorSyntax
-                    {
-                        Parent: VariableDeclarationSyntax
-                        {
-                            Variables.Count: 1,
-                            Parent: LocalDeclarationStatementSyntax
-                        }
-                    }
-                }
-                or ReturnStatementSyntax
-                or ThrowStatementSyntax
-                or IfStatementSyntax
-                or WhileStatementSyntax
-                or SwitchStatementSyntax
-                or ForEachStatementSyntax;
-    }
+        if (method.ReturnsVoid)
+            return invocation.Parent is ExpressionStatementSyntax;
 
-    private static bool IsDirectStatementHeadExpression(
-        ExpressionSyntax call,
-        SemanticModel semantic,
-        out ExpressionSyntax topExpression
-    )
-    {
-        var current = call;
+        var current = (ExpressionSyntax)invocation;
 
         while (current.Parent is ExpressionSyntax parent)
         {
-            switch (parent)
+            if (!semantic.GetConversion(current).IsIdentity)
+                return false;
+
+            var allowed = parent switch
             {
-                case ParenthesizedExpressionSyntax or CastExpressionSyntax:
-                    current = parent;
-                    continue;
-                case PrefixUnaryExpressionSyntax prefix
-                    when prefix.Kind()
-                        is not (
-                            SyntaxKind.PreIncrementExpression
-                            or SyntaxKind.PreDecrementExpression
-                        ):
-                    current = parent;
-                    continue;
-                case PostfixUnaryExpressionSyntax postfix
-                    when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
-                    current = parent;
-                    continue;
-                case BinaryExpressionSyntax binary
-                    when binary.Kind()
-                        is SyntaxKind.LogicalAndExpression
-                            or SyntaxKind.LogicalOrExpression
-                            or SyntaxKind.CoalesceExpression:
-                    if (binary.Right == current)
-                    {
-                        topExpression = current;
-                        return false;
-                    }
+                ParenthesizedExpressionSyntax => true,
+                PostfixUnaryExpressionSyntax postfix => postfix.IsKind(
+                    SyntaxKind.SuppressNullableWarningExpression
+                ),
+                PrefixUnaryExpressionSyntax prefix => prefix.IsKind(SyntaxKind.LogicalNotExpression)
+                    && semantic.GetSymbolInfo(prefix).Symbol
+                        is not IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator },
+                _ => false,
+            };
 
-                    current = binary;
-                    continue;
-                case BinaryExpressionSyntax binary when !IsAssignmentExpression(binary):
-                    if (binary.Right == current && !IsStrictlyPureExpression(binary.Left, semantic))
-                    {
-                        topExpression = current;
-                        return false;
-                    }
-
-                    current = binary;
-                    continue;
-                case ConditionalExpressionSyntax conditional when conditional.Condition == current:
-                    current = conditional;
-                    continue;
-                default:
-                    topExpression = current;
-                    return false;
-            }
-        }
-
-        topExpression = current;
-        return true;
-    }
-
-    private static bool TrySplitAtSingleGuardedCall(ExpressionSyntax call, ArgumentSyntax argument)
-    {
-        var conjunct =
-            call.Parent is PrefixUnaryExpressionSyntax negation
-            && negation.IsKind(SyntaxKind.LogicalNotExpression)
-                ? (ExpressionSyntax)negation
-                : call;
-
-        if (conjunct.Parent is not BinaryExpressionSyntax currentAnd)
-            return false;
-
-        if (!currentAnd.IsKind(SyntaxKind.LogicalAndExpression) || currentAnd.Right != conjunct)
-            return false;
-
-        var topAnd = currentAnd;
-
-        while (topAnd.Parent is BinaryExpressionSyntax outerAnd)
-        {
-            if (!outerAnd.IsKind(SyntaxKind.LogicalAndExpression))
+            if (!allowed)
                 return false;
 
-            topAnd = outerAnd;
+            current = parent;
         }
 
-        if (topAnd.Parent is not IfStatementSyntax { Else: null } ifStatement)
-            return false;
+        if (current.Parent is ExpressionStatementSyntax)
+            return true;
 
-        if (ifStatement.Condition != topAnd)
-            return false;
+        var conversion = semantic.GetConversion(current);
 
-        if (HasPrecedingExpressionVariables(currentAnd, conjunct))
-            return false;
-
-        return !ReadsDeclaredOutLocalAfter(ifStatement, argument);
-    }
-
-    private static bool HasPrecedingExpressionVariables(
-        BinaryExpressionSyntax enclosingAnd,
-        ExpressionSyntax guardedConjunct
-    )
-    {
-        var conjuncts = CollectAndConjuncts(enclosingAnd);
-
-        foreach (var conjunct in conjuncts)
-        {
-            if (conjunct == guardedConjunct)
-                return false;
-
-            if (ContainsExpressionVariable(conjunct))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static List<ExpressionSyntax> CollectAndConjuncts(ExpressionSyntax expression)
-    {
         if (
-            expression is BinaryExpressionSyntax binary
-            && binary.IsKind(SyntaxKind.LogicalAndExpression)
+            current.Parent is ForEachStatementSyntax foreachStatement
+            && foreachStatement.Expression == current
+            && !foreachStatement.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword)
         )
+            return !conversion.Exists
+                || conversion.IsIdentity
+                || (conversion.IsImplicit && conversion.IsReference);
+
+        if (!conversion.IsIdentity)
+            return false;
+
+        return current.Parent switch
         {
-            var items = CollectAndConjuncts(binary.Left);
-            items.Add(binary.Right);
-            return items;
-        }
-
-        return [expression];
-    }
-
-    private static bool ContainsExpressionVariable(SyntaxNode node) =>
-        node.DescendantNodesAndSelf(n => n is not AnonymousFunctionExpressionSyntax)
-            .Any(child =>
-                child
-                    is ArgumentSyntax { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword }
-                        or DeclarationPatternSyntax
-                        or RecursivePatternSyntax { Designation: not null }
-                        or VarPatternSyntax
-            );
-
-    private static bool IsAssignmentExpression(BinaryExpressionSyntax binary) =>
-        binary.Kind()
-            is SyntaxKind.SimpleAssignmentExpression
-                or SyntaxKind.AddAssignmentExpression
-                or SyntaxKind.SubtractAssignmentExpression
-                or SyntaxKind.MultiplyAssignmentExpression
-                or SyntaxKind.DivideAssignmentExpression
-                or SyntaxKind.ModuloAssignmentExpression
-                or SyntaxKind.AndAssignmentExpression
-                or SyntaxKind.ExclusiveOrAssignmentExpression
-                or SyntaxKind.OrAssignmentExpression
-                or SyntaxKind.LeftShiftAssignmentExpression
-                or SyntaxKind.RightShiftAssignmentExpression
-                or SyntaxKind.UnsignedRightShiftAssignmentExpression
-                or SyntaxKind.CoalesceAssignmentExpression;
-
-    private static bool IsStrictlyPureExpression(
-        ExpressionSyntax expression,
-        SemanticModel semantic
-    ) =>
-        expression switch
-        {
-            LiteralExpressionSyntax => true,
-            ThisExpressionSyntax => true,
-            IdentifierNameSyntax identifier => semantic.GetSymbolInfo(identifier).Symbol
-                is ILocalSymbol
-                    or IParameterSymbol,
-            ParenthesizedExpressionSyntax parenthesized => IsStrictlyPureExpression(
-                parenthesized.Expression,
-                semantic
-            ),
-            CastExpressionSyntax cast => IsStrictlyPureExpression(cast.Expression, semantic),
-            PrefixUnaryExpressionSyntax prefix
-                when prefix.Kind()
-                    is not (
-                        SyntaxKind.PreIncrementExpression
-                        or SyntaxKind.PreDecrementExpression
-                    ) => IsStrictlyPureExpression(prefix.Operand, semantic),
-            PostfixUnaryExpressionSyntax postfix
-                when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression) =>
-                IsStrictlyPureExpression(postfix.Operand, semantic),
-            BinaryExpressionSyntax binary
-                when !IsAssignmentExpression(binary)
-                    && binary.Kind()
-                        is not (
-                            SyntaxKind.LogicalAndExpression
-                            or SyntaxKind.LogicalOrExpression
-                            or SyntaxKind.CoalesceExpression
-                        ) => IsStrictlyPureExpression(binary.Left, semantic)
-                && IsStrictlyPureExpression(binary.Right, semantic),
+            EqualsValueClauseSyntax
+            {
+                Parent: VariableDeclaratorSyntax
+                {
+                    Parent: VariableDeclarationSyntax
+                    {
+                        Variables.Count: 1,
+                        Parent: LocalDeclarationStatementSyntax local
+                    }
+                }
+            } => !local.IsConst
+                && !local.UsingKeyword.IsKind(SyntaxKind.UsingKeyword)
+                && !local.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword),
+            ReturnStatementSyntax => true,
+            ThrowStatementSyntax => true,
+            IfStatementSyntax ifStatement => ifStatement.Condition == current,
+            WhileStatementSyntax whileStatement => whileStatement.Condition == current,
+            SwitchStatementSyntax switchStatement => switchStatement.Expression == current,
             _ => false,
         };
-
-    private static bool ReadsDeclaredOutLocalAfter(SyntaxNode ifStatement, ArgumentSyntax argument)
-    {
-        if (
-            argument.Expression
-                is not DeclarationExpressionSyntax
-                {
-                    Designation: SingleVariableDesignationSyntax designation
-                }
-            || ifStatement.Parent is not BlockSyntax block
-        )
-            return true;
-
-        var name = designation.Identifier.ValueText;
-        var index = block.Statements.IndexOf((StatementSyntax)ifStatement);
-
-        if (index < 0)
-            return true;
-
-        for (var i = index + 1; i < block.Statements.Count; i++)
-        {
-            if (
-                block
-                    .Statements[i]
-                    .DescendantNodes()
-                    .OfType<IdentifierNameSyntax>()
-                    .Any(identifier => identifier.Identifier.ValueText == name)
-            )
-                return true;
-        }
-
-        return false;
     }
 
     private static bool CollectionInitializerUsesFactory(
