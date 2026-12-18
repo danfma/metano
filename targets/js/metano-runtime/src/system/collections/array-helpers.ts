@@ -6,6 +6,8 @@
  */
 import type { DelegateEquatable } from "../delegate-equality.ts";
 import { type ComparisonArgument, comparisonOf, elementEquals } from "./default-comparer.ts";
+import type { Span } from "./interfaces.ts";
+
 import {
   throwArgumentNull,
   throwArrayTooSmall,
@@ -27,9 +29,10 @@ export function isIdentityComparable(value: unknown): boolean {
 
 /**
  * Sorts `items` in place (stable) with `comparison` or `Comparer<T>.Default`; a comparison
- * that throws surfaces as `InvalidOperationException`, as `Array.Sort` reports it.
+ * that throws surfaces as `InvalidOperationException`, as `Array.Sort` reports it. An
+ * array is a `Span<T>`, so both an array and a span over one sort here.
  */
-export function sortInPlace<T>(items: T[], comparison?: ComparisonArgument<T>): void {
+export function sortInPlace<T>(items: Span<T>, comparison?: ComparisonArgument<T>): void {
   const compare = comparisonOf(comparison);
 
   try {
@@ -41,7 +44,7 @@ export function sortInPlace<T>(items: T[], comparison?: ComparisonArgument<T>): 
 
 /** `Array.Sort(array)`, `Array.Sort(array, comparison | comparer)`, `span.Sort(...)`. */
 export function sortArray<T>(
-  array: T[] | null | undefined,
+  array: Span<T> | null | undefined,
   comparison?: ComparisonArgument<T>,
 ): void {
   if (array === null || array === undefined) {
@@ -53,10 +56,14 @@ export function sortArray<T>(
   }
 }
 
-/** `Array.Sort(keys, items, comparer?)`: both arrays are permuted by the order of the keys. */
+/**
+ * `Array.Sort(keys, items, comparer?)`: both arrays are permuted by the order of the keys.
+ * Each one may be a `Span<T>` over an array, which the sort writes through to; a
+ * `readonly T[]` (a `ReadOnlySpan<T>`) cannot be sorted.
+ */
 export function sortArrayByKeys<K, V>(
-  keys: K[] | null | undefined,
-  items: V[] | null | undefined,
+  keys: Span<K> | null | undefined,
+  items: Span<V> | null | undefined,
   comparison?: ComparisonArgument<K>,
 ): void {
   if (keys === null || keys === undefined) {

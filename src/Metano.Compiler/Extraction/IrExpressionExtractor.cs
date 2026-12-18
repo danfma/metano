@@ -209,8 +209,10 @@ public sealed partial class IrExpressionExtractor
             // Governs `ToString(format)` of a BCL type: reports a format the
             // target does not format as .NET does (#323).
             new Invocation.UnsupportedFormatCallRewriter(RewriteUnsupportedFormatCall),
-            // These two must stay last: they report the LINQ (#648) and
-            // MemoryExtensions (#657) calls none of the entries above lowered.
+            // These three must stay last: they lower or report the span member
+            // (#730), LINQ (#648) and MemoryExtensions (#657) calls none of the
+            // entries above lowered.
+            new Invocation.SpanCallRewriter(RewriteSpanCall),
             new Invocation.UnsupportedLinqCallRewriter(RewriteUnsupportedLinqCall),
             new Invocation.UnsupportedSpanCallRewriter(RewriteUnloweredSpanCall),
         };
@@ -333,6 +335,8 @@ public sealed partial class IrExpressionExtractor
         // checked / unchecked takes Roslyn's wrapped value; see
         // IrExpressionExtractor.NumericConversions.cs and .CheckedContext.cs.
         var value = UnsupportedUserTruthTest(expression)
+            ?? CharSpanConversionOf(expression)
+            ?? SpanValueOf(expression)
             ?? UnsupportedNativeReadOnlyDictionaryUse(expression)
             ?? UnsupportedRuntimeDictionaryCall(expression)
             ?? UnsupportedInteropUse(expression)
@@ -345,11 +349,13 @@ public sealed partial class IrExpressionExtractor
             ?? InterpolatedStringHandlerOf(expression)
             ?? ExtractUnbound(expression);
 
-        var collectionValue = _context.KeepsNativeCollections
-            ? value
-            : WithArrayToCollectionConversion(expression, value);
+        var viewedValue = WithEmptySpanForNull(expression, value);
 
-        return WithImplicitUserConversion(expression, value)
+        var collectionValue = _context.KeepsNativeCollections
+            ? viewedValue
+            : WithArrayToCollectionConversion(expression, viewedValue);
+
+        return WithImplicitUserConversion(expression, viewedValue)
             ?? WithTemporalConversion(expression, value)
             ?? WithBoxingConversion(
                 expression,
@@ -441,6 +447,9 @@ public sealed partial class IrExpressionExtractor
                 creation,
             ImplicitArrayCreationExpressionSyntax iarr when CanExtractArrayLiteral(iarr) =>
                 ArrayLiteralOf(iarr, iarr.Initializer),
+            StackAllocArrayCreationExpressionSyntax
+            or ImplicitStackAllocArrayCreationExpressionSyntax
+                when StackAllocatedSpanOf(expression) is { } buffer => buffer,
             // `int[] a = { 1, 2 };`: the declaration's shorthand for `new int[] { 1, 2 }`.
             InitializerExpressionSyntax
             {
@@ -600,10 +609,14 @@ public sealed partial class IrExpressionExtractor
         // TODO(#611): named arguments out of parameter order bind their
         // parameters but are evaluated in parameter order: a null delegate
         // evaluates none of them, so they cannot be bound ahead of the call.
-        var passed = WithCallerArgumentExpressions(
-            _semantic.GetOperation(inv),
-            InParameterOrder(args, method),
-            method
+        var passed = WithOmittedParamsValue(
+            inv,
+            method,
+            WithCallerArgumentExpressions(
+                _semantic.GetOperation(inv),
+                InParameterOrder(args, method),
+                method
+            )
         );
 
         return new IrCallExpression(receiver, passed, Origin: BuildOrigin(method), IsOptional: true)
@@ -3649,7 +3662,7 @@ public sealed partial class IrExpressionExtractor
 
         var evaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), args);
 
-        if (!_context.KeepsNativeCollections)
+        if (AppendsOmittedParamsValue(symbol))
             (args, evaluationOrder) = WithOmittedParamsCollection(inv, args, evaluationOrder);
 
         var reifiedCallArgs = symbol is not null
@@ -3739,12 +3752,15 @@ public sealed partial class IrExpressionExtractor
     /// plus, for each <c>[CallerArgumentExpression]</c> parameter of the
     /// chained constructor the call omits, its caller text as an argument
     /// named after the parameter (the chain binds the target's parameters
-    /// itself, named ones by name, FR-052).
+    /// itself, named ones by name, FR-052). A <c>params</c> span or collection of
+    /// the chained constructor is built here (<see cref="BuildParamsValue"/>); a
+    /// <c>params</c> array keeps its elements one by one for the chain
+    /// (<see cref="ExpandedParamsArgumentsOf"/>).
     /// </summary>
     internal List<IrArgument> ExtractChainArguments(ConstructorInitializerSyntax thisCall)
     {
         var args = WithChainedParamsArray(
-            ExtractInitializerArguments(thisCall.ArgumentList, callee: null),
+            ExtractInitializerArguments(thisCall.ArgumentList, ChainTargetBuildingParams(thisCall)),
             thisCall
         );
 
@@ -3763,6 +3779,17 @@ public sealed partial class IrExpressionExtractor
 
         return [.. args, .. callerTexts];
     }
+
+    /// <summary>
+    /// The constructor a <c>: this(...)</c> chain calls when the call site builds
+    /// its <c>params</c> value (<see cref="BuildsParamsAtCallSite"/>); <c>null</c>
+    /// otherwise.
+    /// </summary>
+    private IMethodSymbol? ChainTargetBuildingParams(ConstructorInitializerSyntax thisCall) =>
+        _semantic.GetSymbolInfo(thisCall).Symbol is IMethodSymbol target
+        && BuildsParamsAtCallSite(target)
+            ? target
+            : null;
 
     /// <summary>
     /// Whether filling the omitted parameters up to the last capturing one
@@ -4104,15 +4131,21 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The <c>[ObjectArgs]</c> property value of one bound argument, or <c>null</c>
-    /// to omit the property: a <c>params</c> expansion folds into one array literal
-    /// (none for an empty expansion), and an argument the source writes follows
-    /// <see cref="ObjectArgsValueOf"/>.
+    /// to omit the property: a <c>params</c> array expansion folds into one array
+    /// literal (none for an empty expansion); a <c>params</c> span or collection
+    /// (<see cref="ArgumentKind.ParamCollection"/>) is the value the call site builds,
+    /// a required property the empty value included (spec 011 FR-059); and an
+    /// argument the source writes follows <see cref="ObjectArgsValueOf"/>.
     /// </summary>
     private IrExpression? ObjectArgsArgumentValueOf(IArgumentOperation argument) =>
         argument switch
         {
             { ArgumentKind: ArgumentKind.ParamArray, Value: IArrayCreationOperation array } =>
                 ObjectArgsExpansionOf(array),
+            { ArgumentKind: ArgumentKind.ParamCollection }
+                when ParamsCollectionElementsOf(argument) is not null => ExpandedParamsCollectionOf(
+                argument
+            ).Value,
             { Value.Syntax: ExpressionSyntax syntax } => ObjectArgsValueOf(argument, syntax),
             _ => null,
         };
@@ -4858,10 +4891,14 @@ public sealed partial class IrExpressionExtractor
 
         ApplyParamsSpread(extensionArgs, extensionCallee, inv.ArgumentList.Arguments);
 
-        return WithCallerArgumentExpressions(
-            _semantic.GetOperation(inv),
-            InParameterOrder(extensionArgs, extensionCallee),
-            extensionCallee
+        return WithOmittedParamsValue(
+            inv,
+            extensionCallee,
+            WithCallerArgumentExpressions(
+                _semantic.GetOperation(inv),
+                InParameterOrder(extensionArgs, extensionCallee),
+                extensionCallee
+            )
         );
     }
 
@@ -5419,11 +5456,12 @@ public sealed partial class IrExpressionExtractor
         if (symbol is not { Parameters: [.., { IsParams: true }] })
             return;
 
-        if (
-            !_context.KeepsNativeCollections
-            && TryConstructParamsCollection(args, symbol, syntaxArgs)
-        )
+        if (BuildsParamsAtCallSite(symbol))
+        {
+            BuildParamsValue(args, symbol, syntaxArgs);
+
             return;
+        }
 
         if (NormalFormParamsArgumentIndex(syntaxArgs) is not { } index)
             return;
@@ -5464,7 +5502,9 @@ public sealed partial class IrExpressionExtractor
     /// parameter as one array-valued argument, since the object literal holds one
     /// property per parameter and no rest parameter: the array passed in normal form
     /// as it is (a collection expression included), the elements of an expanded call
-    /// gathered into an array literal, an omitted <c>params</c> an empty one.
+    /// gathered into an array literal, an omitted <c>params</c> an empty one. A
+    /// <c>params</c> span or collection arrives already as that one value, built
+    /// by the call site (<see cref="BuildsParamsAtCallSite"/>), and stays as it is.
     /// </summary>
     private IReadOnlyList<IrArgument> WithParamsAsArray(
         IMethodSymbol constructor,
@@ -5472,6 +5512,9 @@ public sealed partial class IrExpressionExtractor
     )
     {
         if (constructor.Parameters is not [.., { IsParams: true }])
+            return args;
+
+        if (BuildsParamsAtCallSite(constructor))
             return args;
 
         var index = constructor.Parameters.Length - 1;
@@ -5578,11 +5621,8 @@ public sealed partial class IrExpressionExtractor
         IMethodSymbol? ctorSymbol
     )
     {
-        if (argumentList is null)
-            return [];
-
-        var args = argumentList.Arguments.Select(ExtractArgument).ToList();
-        ApplyParamsSpread(args, ctorSymbol, argumentList.Arguments);
+        var args = argumentList?.Arguments.Select(ExtractArgument).ToList() ?? [];
+        ApplyParamsSpread(args, ctorSymbol, argumentList?.Arguments ?? default);
 
         return args;
     }

@@ -242,19 +242,42 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// The lowered <c>Add</c> arguments, the trailing one marked as a spread
-    /// when it passes an array straight into a <c>params</c> parameter
-    /// (normal form) rather than as discrete elements.
+    /// The lowered <c>Add</c> arguments. When the call site builds the
+    /// <c>params</c> value (<see cref="BuildsParamsAtCallSite"/>, a <c>params</c>
+    /// span or collection), the elements become that value and the normal form
+    /// passes it unchanged; otherwise the trailing argument is marked as a spread
+    /// when it passes an array straight into a <c>params</c> parameter (normal
+    /// form) rather than as discrete elements.
     /// </summary>
     private List<IrArgument> AddArgumentsOf(ExpressionSyntax element, IMethodSymbol add)
     {
         var values = AddArguments(element);
         var arguments = values.Select(value => new IrArgument(Extract(value))).ToList();
+        var passesValueDirectly = PassesParamsArrayDirectly(values, add);
 
-        if (PassesParamsArrayDirectly(values, add))
+        if (BuildsParamsAtCallSite(add))
+            return passesValueDirectly ? arguments : WithBuiltParamsValue(arguments, add);
+
+        if (passesValueDirectly)
             arguments[^1] = AsSpreadParamsArray(arguments[^1], values[^1], add);
 
         return arguments;
+    }
+
+    /// <summary>
+    /// <paramref name="arguments"/> with the <c>params</c> elements of an
+    /// expanded <c>Add</c> call gathered into the value the call site builds.
+    /// </summary>
+    private List<IrArgument> WithBuiltParamsValue(List<IrArgument> arguments, IMethodSymbol add)
+    {
+        var first = add.Parameters.Length - 1;
+        var elements = arguments.Skip(first).Select(argument => argument.Value).ToList();
+
+        return
+        [
+            .. arguments.Take(first),
+            new IrArgument(ParamsCollectionOf(add.Parameters[^1], elements)),
+        ];
     }
 
     private bool PassesParamsArrayDirectly(

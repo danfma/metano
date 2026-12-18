@@ -11,6 +11,9 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// </summary>
 public static class IrToTsTypeMapper
 {
+    /// <summary>The runtime interface of a writable span (<c>metano-runtime/system/collections</c>).</summary>
+    private const string SpanInterfaceName = "Span";
+
     /// <summary>
     /// The runtime classes of the BCL exceptions for the running transform,
     /// which name a BCL exception in type position (spec 011 FR-014).
@@ -57,6 +60,12 @@ public static class IrToTsTypeMapper
             IrPrimitiveTypeRef p => MapPrimitive(p.Primitive),
             IrNullableTypeRef n => MakeNullable(Map(n.Inner, overrides)),
             IrCollectionTypeRef c => MapCollection(c, overrides),
+            // A writable span is the viewed array under the runtime `Span<T>` interface,
+            // which forbids a length change (spec 011 FR-056, FR-059).
+            IrArrayTypeRef { IsSpan: true, IsReadOnly: false } span => RuntimeClassType(
+                SpanInterfaceName,
+                [Map(span.ElementType, overrides)]
+            ),
             IrArrayTypeRef a => new TsArrayType(Map(a.ElementType, overrides), a.IsReadOnly),
             IrMapTypeRef m => new TsNamedType(
                 "Map",

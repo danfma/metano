@@ -193,9 +193,8 @@ public sealed class DeclarativeMappingRegistry
         int argumentCount,
         IReadOnlyList<string>? parameterTypes
     ) =>
-        TryGetMethodsByFullName(declaringTypeFullName, methodName, out var entries)
-        && entries.Any(entry =>
-            entry.HasJsMapping && entry.MatchesOverload(argumentCount, parameterTypes)
+        HasMappingFor(declaringTypeFullName, methodName, argumentCount, parameterTypes, entry =>
+            entry.HasJsMapping
         );
 
     /// <summary>
@@ -205,32 +204,55 @@ public sealed class DeclarativeMappingRegistry
     /// types, as the TypeScript BCL mapper matches it.
     /// </summary>
     public bool HasJsMappingFor(IMethodSymbol method, int argumentCount) =>
-        HasJsMappingFor(
-            method.ContainingType.GetStableFullName(),
-            method.Name,
-            argumentCount,
-            ParameterTypesOf(method)
-        );
+        HasMappingFor(method, argumentCount, entry => entry.HasJsMapping);
+
+    /// <summary>
+    /// Whether <paramref name="method"/>, called with
+    /// <paramref name="argumentCount"/> arguments, lowers through a Dart mapping,
+    /// matched by overload as <see cref="HasJsMappingFor(IMethodSymbol, int)"/> is.
+    /// </summary>
+    public bool HasDartMappingFor(IMethodSymbol method, int argumentCount) =>
+        HasMappingFor(method, argumentCount, entry => entry.HasDartMapping);
 
     /// <summary>
     /// Whether an entry with a Dart name mapping covers <paramref name="method"/>,
     /// by the overload filter the Dart BCL mapper applies, with the declared
     /// parameters counted as the arguments.
     /// </summary>
-    public bool HasDartMappingFor(IMethodSymbol method)
-    {
-        var parameterTypes = ParameterTypesOf(method);
+    public bool HasDartMappingFor(IMethodSymbol method) =>
+        HasMappingFor(method, method.OriginalDefinition.Parameters.Length, entry =>
+            entry.DartName is not null
+        );
 
-        return TryGetMethodsByFullName(
-                method.ContainingType.GetStableFullName(),
-                method.Name,
-                out var entries
-            )
-            && entries.Any(entry =>
-                entry.DartName is not null
-                && entry.MatchesOverload(parameterTypes.Count, parameterTypes)
-            );
-    }
+    private bool HasMappingFor(
+        IMethodSymbol method,
+        int argumentCount,
+        Func<DeclarativeMappingEntry, bool> mapsToTarget
+    ) =>
+        HasMappingFor(
+            method.ContainingType.GetStableFullName(),
+            method.Name,
+            argumentCount,
+            ParameterTypesOf(method),
+            mapsToTarget
+        );
+
+    /// <summary>
+    /// Whether an entry that <paramref name="mapsToTarget"/> covers the overload
+    /// of <paramref name="methodName"/> taking <paramref name="argumentCount"/>
+    /// arguments of <paramref name="parameterTypes"/>.
+    /// </summary>
+    private bool HasMappingFor(
+        string declaringTypeFullName,
+        string methodName,
+        int argumentCount,
+        IReadOnlyList<string>? parameterTypes,
+        Func<DeclarativeMappingEntry, bool> mapsToTarget
+    ) =>
+        TryGetMethodsByFullName(declaringTypeFullName, methodName, out var entries)
+        && entries.Any(entry =>
+            mapsToTarget(entry) && entry.MatchesOverload(argumentCount, parameterTypes)
+        );
 
     /// <summary>
     /// All JavaScript mapping entries matching <paramref name="method"/> called

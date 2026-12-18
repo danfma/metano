@@ -65,6 +65,7 @@ public sealed class DartTransformer
         {
             EmitsConstructorSelectors = DartTypeShapes.EmitsNamedConstructors,
             KeepsCallEvaluationOrder = true,
+            LowersMappedMember = _mappings.HasDartMappingFor,
             NativeReadOnlyDictionaryMemberSupport = member =>
                 DartNativeMemberSupport.Of(_mappings, member),
         };

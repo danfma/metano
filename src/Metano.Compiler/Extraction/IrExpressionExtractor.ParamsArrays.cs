@@ -88,13 +88,15 @@ public sealed partial class IrExpressionExtractor
     /// call: the <c>create</c> factory spreads the property into the constructor's rest
     /// parameter, and its <c>= []</c> default fills only an omitted property, so a
     /// dropped array omits it, and so does a constant <c>null</c> passed to an
-    /// <c>[ObjectArgs]</c> method (#739).
+    /// <c>[ObjectArgs]</c> method (#739). A <c>params</c> span or collection is a
+    /// required property the call site builds (spec 011 FR-059): its value is kept,
+    /// and a <c>null</c> passed to a span is the empty span (<c>xs: []</c>).
     /// </summary>
     private IrExpression? ObjectArgsValueOf(IArgumentOperation argument, ExpressionSyntax syntax)
     {
         var value = Extract(syntax);
 
-        if (!IsNormalFormParams(argument))
+        if (!IsNormalFormParams(argument) || IsBuiltByCallSite(argument))
             return value;
 
         var normalized = NormalizeNullParamsArray(value, syntax, ParamsCalleeOf(argument));

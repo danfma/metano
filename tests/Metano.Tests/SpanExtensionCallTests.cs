@@ -237,7 +237,6 @@ public class SpanExtensionCallTests
     [Arguments("int[] xs, int[] ys", "xs.IndexOfAny(ys)")]
     [Arguments("int[] xs, int x", "xs.ContainsAny(x, x)")]
     [Arguments("int[] xs, int x", "xs.Count(x)")]
-    [Arguments("int[] xs", "xs.AsSpan()")]
     [Arguments("string s", "s.Count('a')")]
     [Arguments("string s", "s.IndexOfAny('a', 'b')")]
     [Arguments("int[] xs, int[] ys", "xs.IndexOf(ys)")]
@@ -246,11 +245,6 @@ public class SpanExtensionCallTests
     [Arguments("char[] cs", "cs.StartsWith('a')")]
     [Arguments("Span<char> sc", "sc.StartsWith(\"ab\")")]
     [Arguments("Span<char> sc", "sc.Trim()")]
-    [Arguments("ReadOnlySpan<char> sp", "sp.Trim('a')")]
-    [Arguments(
-        "ReadOnlySpan<char> sp",
-        "sp.StartsWith(\"AB\", StringComparison.OrdinalIgnoreCase)"
-    )]
     public async Task UnmappedOverload_ReportsAtTheMethodName(string parameters, string call)
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(

@@ -5,10 +5,12 @@
 // `array.SequenceEqual(other)` bind to the span extensions of MemoryExtensions rather than
 // to System.Linq.Enumerable. A span lowers to the value it views: an array, or a string
 // for a ReadOnlySpan<char> over a string. An overload whose JavaScript method of the same
-// name computes what C# computes lowers to it. Every other MemoryExtensions call — a
-// comparer or StringComparison overload, SequenceEqual, the keys-and-items Sort, BinarySearch,
-// IndexOfAny, ContainsAny, Count, … — has no mapping and reports MS0001 (the extractor's
-// unlowered-span-call check) instead of emitting a member call that does not exist.
+// name computes what C# computes lowers to it. On a string, a call with no mapping lowers as
+// the `string` member it mirrors (`SequenceEqual`, `Equals(other, comparison)`, `Trim(c)`, …;
+// spec 011 FR-059). Every other MemoryExtensions call — a comparer overload, SequenceEqual on
+// an array, the keys-and-items Sort, BinarySearch, IndexOfAny, ContainsAny, Count, … — has no
+// mapping and reports MS0001 (the extractor's unlowered-span-call check) instead of emitting a
+// member call that does not exist.
 //
 // WhenArgCount selects the overload by the arguments the call passes. The extractor
 // drops a comparer that is omitted or the `null` constant from every MemoryExtensions call
@@ -122,3 +124,51 @@ using Metano.Annotations;
     RuntimeImports = "sortArray",
     WhenParameterTypes = new[] { typeof(IComparer<>) }
 )]
+
+// ─── Span<T> / ReadOnlySpan<T> members ──────────────────────
+// A span is the array it views (spec 011 FR-059): a `Span<T>` is that array under the
+// runtime `Span<T>` interface, a `ReadOnlySpan<T>` under `readonly T[]`, and a
+// `ReadOnlySpan<char>` is the string it views (the extractor lowers its `Slice`,
+// `ToString` and `ToArray` as the string members). The extractor also lowers what makes
+// a span over a whole value (`array.AsSpan()`, `text.AsSpan()`, `new Span<T>(array)`,
+// `Span<T>.Empty`) to the value itself on every target. `ToArray()` is the copy C# makes; a
+// member without a mapping here (`Slice` over an array, which cannot be a shared view,
+// `CopyTo`, `Clear`, …) reports MS0001.
+
+[assembly: MapProperty(
+    typeof(Span<>),
+    nameof(Span<int>.Length),
+    JsProperty = "length",
+    DartProperty = "length"
+)]
+[assembly: MapProperty(
+    typeof(ReadOnlySpan<>),
+    nameof(ReadOnlySpan<int>.Length),
+    JsProperty = "length",
+    DartProperty = "length"
+)]
+[assembly: MapProperty(
+    typeof(Span<>),
+    nameof(Span<int>.IsEmpty),
+    JsTemplate = "$this.length === 0",
+    DartProperty = "isEmpty"
+)]
+[assembly: MapProperty(
+    typeof(ReadOnlySpan<>),
+    nameof(ReadOnlySpan<int>.IsEmpty),
+    JsTemplate = "$this.length === 0",
+    DartProperty = "isEmpty"
+)]
+[assembly: MapMethod(
+    typeof(Span<>),
+    nameof(Span<int>.ToArray),
+    JsTemplate = "$this.slice()",
+    DartMethod = "toList"
+)]
+[assembly: MapMethod(
+    typeof(ReadOnlySpan<>),
+    nameof(ReadOnlySpan<int>.ToArray),
+    JsTemplate = "$this.slice()",
+    DartMethod = "toList"
+)]
+[assembly: MapMethod(typeof(Span<>), nameof(Span<int>.Fill), JsMethod = "fill")]

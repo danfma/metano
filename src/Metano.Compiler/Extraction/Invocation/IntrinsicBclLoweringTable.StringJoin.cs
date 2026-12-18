@@ -168,12 +168,8 @@ public sealed partial class IntrinsicBclLoweringTable
         collection switch
         {
             IArrayTypeSymbol array => array.ElementType,
-            INamedTypeSymbol { TypeArguments: [var element] } span when IsSpan(span) => element,
-            _ => null,
+            _ => SpanTypes.ElementTypeOf(collection),
         };
-
-    private static bool IsSpan(ITypeSymbol type) =>
-        type.GetStableFullName() is "System.ReadOnlySpan<T>" or "System.Span<T>";
 
     private IrCallExpression JoinTextCall(
         IrExpression value,

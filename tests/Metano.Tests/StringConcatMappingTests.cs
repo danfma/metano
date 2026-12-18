@@ -106,16 +106,51 @@ public class StringConcatMappingTests
         await Assert.That(diagnostics.Any(d => d.Code == "MS0001")).IsFalse();
     }
 
+    /// <summary>
+    /// A <c>ReadOnlySpan&lt;char&gt;</c> operand is the string it views (spec 011
+    /// FR-059), so its overloads join the strings; a <c>Span&lt;char&gt;</c>
+    /// operand, which no overload takes, reports where C# converts it.
+    /// </summary>
     [Test]
-    public async Task CharSpanOverloads_StayUnmapped()
+    public async Task ReadOnlyCharSpanOverloads_JoinTheStrings()
     {
-        var diagnostics = Diagnostics(
-            """
-            public static string Spans(string a, string b) => string.Concat(a.AsSpan(), b.AsSpan());
-            """
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Source(
+                """
+                public static string Spans(string a, string b) => string.Concat(a.AsSpan(), b.AsSpan());
+                """
+            )
         );
 
-        await Assert.That(diagnostics.Any(d => d.Code == "MS0001")).IsTrue();
+        await Assert.That(diagnostics.Any(d => d.Code == "MS0001")).IsFalse();
+        await Assert.That(files["text.ts"]).Contains("return [a, b].join(\"\");");
+    }
+
+    [Test]
+    public async Task WritableCharSpanOperands_Report()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            Source(
+                """
+                public static string Spans(char[] a, char[] b) => string.Concat(new Span<char>(a), new Span<char>(b));
+                """
+            )
+        );
+
+        var reports = diagnostics
+            .Where(d => d.Message.Contains("views chars that are not a string"))
+            .ToList();
+
+        await Assert.That(reports.Count).IsEqualTo(2);
+        await Assert.That(reports.All(d => d.Code == "MS0001")).IsTrue();
+
+        await Assert
+            .That(reports.All(d => d.Severity == MetanoDiagnosticSeverity.Warning))
+            .IsTrue();
+
+        await Assert
+            .That(files["text.ts"])
+            .Contains("throwError(new Error(\"Unsupported expression: CharSpanOverChars\"))");
     }
 
     private static IReadOnlyList<MetanoDiagnostic> Diagnostics(string members) =>

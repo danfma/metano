@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Metano.Compiler.Analysis;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
@@ -193,62 +194,181 @@ public sealed partial class IrExpressionExtractor
         };
 
     /// <summary>
-    /// A call to a C# 13 <c>params</c> collection parameter (<c>params
-    /// List&lt;T&gt; xs</c>, not an array or span), for a target whose collections
-    /// are runtime classes: in the expanded form (<c>F(a, b)</c>) the call site
-    /// builds the collection C# builds, an <see cref="IrArrayLiteral"/> with
-    /// its <see cref="IrArrayLiteral.TargetCollection"/> (a <c>List</c>, a
-    /// read-only adopted array, a plain array for <c>IEnumerable&lt;T&gt;</c>)
-    /// or a <c>HashSet</c> construction; the normal form (<c>F(xs)</c>) passes
-    /// the collection unchanged. Returns whether the parameter is such a
-    /// collection (the caller then applies no array spread).
+    /// Whether a call to <paramref name="symbol"/> builds the value of its
+    /// <c>params</c> parameter: a C# 13 <c>params</c> collection (<c>params
+    /// List&lt;T&gt; xs</c>, not an array) for a target whose collections are
+    /// runtime classes, or a <c>params</c> span of a method the toolchain declares
+    /// (spec 011 FR-059). The declaration side of the same decision is
+    /// <see cref="IrParameter.IsRestParams"/>: the toolchain declares exactly the
+    /// methods this answers for, so the two agree.
     /// </summary>
-    private bool TryConstructParamsCollection(
+    private bool BuildsParamsAtCallSite(IMethodSymbol symbol)
+    {
+        if (symbol.Parameters is not [.., { IsParams: true } parameter])
+            return false;
+
+        if (SpanTypes.IsSpan(parameter.Type))
+            return IsToolchainDeclaredCallee(symbol);
+
+        return !_context.KeepsNativeCollections
+            && MapNonNullType(parameter.Type) is IrCollectionTypeRef or IrIterableTypeRef;
+    }
+
+    /// <summary>
+    /// Whether the toolchain emits <paramref name="method"/>'s declaration, so its
+    /// <c>params</c> span is declared as one value (<see cref="IrParameter.IsRestParams"/>).
+    /// A BCL method keeps its elements one by one: its declarative mappings address
+    /// them by position. So does a hand-written binding, whose JavaScript side
+    /// declares its own signature.
+    /// </summary>
+    private bool IsToolchainDeclaredCallee(IMethodSymbol method) =>
+        method.ContainingType is { } type
+        && SymbolHelper.IsToolchainDeclared(type, _semantic.Compilation.Assembly)
+        && !IsHandWrittenBinding(method);
+
+    private static bool IsHandWrittenBinding(IMethodSymbol method) =>
+        method.HasEmit() || method.HasImport() || method.HasExternal();
+
+    /// <summary>
+    /// A call whose <c>params</c> value the call site builds
+    /// (<see cref="BuildsParamsAtCallSite"/>): in the expanded form (<c>F(a, b)</c>,
+    /// <c>F(first: 1, rest: 2)</c>) the elements the call passes become the value C#
+    /// builds, an <see cref="IrArrayLiteral"/> with its
+    /// <see cref="IrArrayLiteral.TargetCollection"/> (a <c>List</c>, a read-only
+    /// adopted array, a plain array for <c>IEnumerable&lt;T&gt;</c> or a span), a
+    /// <c>HashSet</c> construction or the string of a <c>params
+    /// ReadOnlySpan&lt;char&gt;</c>, in the place of the first element; the normal
+    /// form (<c>F(xs)</c>) passes the value unchanged, with no array spread. An
+    /// omitted value follows the arguments a positional call passes, after the
+    /// defaults of the optional parameters it omits before it
+    /// (<see cref="OmittedDefault"/>); a construction or a constructor initializer
+    /// that names its arguments gets it named, placed by the normalization that
+    /// follows, and an invocation that names them gets it from
+    /// <see cref="WithOmittedParamsCollection"/>, after every argument it
+    /// evaluates.
+    /// </summary>
+    private void BuildParamsValue(
+        List<IrArgument> args,
+        IMethodSymbol symbol,
+        SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
+    )
+    {
+        if (ParamsElementPositionsOf(syntaxArgs, symbol) is not { } positions)
+            return;
+
+        if (positions.Count == 0)
+        {
+            AppendOmittedParamsValue(args, symbol, syntaxArgs);
+
+            return;
+        }
+
+        var parameter = symbol.Parameters[^1];
+        var elements = positions.Select(position => args[position].Value).ToList();
+        var slot = positions[0];
+        var name = args[slot].Name;
+
+        foreach (var position in positions.OrderDescending())
+            args.RemoveAt(position);
+
+        args.Insert(slot, new IrArgument(ParamsCollectionOf(parameter, elements), name));
+    }
+
+    /// <summary>
+    /// The empty value of an omitted <c>params</c> parameter, appended to
+    /// <paramref name="args"/> (see <see cref="BuildParamsValue"/>).
+    /// </summary>
+    private void AppendOmittedParamsValue(
         List<IrArgument> args,
         IMethodSymbol symbol,
         SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
     )
     {
         var parameter = symbol.Parameters[^1];
+        var value = ParamsCollectionOf(parameter, []);
 
-        if (MapNonNullType(parameter.Type) is not (IrCollectionTypeRef or IrIterableTypeRef))
-            return false;
+        if (!syntaxArgs.Any(argument => argument.NameColon is not null))
+        {
+            var omitted = symbol.Parameters.Skip(args.Count).SkipLast(1);
 
-        var first = symbol.Parameters.Length - 1;
+            args.AddRange(omitted.Select(optional => OmittedDefault(symbol, optional)));
+            args.Add(new IrArgument(value));
 
-        var isNormalForm =
-            syntaxArgs.Count == symbol.Parameters.Length
-            && SymbolEqualityComparer.Default.Equals(
-                _semantic.GetTypeInfo(syntaxArgs[^1].Expression).ConvertedType,
-                parameter.Type
-            );
+            return;
+        }
 
-        if (isNormalForm)
-            return true;
-
-        // A call with named arguments binds through its bound arguments
-        // (BoundArgumentsOf), which build the collection.
-        if (syntaxArgs.Any(argument => argument.NameColon is not null))
-            return true;
-
-        var elements = args.Skip(first).Select(argument => argument.Value).ToList();
-
-        args.RemoveRange(first, args.Count - first);
-        args.Add(new IrArgument(ParamsCollectionOf(parameter, elements)));
-
-        return true;
+        if (syntaxArgs.First().Parent?.Parent is not InvocationExpressionSyntax)
+            args.Add(new IrArgument(value, parameter.Name));
     }
 
     /// <summary>
-    /// The collection C# builds for a <c>params</c> collection parameter from
-    /// <paramref name="elements"/>: a set construction, or an
-    /// <see cref="IrArrayLiteral"/> with the collection it targets.
+    /// The positions, among <paramref name="syntaxArgs"/>, of the elements a call
+    /// passes to the <c>params</c> parameter of <paramref name="symbol"/> in the
+    /// expanded form (none when it omits them); <c>null</c> in the normal form,
+    /// where one argument passes the value itself. An element is found by the
+    /// argument that contains it (Roslyn's element syntax drops parentheses and
+    /// <c>checked</c>); without a bound operation, or when an element is not
+    /// found, the positional arguments from the <c>params</c> parameter's position.
+    /// </summary>
+    private List<int>? ParamsElementPositionsOf(
+        SeparatedSyntaxList<ArgumentSyntax> syntaxArgs,
+        IMethodSymbol symbol
+    )
+    {
+        var first = symbol.Parameters.Length - 1;
+        var positional = Enumerable.Range(first, Math.Max(0, syntaxArgs.Count - first)).ToList();
+
+        if (ParamsArgumentOf(syntaxArgs, symbol) is not { } bound)
+            return positional;
+
+        if (bound.ArgumentKind is not ArgumentKind.ParamCollection)
+            return null;
+
+        var positions = (ParamsCollectionElementsOf(bound) ?? [])
+            .Select(element =>
+                syntaxArgs.IndexOf(argument => argument.Span.Contains(element.Syntax.Span))
+            )
+            .ToList();
+
+        return positions.Contains(-1) ? positional : positions;
+    }
+
+    /// <summary>
+    /// The argument Roslyn binds to the <c>params</c> parameter of the call
+    /// <paramref name="syntaxArgs"/> belong to; <c>null</c> when the call writes
+    /// no argument or is not bound to an invocation or a creation.
+    /// </summary>
+    private IArgumentOperation? ParamsArgumentOf(
+        SeparatedSyntaxList<ArgumentSyntax> syntaxArgs,
+        IMethodSymbol symbol
+    )
+    {
+        var parameter = symbol.Parameters[^1];
+
+        var arguments = syntaxArgs.FirstOrDefault()?.Parent?.Parent is { } call
+            ? WrittenArgumentsOf(_semantic.GetOperation(call))
+            : null;
+
+        return arguments?.FirstOrDefault(argument =>
+            argument.Parameter is { IsParams: true } bound && bound.Name == parameter.Name
+        );
+    }
+
+    /// <summary>
+    /// The value C# builds for a <c>params</c> collection or span parameter from
+    /// <paramref name="elements"/>: the string of a <c>params
+    /// ReadOnlySpan&lt;char&gt;</c> (<see cref="StringOfChars"/>), a set
+    /// construction, or an <see cref="IrArrayLiteral"/> with the collection it
+    /// targets (none for a span, which is the array itself).
     /// </summary>
     private IrExpression ParamsCollectionOf(
         IParameterSymbol parameter,
         IReadOnlyList<IrExpression> elements
     )
     {
+        if (SpanTypes.IsReadOnlyCharSpan(parameter.Type))
+            return StringOfChars(elements);
+
         var literal = new IrArrayLiteral(elements);
 
         return
@@ -365,9 +485,39 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
+    /// Whether a call to <paramref name="symbol"/> passes the value of an omitted
+    /// <c>params</c> parameter as an argument of its own: the call site builds it
+    /// (<see cref="BuildsParamsAtCallSite"/>), and the method is not
+    /// <c>[ObjectArgs]</c>, whose argument object already holds it as a property.
+    /// </summary>
+    private bool AppendsOmittedParamsValue([NotNullWhen(true)] IMethodSymbol? symbol)
+    {
+        if (symbol is null || SymbolHelper.HasObjectArgs(symbol))
+            return false;
+
+        return BuildsParamsAtCallSite(symbol);
+    }
+
+    /// <summary>
+    /// <paramref name="args"/>, in parameter order, with the value of an omitted
+    /// <c>params</c> parameter appended when <paramref name="callee"/> builds it
+    /// at the call site and <paramref name="invocation"/> names its arguments
+    /// (<see cref="WithOmittedParamsCollection"/>), for a call that keeps no
+    /// evaluation order of its own.
+    /// </summary>
+    private IReadOnlyList<IrArgument> WithOmittedParamsValue(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol callee,
+        IReadOnlyList<IrArgument> args
+    ) =>
+        BuildsParamsAtCallSite(callee)
+            ? WithOmittedParamsCollection(invocation, [.. args], order: null).Args
+            : args;
+
+    /// <summary>
     /// <paramref name="args"/> with the empty collection C# passes for an
     /// omitted <c>params</c> collection when the call names its arguments (the
-    /// positional form builds it in <see cref="TryConstructParamsCollection"/>),
+    /// positional form builds it in <see cref="BuildParamsValue"/>),
     /// appended last, after every argument the source evaluates.
     /// </summary>
     private (List<IrArgument> Args, IReadOnlyList<int>? Order) WithOmittedParamsCollection(
@@ -381,7 +531,7 @@ public sealed partial class IrExpressionExtractor
             && _semantic.GetOperation(invocation) is IInvocationOperation operation
                 ? operation.Arguments.FirstOrDefault(argument =>
                     argument.ArgumentKind is ArgumentKind.ParamCollection
-                    && argument.Value.DescendantsAndSelf().All(value => value.IsImplicit)
+                    && IsOmittedParams(argument)
                 )
                 : null;
 

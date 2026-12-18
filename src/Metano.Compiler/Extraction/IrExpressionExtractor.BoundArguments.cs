@@ -28,8 +28,9 @@ public sealed partial class IrExpressionExtractor
     /// <paramref name="call"/> — a <c>new</c> or a constructor initializer,
     /// explicit or implicit — bound to <paramref name="target"/>, or
     /// <c>null</c> when it is no call or an argument has no form this
-    /// extractor can lower (a <c>params</c> collection that is not an array),
-    /// so the caller keeps the dispatcher call.
+    /// extractor can lower (a <c>params</c> collection or span whose value the
+    /// call site does not build, <see cref="BuildsParamsAtCallSite"/>), so the
+    /// caller keeps the dispatcher call.
     /// </summary>
     internal BoundOverloadCall? ExtractBoundCall(IOperation? call, IrOverloadRef target)
     {
@@ -365,7 +366,7 @@ public sealed partial class IrExpressionExtractor
             ArgumentKind.Explicit => argument.Syntax is ArgumentSyntax
                 || IsReducedExtensionReceiver(argument),
             ArgumentKind.ParamArray => argument.Value is IArrayCreationOperation,
-            ArgumentKind.ParamCollection => !_context.KeepsNativeCollections
+            ArgumentKind.ParamCollection => IsBuiltByCallSite(argument)
                 && ParamsCollectionElementsOf(argument) is not null,
             ArgumentKind.DefaultValue => true,
             _ => false,
@@ -532,7 +533,7 @@ public sealed partial class IrExpressionExtractor
             ),
         };
 
-        return IsNormalFormParams(argument)
+        return IsNormalFormParams(argument) && !IsBuiltByCallSite(argument)
             ? AsSpreadParamsArray(extracted, argumentExpression, ParamsCalleeOf(argument))
             : extracted;
     }
@@ -640,4 +641,13 @@ public sealed partial class IrExpressionExtractor
         int ParameterOrdinal,
         int EvaluationIndex
     );
+
+    /// <summary>
+    /// Whether the <c>params</c> slot <paramref name="argument"/> fills is one value
+    /// the callee declares (<see cref="BuildsParamsAtCallSite"/>), passed as it is in
+    /// the normal form instead of spread into a rest parameter.
+    /// </summary>
+    private bool IsBuiltByCallSite(IArgumentOperation argument) =>
+        argument.Parameter?.ContainingSymbol is IMethodSymbol callee
+        && BuildsParamsAtCallSite(callee);
 }
