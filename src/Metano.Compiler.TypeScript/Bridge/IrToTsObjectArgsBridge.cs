@@ -23,9 +23,18 @@ internal static class IrToTsObjectArgsBridge
         attributes is { Count: > 0 } list
         && list.Any(a => a.Name is "ObjectArgsAttribute" or "ObjectArgs");
 
+    /// <param name="parameters">The parameters the object carries.</param>
+    /// <param name="bclRegistry">The declarative mappings default values lower through.</param>
+    /// <param name="spreadsParams">
+    /// Whether the <c>params</c> property is spread into a rest parameter (a
+    /// constructor's <c>create</c> factory), so it is typed without <c>| null</c>, as
+    /// the rest parameter is (baseline FR-126): call sites pass <c>arr ?? []</c>. A
+    /// method reads the property itself, which holds <c>null</c> as in C#.
+    /// </param>
     public static (TsParameter ArgsParam, TsRawStatement DestructureHeader) BuildArgsParam(
         IReadOnlyList<IrParameter> parameters,
-        DeclarativeMappingRegistry? bclRegistry
+        DeclarativeMappingRegistry? bclRegistry,
+        bool spreadsParams = false
     )
     {
         // Structured TsObjectType (vs. a raw-text TsNamedType) keeps nested
@@ -35,9 +44,15 @@ internal static class IrToTsObjectArgsBridge
         // collector can recurse into the field's TsType node.
         var fields = new List<TsObjectTypeField>();
         var destructuringFragments = new List<string>();
+
         foreach (var p in parameters)
         {
-            var (field, destructuringFragment) = BuildArgsObjectField(p, bclRegistry);
+            var (field, destructuringFragment) = BuildArgsObjectField(
+                p,
+                bclRegistry,
+                spreadsParams
+            );
+
             fields.Add(field);
             destructuringFragments.Add(destructuringFragment);
         }
@@ -54,7 +69,8 @@ internal static class IrToTsObjectArgsBridge
 
     private static (TsObjectTypeField Field, string DestructuringFragment) BuildArgsObjectField(
         IrParameter parameter,
-        DeclarativeMappingRegistry? bclRegistry
+        DeclarativeMappingRegistry? bclRegistry,
+        bool spreadsParams
     )
     {
         // The wire key is the camelCased name — ToCamelCase escapes a reserved
@@ -64,8 +80,8 @@ internal static class IrToTsObjectArgsBridge
         // (`const { of: of_ = 0 } = args;`).
         var key = TypeScriptNaming.ToCamelCase(parameter.Name);
         var binding = IrToTsNamingPolicy.ToParameterName(parameter.Name);
-        var type = IrToTsTypeMapper.Map(parameter.Type);
         var isParamsArray = parameter.ParamsElementType is not null;
+        var type = IrToTsTypeMapper.Map(FieldTypeOf(parameter, spreadsParams && isParamsArray));
         var isOptional = parameter.CanBeOmitted || isParamsArray;
         var field = new TsObjectTypeField(key, type, isOptional);
 
@@ -79,6 +95,11 @@ internal static class IrToTsObjectArgsBridge
 
         return (field, $"{bindingFragment}{defaultSuffix}");
     }
+
+    private static IrTypeRef FieldTypeOf(IrParameter parameter, bool isSpreadParamsArray) =>
+        isSpreadParamsArray && parameter.Type is IrNullableTypeRef nullable
+            ? nullable.Inner
+            : parameter.Type;
 
     private static string RenderDefaultValue(
         IrExpression defaultValue,

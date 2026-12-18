@@ -492,6 +492,7 @@ public class ObjectInitializerTests
 
     private static string EnumerableBagSource(string addMethod, string factory) =>
         $$"""
+            #nullable enable
             using System.Collections;
             using System.Collections.Generic;
 

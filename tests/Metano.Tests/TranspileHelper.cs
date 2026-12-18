@@ -276,6 +276,24 @@ public static class TranspileHelper
     }
 
     /// <summary>
+    /// Like <see cref="Transpile"/> for a compilation of several syntax trees, one per
+    /// source, as a project with several files is (a partial type split across them).
+    /// </summary>
+    public static Dictionary<string, string> TranspileSources(params string[] csharpSources)
+    {
+        var compilation = CSharpCompilation.Create(
+            "TestAssembly",
+            csharpSources.Select(ParseSource),
+            BaseReferences,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        ThrowOnErrors(compilation.GetDiagnostics(), "C# compilation (TestAssembly)");
+
+        return TranspileCore(compilation).Files;
+    }
+
+    /// <summary>
     /// Like <see cref="Transpile"/> but uses <c>OutputKind.ConsoleApplication</c> so C# 9+
     /// top-level statements are permitted.
     /// </summary>

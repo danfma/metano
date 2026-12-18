@@ -534,11 +534,7 @@ public sealed partial class IrExpressionExtractor
         };
 
         return IsNormalFormParams(argument) && !IsBuiltByCallSite(argument)
-            ? AsSpreadParamsArray(
-                extracted,
-                argumentExpression,
-                (IMethodSymbol)argument.Parameter!.ContainingSymbol
-            )
+            ? AsSpreadParamsArray(extracted, argumentExpression, ParamsCalleeOf(argument))
             : extracted;
     }
 
@@ -647,15 +643,6 @@ public sealed partial class IrExpressionExtractor
     );
 
     /// <summary>
-    /// Whether a call passes <paramref name="argument"/> as the array itself to a
-    /// <c>params</c> parameter (the normal form): Roslyn binds the slot as
-    /// <see cref="ArgumentKind.Explicit"/> then, and as
-    /// <see cref="ArgumentKind.ParamArray"/> when the call passes the elements.
-    /// </summary>
-    private static bool IsNormalFormParams(IArgumentOperation argument) =>
-        argument is { ArgumentKind: ArgumentKind.Explicit, Parameter.IsParams: true };
-
-    /// <summary>
     /// Whether the <c>params</c> slot <paramref name="argument"/> fills is one value
     /// the callee declares (<see cref="BuildsParamsAtCallSite"/>), passed as it is in
     /// the normal form instead of spread into a rest parameter.
@@ -663,15 +650,4 @@ public sealed partial class IrExpressionExtractor
     private bool IsBuiltByCallSite(IArgumentOperation argument) =>
         argument.Parameter?.ContainingSymbol is IMethodSymbol callee
         && BuildsParamsAtCallSite(callee);
-
-    /// <summary>
-    /// A normal-form <c>params</c> argument, marked to spread into the rest
-    /// parameter; a constant <c>null</c> array follows
-    /// <see cref="NormalizeNullParamsArray"/>.
-    /// </summary>
-    private IrArgument AsSpreadParamsArray(
-        IrArgument argument,
-        ExpressionSyntax syntax,
-        IMethodSymbol callee
-    ) => NormalizeNullParamsArray(argument with { IsSpread = true }, syntax, callee);
 }

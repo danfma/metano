@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Metano.Compiler.Analysis;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
@@ -481,6 +482,20 @@ public sealed partial class IrExpressionExtractor
 
         return type.TypeKind is TypeKind.Class or TypeKind.Struct
             && type.AllInterfaces.Any(IsListInterface);
+    }
+
+    /// <summary>
+    /// Whether a call to <paramref name="symbol"/> passes the value of an omitted
+    /// <c>params</c> parameter as an argument of its own: the call site builds it
+    /// (<see cref="BuildsParamsAtCallSite"/>), and the method is not
+    /// <c>[ObjectArgs]</c>, whose argument object already holds it as a property.
+    /// </summary>
+    private bool AppendsOmittedParamsValue([NotNullWhen(true)] IMethodSymbol? symbol)
+    {
+        if (symbol is null || SymbolHelper.HasObjectArgs(symbol))
+            return false;
+
+        return BuildsParamsAtCallSite(symbol);
     }
 
     /// <summary>

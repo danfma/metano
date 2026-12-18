@@ -8,6 +8,7 @@ namespace Metano.Tests;
 public class ParamsNormalFormTests
 {
     private const string Source = """
+        #nullable enable
         namespace App;
 
         [Transpile]
@@ -175,6 +176,8 @@ public class ParamsNormalFormTests
             """
         );
 
+        await Assert.That(output).Contains("new Card(\"t\", null, null, Caller.p(), Caller.p())");
+        await Assert.That(output).Contains("card.count(\"x\", 1, Caller.p(), Caller.p())");
         await Assert.That(output).DoesNotContain("...");
     }
 
@@ -186,6 +189,7 @@ public class ParamsNormalFormTests
             "public Card Make() => new Card(\"t\", onClose: () => { }, content: null!);"
         );
 
+        await Assert.That(output).Contains("return new Card(\"t\", null, () => {");
         await Assert.That(output).DoesNotContain("...null");
         await Assert.That(output).DoesNotContain("null)");
     }
@@ -319,7 +323,7 @@ public class ParamsNormalFormTests
         var result = TranspileHelper.Transpile(PlainObjectSource);
         var output = result["app/caller.ts"];
 
-        await Assert.That(output).Contains("tags: tags");
+        await Assert.That(output).Contains("tags: tags }");
         await Assert.That(output).Contains("tags: [\"x\", \"y\"]");
         await Assert.That(output).Contains("tags: [\"a\", \"b\"]");
         await Assert.That(output).Contains("tags: []");

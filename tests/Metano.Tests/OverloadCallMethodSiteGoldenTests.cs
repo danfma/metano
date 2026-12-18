@@ -115,6 +115,7 @@ public class OverloadCallMethodSiteGoldenTests
     {
         var result = TranspileHelper.Transpile(
             """
+            #nullable enable
             [Transpile]
             public class Extra
             {

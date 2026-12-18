@@ -682,6 +682,7 @@ public sealed class TypeScriptTransformContext(
             LowersTemporalOperators = true,
             UnappliedOperatorDiagnostic = IrToTsExpressionBridge.UnappliedTemporalOperator,
             ErasesCancellationToken = true,
+            LowersParamsToRestParameters = true,
             KeepsEmptyBlockComments = true,
             EmitsUsingDeclarations = UsingLowering is UsingLowering.Native,
             HasExceptionRuntimeClass = ExceptionClasses.HasRuntimeClass,
