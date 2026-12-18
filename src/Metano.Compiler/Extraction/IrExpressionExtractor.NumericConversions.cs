@@ -137,6 +137,12 @@ public sealed partial class IrExpressionExtractor
             return operand.WithValue(userConverted);
 
         if (
+            TemporalConversionThrough(coalesce.ValueConversion.MethodSymbol, operand.Value) is
+            { } temporalConverted
+        )
+            return operand.WithValue(temporalConverted);
+
+        if (
             NumericEndpoints.Of(valueType.UnwrapNullableValueType()) is not { } from
             || NumericEndpoints.Of(resultType.UnwrapNullableValueType()) is not { } to
             || !_context.NumericLowering.NeedsImplicitNode(from, to)

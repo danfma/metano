@@ -118,6 +118,8 @@ internal sealed partial class IrExpressionTreeExtractor
         if (_failed || tree is null)
             return null;
 
+        ReportTemporalOperators(bodyExpr);
+
         // Hoist pure repeated subtrees into a single $0/$1/… binding
         // wrapper so providers and the wire payload don't carry the
         // same member chain twice (#209).

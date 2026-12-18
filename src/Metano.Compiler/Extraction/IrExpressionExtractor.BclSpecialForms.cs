@@ -89,8 +89,11 @@ public sealed partial class IrExpressionExtractor
         // a relational operator. Peel `System.Nullable<T>` so the
         // underlying Temporal-backed type resolves against the map
         // below.
-        var type = (info.ConvertedType ?? info.Type).UnderlyingValueType();
+        return TemporalTypeNameOf((info.ConvertedType ?? info.Type).UnderlyingValueType());
+    }
 
+    internal static string? TemporalTypeNameOf(ITypeSymbol? type)
+    {
         if (type is null)
             return null;
 

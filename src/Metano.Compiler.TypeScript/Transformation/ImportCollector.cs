@@ -5,6 +5,7 @@ using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Bridge;
 using Metano.Compiler.TypeScript.Parenthesization.Templates;
+using Metano.Packaging.Dependencies;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Transformation;
@@ -872,7 +873,7 @@ public sealed partial class ImportCollector(
         // Record the actual import, including type-only use. The existing dependency
         // ledger persists it on per-group and full cache hits just like BCL exports.
         if (ImportsTemporal(imports))
-            _typeMappingContext.CrossPackageDependencies.Record(
+            _typeMappingContext.CrossPackageDependencies.RecordBuiltIn(
                 TemporalModuleName,
                 TemporalPackageDependency.VersionSpecifier
             );

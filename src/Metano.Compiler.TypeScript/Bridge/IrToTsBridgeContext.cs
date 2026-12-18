@@ -79,9 +79,9 @@ internal sealed record IrToTsBridgeContext(
     public int InheritanceDepth { get; init; }
 
     /// <summary>The exact access being mapped as a call target: its invocation already
-    /// reports an unmapped Temporal member. Cleared before mapping its receiver, so receiver
-    /// and method-group reads still report.</summary>
-    public IrMemberAccess? TemporalCallTarget { get; init; }
+    /// reports an unmapped Temporal or collection member. Cleared before mapping its
+    /// receiver, so receiver and method-group reads still report.</summary>
+    public IrMemberAccess? CallTargetReportedByInvocation { get; init; }
 
     /// <summary>
     /// The imported names a constructor parameter or local shadows, each with

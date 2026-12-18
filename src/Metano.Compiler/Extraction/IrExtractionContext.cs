@@ -69,6 +69,13 @@ public sealed record IrExtractionContext(
     internal bool KeepsDynamicSourceForms => Target == Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
+    /// Whether the target lowers the operators of the Temporal-backed BCL types to calls of
+    /// their <c>op_</c> methods (#867): TypeScript, whose JavaScript operators do not work
+    /// on Temporal objects. Dart keeps the native operators.
+    /// </summary>
+    internal bool LowersTemporalOperators => LowersTemporalOperatorsFor(Target);
+
+    /// <summary>
     /// Whether the target keeps <c>GetType()</c> and <c>typeof</c> in the form
     /// the extraction gave them before spec 011 stage 011b (Dart until after
     /// 3.0.0, D28): <c>GetType()</c> as an ordinary call and <c>typeof</c> as an
@@ -201,6 +208,13 @@ public sealed record IrExtractionContext(
     /// </summary>
     internal static bool KeepsNativeCollectionsFor(Metano.Annotations.TargetLanguage? target) =>
         target == Metano.Annotations.TargetLanguage.Dart;
+
+    /// <summary>
+    /// <see cref="LowersTemporalOperators"/> for a code path that holds only the target
+    /// language (the expression-tree extractor).
+    /// </summary>
+    internal static bool LowersTemporalOperatorsFor(Metano.Annotations.TargetLanguage? target) =>
+        target is null or Metano.Annotations.TargetLanguage.TypeScript;
 
     /// <summary>
     /// The port through which a target says which types it emits with an

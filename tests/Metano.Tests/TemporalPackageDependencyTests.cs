@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Metano.Compiler;
+using Metano.Compiler.Diagnostics;
 using Metano.Compiler.IR;
 using Metano.Packaging;
 
@@ -157,6 +158,65 @@ public class TemporalPackageDependencyTests
     }
 
     [Test]
+    public async Task DeclaredVersion_WinsOverTheBuiltInOne()
+    {
+        var (dependencies, diagnostics) = TransformDependencies(
+            """
+            using System;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            [Import("Instant", from: "@js-temporal/polyfill", Version = "^0.4.4")]
+            public class Instant { }
+
+            public class Schedule
+            {
+                public DateTime Start { get; set; }
+                public Instant? Stamp { get; set; }
+            }
+            """
+        );
+
+        await Assert.That(dependencies[TemporalPackageDependency.PackageName]).IsEqualTo("^0.4.4");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.CrossPackageResolution))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task ConflictingDeclaredVersions_WriteTheHighestAndWarn()
+    {
+        var (dependencies, diagnostics) = TransformDependencies(
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            [Import("Instant", from: "@js-temporal/polyfill", Version = "^0.10.0")]
+            public class Instant { }
+
+            [Import("Duration", from: "@js-temporal/polyfill", Version = "^0.9.0")]
+            public class Span { }
+
+            public class Schedule
+            {
+                public Instant? Stamp { get; set; }
+                public Span? Length { get; set; }
+            }
+            """
+        );
+
+        await Assert.That(dependencies[TemporalPackageDependency.PackageName]).IsEqualTo("^0.10.0");
+
+        var warning = diagnostics.Single(d => d.Code == DiagnosticCodes.CrossPackageResolution);
+
+        await Assert.That(warning.Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
+        await Assert.That(warning.Message).Contains("'^0.10.0', '^0.9.0'");
+    }
+
+    [Test]
     [Arguments("System.DateOnly")]
     [Arguments("System.TimeOnly")]
     [Arguments("System.DateTime")]
@@ -255,5 +315,21 @@ public class TemporalPackageDependencyTests
                 )
             )
             .IsFalse();
+    }
+
+    private static (
+        IReadOnlyDictionary<string, string> Dependencies,
+        IReadOnlyList<MetanoDiagnostic> Diagnostics
+    ) TransformDependencies(string source)
+    {
+        var compilation = TranspileHelper.CompileLibrary(source);
+        var target = new TypeScriptTarget();
+
+        var output = target.Transform(
+            new CSharpSourceFrontend().ExtractFromCompilation(compilation),
+            compilation
+        );
+
+        return (target.LastPackageManifestInputs.CrossPackageDependencies, output.Diagnostics);
     }
 }

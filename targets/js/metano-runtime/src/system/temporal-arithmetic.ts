@@ -1,6 +1,6 @@
 import type { Temporal } from "@js-temporal/polyfill";
 import { ArgumentOutOfRangeException } from "./exceptions/argument-out-of-range-exception.ts";
-import { durationTicks, plainDateTimeTicks } from "./temporal-helpers.ts";
+import { durationFromTicks, durationTicks, plainDateTimeTicks } from "./temporal-helpers.ts";
 
 type CalendarValue = Temporal.PlainDate | Temporal.PlainDateTime | Temporal.ZonedDateTime;
 type DateTimeValue = Temporal.PlainDateTime | Temporal.ZonedDateTime;
@@ -13,6 +13,7 @@ const UNIX_EPOCH_TICKS = 621_355_968_000_000_000n;
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 // BigInt("-…"), not a negative literal: bun keeps `-…n` in every bundle (spec 011 FR-043).
 const MIN_INT64 = /* @__PURE__ */ BigInt("-9223372036854775808");
+const NANOSECONDS_PER_MINUTE = 60_000_000_000;
 const DATE_ARITHMETIC_MESSAGE =
   "The added or subtracted value results in an un-representable DateTime.";
 
@@ -29,7 +30,7 @@ export function addCalendarUnits<T extends CalendarValue>(
   }
 
   try {
-    const result = value.add({ [unit]: amount }) as T;
+    const result = atFixedOffset(value).add({ [unit]: amount }) as T;
     assertDateRange(result);
 
     return result;
@@ -69,9 +70,9 @@ export function addDateTimeUnits<T extends DateTimeValue>(
 /** Exact tick arithmetic without constructing an intermediate Temporal.Duration. */
 export function addDateTimeTicks<T extends DateTimeValue>(value: T, ticks: bigint): T {
   try {
-    const result = value.add({
-      // Hours are elapsed time even on a named zone across DST. Splitting before
-      // conversion keeps every tick exact beyond Number's integer precision.
+    const result = atFixedOffset(value).add({
+      // Hours are elapsed time even on a zone that kept its name across DST. Splitting
+      // before conversion keeps every tick exact beyond Number's integer precision.
       hours: Number(ticks / TICKS_PER_HOUR),
       nanoseconds: Number(ticks % TICKS_PER_HOUR) * 100,
     }) as T;
@@ -85,6 +86,20 @@ export function addDateTimeTicks<T extends DateTimeValue>(value: T, ticks: bigin
 
     throw error;
   }
+}
+
+/**
+ * `TimeOnly - TimeOnly`: the time elapsed from `right` forward to `left`, wrapping past
+ * midnight, so the result is never negative.
+ */
+export function subtractTimeOnly(
+  left: Temporal.PlainTime,
+  right: Temporal.PlainTime,
+): Temporal.Duration {
+  // .NET subtracts whole ticks, so each operand drops its sub-tick part first.
+  const ticks = timeOfDayTicks(left) - timeOfDayTicks(right);
+
+  return durationFromTicks((ticks + TICKS_PER_DAY) % TICKS_PER_DAY);
 }
 
 /** TimeOnly.Add(TimeSpan): discard whole days before wrapping the clock. */
@@ -106,6 +121,31 @@ export function addTimeOnlyUnits(
   const ticks = toSaturatedInt64(scaled);
 
   return value.add({ nanoseconds: Number(ticks % TICKS_PER_DAY) * 100 });
+}
+
+/**
+ * A `DateTimeOffset` keeps its offset through arithmetic. A value that reached the program
+ * through interop with a named zone would change offset across DST, so it continues at its
+ * current offset.
+ */
+function atFixedOffset<T extends CalendarValue>(value: T): T {
+  if (!("timeZoneId" in value) || keepsItsTimeZone(value)) {
+    return value;
+  }
+
+  return value.withTimeZone(value.offset) as T;
+}
+
+/**
+ * `UTC` never changes offset and keeps its identifier. An offset with seconds (local mean
+ * time, before standard time) has no offset zone to move to.
+ */
+function keepsItsTimeZone(value: Temporal.ZonedDateTime): boolean {
+  return value.timeZoneId === "UTC" || value.offsetNanoseconds % NANOSECONDS_PER_MINUTE !== 0;
+}
+
+function timeOfDayTicks(value: Temporal.PlainTime): bigint {
+  return durationTicks(value.since("00:00"));
 }
 
 function toSaturatedInt64(value: number): bigint {
@@ -134,6 +174,21 @@ function assertDateRange(value: CalendarValue): void {
       throw new ArgumentOutOfRangeException("value", undefined, DATE_ARITHMETIC_MESSAGE);
     }
   }
+}
+
+/**
+ * `DateTimeOffset ==`: the same instant, whatever the offset, where `ZonedDateTime.equals`
+ * also compares the zone. Two absent (`null`) values are equal, as lifted `==` is in C#.
+ */
+export function dateTimeOffsetEquals(
+  left: Temporal.ZonedDateTime | null | undefined,
+  right: Temporal.ZonedDateTime | null | undefined,
+): boolean {
+  if (left == null || right == null) {
+    return left == null && right == null;
+  }
+
+  return left.epochNanoseconds === right.epochNanoseconds;
 }
 
 /** Subtract(DateTime/DateTimeOffset): the latter compares instants, not wall clocks. */

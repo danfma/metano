@@ -248,7 +248,10 @@ public sealed partial class IrExpressionExtractor
         // promotes each element pair itself (PromotedElements), so the tuple
         // is not rebuilt in the type Roslyn converts it to.
         if (unwrapped is not TupleExpressionSyntax literal)
-            return new ValueOperand(typeInfo.Type, ExtractWithoutTupleConversion(unwrapped));
+            return new ValueOperand(
+                ExtractedTypeOf(unwrapped, typeInfo),
+                ExtractWithoutTupleConversion(unwrapped)
+            );
 
         var elements = literal.Arguments.Select(a => TupleOperandOf(a.Expression)).ToList();
 
@@ -386,7 +389,7 @@ public sealed partial class IrExpressionExtractor
     /// decimal <c>==</c> lowers to, on the decimal side so a converted
     /// integer operand works), the record one when a side is a record that
     /// needs the value lowering and neither is the <c>null</c> literal, the
-    /// plain one otherwise.
+    /// Temporal operator for a Temporal-backed element, the plain one otherwise.
     /// </summary>
     private IrExpression CompareTupleElements(ValueOperand left, ValueOperand right, bool negated)
     {
@@ -395,6 +398,9 @@ public sealed partial class IrExpressionExtractor
 
         if (IsDecimal(right.Type))
             return BuildDecimalEquality(right.Value, left.Value, negated);
+
+        if (TryCompareTemporalElements(left, right, negated) is { } temporal)
+            return temporal;
 
         var (leftValue, rightValue) = PromotedElements(left, right);
 

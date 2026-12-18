@@ -1,4 +1,5 @@
 using Metano.Compiler.TypeScript.Caching;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Tests.Caching;
 
@@ -61,9 +62,9 @@ public class GroupCacheFileTests
                             [new CachedExport("Foo", CachedExportKind.TypeAlias)]
                         ),
                     ],
-                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    new Dictionary<string, PackageRequirement>(StringComparer.Ordinal)
                     {
-                        ["@acme/shared"] = "^1.2.3",
+                        ["@acme/shared"] = PackageRequirement.Declared("^1.2.3"),
                     }
                 )
                 {
@@ -85,7 +86,7 @@ public class GroupCacheFileTests
             .IsEqualTo(CachedExportKind.TypeAlias);
 
         await Assert
-            .That(roundTripped.Groups["g"].Dependencies["@acme/shared"])
+            .That(roundTripped.Groups["g"].Dependencies["@acme/shared"].WrittenVersion.Value)
             .IsEqualTo("^1.2.3");
 
         await Assert.That(roundTripped.Groups["g"].CheckedCasts).IsEquivalentTo(["Leaf"]);

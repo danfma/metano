@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Compiler.TypeScript.Caching;
 
@@ -43,8 +44,9 @@ public sealed record GroupCacheFile(
     // whether an import names a generated file (`fromLocalFile`, #573):
     // a v7 import read without it would lose its local-graph edge. v9 records
     // whether a file holds only reached internal types (`isPackageInternal`, #770):
-    // a v8 file read without it would be re-exported from its barrel.
-    public const int CurrentFormatVersion = 9;
+    // a v8 file read without it would be re-exported from its barrel. v10
+    // stores each dependency's declared and built-in versions (#867).
+    public const int CurrentFormatVersion = 10;
     public const string FileName = BuildStateFiles.Prefix + "cache-groups-typescript.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -84,6 +86,7 @@ public sealed record GroupCacheFile(
     private static bool HasCompleteEntries(GroupCacheFile cache) =>
         cache.Groups.Values.All(entry =>
             entry is { Files: not null, Dependencies: not null, CheckedCasts: not null }
+            && entry.Dependencies.Values.All(requirement => requirement is not null)
         );
 
     public void Write(string outputDir)
@@ -96,13 +99,13 @@ public sealed record GroupCacheFile(
 
 /// <param name="ClosureHash">The group's type-signature closure hash.</param>
 /// <param name="Files">Metadata of the file the group emitted.</param>
-/// <param name="Dependencies">The cross-package npm dependencies (package name → version
-/// specifier) the group's emitted code required, restored into the run's
+/// <param name="Dependencies">The cross-package npm dependencies (package name → versions
+/// required) of the group's emitted code, restored into the run's
 /// <c>package.json#dependencies</c> when the group is reused (#299).</param>
 public sealed record GroupCacheEntry(
     string ClosureHash,
     IReadOnlyList<CachedFileMetadata> Files,
-    IReadOnlyDictionary<string, string> Dependencies
+    IReadOnlyDictionary<string, PackageRequirement> Dependencies
 )
 {
     /// <summary>

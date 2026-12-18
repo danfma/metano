@@ -2342,8 +2342,29 @@ Product requirements added after the migration (normative; each one is traced by
   DateTimeOffset overload remains diagnosed because ZonedDateTime equality includes
   its zone. Unmapped CompareTo and culture-sensitive parameterless date/time ToString
   remain diagnosed; the mapped TimeSpan ToString does not warn.
-  `TimeOnly` overloads with `out wrappedDays` remain unsupported. This requirement covers
-  named methods, not arithmetic operators or the existing DateTimeKind limitation.
+  `TimeOnly` overloads with `out wrappedDays` remain unsupported. The existing DateTimeKind
+  limitation is unchanged.
+
+  The operators of these five types MUST lower like their named members (#867): `+` / `-`
+  with a `TimeSpan`, `DateTime` / `DateTimeOffset` / `TimeOnly` subtraction (`TimeOnly`
+  wraps across midnight), `TimeSpan` `+`, `-`, unary `-`, `*` by a `double` on either side,
+  `/` by a `double` or a `TimeSpan`, and `==` / `!=` (null-safe when lifted;
+  `DateTimeOffset` compares instants; tuple `==` / `!=` uses them per element). Compound
+  assignments MUST store the operator's result. Relational operators use
+  `Temporal.X.compare`. An operator without a mapping, such as the `DateTime` to
+  `DateTimeOffset` conversion (it depends on the local time zone), MUST report MS0076 and
+  MUST NOT emit JavaScript arithmetic or reference equality. That includes the conversions C#
+  applies to a `??` operand or a `foreach` element. A `[Queryable]` expression tree keeps
+  operators as tokens, which its evaluator applies as JavaScript's, so each Temporal operator
+  of a captured body MUST report MS0076. Dart is unchanged.
+  MS0076 and the neighboring MS0001 reports for unmapped static and runtime-collection
+  members MUST carry the source location of each use (#867).
+
+  A `DateTimeOffset` calendar or tick addition on a `ZonedDateTime` in a named zone (only
+  reachable through interop) MUST keep the offset, as .NET does, by converting to the
+  fixed-offset zone of the value's current offset; an offset with seconds (local mean time)
+  has no such zone and keeps the named one.
+
   Offset tick/unit arithmetic MUST use elapsed time across DST; `UtcNow` MUST use
   the UTC zone. Instant subtraction/range checks MUST recognize Temporal values by
   shape, not by constructor identity from one polyfill copy. AddDays/AddHours limits
@@ -2358,6 +2379,10 @@ Product requirements added after the migration (normative; each one is traced by
   in `dependencies` has the writer's shape and may be refreshed when its version is
   lower than the runtime's version (W17-11). Equal or higher ranges MUST NOT be downgraded.
   Pins/custom ranges and declarations in other sections MUST NOT be replaced or duplicated.
+  A version declared in C# (`[ExportFromBcl]`, `[Import]`, `[EmitPackage]`) for any package
+  MUST win over the version the transpiler requires by itself; disagreeing declared versions
+  MUST write the highest one and report MS0007. The result MUST NOT depend on the order in
+  which parallel groups record (#867).
 
 - **FR-118** (comments of empty blocks, #815, TypeScript): A C# `{ }` block that extracts to no
   statement MUST keep its comments inside the emitted block, in source order: an empty `try`,

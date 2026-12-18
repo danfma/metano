@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using Metano.Compiler.IR;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Compiler.TypeScript.Transformation;
 

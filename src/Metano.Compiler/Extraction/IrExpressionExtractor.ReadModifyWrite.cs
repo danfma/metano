@@ -94,7 +94,11 @@ public sealed partial class IrExpressionExtractor
         || RoundsToSingle(_semantic.GetOperation(assign))
         || NeedsSixtyFourBitReadModifyWrite(op, assign)
         || NeedsLogicalShiftReadModifyWrite(op, assign)
-        || IsDecimalCompound(op, assign);
+        || IsDecimalCompound(op, assign)
+        || IsTemporalCompound(assign);
+
+    private bool IsTemporalCompound(AssignmentExpressionSyntax assign) =>
+        TemporalOperatorOf(_semantic.GetOperation(assign)) is not null;
 
     private static bool HasNoTargetCompoundOperator(IrBinaryOp op) =>
         op
@@ -110,28 +114,32 @@ public sealed partial class IrExpressionExtractor
     /// The value <c>target op= right</c> stores: the binary form over the
     /// current value, carrying its enum result type before receiver binding
     /// and reduced as the compound operation needs (FR-024), or
-    /// the method call of a <c>decimal</c> compound operator.
+    /// the method call of a <c>decimal</c> or Temporal compound operator.
     /// </summary>
     private IrExpression CompoundValue(
         AssignmentExpressionSyntax assign,
         IrExpression current,
         IrBinaryOp op,
         IrExpression right
-    ) =>
-        IsDecimalCompound(op, assign)
-            ? BuildDecimalBinaryCall(current, right, MapDecimalBinaryMethod(op)!)
-            : ReduceOverflow(
-                _semantic.GetOperation(assign),
-                WithEnumResultType(
-                    assign,
-                    BuildNumericBinary(
-                        assign,
-                        op,
-                        current,
-                        new OperatorOperand(right, MayBeNull: false, assign.Right)
-                    )
-                )
-            );
+    )
+    {
+        var operation = _semantic.GetOperation(assign);
+
+        if (TemporalOperatorOf(operation) is { } temporalOperator)
+            return TemporalOperatorCall(temporalOperator, current, right);
+
+        if (IsDecimalCompound(op, assign))
+            return BuildDecimalBinaryCall(current, right, MapDecimalBinaryMethod(op)!);
+
+        var computed = BuildNumericBinary(
+            assign,
+            op,
+            current,
+            new OperatorOperand(right, MayBeNull: false, assign.Right)
+        );
+
+        return ReduceOverflow(operation, WithEnumResultType(assign, computed));
+    }
 
     /// <summary>
     /// The value an extension property's <c>target op= right</c> stores: the

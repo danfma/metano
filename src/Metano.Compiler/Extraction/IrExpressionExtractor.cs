@@ -120,6 +120,9 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private ExpressionSyntax? _conditionalReceiverSyntax;
 
+    /// <summary>The syntax origins take their <see cref="IrMemberOrigin.Span"/> from.</summary>
+    private SyntaxNode? _memberUseSite;
+
     /// <summary>
     /// Whether the target lowers a construction through the <c>create({...})</c>
     /// factory (#739): TypeScript only, since Dart has no object-literal expression.
@@ -264,6 +267,34 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrExpression ExtractWithoutTupleConversion(ExpressionSyntax expression)
     {
+        var enclosingSite = _memberUseSite;
+        _memberUseSite = MemberUseSiteOf(expression);
+
+        try
+        {
+            return ExtractWithoutTupleConversionCore(expression);
+        }
+        finally
+        {
+            _memberUseSite = enclosingSite;
+        }
+    }
+
+    /// <summary>
+    /// The syntax a diagnostic about a member <paramref name="expression"/> uses points at:
+    /// the member's name where one is written, so the calls of a chain stay apart.
+    /// </summary>
+    private static SyntaxNode MemberUseSiteOf(ExpressionSyntax expression) =>
+        expression switch
+        {
+            InvocationExpressionSyntax invocation => MemberUseSiteOf(invocation.Expression),
+            MemberAccessExpressionSyntax access => access.Name,
+            MemberBindingExpressionSyntax binding => binding.Name,
+            _ => expression,
+        };
+
+    private IrExpression ExtractWithoutTupleConversionCore(ExpressionSyntax expression)
+    {
         if (_conditionalReceiverSyntax is not null && expression == _conditionalReceiverSyntax)
             return new IrConditionalReceiver();
 
@@ -305,6 +336,7 @@ public sealed partial class IrExpressionExtractor
             : WithArrayToCollectionConversion(expression, value);
 
         return WithImplicitUserConversion(expression, value)
+            ?? WithTemporalConversion(expression, value)
             ?? WithBoxingConversion(
                 expression,
                 WithImplicitNumericConversion(expression, collectionValue)
@@ -2266,6 +2298,9 @@ public sealed partial class IrExpressionExtractor
         if (isLifted && UserBinaryOver(operatorSyntax, op, left.Value, right.Value) is { } user)
             return user;
 
+        if (TryBuildTemporalBinary(operatorSyntax, op, left.Value, right.Value) is { } temporal)
+            return temporal;
+
         // decimal arithmetic needs a special lowering: legacy emits
         // `a.plus(b)` / `.times(b)` / `.div(b)` / etc. on the decimal.js
         // Decimal class rather than raw `+` / `*` / `/`. Detect via
@@ -2595,7 +2630,7 @@ public sealed partial class IrExpressionExtractor
             return TryExtractLiftedUnary(node, op, operand)
                 ?? ReduceOverflow(
                     _semantic.GetOperation(node),
-                    BuildUnary(op, Extract(operand), operand)
+                    BuildUnary(node, op, Extract(operand), operand)
                 );
 
         if (
@@ -2782,11 +2817,15 @@ public sealed partial class IrExpressionExtractor
     /// is a Decimal instance — so it becomes <c>x.neg()</c>.
     /// </summary>
     private IrExpression BuildUnary(
+        ExpressionSyntax unarySyntax,
         IrUnaryOp op,
         IrExpression operand,
         ExpressionSyntax operandSyntax
     )
     {
+        if (TemporalOperatorOf(_semantic.GetOperation(unarySyntax)) is { } temporal)
+            return TemporalOperatorCall(temporal, operand);
+
         return op is IrUnaryOp.Negate && IsDecimalOrNullableDecimalOperand(operandSyntax)
             ? new IrCallExpression(new IrMemberAccess(operand, "neg"), [])
             : new IrUnaryExpression(op, operand);
@@ -4232,6 +4271,9 @@ public sealed partial class IrExpressionExtractor
             IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer
         )
         {
+            Span = _memberUseSite is { } site
+                ? IrSourceSpanLocations.From(site.GetLocation())
+                : null,
             ResultType = symbol switch
             {
                 IMethodSymbol { MethodKind: not MethodKind.Constructor } result => MapElementType(

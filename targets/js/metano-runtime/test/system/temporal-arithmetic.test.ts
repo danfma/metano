@@ -8,9 +8,17 @@ import {
   addTimeOnly,
   addTimeOnlyUnits,
   dateTimeDifference,
+  dateTimeOffsetEquals,
+  subtractTimeOnly,
 } from "#/system/temporal-arithmetic.ts";
 import { durationFromTicks, durationTicks } from "#/system/temporal-helpers.ts";
-import { addTimeSpan, negateTimeSpan, scaleTimeSpan, timeSpanRatio } from "#/system/time-span.ts";
+import {
+  addTimeSpan,
+  multiplyByTimeSpan,
+  negateTimeSpan,
+  scaleTimeSpan,
+  timeSpanRatio,
+} from "#/system/time-span.ts";
 
 describe("Temporal BCL arithmetic", () => {
   test("fractional additions enforce the measured .NET 10 day and hour limits", () => {
@@ -91,5 +99,63 @@ describe("Temporal BCL arithmetic", () => {
   test("TimeSpan arithmetic detects signed range overflow", () => {
     expect(() => negateTimeSpan(durationFromTicks(BigInt("-9223372036854775808")))).toThrow(OverflowException);
     expect(() => addTimeSpan(durationFromTicks(9_223_372_036_854_775_807n), durationFromTicks(1n))).toThrow(OverflowException);
+  });
+
+  test("named-zone arithmetic keeps the offset across DST, as DateTimeOffset does", () => {
+    const origin = Temporal.ZonedDateTime.from("2024-03-09T12:00-05:00[America/New_York]");
+
+    const nextDay = addDateTimeTicks(origin, 864_000_000_000n);
+    const nextMonth = addCalendarUnits(origin, 1, "months");
+
+    expect(nextDay.toString()).toBe("2024-03-10T12:00:00-05:00[-05:00]");
+    expect(nextMonth.toString()).toBe("2024-04-09T12:00:00-05:00[-05:00]");
+  });
+
+  test("UTC and offset zones keep their identifier", () => {
+    const utc = Temporal.ZonedDateTime.from("2024-03-09T12:00+00:00[UTC]");
+    const offset = Temporal.ZonedDateTime.from("2024-03-09T12:00+05:30[+05:30]");
+
+    expect(addDateTimeTicks(utc, 1n).timeZoneId).toBe("UTC");
+    expect(addCalendarUnits(offset, 1, "days").timeZoneId).toBe("+05:30");
+  });
+
+  test("a sub-minute offset cannot be fixed and keeps its named zone", () => {
+    const beforeStandardTime = Temporal.ZonedDateTime.from("1800-01-01T00:00[America/New_York]");
+
+    const result = addDateTimeTicks(beforeStandardTime, 1n);
+
+    expect(result.timeZoneId).toBe("America/New_York");
+  });
+
+  test("offset equality compares instants and treats two absent values as equal", () => {
+    const left = Temporal.ZonedDateTime.from("2024-03-01T01:00+02:00[+02:00]");
+    const right = Temporal.ZonedDateTime.from("2024-02-29T23:00+00:00[UTC]");
+
+    expect(dateTimeOffsetEquals(left, right)).toBe(true);
+    expect(dateTimeOffsetEquals(left, right.add({ nanoseconds: 100 }))).toBe(false);
+    expect(dateTimeOffsetEquals(null, null)).toBe(true);
+    expect(dateTimeOffsetEquals(left, null)).toBe(false);
+    expect(dateTimeOffsetEquals(null, right)).toBe(false);
+    expect(dateTimeOffsetEquals(undefined, null)).toBe(true);
+    expect(dateTimeOffsetEquals(left, undefined)).toBe(false);
+  });
+
+  test("time-only subtraction wraps forward past midnight, to a single tick", () => {
+    const early = Temporal.PlainTime.from("01:00");
+    const late = Temporal.PlainTime.from("23:00");
+
+    expect(durationTicks(subtractTimeOnly(early, late))).toBe(72_000_000_000n);
+    expect(durationTicks(subtractTimeOnly(late, early))).toBe(792_000_000_000n);
+    expect(durationTicks(subtractTimeOnly(early, early))).toBe(0n);
+    expect(durationTicks(subtractTimeOnly(early.add({ nanoseconds: 100 }), early))).toBe(1n);
+    // Sub-tick parts are dropped before subtracting, as .NET holds whole ticks.
+    const subTick = early.add({ nanoseconds: 99 });
+    expect(durationTicks(subtractTimeOnly(subTick, early.add({ nanoseconds: 100 })))).toBe(
+      863_999_999_999n,
+    );
+  });
+
+  test("a leading factor multiplies a TimeSpan", () => {
+    expect(durationTicks(multiplyByTimeSpan(1.5, durationFromTicks(10n)))).toBe(15n);
   });
 });

@@ -224,6 +224,14 @@ public sealed record IrMemberOrigin(
     public IrTypeRef? ResultType { get; init; }
 
     /// <summary>
+    /// Where the member is used, for a diagnostic a target reports while it lowers the use:
+    /// the expression being extracted when the origin was built, <c>null</c> outside one.
+    /// Unlike <see cref="IrStatement.Span"/> it takes part in equality, so two uses of one
+    /// member have unequal origins.
+    /// </summary>
+    public IrSourceSpan? Span { get; init; }
+
+    /// <summary>
     /// The member is declared <c>protected</c> (or <c>protected internal</c> /
     /// <c>private protected</c>): reachable only from its declaring type's family.
     /// </summary>

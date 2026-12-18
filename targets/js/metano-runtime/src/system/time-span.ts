@@ -171,6 +171,11 @@ export function scaleTimeSpan(
   return durationFromTicks(scaled === Number(MAX_TICKS) ? MAX_TICKS : BigInt(scaled));
 }
 
+/** `double * TimeSpan`: {@link scaleTimeSpan} with the operands in C#'s evaluation order. */
+export function multiplyByTimeSpan(factor: number, value: Temporal.Duration): Temporal.Duration {
+  return scaleTimeSpan(value, factor);
+}
+
 export function timeSpanRatio(left: Temporal.Duration, right: Temporal.Duration): number {
   return Number(durationTicks(left)) / Number(durationTicks(right));
 }

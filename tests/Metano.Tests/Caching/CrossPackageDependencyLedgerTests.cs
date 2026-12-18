@@ -1,4 +1,4 @@
-using Metano.Compiler.TypeScript.Transformation;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Tests.Caching;
 
@@ -9,43 +9,101 @@ namespace Metano.Tests.Caching;
 public class CrossPackageDependencyLedgerTests
 {
     [Test]
-    public async Task Restore_AfterRecord_KeepsRecordedVersion()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task RestoredAndRecordedVersions_MergeToTheHighest_InEitherOrder(bool restoreFirst)
     {
         var ledger = new CrossPackageDependencyLedger();
 
-        ledger.Record("@acme/shared", "2.0.0");
-        ledger.Restore(new Dictionary<string, string> { ["@acme/shared"] = "1.2.3" });
+        if (restoreFirst)
+        {
+            ledger.Restore(Restored("@acme/shared", "1.2.3"));
+            ledger.Record("@acme/shared", "2.0.0");
+        }
+        else
+        {
+            ledger.Record("@acme/shared", "2.0.0");
+            ledger.Restore(Restored("@acme/shared", "1.2.3"));
+        }
 
-        await Assert.That(ledger.All["@acme/shared"]).IsEqualTo("2.0.0");
-    }
-
-    [Test]
-    public async Task Record_AfterRestore_ReplacesRestoredVersion()
-    {
-        var ledger = new CrossPackageDependencyLedger();
-
-        ledger.Restore(new Dictionary<string, string> { ["@acme/shared"] = "1.2.3" });
-        ledger.Record("@acme/shared", "2.0.0");
-
-        await Assert.That(ledger.All["@acme/shared"]).IsEqualTo("2.0.0");
+        await Assert.That(ledger.SnapshotWrittenVersions()["@acme/shared"]).IsEqualTo("2.0.0");
     }
 
     [Test]
     public async Task SnapshotDependencies_ListsGroupEntriesInOrdinalOrder()
     {
         var ledger = new CrossPackageDependencyLedger();
-        IReadOnlyDictionary<string, string> snapshot;
 
-        using (var recording = ledger.BeginGroup())
-        {
-            ledger.Record("zod", "^3.0.0");
-            ledger.Record("@acme/shared", "1.2.3");
-            ledger.Record("decimal.js", "^10.0.0");
-            snapshot = recording.SnapshotDependencies();
-        }
-
+        var snapshot = RecordedGroup(ledger);
         ledger.Record("outside-group", "1.0.0");
 
         await Assert.That(string.Join(",", snapshot.Keys)).IsEqualTo("@acme/shared,decimal.js,zod");
     }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DeclaredVersion_BeatsTheBuiltInOne_InEitherOrder(bool builtInFirst)
+    {
+        var ledger = new CrossPackageDependencyLedger();
+
+        if (builtInFirst)
+        {
+            ledger.RecordBuiltIn("@acme/shared", "^9.0.0");
+            ledger.Record("@acme/shared", "^1.0.0");
+        }
+        else
+        {
+            ledger.Record("@acme/shared", "^1.0.0");
+            ledger.RecordBuiltIn("@acme/shared", "^9.0.0");
+        }
+
+        await Assert.That(ledger.SnapshotWrittenVersions()["@acme/shared"]).IsEqualTo("^1.0.0");
+        await Assert.That(ledger.Conflicts).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("^1.9.0", "^1.10.0", "^1.10.0,^1.9.0")]
+    [Arguments("^1.10.0", "^1.9.0", "^1.10.0,^1.9.0")]
+    [Arguments("^1.0.0-beta", "^1.0.0", "^1.0.0,^1.0.0-beta")]
+    [Arguments("workspace:*", "^0.1.0", "^0.1.0,workspace:*")]
+    public async Task ConflictingDeclaredVersions_ResolveToTheHighest_InEitherOrder(
+        string first,
+        string second,
+        string highestFirst
+    )
+    {
+        var ledger = new CrossPackageDependencyLedger();
+
+        ledger.Record("@acme/shared", first);
+        ledger.Record("@acme/shared", second);
+
+        var conflict = ledger.Conflicts.Single();
+
+        await Assert.That(string.Join(",", conflict.DeclaredVersions)).IsEqualTo(highestFirst);
+
+        await Assert
+            .That(ledger.SnapshotWrittenVersions()["@acme/shared"])
+            .IsEqualTo(conflict.WrittenVersion.Value);
+
+        await Assert.That(conflict.WrittenVersion.Value).IsEqualTo(highestFirst.Split(',')[0]);
+    }
+
+    private static IReadOnlyDictionary<string, PackageRequirement> RecordedGroup(
+        CrossPackageDependencyLedger ledger
+    )
+    {
+        using var recording = ledger.BeginGroup();
+
+        ledger.Record("zod", "^3.0.0");
+        ledger.Record("@acme/shared", "1.2.3");
+        ledger.Record("decimal.js", "^10.0.0");
+
+        return recording.SnapshotDependencies();
+    }
+
+    private static Dictionary<string, PackageRequirement> Restored(
+        string packageName,
+        string version
+    ) => new() { [packageName] = PackageRequirement.Declared(version) };
 }

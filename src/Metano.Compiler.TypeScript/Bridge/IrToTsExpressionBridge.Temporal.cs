@@ -109,7 +109,8 @@ public static partial class IrToTsExpressionBridge
                 MetanoDiagnosticSeverity.Warning,
                 DiagnosticCodes.UnmappedTemporalMember,
                 $"'{member.DeclaringTypeFullName}.{member.MemberName}' has no supported Temporal mapping; "
-                    + $"the emitted {useNoun} has no guaranteed JavaScript counterpart."
+                    + $"the emitted {useNoun} has no guaranteed JavaScript counterpart.",
+                UseSiteOf(member)
             )
         );
     }
