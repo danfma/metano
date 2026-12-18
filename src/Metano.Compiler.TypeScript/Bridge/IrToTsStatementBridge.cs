@@ -475,6 +475,27 @@ public static class IrToTsStatementBridge
         };
     }
 
+    /// <summary><c>if (gate == null) { throw … }</c>: the check a <c>lock</c> runs on its gate.</summary>
+    private static TsIfStatement MapLockGateCheck(
+        IrLockGateCheckStatement gateCheck,
+        IrToTsBridgeContext context
+    ) =>
+        new(
+            new TsBinaryExpression(
+                IrToTsExpressionBridge.Map(gateCheck.Gate, context),
+                "==",
+                new TsLiteral("null")
+            ),
+            [
+                new TsThrowStatement(
+                    IrToTsExceptionConstructionBridge.NewException(
+                        gateCheck.NullGateException,
+                        gateCheck.NullGateParameter
+                    )
+                ),
+            ]
+        );
+
     private static TsStatement MapDoWhile(IrDoWhileStatement dw, IrToTsBridgeContext context)
     {
         var condition = IrToTsExpressionBridge.Map(dw.Condition, context);
@@ -500,16 +521,6 @@ public static class IrToTsStatementBridge
 
         return new TsTryStatement(MapBody(ts.Body, context), handler, finallyBody);
     }
-
-    /// <summary>
-    /// The emitted name of a deconstruction element; a discard binds nothing.
-    /// </summary>
-    private static string? LocalElementName(IrDeconstructionElement element) =>
-        element.Name is { } name ? IrToTsNamingPolicy.ToLocalName(name) : null;
-
-    /// <summary>One slot of a deconstruction that stores into declared locals.</summary>
-    private static TsExpression AssignedElement(IrDeconstructionElement element) =>
-        LocalElementName(element) is { } name ? new TsIdentifier(name) : new TsArrayHole();
 
     private static TsExpression DeconstructedValue(
         IrTupleDeconstruction td,
@@ -739,7 +750,7 @@ public static class IrToTsStatementBridge
             ),
             IrTupleDeconstruction { IsAssignment: true } td => new TsExpressionStatement(
                 new TsBinaryExpression(
-                    new TsArrayLiteral([.. td.Elements.Select(AssignedElement)]),
+                    IrToTsDeconstructionBridge.AssignmentTargetOf(td.Elements, td.Members),
                     "=",
                     DeconstructedValue(td, context)
                 )
@@ -753,6 +764,7 @@ public static class IrToTsStatementBridge
             IrThrowStatement th => new TsThrowStatement(
                 IrToTsExpressionBridge.Map(th.Expression, context)
             ),
+            IrLockGateCheckStatement gateCheck => MapLockGateCheck(gateCheck, context),
             IrRethrowStatement => new TsThrowStatement(
                 new TsIdentifier(
                     context.CaughtValue

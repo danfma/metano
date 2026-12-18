@@ -239,6 +239,16 @@ public static class IrToTsExceptionConstructionBridge
     }
 
     /// <summary>
+    /// <c>new X()</c> for the BCL exception <paramref name="typeName"/> names, over its
+    /// <paramref name="parameterName"/> when it reports one.
+    /// </summary>
+    internal static TsExpression NewException(string typeName, string? parameterName) =>
+        new TsNewExpression(
+            IrToTsTypeMapper.ExceptionClasses.ClassOf(typeName).ValueReference(),
+            parameterName is null ? [] : [new TsStringLiteral(parameterName)]
+        );
+
+    /// <summary>
     /// .NET's message for an unmatched value: <c>Non-exhaustive switch
     /// expression failed to match its input.</c>, followed by
     /// <c>\nUnmatched value was X.</c> when the value is not <c>null</c>.

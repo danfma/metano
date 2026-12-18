@@ -43,6 +43,7 @@ public static class IrBodyCoverageProbe
             IrBlockStatement block => IsFullyCovered(block.Statements),
             IrLocalFunctionStatement local => IsFullyCovered(local.Function.Body ?? []),
             IrThrowStatement th => IsCoveredExpression(th.Expression),
+            IrLockGateCheckStatement gateCheck => IsCoveredExpression(gateCheck.Gate),
             IrForEachStatement fe => IsCoveredExpression(fe.Collection) && IsFullyCovered(fe.Body),
             IrForStatement fs => fs.Initializers.All(IsCoveredStatement)
                 && (fs.Condition is null || IsCoveredExpression(fs.Condition))

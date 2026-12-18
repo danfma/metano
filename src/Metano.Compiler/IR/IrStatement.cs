@@ -120,9 +120,18 @@ public sealed record IrDeconstructionElement(string? Name, IrTypeRef? Type = nul
 
     /// <summary>The locals <paramref name="elements"/> bind, nested ones included.</summary>
     public static IEnumerable<string> BoundNamesOf(IEnumerable<IrDeconstructionElement> elements) =>
+        BoundElementsOf(elements).Select(element => element.Name!);
+
+    /// <summary>
+    /// The elements of <paramref name="elements"/> that bind a local, nested ones
+    /// included: each has a <see cref="Name"/>.
+    /// </summary>
+    public static IEnumerable<IrDeconstructionElement> BoundElementsOf(
+        IEnumerable<IrDeconstructionElement> elements
+    ) =>
         elements.SelectMany(element =>
-            element.Nested is { } nested ? BoundNamesOf(nested.Elements)
-            : element.Name is { } name ? [name]
+            element.Nested is { } nested ? BoundElementsOf(nested.Elements)
+            : element.Name is not null ? [element]
             : []
         );
 }
@@ -168,6 +177,22 @@ public sealed record IrSwitchCase(
 /// A <c>throw</c> statement.
 /// </summary>
 public sealed record IrThrowStatement(IrExpression Expression) : IrStatement;
+
+/// <summary>
+/// The check a C# <c>lock</c> runs on its gate before the body: a <c>null</c>
+/// <see cref="Gate"/> throws, without running the body. No lock is taken — the
+/// generated code runs on a single thread.
+/// </summary>
+/// <param name="Gate">The expression the <c>lock</c> names, evaluated once.</param>
+/// <param name="NullGateException">The CLR type name of the exception .NET throws for a
+/// <c>null</c> gate.</param>
+/// <param name="NullGateParameter">The parameter name that exception reports, or
+/// <c>null</c> when it has none.</param>
+public sealed record IrLockGateCheckStatement(
+    IrExpression Gate,
+    string NullGateException,
+    string? NullGateParameter
+) : IrStatement;
 
 /// <summary>
 /// A <c>throw;</c> statement: rethrows the exception the innermost enclosing

@@ -259,6 +259,10 @@ internal sealed partial class ExpressionVariableLowering
             },
             IrReturnStatement { Value: { } value } ret => ret with { Value = head.Bind(value) },
             IrThrowStatement th => th with { Expression = head.Bind(th.Expression) },
+            IrLockGateCheckStatement gateCheck => gateCheck with
+            {
+                Gate = head.Bind(gateCheck.Gate),
+            },
             IrIfStatement ifs => ifs with { Condition = head.Bind(ifs.Condition) },
             IrSwitchStatement sw => sw with { Expression = head.Bind(sw.Expression) },
             IrForEachStatement fe => fe with { Collection = head.Bind(fe.Collection) },

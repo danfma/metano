@@ -136,6 +136,12 @@ public static class IrBodyPrinter
                 sb.AppendLine(";");
                 break;
 
+            case IrLockGateCheckStatement gateCheck:
+                sb.Append(indent).Append("ArgumentError.checkNotNull(");
+                PrintExpression(sb, gateCheck.Gate);
+                sb.AppendLine(");");
+                break;
+
             case IrRethrowStatement:
                 sb.Append(indent).AppendLine("rethrow;");
                 break;

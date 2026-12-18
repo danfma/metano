@@ -124,6 +124,13 @@ public static class IrTypeRefMapper
         {
             var fullName = named.ToDisplayString();
 
+            // A `lock` erases, so a gate only has to be a reference.
+            if (
+                fullName is ThreadingLockType.TypeName
+                && ThreadingLockType.LowersToObjectOn(target)
+            )
+                return Map(named.BaseType!, originResolver, target);
+
             // Task<T> / ValueTask<T> → Promise
             if (IsTaskLike(named))
             {

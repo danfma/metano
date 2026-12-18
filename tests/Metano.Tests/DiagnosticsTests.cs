@@ -7,21 +7,19 @@ public class DiagnosticsTests
     [Test]
     public async Task UnsupportedStatement_ReportsAnErrorAtTheStatement()
     {
-        // `lock` statement is not supported by the transpiler
+        // `goto` is not supported by the transpiler
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
             [Transpile]
             public class Counter
             {
-                private readonly object _gate = new();
                 private int _value;
 
                 public void Increment()
                 {
-                    lock (_gate)
-                    {
-                        _value++;
-                    }
+                    goto apply;
+                    apply:
+                    _value++;
                 }
             }
             """
@@ -33,8 +31,8 @@ public class DiagnosticsTests
         var reported = error.Location!.SourceTree!.GetText().ToString(error.Location.SourceSpan);
 
         await Assert.That(error.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
-        await Assert.That(error.Message).Contains("The C# lock statement");
-        await Assert.That(reported).StartsWith("lock (_gate)");
+        await Assert.That(error.Message).Contains("'goto' is not supported");
+        await Assert.That(reported).StartsWith("goto apply");
     }
 
     [Test]
@@ -189,7 +187,8 @@ public class DiagnosticsTests
             {
                 public void Bar()
                 {
-                    lock (this) { }
+                    goto done;
+                    done: ;
                 }
             }
             """
@@ -204,7 +203,7 @@ public class DiagnosticsTests
     public async Task UncoveredOverloadedConstructor_ReportsDiagnosticInsteadOfCrash()
     {
         // The IR pipeline owns multi-constructor dispatch. When one body has
-        // a shape the probe rejects (lock statement here), the bridge can't
+        // a shape the probe rejects (a goto here), the bridge can't
         // lower the dispatcher — the build must report it instead of either
         // throwing (compiler crash) or silently dropping the type.
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
@@ -212,13 +211,12 @@ public class DiagnosticsTests
             [Transpile]
             public class Counter
             {
-                private readonly object _gate = new();
-
                 public Counter() { }
 
                 public Counter(int initial)
                 {
-                    lock (_gate) { }
+                    goto done;
+                    done: ;
                 }
             }
             """
@@ -243,13 +241,12 @@ public class DiagnosticsTests
             [Transpile]
             public class Counter
             {
-                private readonly object _gate = new();
-
                 public void Increment() { }
 
                 public void Increment(int by)
                 {
-                    lock (_gate) { }
+                    goto done;
+                    done: ;
                 }
             }
             """
@@ -277,11 +274,10 @@ public class DiagnosticsTests
             [Transpile, NoContainer]
             public static class Helpers
             {
-                private static readonly object _gate = new();
-
                 public static void Run()
                 {
-                    lock (_gate) { }
+                    goto done;
+                    done: ;
                 }
             }
             """

@@ -83,9 +83,10 @@ internal static class IrTypeCheckBuilder
             is not null;
 
     /// <summary>
-    /// A class of the BCL or of another non-transpiled assembly, and a BCL
+    /// A class of the BCL or of another non-transpiled assembly that
+    /// <c>metano-runtime</c> does not export under its CLR name, and a BCL
     /// exception without a runtime class: an <c>instanceof</c> would name an
-    /// identifier the output does not declare.
+    /// identifier the output cannot import.
     /// </summary>
     private static bool HasNoNameableRuntimeClass(IrNamedTypeRef named) =>
         named.Semantics switch
@@ -95,7 +96,7 @@ internal static class IrTypeCheckBuilder
             {
                 IsTranspilable: false,
                 Kind: IrNamedTypeKind.Class or IrNamedTypeKind.Record or IrNamedTypeKind.Struct,
-            } => true,
+            } => named.Origin?.PackageId != RuntimePeerDependency.PackageName,
             _ => false,
         };
 
