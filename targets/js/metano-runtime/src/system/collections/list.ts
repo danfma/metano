@@ -48,6 +48,27 @@ let adopting: unknown[] | undefined;
 
 let List$rt: CollectionType<List<unknown>> | undefined;
 
+function openDescriptor(): CollectionType<List<unknown>> {
+  return (List$rt ??= {
+    kind: "collection",
+    collection: "List",
+    name: "List",
+    fullName: "System.Collections.Generic.List",
+    namespace: "System.Collections.Generic",
+    ctor: List,
+    typeArguments: [],
+    variance: ["invariant"],
+    interfaces: [
+      { collection: "IList", arguments: [0] },
+      { collection: "ICollection", arguments: [0] },
+      { collection: "IReadOnlyList", arguments: [0] },
+      { collection: "IReadOnlyCollection", arguments: [0] },
+    ],
+    test: (value: unknown): value is List<unknown> => value instanceof List,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 export class List<T> implements IList<T>, IReadOnlyList<T> {
   declare readonly _items: T[];
   declare _version: number;
@@ -107,28 +128,8 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   /** The runtime type descriptor of the open `List<T>`: a data literal, built on first read. */
-  static get $runtimeType(): RuntimeType<List<unknown>> {
-    List$rt ??= {
-      kind: "collection",
-      collection: "List",
-      name: "List",
-      fullName: "System.Collections.Generic.List",
-      namespace: "System.Collections.Generic",
-      ctor: List,
-      typeArguments: [],
-      variance: ["invariant"],
-      interfaces: [
-        { collection: "IList", arguments: [0] },
-        { collection: "ICollection", arguments: [0] },
-        { collection: "IReadOnlyList", arguments: [0] },
-        { collection: "IReadOnlyCollection", arguments: [0] },
-      ],
-      test: (value: unknown): value is List<unknown> => value instanceof List,
-      closeFor: (instance) =>
-        closeCollectionFor(List$rt as CollectionType<List<unknown>>, instance),
-    };
-
-    return List$rt;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {
@@ -540,7 +541,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
  * `asArray` tell it apart.
  */
 class FixedSizeList<T> extends List<T> {
-  static override get $runtimeType(): RuntimeType<List<unknown>> {
+  static override get $runtimeType(): RuntimeType {
     return List.$runtimeType;
   }
 

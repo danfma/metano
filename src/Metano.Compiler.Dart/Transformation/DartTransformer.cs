@@ -31,15 +31,17 @@ public sealed class DartTransformer
     private readonly object _diagnosticsLock = new();
     private readonly DartOverloadClaimsRegistry _overloadClaims;
     private readonly DartIrRewriter _rewriter;
+    private readonly DeclarativeMappingRegistry _mappings;
 
     public DartTransformer(IrCompilation ir, Compilation compilation)
     {
         _ir = ir;
         _compilation = compilation;
+        _mappings = DeclarativeMappingRegistry.FromIr(ir);
         _overloadClaims = new DartOverloadClaimsRegistry(compilation, Extraction);
 
         _rewriter = new DartIrRewriter(
-            DeclarativeMappingRegistry.FromIr(ir),
+            _mappings,
             ContainerlessTypeNames(ir),
             _overloadClaims,
             PrivateModuleVariableRenames(ir)
@@ -63,6 +65,8 @@ public sealed class DartTransformer
         {
             EmitsConstructorSelectors = DartTypeShapes.EmitsNamedConstructors,
             KeepsCallEvaluationOrder = true,
+            NativeReadOnlyDictionaryMemberSupport = member =>
+                DartNativeMemberSupport.Of(_mappings, member),
         };
 
     public IReadOnlyList<MetanoDiagnostic> Diagnostics => _diagnostics;

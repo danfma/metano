@@ -62,24 +62,6 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// Whether <paramref name="expression"/> binds the type arguments of a
-    /// method or constructor: a call, an object creation, or a method group
-    /// converted to a delegate (a called method group is its call's).
-    /// </summary>
-    private static bool BindsTypeArguments(ExpressionSyntax expression) =>
-        expression
-            is InvocationExpressionSyntax
-                or ObjectCreationExpressionSyntax
-                or ImplicitObjectCreationExpressionSyntax
-        || (
-            expression is SimpleNameSyntax or MemberAccessExpressionSyntax && !IsCallee(expression)
-        );
-
-    private static bool IsCallee(ExpressionSyntax expression) =>
-        expression.Parent is InvocationExpressionSyntax invocation
-        && invocation.Expression == expression;
-
-    /// <summary>
     /// Reports the binding of an immutable collection to a type parameter
     /// constrained to a mutable collection interface
     /// (<c>Mutate&lt;T&gt;(T list) where T : IList&lt;int&gt;</c> called with an
@@ -88,30 +70,52 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private bool ReportImmutableAsMutableConstraint(ExpressionSyntax expression)
     {
-        if (
-            _context.KeepsNativeCollections
-            || !BindsTypeArguments(expression)
-            || _semantic.GetSymbolInfo(expression).Symbol is not IMethodSymbol method
-        )
+        if (_context.KeepsNativeCollections)
             return false;
-
-        var bindings = method
-            .OriginalDefinition.TypeParameters.Zip(method.TypeArguments)
-            .Concat(
-                method.ContainingType.OriginalDefinition.TypeParameters.Zip(
-                    method.ContainingType.TypeArguments
-                )
-            );
 
         var rejected = false;
 
-        foreach (var (parameter, argument) in bindings)
-        {
-            foreach (var constraint in parameter.ConstraintTypes)
-                rejected |= ReportImmutableAsMutableInterface(expression, argument, constraint);
-        }
+        foreach (var (argument, constraint) in BoundConstraintsOf(expression))
+            rejected |= ReportImmutableAsMutableInterface(expression, argument, constraint);
 
         return rejected;
+    }
+
+    /// <summary>
+    /// The type arguments <paramref name="expression"/> binds, of its method and
+    /// of enclosing containers (also for member and indexer accesses), each as the source of a view of the type its
+    /// parameter is constrained to (the target).
+    /// </summary>
+    private IEnumerable<(ITypeSymbol Source, ITypeSymbol Target)> BoundConstraintsOf(
+        ExpressionSyntax expression
+    )
+    {
+        if (!BindsTypeArguments(expression))
+            yield break;
+
+        var symbol = _semantic.GetSymbolInfo(expression).Symbol;
+
+        if (symbol is IMethodSymbol method)
+            foreach (
+                var binding in ConstraintsOf(
+                    method.OriginalDefinition.TypeParameters,
+                    method.TypeArguments
+                )
+            )
+                yield return binding;
+
+        for (
+            var container = symbol?.ContainingType;
+            container is not null;
+            container = container.ContainingType
+        )
+            foreach (
+                var binding in ConstraintsOf(
+                    container.OriginalDefinition.TypeParameters,
+                    container.TypeArguments
+                )
+            )
+                yield return binding;
     }
 
     /// <summary>
@@ -185,6 +189,36 @@ public sealed partial class IrExpressionExtractor
                         or IrCollectionKind.IReadOnlySet
             );
     }
+
+    /// <summary>Calls, constructions, member groups and constrained field/property accesses bind type arguments.</summary>
+    private static bool BindsTypeArguments(ExpressionSyntax expression) =>
+        expression
+            is InvocationExpressionSyntax
+                or ObjectCreationExpressionSyntax
+                or ImplicitObjectCreationExpressionSyntax
+        || (
+            expression
+                is SimpleNameSyntax
+                    or MemberAccessExpressionSyntax
+                    or MemberBindingExpressionSyntax
+                    or ElementAccessExpressionSyntax
+                    or ElementBindingExpressionSyntax
+            && !IsCallee(expression)
+        );
+
+    private static bool IsCallee(ExpressionSyntax expression) =>
+        expression.Parent is InvocationExpressionSyntax invocation
+        && invocation.Expression == expression;
+
+    private static IEnumerable<(ITypeSymbol Source, ITypeSymbol Target)> ConstraintsOf(
+        IEnumerable<ITypeParameterSymbol> parameters,
+        IEnumerable<ITypeSymbol> arguments
+    ) =>
+        parameters
+            .Zip(arguments)
+            .SelectMany(binding =>
+                binding.First.ConstraintTypes.Select(constraint => (binding.Second, constraint))
+            );
 
     /// <summary>
     /// <c>ISet&lt;T&gt;</c> or <c>IDictionary&lt;K, V&gt;</c>: the mutable

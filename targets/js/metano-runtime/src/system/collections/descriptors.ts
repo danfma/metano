@@ -14,6 +14,7 @@ import type {
 import { specializeCollection } from "../reflection/specialize-collection.ts";
 import { ConcurrentDictionary } from "./concurrent-dictionary.ts";
 import { Dictionary } from "./dictionary.ts";
+import { FrozenDictionary } from "./frozen-dictionary.ts";
 import { HashSet } from "./hash-set.ts";
 import { ImmutableArray } from "./immutable-array.ts";
 import { ImmutableDictionary } from "./immutable-dictionary.ts";
@@ -40,6 +41,7 @@ import type {
 } from "./interfaces.ts";
 import { List } from "./list.ts";
 import { Queue } from "./queue.ts";
+import { ReadOnlyDictionary } from "./read-only-dictionary.ts";
 import { ReadOnlyList } from "./read-only-list.ts";
 import { SortedDictionary } from "./sorted-dictionary.ts";
 import { SortedList } from "./sorted-list.ts";
@@ -137,6 +139,20 @@ export function immutableDictionaryType<K, V>(
 
 export function readOnlyListType<T>(element: RuntimeType<T>): CollectionType<ReadOnlyList<T>> {
   return closed<ReadOnlyList<T>>(ReadOnlyList.$runtimeType, [element]);
+}
+
+export function readOnlyDictionaryType<K, V>(
+  key: RuntimeType<K>,
+  value: RuntimeType<V>,
+): CollectionType<ReadOnlyDictionary<K, V>> {
+  return closed<ReadOnlyDictionary<K, V>>(ReadOnlyDictionary.$runtimeType, [key, value]);
+}
+
+export function frozenDictionaryType<K, V>(
+  key: RuntimeType<K>,
+  value: RuntimeType<V>,
+): CollectionType<FrozenDictionary<K, V>> {
+  return closed<FrozenDictionary<K, V>>(FrozenDictionary.$runtimeType, [key, value]);
 }
 
 export function concurrentDictionaryType<K, V>(

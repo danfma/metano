@@ -149,12 +149,20 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private IrPattern ExtractCaseTypePattern(CaseSwitchLabelSyntax label, IrTypeRef type)
     {
+        var subjectType = SwitchSubjectType(label);
+
+        ReportIndistinguishableNativeDictionaryTest(
+            label,
+            _semantic.GetTypeInfo(label.Value).Type,
+            subjectType
+        );
+
         var pattern = ExtractTypePattern(label.Value, type);
 
-        return pattern is IrTypePattern typePattern && SwitchSubjectType(label) is { } subjectType
+        return pattern is IrTypePattern typePattern && subjectType is { } subject
             ? typePattern with
             {
-                InputType = IrTypeRefMapper.Map(subjectType, _originResolver, _target),
+                InputType = IrTypeRefMapper.Map(subject, _originResolver, _target),
             }
             : pattern;
     }

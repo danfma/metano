@@ -166,8 +166,19 @@ internal sealed partial class ExpressionVariableLowering
             .SelectMany(IrPatternDesignators.DeclaredIn)
             .Select(designator => new ExpressionVariable(designator.Name, designator.Type));
 
-        return outLocals.Concat(designators);
+        var rejectedLocals = materialized
+            .SelectMany(RejectedOutLocalsIn)
+            .Select(local => new ExpressionVariable(local.Name, local.Type));
+
+        return outLocals.Concat(designators).Concat(rejectedLocals);
     }
+
+    private static IEnumerable<IrOutLocalDeclaration> RejectedOutLocalsIn(
+        IrExpression expression
+    ) =>
+        (expression is IrUnsupportedExpression rejected ? rejected.DeclaredOutLocals : []).Concat(
+            IrNodeChildren.ExpressionsOf(expression).SelectMany(RejectedOutLocalsIn)
+        );
 
     /// <summary>
     /// The <c>out var</c> locals the calls in <paramref name="expressions"/>
@@ -555,7 +566,9 @@ internal sealed partial class ExpressionVariableLowering
     /// declares an <c>is</c>-pattern designator, outside nested lambdas.
     /// </summary>
     internal static bool DeclaresExpressionVariables(IrExpression expression) =>
-        ContainsOutArgumentCall(expression) || IrPatternDesignators.DeclaredIn(expression).Any();
+        ContainsOutArgumentCall(expression)
+        || IrPatternDesignators.DeclaredIn(expression).Any()
+        || RejectedOutLocalsIn(expression).Any();
 
     /// <summary>
     /// Whether <paramref name="expression"/> declares a variable the C# source
@@ -566,6 +579,7 @@ internal sealed partial class ExpressionVariableLowering
     /// </summary>
     internal static bool DeclaresSourceVariables(IrExpression expression) =>
         ContainsOutArgumentCall(expression)
+        || RejectedOutLocalsIn(expression).Any()
         || IrPatternDesignators.DeclaredIn(expression).Any(designator => !designator.IsSynthesized);
 
     private static bool ContainsOutArgumentCall(IrExpression expression) =>

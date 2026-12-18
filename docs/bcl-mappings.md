@@ -314,12 +314,36 @@ Not mapped, reported with `MS0001`: `GroupJoin`, and the
 
 Not mapped, reported with `MS0001`: `ElementAt(Index)`, `Array.IndexOf(a, v, start, count)`,
 `Array.Sort(a, index, length)`. Known gaps: `(decimal)double` emits the raw double; a record has no
-`toString`; `-0` dictionary keys and `list.Equals` differ from .NET; `ReadOnlyDictionary`,
-`FrozenDictionary` and the non-generic `TaskCompletionSource` are unmapped; the `nint` / `nuint`
+`toString`; `-0` dictionary keys and `list.Equals` differ from .NET; the non-generic
+`TaskCompletionSource` is unmapped; the `nint` / `nuint`
 conversions `long` / `ulong` lack (`ToInt32`, `ToInt64`, `ToUInt32`, `ToUInt64`, `ToPointer`) report `MS0001`.
 A cast of a set, queue or dictionary to `IList<T>` passes through (known gap, #710). Other numeric details:
 `decimal` in a module function, a branded type or a JSX body is spelled `Decimal`; `decimal` to a
 narrow integer is `narrowFromDecimal(d, 32, true)`; a record hashes a tuple-typed member by its elements, while `HashCode.add` still hashes an array by reference.
+
+### Read-only and frozen dictionaries
+
+| C# | TypeScript |
+|----|----|
+| `new ReadOnlyDictionary<K, V>(source)`, `source.AsReadOnly()` | `new ReadOnlyDictionary<K, V>(source)`, a live view |
+| `list.AsReadOnly()` on an `IList<T>` or array | `new ReadOnlyList<T>(list)` |
+| `ReadOnlyDictionary<K, V>.Empty` | `ReadOnlyDictionary.empty()` |
+| `source.ToFrozenDictionary()` (with a comparer too) | `FrozenDictionary.from(source)`, a snapshot |
+| `source.ToFrozenDictionary(keySelector)` | `FrozenDictionary.fromKeys(source, keySelector)` |
+| `source.ToFrozenDictionary(keySelector, elementSelector)` | `FrozenDictionary.fromSelectors(source, keySelector, elementSelector)` |
+| `FrozenDictionary.Create(pairs)` | `FrozenDictionary.from([...pairs])` |
+| `FrozenDictionary<K, V>.Empty` | `FrozenDictionary.empty()` |
+
+`GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef` and `CopyTo(Span<…>)` report
+`MS0001`. A `FrozenDictionary` enumerates in insertion order, where .NET leaves the order
+unspecified. Dart keeps a native `Map` for both types and supports only `Count`, `ContainsKey`,
+`Keys`, `Values` and the indexer, the `Keys` / `Values` of a `FrozenDictionary` only as a `foreach`
+source or for `Length`. It also reports `MS0001` at a type test, cast or pattern naming one of the
+two types (a `Map` cannot be told apart from another) and wherever one is viewed as
+`IDictionary<K, V>` or `ICollection<KeyValuePair<K, V>>` (the `Map` would take writes) (spec 001
+FR-125). Not seen, so there the `Map` takes the write that .NET rejects: a value that reaches the
+interface through `object`, an unconstrained generic, a method-group or delegate variance
+conversion, or a deconstructing `foreach`.
 
 ### Lists and arrays
 

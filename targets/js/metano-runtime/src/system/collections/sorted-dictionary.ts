@@ -22,6 +22,28 @@ import {
 
 let SortedDictionary$rt: CollectionType<SortedDictionary<unknown, unknown>> | undefined;
 
+function openDescriptor(): CollectionType<SortedDictionary<unknown, unknown>> {
+  return (SortedDictionary$rt ??= {
+    kind: "collection",
+    collection: "SortedDictionary",
+    name: "SortedDictionary",
+    fullName: "System.Collections.Generic.SortedDictionary",
+    namespace: "System.Collections.Generic",
+    ctor: SortedDictionary,
+    typeArguments: [],
+    variance: ["invariant", "invariant"],
+    interfaces: [
+      { collection: "IDictionary", arguments: [0, 1] },
+      { collection: "IReadOnlyDictionary", arguments: [0, 1] },
+      { collection: "ICollection", arguments: null },
+      { collection: "IReadOnlyCollection", arguments: null },
+    ],
+    test: (value: unknown): value is SortedDictionary<unknown, unknown> =>
+      value instanceof SortedDictionary,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 /**
  * Mirrors `System.Collections.Generic.SortedDictionary<TKey, TValue>` (spec 011
  * FR-054): a red-black tree of entries ordered by the key comparer, which
@@ -102,26 +124,10 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     return dictionary;
   }
 
-  static get $runtimeType(): CollectionType<SortedDictionary<unknown, unknown>> {
-    return (SortedDictionary$rt ??= {
-      kind: "collection",
-      collection: "SortedDictionary",
-      name: "SortedDictionary",
-      fullName: "System.Collections.Generic.SortedDictionary",
-      namespace: "System.Collections.Generic",
-      ctor: SortedDictionary,
-      typeArguments: [],
-      variance: ["invariant", "invariant"],
-      interfaces: [
-        { collection: "IDictionary", arguments: [0, 1] },
-        { collection: "IReadOnlyDictionary", arguments: [0, 1] },
-        { collection: "ICollection", arguments: null },
-        { collection: "IReadOnlyCollection", arguments: null },
-      ],
-      test: (value: unknown): value is SortedDictionary<unknown, unknown> =>
-        value instanceof SortedDictionary,
-      closeFor: (instance) => closeCollectionFor(SortedDictionary.$runtimeType, instance),
-    });
+  // `unknown`, not `SortedDictionary<unknown, …>`: the comparer makes the class invariant, so a
+  // generated subclass's `ClassType` would not extend a descriptor of the class itself.
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {
