@@ -49,6 +49,12 @@ public class UnemittedTypeReferenceRuleTests
             One = 1,
         }
 
+        internal enum SecretNoZeroEnum
+        {
+            One = 1,
+            Two = 2,
+        }
+
         public sealed class PublicBox<T>(T value)
         {
             public T Value { get; } = value;
@@ -152,6 +158,36 @@ public class UnemittedTypeReferenceRuleTests
                 value = new();
                 return [1, 2];
             }
+
+            internal bool? TryGetNullableBool(out Secret value)
+            {
+                value = new();
+                return true;
+            }
+
+            internal Secret TryGetSecret(out int value)
+            {
+                value = 1;
+                return new();
+            }
+
+            internal System.Collections.Generic.Dictionary<string, SecretStruct> GetStructDict() => [];
+
+            internal System.Collections.Generic.Dictionary<string, SecretEnum> GetEnumDict() => [];
+
+            internal System.Collections.Generic.Dictionary<string, SecretNoZeroEnum> GetNoZeroEnumDict() =>
+                [];
+
+            internal System.Collections.Generic.Queue<SecretStruct> GetStructQueue() => new();
+
+            internal System.Collections.Generic.Stack<SecretStruct> GetStructStack() => new();
+
+            internal System.Collections.Generic.HashSet<SecretStruct> GetStructSet() => [];
+
+            internal System.Collections.Generic.Dictionary<string, Secret> GetClassDict() => [];
+
+            internal System.Collections.Generic.Dictionary<string, SecretStruct?> GetNullableStructDict() =>
+                [];
         }
         """;
 
@@ -943,6 +979,191 @@ public class UnemittedTypeReferenceRuleTests
 
         await Assert.That(unresolved).IsNotEmpty();
         await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
+    }
+
+    [Test]
+    [Arguments(
+        "var api = new MyLib.Api(); var b = !api.TryGetNullableBool(out var x); return b == true ? x.V : 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); bool? b = !api.TryGetNullableBool(out var x); return b == true ? x.V : 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); bool? Check() { return !api.TryGetNullableBool(out var x); } return Check() == true ? 1 : 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); switch (!api.TryGetNullableBool(out var x)) { case true: return 1; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: api.TryGet(out var x); return x.V; case 2: x = api.Internal(); return x.V; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: var ok = api.TryGet(out var x); if (ok) return x.V; break; case 2: ok = false; return ok ? 1 : 0; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: if (api.TryGet(out var x)) return x.V; break; case 2: x = api.Internal(); return x.V; } return 0;",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: api.TryGet(out var x); int Local() => x.V; return Local(); default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: var x = api.Internal(); return x.V; case 2: x = api.Internal(); return x.V; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: var x = api.Internal(); int Local() => x.V; return Local(); default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: MyLib.Secret x = api.Internal(); return x.V; case 2: x = api.Internal(); return x.V; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: var s = api.TryGetSecret(out var m); return s.V + m; case 2: m = 5; return m; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: var (x, y) = api.InternalTuple(); return x.V + y; case 2: x = api.Internal(); return x.V; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var n = 1; switch (n) { case 1: (var x, var y) = api.InternalTuple(); return x.V + y; case 2: x = api.Internal(); return x.V; default: return 0; }",
+        "Secret"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetStructDict().TryGetValue(\"k\", out var x) ? x.A : 0;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetEnumDict().TryGetValue(\"k\", out var x) ? (int)x : 0;",
+        "SecretEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetNoZeroEnumDict().TryGetValue(\"k\", out var x) ? (int)x : 0;",
+        "SecretNoZeroEnum"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetStructQueue().TryDequeue(out var x) ? x.A : 0;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetStructStack().TryPop(out var x) ? x.A : 0;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetStructSet().TryGetValue(api.GetStruct(), out var x) ? x.A : 0;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); return api.GetStructDict().TryGetValue(\"k\", out _) ? 1 : 0;",
+        "SecretStruct"
+    )]
+    [Arguments(
+        "var api = new MyLib.Api(); var existing = api.GetStruct(); return api.GetStructDict().TryGetValue(\"k\", out existing) ? existing.A : 0;",
+        "SecretStruct"
+    )]
+    public async Task Round4Blockers_OnTypeScript_ReportMS0002(string body, string expectedType)
+    {
+        var consumer = $$"""
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run()
+                {
+                    {{body}}
+                }
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var unresolved = diagnostics
+            .Where(diagnostic => diagnostic.Code == DiagnosticCodes.UnresolvedType)
+            .ToList();
+
+        await Assert.That(unresolved).IsNotEmpty();
+        await Assert.That(unresolved.Any(d => d.Message.Contains($"'{expectedType}'"))).IsTrue();
+    }
+
+    [Test]
+    public async Task Round4NegativeCases_OnTypeScript_SuppressMS0002AndTypeCheckCleanly()
+    {
+        const string consumer = """
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Client
+            {
+                public static int Run(int n)
+                {
+                    var api = new MyLib.Api();
+
+                    switch (n)
+                    {
+                        case 1:
+                            var x = api.Internal();
+                            return x.V;
+                        case 2:
+                            api.TryGet(out var y);
+                            return y.V;
+                        default:
+                            break;
+                    }
+
+                    var total = 0;
+
+                    if (api.GetClassDict().TryGetValue("k", out var cls))
+                    {
+                        total += cls is null ? 0 : cls.V;
+                    }
+
+                    if (api.GetNullableStructDict().TryGetValue("k", out var ns))
+                    {
+                        total += ns is null ? 0 : 1;
+                    }
+
+                    if (api.GetClassDict().TryGetValue("k", out _))
+                    {
+                        total += 1;
+                    }
+
+                    return total;
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(FriendLibrary);
+        var (consumerFiles, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnresolvedType))
+            .IsEmpty();
+
+        var emitted = consumerFiles["app/client.ts"];
+
+        await Assert.That(emitted).DoesNotContain("Secret");
+
+        var (exitCode, output) = await StrictTypeCheck.Run(libraryFiles, consumerFiles);
+
+        await Assert.That(exitCode).IsEqualTo(0).Because(output);
     }
 
     [Test]

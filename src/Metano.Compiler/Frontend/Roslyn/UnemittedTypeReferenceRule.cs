@@ -190,6 +190,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                     && invocation.Expression == methodSyntax => InvocationTypeArgumentEmitsType(
                 invocation,
                 methodSyntax,
+                type,
                 argIndex,
                 semantic
             ),
@@ -200,6 +201,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                     && invocation.Expression == access => InvocationTypeArgumentEmitsType(
                 invocation,
                 methodSyntax,
+                type,
                 argIndex,
                 semantic
             ),
@@ -259,6 +261,16 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
     {
         if (_target is TargetLanguage.Dart)
             return !isVar;
+
+        if (
+            declaration.Parent
+                is LocalDeclarationStatementSyntax { IsConst: false } localDeclaration
+            && IsSwitchSectionStatementHoisted(
+                localDeclaration,
+                StatementDeclaredNames(localDeclaration)
+            )
+        )
+            return true;
 
         var localType = (semantic.GetDeclaredSymbol(variable) as ILocalSymbol)?.Type
             ?? semantic.GetTypeInfo(declaration.Type).Type;
@@ -450,13 +462,13 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
     )
     {
         if (declarationExpression.Designation is ParenthesizedVariableDesignationSyntax)
-            return false;
+            return IsSwitchHoistedDeconstruction(declarationExpression);
 
         if (declarationExpression.Parent is not ArgumentSyntax argument)
             return !isVar;
 
         if (argument.Parent is TupleExpressionSyntax)
-            return false;
+            return IsSwitchHoistedDeconstruction(declarationExpression);
 
         if (!argument.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
             return !isVar;
@@ -676,6 +688,7 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
     private bool InvocationTypeArgumentEmitsType(
         InvocationExpressionSyntax invocation,
         GenericNameSyntax methodSyntax,
+        INamedTypeSymbol type,
         int typeArgumentIndex,
         SemanticModel semantic
     )
@@ -710,8 +723,10 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 .TypeArgumentIndicesIn(emitTemplate)
                 .Contains(typeArgumentIndex);
 
-        var argCount = invocation.ArgumentList.Arguments.Count;
-        var mappedEntries = _mappings.FindJsMethodMappings(method, argCount);
+        var mappedEntries = _mappings.FindJsMethodMappings(
+            method,
+            InvocationArgumentCount(invocation, method)
+        );
 
         if (mappedEntries.Count > 0)
         {
@@ -723,6 +738,9 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             );
 
             if (embedsTypeArg)
+                return true;
+
+            if (MappedOutParameterDefaultEmitsType(invocation, method, type))
                 return true;
 
             return ReturnTypeIsQuestionedCollection(method.ReturnType);
@@ -777,8 +795,10 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
         )
             return true;
 
-        var argCount = invocation.ArgumentList.Arguments.Count;
-        var mappedEntries = _mappings.FindJsMethodMappings(method, argCount);
+        var mappedEntries = _mappings.FindJsMethodMappings(
+            method,
+            InvocationArgumentCount(invocation, method)
+        );
 
         if (mappedEntries.Count > 0)
         {
@@ -792,6 +812,9 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             if (embedsTypeArg)
                 return true;
 
+            if (MappedOutParameterDefaultEmitsType(invocation, method, type))
+                return true;
+
             return ReturnTypeIsQuestionedCollection(method.ReturnType);
         }
 
@@ -803,6 +826,32 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
 
         return false;
     }
+
+    private bool MappedOutParameterDefaultEmitsType(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method,
+        INamedTypeSymbol type
+    ) =>
+        invocation.ArgumentList.Arguments.Any(a => a.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword))
+        && method.MethodKind
+            is MethodKind.Ordinary
+                or MethodKind.ReducedExtension
+                or MethodKind.LocalFunction
+        && !SymbolHelper.HasEmit(method)
+        && !SymbolHelper.HasInline(method)
+        && method.Parameters.Any(parameter =>
+            parameter.RefKind == RefKind.Out
+            && ContainsType(parameter.Type, type)
+            && DefaultValueEmitsType(parameter.Type)
+        );
+
+    private static int InvocationArgumentCount(
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol method
+    ) =>
+        method.MethodKind == MethodKind.ReducedExtension && method.ReducedFrom is { } reduced
+            ? reduced.Parameters.Length
+            : invocation.ArgumentList.Arguments.Count;
 
     private bool StaticMemberContainerTypeArgumentsEmitType(
         MemberAccessExpressionSyntax access,
@@ -1248,7 +1297,10 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             return false;
 
         if (method.ReturnsVoid)
-            return invocation.Parent is ExpressionStatementSyntax;
+        {
+            return invocation.Parent is ExpressionStatementSyntax voidStmt
+                && !IsSwitchSectionStatementHoisted(voidStmt, StatementDeclaredNames(voidStmt));
+        }
 
         var current = (ExpressionSyntax)invocation;
 
@@ -1265,7 +1317,9 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                 ),
                 PrefixUnaryExpressionSyntax prefix => prefix.IsKind(SyntaxKind.LogicalNotExpression)
                     && semantic.GetSymbolInfo(prefix).Symbol
-                        is not IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator },
+                        is not IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator }
+                    && semantic.GetTypeInfo(prefix.Operand).Type?.SpecialType
+                        == SpecialType.System_Boolean,
                 _ => false,
             };
 
@@ -1275,8 +1329,19 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             current = parent;
         }
 
-        if (current.Parent is ExpressionStatementSyntax)
-            return true;
+        var statement = BoundAheadStatementOf(current, semantic);
+
+        return statement is not null
+            && !IsSwitchSectionStatementHoisted(statement, StatementDeclaredNames(statement));
+    }
+
+    private static StatementSyntax? BoundAheadStatementOf(
+        ExpressionSyntax current,
+        SemanticModel semantic
+    )
+    {
+        if (current.Parent is ExpressionStatementSyntax exprStmt)
+            return exprStmt;
 
         var conversion = semantic.GetConversion(current);
 
@@ -1285,12 +1350,17 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
             && foreachStatement.Expression == current
             && !foreachStatement.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword)
         )
-            return !conversion.Exists
+        {
+            return
+                !conversion.Exists
                 || conversion.IsIdentity
-                || (conversion.IsImplicit && conversion.IsReference);
+                || (conversion.IsImplicit && conversion.IsReference)
+                ? foreachStatement
+                : null;
+        }
 
         if (!conversion.IsIdentity)
-            return false;
+            return null;
 
         return current.Parent switch
         {
@@ -1304,17 +1374,122 @@ internal sealed class UnemittedTypeReferenceRule : ITranspiledReferenceRule
                         Parent: LocalDeclarationStatementSyntax local
                     }
                 }
-            } => !local.IsConst
-                && !local.UsingKeyword.IsKind(SyntaxKind.UsingKeyword)
-                && !local.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword),
-            ReturnStatementSyntax => true,
-            ThrowStatementSyntax => true,
-            IfStatementSyntax ifStatement => ifStatement.Condition == current,
-            WhileStatementSyntax whileStatement => whileStatement.Condition == current,
-            SwitchStatementSyntax switchStatement => switchStatement.Expression == current,
-            _ => false,
+            }
+                when !local.IsConst
+                    && !local.UsingKeyword.IsKind(SyntaxKind.UsingKeyword)
+                    && !local.AwaitKeyword.IsKind(SyntaxKind.AwaitKeyword) => local,
+            ReturnStatementSyntax ret => ret,
+            ThrowStatementSyntax th => th,
+            IfStatementSyntax ifStatement when ifStatement.Condition == current => ifStatement,
+            WhileStatementSyntax whileStatement when whileStatement.Condition == current =>
+                whileStatement,
+            SwitchStatementSyntax switchStatement when switchStatement.Expression == current =>
+                switchStatement,
+            _ => null,
         };
     }
+
+    private static bool IsSwitchHoistedDeconstruction(DeclarationExpressionSyntax declaration)
+    {
+        SyntaxNode? current = declaration;
+
+        while (current?.Parent is ArgumentSyntax or TupleExpressionSyntax)
+            current = current.Parent;
+
+        if (
+            current?.Parent is not AssignmentExpressionSyntax assignment
+            || assignment.Left != current
+            || assignment.Parent is not ExpressionStatementSyntax statement
+        )
+            return false;
+
+        return IsSwitchSectionStatementHoisted(statement, StatementDeclaredNames(statement));
+    }
+
+    private static bool IsSwitchSectionStatementHoisted(
+        StatementSyntax statement,
+        IReadOnlyCollection<string> declaredNames
+    )
+    {
+        if (declaredNames.Count == 0)
+            return false;
+
+        var current = (SyntaxNode)statement;
+
+        while (current.Parent is LabeledStatementSyntax labeled)
+            current = labeled;
+
+        if (
+            current.Parent is not SwitchSectionSyntax section
+            || section.Parent is not SwitchStatementSyntax switchStatement
+        )
+            return false;
+
+        foreach (var other in switchStatement.Sections)
+        {
+            if (other != section && ContainsAnyIdentifier(other, declaredNames))
+                return true;
+
+            foreach (var sectionStatement in other.Statements)
+            {
+                var unwrapped = UnwrapLabeledStatement(sectionStatement);
+
+                if (
+                    unwrapped is LocalFunctionStatementSyntax localFunction
+                    && ContainsAnyIdentifier(localFunction, declaredNames)
+                )
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<string> StatementDeclaredNames(StatementSyntax statement)
+    {
+        List<string> names = [];
+
+        foreach (
+            var node in statement.DescendantNodesAndSelf(n =>
+                n == statement
+                || n
+                    is not (
+                        AnonymousFunctionExpressionSyntax
+                        or LocalFunctionStatementSyntax
+                        or StatementSyntax
+                        or SwitchSectionSyntax
+                    )
+            )
+        )
+        {
+            switch (node)
+            {
+                case VariableDeclaratorSyntax declarator:
+                    names.Add(declarator.Identifier.ValueText);
+                    break;
+                case SingleVariableDesignationSyntax designation:
+                    names.Add(designation.Identifier.ValueText);
+                    break;
+            }
+        }
+
+        return names;
+    }
+
+    private static StatementSyntax UnwrapLabeledStatement(StatementSyntax statement)
+    {
+        var current = statement;
+
+        while (current is LabeledStatementSyntax labeled)
+            current = labeled.Statement;
+
+        return current;
+    }
+
+    private static bool ContainsAnyIdentifier(SyntaxNode root, IReadOnlyCollection<string> names) =>
+        root.DescendantNodes()
+            .OfType<IdentifierNameSyntax>()
+            .Any(identifier => names.Contains(identifier.Identifier.ValueText));
 
     private static bool CollectionInitializerUsesFactory(
         InitializerExpressionSyntax initializer,

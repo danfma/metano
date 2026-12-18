@@ -402,14 +402,18 @@ internal sealed class TranspiledReferenceWalker
                 if (defaultType is not null)
                     CheckType(defaultType, literal.GetLocation(), inferredType: true);
                 break;
-            case InvocationExpressionSyntax invocation
-                when invocation.Expression is not GenericNameSyntax
-                    && invocation.Expression
-                        is not MemberAccessExpressionSyntax { Name: GenericNameSyntax }
-                    && semantic.GetSymbolInfo(invocation).Symbol
-                        is IMethodSymbol { IsGenericMethod: true } inferredGeneric:
-                foreach (var argument in inferredGeneric.TypeArguments)
-                    CheckType(argument, invocation.GetLocation(), inferredType: true);
+            case DeclarationExpressionSyntax
+            {
+                Type.IsVar: true,
+                Designation: ParenthesizedVariableDesignationSyntax
+            } deconstruction when semantic.GetSymbolInfo(deconstruction.Type).Symbol is null:
+                CheckType(
+                    semantic.GetTypeInfo(deconstruction).Type,
+                    deconstruction.Type.GetLocation()
+                );
+                break;
+            case InvocationExpressionSyntax invocation:
+                InspectInvocation(invocation, semantic);
                 break;
             case MemberAccessExpressionSyntax access:
                 InspectMemberReceiver(access, semantic);
@@ -427,6 +431,35 @@ internal sealed class TranspiledReferenceWalker
                     && semantic.GetDeclaredSymbol(parameter) is IParameterSymbol parameterSymbol:
                 CheckType(parameterSymbol.Type, parameter.GetLocation(), inferredType: true);
                 break;
+        }
+    }
+
+    private void InspectInvocation(InvocationExpressionSyntax invocation, SemanticModel semantic)
+    {
+        if (semantic.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method)
+            return;
+
+        if (
+            method.IsGenericMethod
+            && invocation.Expression is not GenericNameSyntax
+            && invocation.Expression is not MemberAccessExpressionSyntax { Name: GenericNameSyntax }
+        )
+        {
+            foreach (var argument in method.TypeArguments)
+                CheckType(argument, invocation.GetLocation(), inferredType: true);
+        }
+
+        if (
+            invocation.ArgumentList.Arguments.Any(a =>
+                a.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword)
+            )
+        )
+        {
+            foreach (var parameter in method.Parameters)
+            {
+                if (parameter.RefKind == RefKind.Out)
+                    CheckType(parameter.Type, invocation.GetLocation(), inferredType: true);
+            }
         }
     }
 
