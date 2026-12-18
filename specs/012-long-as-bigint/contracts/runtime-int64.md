@@ -83,11 +83,11 @@ export function uint64FromBigInteger(value: bigint): bigint;      // "… for a 
 
 | Export | .NET source | Behavior |
 |---|---|---|
-| `absInt64(x)` | `Math.Abs(long)`, `long.Abs` | `x < 0n ? -x : x`; `INT64_MIN` → `OverflowException("Negating the minimum value of a twos complement number is invalid.")` |
-| `maxInt64(a, b)`, `minInt64(a, b)`, `maxUInt64`, `minUInt64` | `Math.Max` / `Min`, `long.Max` / `Min` | evaluate each argument once |
-| `signInt64(x): number` | `Math.Sign(long)`, `long.Sign` | `-1`, `0`, `1` |
+| `absInt64(x)` | `Math.Abs(long)`, `long.Abs`, `nint.Abs` | `x < 0n ? -x : x`; `INT64_MIN` → `OverflowException("Negating the minimum value of a twos complement number is invalid.")` |
+| `maxInt64(a, b)`, `minInt64(a, b)`, `maxUInt64`, `minUInt64` | `Math.Max` / `Min`, `long.Max` / `Min`, `nint.Max` / `Min` (and the unsigned ones) | evaluate each argument once |
+| `signInt64(x): number` | `Math.Sign(long)`, `long.Sign`, `nint.Sign`, `nuint.Sign` | `-1`, `0`, `1` |
 | `clampInt64(v, lo, hi)`, `clampUInt64` | `Math.Clamp`, `long.Clamp`, `nint.Clamp` (and the unsigned ones) | `lo > hi` → `ArgumentException("'<lo>' cannot be greater than <hi>.")` |
-| `divRemInt64(a, b): [quotient: bigint, remainder: bigint]`, `divRemUInt64` (mutable, as C#'s `(long, long)` maps to `[bigint, bigint]`) | `Math.DivRem`, `long.DivRem` | the division rules above |
+| `divRemInt64(a, b): [quotient: bigint, remainder: bigint]`, `divRemUInt64` (mutable, as C#'s `(long, long)` maps to `[bigint, bigint]`) | `Math.DivRem`, `long.DivRem`, `nint.DivRem` (and the unsigned ones) | the division rules above |
 | `bigMulInt64(a, b): readonly [high: bigint, low: bigint]`, `bigMulUInt64` | `Math.BigMul(long, long, out long)` / `(ulong, ulong, out ulong)` | high and low 64 bits of the 128-bit product; `low` reinterpreted as `long` for the signed form (R2: `BigMul(long.MaxValue, long.MaxValue)` → `[4611686018427387903n, 1n]`) |
 
 ## Comparison and hashing
