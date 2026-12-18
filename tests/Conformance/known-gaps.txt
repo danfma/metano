@@ -31,6 +31,7 @@ CollectionEqualityProbes.listEquals  #710  list.Equals(other) emits `list.equals
 CollectionEqualityProbes.asListCast  #710  a cast of a set, dictionary, queue or stack to IList<T> passes through (.NET: InvalidCastException); a check must tell the list targets from ICollection<T> at the call site
 CollectionEqualityProbes.immutableListEmptyAddRange  #712  an empty ImmutableList's AddRange(list) returns a new list (.NET returns the source when it is the same closed type)
 CollectionEqualityProbes.negativeZeroKeys  #710  a -0 double key of a Dictionary or HashSet is stored as +0 (the native Map normalizes it)
+ParamsRuntimeNullProbes.nullAcrossCallShapes  none  accepted FR-126 divergence (#756, option A): a params array null at run time counts as empty on TypeScript, whose rest parameter cannot hold null (.NET: the callee sees null)
 W6DelegateProbes.invokeGroupAcrossParamsShapesIsLoud  none  Group G round 1: a delegate Invoke method group between a params and a non-params delegate reports MS0001 and throws, instead of miscounting the arguments silently (.NET: 3 3)
 
 CastProbes.castOfT                    #619  Cast<T> emits an unlowered LINQ call

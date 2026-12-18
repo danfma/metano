@@ -3743,7 +3743,11 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     internal List<IrArgument> ExtractChainArguments(ConstructorInitializerSyntax thisCall)
     {
-        var args = ExtractInitializerArguments(thisCall.ArgumentList, callee: null);
+        var args = WithChainedParamsArray(
+            ExtractInitializerArguments(thisCall.ArgumentList, callee: null),
+            thisCall
+        );
+
         var boundArguments = BoundArgumentsOf(_semantic.GetOperation(thisCall)) ?? [];
 
         var callerTexts = boundArguments
@@ -4082,39 +4086,8 @@ public sealed partial class IrExpressionExtractor
             if (arg.ArgumentKind == ArgumentKind.DefaultValue)
                 continue;
 
-            IrExpression value;
-
-            if (
-                arg.ArgumentKind == ArgumentKind.ParamArray
-                && arg.Value is IArrayCreationOperation arrayOp
-            )
-            {
-                var elements = arrayOp.Initializer?.ElementValues ?? default;
-
-                if (elements.IsDefaultOrEmpty)
-                    continue;
-
-                value = new IrArrayLiteral(
-                    elements
-                        .Select(e =>
-                            e.Syntax is ExpressionSyntax es
-                                ? Extract(es)
-                                : new IrUnsupportedExpression(e.Kind.ToString())
-                        )
-                        .ToList()
-                );
-            }
-            else if (arg.Value.Syntax is ExpressionSyntax valueSyntax)
-            {
-                if (arg.Parameter.IsParams && IsConstantNull(valueSyntax))
-                    continue;
-
-                value = Extract(valueSyntax);
-            }
-            else
-            {
+            if (ObjectArgsArgumentValueOf(arg) is not { } value)
                 continue;
-            }
 
             if (
                 arg.Parameter.HasExplicitDefaultValue
@@ -4127,6 +4100,37 @@ public sealed partial class IrExpressionExtractor
         }
 
         return properties;
+    }
+
+    /// <summary>
+    /// The <c>[ObjectArgs]</c> property value of one bound argument, or <c>null</c>
+    /// to omit the property: a <c>params</c> expansion folds into one array literal
+    /// (none for an empty expansion), and an argument the source writes follows
+    /// <see cref="ObjectArgsValueOf"/>.
+    /// </summary>
+    private IrExpression? ObjectArgsArgumentValueOf(IArgumentOperation argument) =>
+        argument switch
+        {
+            { ArgumentKind: ArgumentKind.ParamArray, Value: IArrayCreationOperation array } =>
+                ObjectArgsExpansionOf(array),
+            { Value.Syntax: ExpressionSyntax syntax } => ObjectArgsValueOf(argument, syntax),
+            _ => null,
+        };
+
+    private IrArrayLiteral? ObjectArgsExpansionOf(IArrayCreationOperation array)
+    {
+        var elements = array.Initializer?.ElementValues ?? default;
+
+        if (elements.IsDefaultOrEmpty)
+            return null;
+
+        return new IrArrayLiteral([
+            .. elements.Select(element =>
+                element.Syntax is ExpressionSyntax syntax
+                    ? Extract(syntax)
+                    : new IrUnsupportedExpression(element.Kind.ToString())
+            ),
+        ]);
     }
 
     private List<IrArgument> WrapInObjectArgsFromArgs(
@@ -4762,19 +4766,6 @@ public sealed partial class IrExpressionExtractor
         )
             return null;
 
-        var extensionArgs = inv.ArgumentList.Arguments.Select(ExtractArgument).ToList();
-        // The reduced `extensionCallee` is the receiver-less view of the
-        // method (parameter count matches the syntax arg count); use it
-        // for argument-shape decisions so params spreading and named
-        // argument normalization key off the right parameter list.
-        ApplyParamsSpread(extensionArgs, extensionCallee, inv.ArgumentList.Arguments);
-
-        extensionArgs = WithCallerArgumentExpressions(
-            _semantic.GetOperation(inv),
-            InParameterOrder(extensionArgs, extensionCallee),
-            extensionCallee
-        );
-
         IReadOnlyList<IrTypeRef>? extensionTypeArgs = null;
         if (extensionCallee is { TypeArguments.Length: > 0 })
             extensionTypeArgs = extensionCallee
@@ -4806,6 +4797,8 @@ public sealed partial class IrExpressionExtractor
                 Overload = bound.Overload,
             };
         }
+
+        var extensionArgs = ExtensionSourceArgumentsOf(inv, extensionCallee);
 
         if (extLowering.IsStatic)
         {
@@ -4846,6 +4839,30 @@ public sealed partial class IrExpressionExtractor
         {
             EvaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), helperArgs),
         };
+    }
+
+    /// <summary>
+    /// The source arguments of an extension call the helper rewrite lowers, in the
+    /// parameter order of the reduced <paramref name="extensionCallee"/>: the
+    /// receiver-less view of the method, whose parameter count matches the written
+    /// arguments, so params spreading and named-argument normalization key off the
+    /// right parameter list. A dispatched group's call binds Roslyn's arguments
+    /// instead and never extracts these, so its diagnostics are reported once.
+    /// </summary>
+    private IReadOnlyList<IrArgument> ExtensionSourceArgumentsOf(
+        InvocationExpressionSyntax inv,
+        IMethodSymbol extensionCallee
+    )
+    {
+        var extensionArgs = inv.ArgumentList.Arguments.Select(ExtractArgument).ToList();
+
+        ApplyParamsSpread(extensionArgs, extensionCallee, inv.ArgumentList.Arguments);
+
+        return WithCallerArgumentExpressions(
+            _semantic.GetOperation(inv),
+            InParameterOrder(extensionArgs, extensionCallee),
+            extensionCallee
+        );
     }
 
     /// <summary>
@@ -5341,11 +5358,13 @@ public sealed partial class IrExpressionExtractor
     /// <c>: this(...)</c>, a primary-constructor base call); <c>ref</c>/<c>out</c>
     /// arguments are not lowered here. When
     /// <paramref name="callee"/> is given, a <c>params</c> slot follows the <c>params</c> rule of an
-    /// ordinary call (<see cref="ApplyParamsSpread"/>): a forwarded array is spread,
-    /// expanded elements are left as they are, and a constant <c>null</c> array is
-    /// normalized to the null literal, reported as MS0001 on rest-parameter targets.
-    /// A <c>null</c> <paramref name="callee"/> keeps the arguments plain, for a
-    /// chain that binds them to the chained parameters instead of calling it.
+    /// ordinary call (<see cref="ApplyParamsSpread"/>): a forwarded array is spread
+    /// through <see cref="NormalizeNullParamsArray"/> (<c>...arr ?? []</c> when it may be
+    /// <c>null</c>, a constant <c>null</c> dropped and reported as MS0001 for a rest
+    /// parameter), and expanded elements are left as they are. A <c>null</c>
+    /// <paramref name="callee"/> keeps the arguments plain, for a <c>: this(...)</c>
+    /// chain that binds them to the chained parameters instead of calling it
+    /// (<see cref="WithChainedParamsArray"/> normalizes its array).
     /// </summary>
     public List<IrArgument> ExtractInitializerArguments(
         ArgumentListSyntax argumentList,
@@ -5397,10 +5416,7 @@ public sealed partial class IrExpressionExtractor
         SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
     )
     {
-        if (symbol is null || symbol.Parameters.Length == 0)
-            return;
-        var lastParam = symbol.Parameters[^1];
-        if (!lastParam.IsParams)
+        if (symbol is not { Parameters: [.., { IsParams: true }] })
             return;
 
         if (
@@ -5475,59 +5491,6 @@ public sealed partial class IrExpressionExtractor
             new IrArgument(new IrArrayLiteral([.. args.Skip(index).Select(a => a.Value)])),
         ];
     }
-
-    private bool IsConstantNull(ExpressionSyntax syntax) =>
-        _semantic.GetConstantValue(syntax) is { HasValue: true, Value: null };
-
-    /// <summary>
-    /// A <c>params</c> array passed as a constant <c>null</c> (<c>f(null)</c>,
-    /// <c>f((T[]?)null)</c>, <c>f(default)</c>) becomes the plain null literal, so a
-    /// backend that spreads the array tells it apart from an array value without
-    /// unwrapping casts. A backend with rest parameters cannot pass <c>null</c> to
-    /// one (TypeScript drops the argument, so the callee receives an empty array), so
-    /// a call to a transpiled method is reported as an MS0001 warning at the
-    /// argument for such a target. Dart lowers <c>params</c> to a list parameter that
-    /// holds <c>null</c>, and a BCL callee keeps the argument through its mapping
-    /// (most BCL methods reject a <c>null</c> array anyway), so neither is reported.
-    /// </summary>
-    private IrArgument NormalizeNullParamsArray(
-        IrArgument argument,
-        ExpressionSyntax syntax,
-        IMethodSymbol callee
-    )
-    {
-        if (_semantic.GetConstantValue(syntax) is not { HasValue: true, Value: null })
-            return argument;
-
-        if (HasRestParameters && IsTranspiledCallee(callee))
-            ReportNullParamsArray(syntax);
-
-        return argument with
-        {
-            Value = new IrLiteral(null, IrLiteralKind.Null),
-        };
-    }
-
-    private bool HasRestParameters =>
-        _target is null or Metano.Annotations.TargetLanguage.TypeScript;
-
-    private bool IsTranspiledCallee(IMethodSymbol callee) =>
-        callee.ContainingAssembly is { } assembly
-        && (
-            SymbolEqualityComparer.Default.Equals(assembly, _semantic.Compilation.Assembly)
-            || HasAssemblyTranspileAttribute(assembly)
-        );
-
-    private static void ReportNullParamsArray(ExpressionSyntax argument) =>
-        ExtractionDiagnostics.Report(
-            new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Warning,
-                DiagnosticCodes.UnsupportedFeature,
-                $"'{argument}' passes a null array to a params parameter: a rest parameter "
-                    + "cannot hold null, so the callee receives an empty array.",
-                argument.GetLocation()
-            )
-        );
 
     /// <summary>
     /// Lowers an explicit or implicit <c>new</c>. A construction a target may

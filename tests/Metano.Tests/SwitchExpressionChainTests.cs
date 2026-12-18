@@ -148,7 +148,7 @@ public class SwitchExpressionChainTests
                     let $c: Circle;
                     let $k: number;
 
-                    return "x" + (($s = shape, $s instanceof Circle && ($c = $s, true) ? ($s1 = n, $s1 === 1 ? "one" : ($k = $s1, $k > $c.radius) ? "big" : throwError(new InvalidOperationException("n"))) : "other") ?? "");
+                    return "x" + ($s = shape, $s instanceof Circle && ($c = $s, true) ? ($s1 = n, $s1 === 1 ? "one" : ($k = $s1, $k > $c.radius) ? "big" : throwError(new InvalidOperationException("n"))) : "other");
                   }
                 """
             );

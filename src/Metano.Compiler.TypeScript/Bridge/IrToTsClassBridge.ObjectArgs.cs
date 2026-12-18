@@ -72,9 +72,11 @@ internal static partial class IrToTsClassBridge
             return null;
 
         var parameters = ctor.Parameters.Select(p => p.Parameter).ToList();
+
         var (argsParam, destructureHeader) = IrToTsObjectArgsBridge.BuildArgsParam(
             parameters,
-            context.Bcl
+            context.Bcl,
+            spreadsParams: true
         );
 
         var ctorArgs = parameters.Select(ConstructorArgument).ToList();
