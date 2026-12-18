@@ -65,30 +65,41 @@ public sealed record IrParameter(
     public bool CanBeOmitted => HasDefaultValue || IsOptional;
 
     /// <summary>
-    /// The element type of a <c>params T[]</c> (or span) parameter, nullable or
-    /// not, whose arguments a call passes one by one; <c>null</c> for any other
-    /// parameter, including a C# 13 <c>params</c> collection
-    /// (<c>params List&lt;T&gt; xs</c>), which a call site constructs (spec 011
-    /// contracts/runtime-collections.md § params collections).
+    /// The element type of a <c>params T[]</c> parameter, nullable or not, whose
+    /// arguments a call passes one by one; <c>null</c> for any other parameter,
+    /// including a C# 13 <c>params</c> collection (<c>params List&lt;T&gt; xs</c>,
+    /// <c>params ReadOnlySpan&lt;T&gt; xs</c>), which a call site constructs (spec 011
+    /// contracts/runtime-collections.md § params collections, FR-059).
     /// </summary>
     public IrTypeRef? ParamsElementType =>
         IsParams
-            ? ((Type as IrNullableTypeRef)?.Inner ?? Type) switch
+            ? DeclaredType switch
             {
-                IrArrayTypeRef array => array.ElementType,
+                IrArrayTypeRef { IsSpan: false } array => array.ElementType,
                 _ => null,
             }
             : null;
 
     /// <summary>
     /// Whether a call passes this parameter's values one by one, so a target
-    /// with rest parameters declares it as one: a <c>params</c> array or span,
-    /// not a C# 13 <c>params</c> collection, which the call site constructs.
+    /// with rest parameters declares it as one: a <c>params</c> array, not a
+    /// C# 13 <c>params</c> collection or span, which the call site constructs.
     /// </summary>
-    public bool IsRestParams =>
-        IsParams
-        && ((Type as IrNullableTypeRef)?.Inner ?? Type)
-            is not (IrCollectionTypeRef or IrIterableTypeRef);
+    public bool IsRestParams => IsParams && !IsBuiltByCallSite(DeclaredType);
+
+    private IrTypeRef DeclaredType => (Type as IrNullableTypeRef)?.Inner ?? Type;
+
+    /// <summary>
+    /// Whether a <c>params</c> parameter of <paramref name="type"/> receives one
+    /// value that the call site builds: a collection, an iterable, a span, or the
+    /// string a <c>params ReadOnlySpan&lt;char&gt;</c> is.
+    /// </summary>
+    private static bool IsBuiltByCallSite(IrTypeRef type) =>
+        type
+            is IrCollectionTypeRef
+                or IrIterableTypeRef
+                or IrArrayTypeRef { IsSpan: true }
+                or IrPrimitiveTypeRef { Primitive: IrPrimitive.String };
 }
 
 /// <summary>

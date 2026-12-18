@@ -546,6 +546,9 @@ public sealed partial class IrStatementExtractor(
 
     private IrStatement ExtractForEach(ForEachStatementSyntax fe)
     {
+        if (IsWritableRefIteration(fe))
+            return ReportWritableRefIteration(fe);
+
         var variable = LocalIrName(_semantic.GetDeclaredSymbol(fe), fe.Identifier.ValueText);
         var typeSymbol = _semantic.GetTypeInfo(fe.Type).Type;
         var variableType =
@@ -581,6 +584,32 @@ public sealed partial class IrStatementExtractor(
             CollectionType = collectionType,
             IsAwait = isAwait,
         };
+    }
+
+    /// <summary>
+    /// <c>foreach (ref var x in span)</c>: the variable is a reference to each
+    /// element, so a write to it writes the element (spec 011 FR-059). A
+    /// <c>for..of</c> variable holds a copy, which would drop the write, so the
+    /// loop reports <c>MS0001</c> and throws at run time; a <c>ref readonly</c>
+    /// variable cannot be written and iterates as a value.
+    /// </summary>
+    private static bool IsWritableRefIteration(ForEachStatementSyntax fe) =>
+        fe.Type is RefTypeSyntax { ReadOnlyKeyword.RawKind: (int)SyntaxKind.None };
+
+    private static IrExpressionStatement ReportWritableRefIteration(ForEachStatementSyntax fe)
+    {
+        ExtractionDiagnostics.Report(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                $"'foreach (ref {((RefTypeSyntax)fe.Type).Type} {fe.Identifier.ValueText} in …)' "
+                    + "is not supported: a write to the variable must write the element, "
+                    + "which a loop over the values does not. Index the elements instead.",
+                fe.Type.GetLocation()
+            )
+        );
+
+        return new IrExpressionStatement(new IrUnsupportedExpression("RefForEach"));
     }
 
     /// <summary>

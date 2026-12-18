@@ -30,6 +30,7 @@ public static class IrTypeRefEquivalence
             (IrCollectionTypeRef l, IrCollectionTypeRef r) => l.Kind == r.Kind
                 && AreEquivalent(l.TypeArguments, r.TypeArguments),
             (IrArrayTypeRef l, IrArrayTypeRef r) => l.IsReadOnly == r.IsReadOnly
+                && l.IsSpan == r.IsSpan
                 && AreEquivalent(l.ElementType, r.ElementType),
             (IrSetTypeRef l, IrSetTypeRef r) => AreEquivalent(l.ElementType, r.ElementType),
             (IrIterableTypeRef l, IrIterableTypeRef r) => l.IsAsync == r.IsAsync

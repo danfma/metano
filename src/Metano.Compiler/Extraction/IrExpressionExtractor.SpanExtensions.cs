@@ -30,6 +30,13 @@ namespace Metano.Compiler.Extraction;
 ///     without the comparer argument (as a LINQ stage does, #648).
 ///   </item>
 ///   <item>
+///     On a string, a call no mapping lowers lowers as the <c>string</c>
+///     member it mirrors (<see cref="MirroredStringCallOf"/>, #730), and a call
+///     that passes chars that are not a string where a
+///     <c>ReadOnlySpan&lt;char&gt;</c> is expected reports: the string method
+///     would receive an array.
+///   </item>
+///   <item>
 ///     A lowered value search over a tuple element reports that the tuples
 ///     compare by reference, as a <c>List&lt;(int, int)&gt;</c> lookup does;
 ///     a call the span rule reports is reported once.
@@ -96,7 +103,7 @@ public sealed partial class IrExpressionExtractor
         var argumentCount = comparerLessArguments?.Count ?? emittedCount;
 
         if (!LowersSpanCall(call, symbol, argumentCount))
-            return ReportUnloweredSpanCall(call, symbol);
+            return MirroredStringCallOf(call, symbol) ?? ReportUnloweredSpanCall(call, symbol);
 
         if (ComparesTupleElementInSpan(symbol))
             ReportTupleComparison(call, symbol);
@@ -110,7 +117,10 @@ public sealed partial class IrExpressionExtractor
         InvocationExpressionSyntax call,
         IMethodSymbol method,
         int argumentCount
-    ) => LowersOnItsReceiver(call, method) && LowersByTargetMapping(method, argumentCount);
+    ) =>
+        LowersOnItsReceiver(call, method)
+        && !SearchesCharsInString(call)
+        && LowersByTargetMapping(method, argumentCount);
 
     /// <summary>
     /// Whether <paramref name="call"/> is not a string search, or is one on a

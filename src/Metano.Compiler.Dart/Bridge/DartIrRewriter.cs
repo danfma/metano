@@ -325,6 +325,9 @@ public sealed class DartIrRewriter
                 ? DartEvaluationOrder.BindCall(mappedCall)
                 : mapped;
 
+        if (DartSpanMembers.IsSpanMember(call.Origin))
+            return DartSpanMembers.Unlowered(call.Origin!);
+
         return DartEvaluationOrder.BindCall(rewrittenCall);
     }
 

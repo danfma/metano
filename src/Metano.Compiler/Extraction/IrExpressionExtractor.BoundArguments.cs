@@ -365,8 +365,9 @@ public sealed partial class IrExpressionExtractor
             ArgumentKind.Explicit => argument.Syntax is ArgumentSyntax
                 || IsReducedExtensionReceiver(argument),
             ArgumentKind.ParamArray => argument.Value is IArrayCreationOperation,
-            ArgumentKind.ParamCollection => !_context.KeepsNativeCollections
-                && ParamsCollectionElementsOf(argument) is not null,
+            ArgumentKind.ParamCollection => BuildsParamsAtCallSite(
+                (IMethodSymbol)argument.Parameter.ContainingSymbol
+            ) && ParamsCollectionElementsOf(argument) is not null,
             ArgumentKind.DefaultValue => true,
             _ => false,
         };
@@ -532,7 +533,7 @@ public sealed partial class IrExpressionExtractor
             ),
         };
 
-        return IsNormalFormParams(argument)
+        return IsNormalFormParams(argument) && !IsBuiltByCallSite(argument)
             ? AsSpreadParamsArray(
                 extracted,
                 argumentExpression,
@@ -653,6 +654,15 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private static bool IsNormalFormParams(IArgumentOperation argument) =>
         argument is { ArgumentKind: ArgumentKind.Explicit, Parameter.IsParams: true };
+
+    /// <summary>
+    /// Whether the <c>params</c> slot <paramref name="argument"/> fills is one value
+    /// the callee declares (<see cref="BuildsParamsAtCallSite"/>), passed as it is in
+    /// the normal form instead of spread into a rest parameter.
+    /// </summary>
+    private bool IsBuiltByCallSite(IArgumentOperation argument) =>
+        argument.Parameter?.ContainingSymbol is IMethodSymbol callee
+        && BuildsParamsAtCallSite(callee);
 
     /// <summary>
     /// A normal-form <c>params</c> argument, marked to spread into the rest

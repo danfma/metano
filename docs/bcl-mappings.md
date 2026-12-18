@@ -336,6 +336,7 @@ narrow integer is `narrowFromDecimal(d, 32, true)`; a record hashes a tuple-type
 | `array.IndexOf(item)` / `array.LastIndexOf(item)` (`MemoryExtensions`) | `array.indexOf(item)` / `array.lastIndexOf(item)` |
 | `array.IndexOf(item, null)` (a `null` constant comparer, also `Contains` / `LastIndexOf`) | `array.indexOf(item)` |
 | `span.StartsWith(s)` / `EndsWith(s)` / `IndexOf(s)` / `LastIndexOf(s)` / `Trim()` / `TrimStart()` / `TrimEnd()` on a `ReadOnlySpan<char>` | the string method of the same name |
+| `span.SequenceEqual(other)` / `span.Equals(other, comparison)` / `span.StartsWith(s, comparison)` / `span.Trim(c)` / … on a `ReadOnlySpan<char>` | the `string` member it mirrors (`===`, `stringInstanceEquals`, `stringStartsWith`, `stringTrim`, …) |
 | `span.Reverse()` on a `Span<T>` | `span.reverse()` (in place) |
 | `array.Sort(comparison)` / `span.Sort(comparison)` | `array.sort(comparison)` (in place) |
 | any other `MemoryExtensions` call | `MS0001`, throws at run time |
@@ -359,9 +360,14 @@ the string a `ReadOnlySpan<char>` was converted from.
   (`char[]` included) or a `Span<char>` they report: `array.IndexOf(otherArray)`
   and `chars.IndexOf("bc")` search for a sequence, which `Array.indexOf` does
   not.
+- On a string (a `string` or a `ReadOnlySpan<char>`), a call no mapping lowers
+  lowers as the instance `string` member it mirrors, when the target lowers that
+  member (#730): `SequenceEqual(other)` as the ordinal `===`, and any method whose
+  parameters are a `string` method's with each `ReadOnlySpan<char>` a `string`
+  (`Equals(other, comparison)`, `StartsWith(value, comparison)`, `Trim(c)`, …).
 - Every other `MemoryExtensions` call reports `MS0001` and emits an expression
   that throws: a comparer that is not the `null` constant, a `StringComparison`
-  overload, `SequenceEqual`, the parameterless `Sort()` (its previous
+  overload on an array, `SequenceEqual` on an array, the parameterless `Sort()` (its previous
   `array.sort()` compared the elements as strings: right on the inputs tried
   for `char[]`, `bool[]`, `DateOnly`, `DateTime`, `TimeOnly` and small numeric
   enums, wrong for numbers from 10 up, `long`, `decimal`, `string`, string
@@ -369,7 +375,7 @@ the string a `ReadOnlySpan<char>` was converted from.
   sort helper lands, #663; pass a comparison instead, such as
   `(x, y) => x - y` for numbers or `(x, y) => x < y ? -1 : x > y ? 1 : 0` for
   `char`), `Sort(comparer)`, `BinarySearch`, `IndexOfAny`,
-  `ContainsAny`, `Count(value)`, `AsSpan`, `Trim(c)`, the static form
+  `ContainsAny`, `Count(value)`, `AsSpan` over part of an array, the static form
   `MemoryExtensions.Contains(array, x)`, and a string receiver such as
   `text.Count('a')`.
 - A lookup over a tuple element (`pairs.Contains((3, 4))`) lowers and reports
@@ -382,16 +388,48 @@ records, record structs, `decimal` and `DateTime` values (C# compares them by
 value), and `indexOf` / `lastIndexOf` do not find `NaN` (C# finds it;
 `includes` does). `sort(comparison)` is stable where .NET's sort is not.
 
-Known limitations, emitted with no diagnostic (as before #657):
+A `ReadOnlySpan<char>` over a `char[]` or a `Span<char>`, and a string searched
+for a `char[]` (`text.AsSpan().StartsWith(chars)`), report `MS0001` since #730
+(see "Span types" below).
 
-- A `ReadOnlySpan<char>` over a `char[]` lowers to an array. Its
-  `StartsWith`, `EndsWith` and `Trim` family throw (`Array` has none of
-  them), and `IndexOf("ab")` / `LastIndexOf("ab")` call `Array.indexOf`,
-  which looks for the string as an element and returns `-1`.
-- A string searched for a `char[]` (`text.IndexOf(chars)`,
-  `text.StartsWith(chars)`) passes the array to the string method, which
-  compares with its string form (`"c,a"`) and answers wrongly.
-- A `Memory<T>.Span` receiver throws: `Memory<T>` is not mapped.
+Known limitation, emitted with no diagnostic (as before #657): a
+`Memory<T>.Span` receiver throws, since `Memory<T>` is not mapped.
+
+### Span types (#730)
+
+`Span<T>` and `ReadOnlySpan<T>` map in every type position to the value they
+view (spec 011 FR-059), never a copy:
+
+| C# | TypeScript | Dart |
+|----|----|----|
+| `Span<T>` (`Span<char>` included) | `Span<T>` (runtime interface, a type-only import) | `List<T>` |
+| `ReadOnlySpan<T>` | `readonly T[]` | `List<T>` |
+| `ReadOnlySpan<char>` | `string` | `String` |
+| `params ReadOnlySpan<T> xs` / `params Span<T> xs` | one parameter `xs: readonly T[]` / `xs: Span<T>`; the call site builds the array (`Sum(1, 2)` → `sum([1, 2])`), the normal form passes it unchanged | the same, with `List<T>` |
+| `params ReadOnlySpan<char> cs` | `cs: string`; the call site builds the string (`Text('a', 'b')` → `text("ab")`) | the same |
+
+| C# | TypeScript |
+|----|----|
+| `T[]` → span, `string` → `ReadOnlySpan<char>`, `Span<T>` → `ReadOnlySpan<T>` | nothing (the value itself) |
+| `array.AsSpan()`, `text.AsSpan()`, `new Span<T>(array)` | `array`, `text`, `array` |
+| `stackalloc int[n]` / `stackalloc[] { 1, 2 }` taken by a span | `new Array<number>(arrayLength(n)).fill(0)` / `[1, 2]` |
+| `span.Length` / `span[i]` / `span.IsEmpty` / `span.ToArray()` / `span.Fill(v)` | `span.length` / `span[i]` / `span.length === 0` / `span.slice()` (the copy C# makes) / `span.fill(v)` |
+| `Span<T>.Empty` / `ReadOnlySpan<char>.Empty` | `[]` / `""` |
+| `chars.Slice(1, 2)` / `chars[1..]` / `text.AsSpan(1, 2)` on a `ReadOnlySpan<char>` or a string | `stringSubstring(chars, 1, 2)` / `chars.slice(1)` / `stringSubstring(text, 1, 2)` (a string never changes, so the copy sees what the span sees) |
+| `chars.ToString()` / `chars.ToArray()` / `new string(chars)` on a `ReadOnlySpan<char>` | `chars` / `stringToCharArray(chars)` / `chars` |
+| `buffer.ToString()` on a `Span<char>` | `buffer.join("")` |
+
+Reported with `MS0001`, throwing at run time: a slice or range of a span over an
+array (`span.Slice(1)`, `span[1..]`, `array.AsSpan(1)`, `new Span<T>(array, 1, 2)`),
+which would be a copy that neither sees nor makes the writes to the array;
+`CopyTo`, `TryCopyTo`, `Clear` and `ToString()` of a non-char span; a
+`ReadOnlySpan<char>` over chars that are not a string (`ReadOnlySpan<char> s =
+chars;`, a `Span<char>`, a `stackalloc char[n]`, a cast, `new
+ReadOnlySpan<char>(chars)`); `==` / `!=` between two `ReadOnlySpan<char>` (they
+compare where the spans point); and `foreach (ref var x in span)`. A BCL method
+with a `params` span (`string.Join(",", a, b)`) keeps its arguments one by one for
+its mapping. Divergence: a `null` array or string viewed as a span is an empty span
+in .NET and `null` in TypeScript.
 
 ### Immutable collections
 

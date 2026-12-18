@@ -209,8 +209,10 @@ public sealed partial class IrExpressionExtractor
             // Governs `ToString(format)` of a BCL type: reports a format the
             // target does not format as .NET does (#323).
             new Invocation.UnsupportedFormatCallRewriter(RewriteUnsupportedFormatCall),
-            // These two must stay last: they report the LINQ (#648) and
-            // MemoryExtensions (#657) calls none of the entries above lowered.
+            // These three must stay last: they lower or report the span member
+            // (#730), LINQ (#648) and MemoryExtensions (#657) calls none of the
+            // entries above lowered.
+            new Invocation.SpanMemberCallRewriter(RewriteSpanMemberCall),
             new Invocation.UnsupportedLinqCallRewriter(RewriteUnsupportedLinqCall),
             new Invocation.UnsupportedSpanCallRewriter(RewriteUnloweredSpanCall),
         };
@@ -333,6 +335,8 @@ public sealed partial class IrExpressionExtractor
         // checked / unchecked takes Roslyn's wrapped value; see
         // IrExpressionExtractor.NumericConversions.cs and .CheckedContext.cs.
         var value = UnsupportedUserTruthTest(expression)
+            ?? CharSpanConversionOf(expression)
+            ?? SpanValueOf(expression)
             ?? UnsupportedInteropUse(expression)
             ?? UnsupportedDynamicUserConversion(expression)
             ?? ImportFacadeMethodGroupOf(expression)
@@ -439,6 +443,9 @@ public sealed partial class IrExpressionExtractor
                 creation,
             ImplicitArrayCreationExpressionSyntax iarr when CanExtractArrayLiteral(iarr) =>
                 ArrayLiteralOf(iarr, iarr.Initializer),
+            StackAllocArrayCreationExpressionSyntax
+            or ImplicitStackAllocArrayCreationExpressionSyntax
+                when StackAllocatedSpanOf(expression) is { } buffer => buffer,
             // `int[] a = { 1, 2 };`: the declaration's shorthand for `new int[] { 1, 2 }`.
             InitializerExpressionSyntax
             {
@@ -5392,11 +5399,12 @@ public sealed partial class IrExpressionExtractor
         if (!lastParam.IsParams)
             return;
 
-        if (
-            !_context.KeepsNativeCollections
-            && TryConstructParamsCollection(args, symbol, syntaxArgs)
-        )
+        if (BuildsParamsAtCallSite(symbol))
+        {
+            ConstructParamsCollection(args, symbol, syntaxArgs);
+
             return;
+        }
 
         if (NormalFormParamsArgumentIndex(syntaxArgs) is not { } index)
             return;

@@ -190,6 +190,9 @@ public static class IrTypeRefMapper
                     IsReadOnly = true,
                 };
 
+            if (SpanTypes.IsSpan(named))
+                return MapSpan(named, originResolver, target);
+
             // Dictionary-like → Map
             if (named.IsDictionaryLike() && named.TypeArguments.Length >= 2)
                 return new IrMapTypeRef(
@@ -401,6 +404,27 @@ public static class IrTypeRefMapper
     private static bool IsReadOnlyJsArray(INamedTypeSymbol type) =>
         type is { Name: "ReadOnlyJsArray", Arity: 1 }
         && type.ContainingNamespace?.ToDisplayString() == "Metano.Interop";
+
+    /// <summary>
+    /// A span as the value it views (spec 011 FR-059): a <c>ReadOnlySpan&lt;char&gt;</c>
+    /// is a string, any other span the array it is taken over, read-only for a
+    /// <c>ReadOnlySpan&lt;T&gt;</c>.
+    /// </summary>
+    private static IrTypeRef MapSpan(
+        INamedTypeSymbol span,
+        IrTypeOriginResolver? originResolver,
+        Metano.Annotations.TargetLanguage? target
+    )
+    {
+        if (SpanTypes.IsCharReadOnly(span))
+            return new IrPrimitiveTypeRef(IrPrimitive.String);
+
+        return new IrArrayTypeRef(Map(span.TypeArguments[0], originResolver, target))
+        {
+            IsReadOnly = SpanTypes.IsReadOnly(span),
+            IsSpan = true,
+        };
+    }
 
     private static IrCollectionTypeRef MapCollection(
         INamedTypeSymbol type,

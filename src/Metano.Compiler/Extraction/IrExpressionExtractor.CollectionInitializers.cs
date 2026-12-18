@@ -193,27 +193,55 @@ public sealed partial class IrExpressionExtractor
         };
 
     /// <summary>
-    /// A call to a C# 13 <c>params</c> collection parameter (<c>params
-    /// List&lt;T&gt; xs</c>, not an array or span), for a target whose collections
-    /// are runtime classes: in the expanded form (<c>F(a, b)</c>) the call site
-    /// builds the collection C# builds, an <see cref="IrArrayLiteral"/> with
-    /// its <see cref="IrArrayLiteral.TargetCollection"/> (a <c>List</c>, a
-    /// read-only adopted array, a plain array for <c>IEnumerable&lt;T&gt;</c>)
-    /// or a <c>HashSet</c> construction; the normal form (<c>F(xs)</c>) passes
-    /// the collection unchanged. Returns whether the parameter is such a
-    /// collection (the caller then applies no array spread).
+    /// Whether a call to <paramref name="symbol"/> builds the value of its
+    /// <c>params</c> parameter: a C# 13 <c>params</c> collection (<c>params
+    /// List&lt;T&gt; xs</c>, not an array) for a target whose collections are
+    /// runtime classes, or a <c>params</c> span of a method the toolchain declares
+    /// (spec 011 FR-059).
     /// </summary>
-    private bool TryConstructParamsCollection(
+    private bool BuildsParamsAtCallSite(IMethodSymbol symbol)
+    {
+        var parameter = symbol.Parameters[^1];
+
+        if (SpanTypes.IsSpan(parameter.Type))
+            return IsToolchainDeclaredCallee(symbol);
+
+        return !_context.KeepsNativeCollections
+            && MapNonNullType(parameter.Type) is IrCollectionTypeRef or IrIterableTypeRef;
+    }
+
+    /// <summary>
+    /// Whether the toolchain emits <paramref name="method"/>'s declaration, so its
+    /// <c>params</c> span is declared as one value (<see cref="IrParameter.IsRestParams"/>).
+    /// A BCL method keeps its elements one by one: its declarative mappings address
+    /// them by position. So does a hand-written binding (<c>[Emit]</c>,
+    /// <c>[Import]</c>, <c>[External]</c>), whose JavaScript side declares its own
+    /// signature.
+    /// </summary>
+    private bool IsToolchainDeclaredCallee(IMethodSymbol method) =>
+        method.ContainingType is { } type
+        && SymbolHelper.IsToolchainDeclared(type, _semantic.Compilation.Assembly)
+        && !method.HasEmit()
+        && !method.HasImport()
+        && !method.HasExternal();
+
+    /// <summary>
+    /// A call whose <c>params</c> value the call site builds
+    /// (<see cref="BuildsParamsAtCallSite"/>): in the expanded form (<c>F(a, b)</c>)
+    /// the call site builds the value C# builds, an <see cref="IrArrayLiteral"/>
+    /// with its <see cref="IrArrayLiteral.TargetCollection"/> (a <c>List</c>, a
+    /// read-only adopted array, a plain array for <c>IEnumerable&lt;T&gt;</c> or a
+    /// span), a <c>HashSet</c> construction or the string of a <c>params
+    /// ReadOnlySpan&lt;char&gt;</c>; the normal form (<c>F(xs)</c>) passes the value
+    /// unchanged, with no array spread.
+    /// </summary>
+    private void ConstructParamsCollection(
         List<IrArgument> args,
         IMethodSymbol symbol,
         SeparatedSyntaxList<ArgumentSyntax> syntaxArgs
     )
     {
         var parameter = symbol.Parameters[^1];
-
-        if (MapNonNullType(parameter.Type) is not (IrCollectionTypeRef or IrIterableTypeRef))
-            return false;
-
         var first = symbol.Parameters.Length - 1;
 
         var isNormalForm =
@@ -224,19 +252,17 @@ public sealed partial class IrExpressionExtractor
             );
 
         if (isNormalForm)
-            return true;
+            return;
 
         // A call with named arguments binds through its bound arguments
         // (BoundArgumentsOf), which build the collection.
         if (syntaxArgs.Any(argument => argument.NameColon is not null))
-            return true;
+            return;
 
         var elements = args.Skip(first).Select(argument => argument.Value).ToList();
 
         args.RemoveRange(first, args.Count - first);
         args.Add(new IrArgument(ParamsCollectionOf(parameter, elements)));
-
-        return true;
     }
 
     /// <summary>
@@ -249,6 +275,9 @@ public sealed partial class IrExpressionExtractor
         IReadOnlyList<IrExpression> elements
     )
     {
+        if (SpanTypes.IsCharReadOnly(parameter.Type))
+            return StringOfChars(elements);
+
         var literal = new IrArrayLiteral(elements);
 
         return
@@ -367,7 +396,7 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// <paramref name="args"/> with the empty collection C# passes for an
     /// omitted <c>params</c> collection when the call names its arguments (the
-    /// positional form builds it in <see cref="TryConstructParamsCollection"/>),
+    /// positional form builds it in <see cref="ConstructParamsCollection"/>),
     /// appended last, after every argument the source evaluates.
     /// </summary>
     private (List<IrArgument> Args, IReadOnlyList<int>? Order) WithOmittedParamsCollection(

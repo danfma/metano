@@ -339,13 +339,24 @@ public sealed record IrArrayTypeRef(IrTypeRef ElementType) : IrTypeRef
     /// </summary>
     public bool IsReadOnly { get; init; }
 
+    /// <summary>
+    /// Whether the source type is a span (<c>Span&lt;T&gt;</c>, or
+    /// <c>ReadOnlySpan&lt;T&gt;</c> with <see cref="IsReadOnly"/>): a fixed-length
+    /// view of the array it is taken over, never a copy (spec 011 FR-059). A
+    /// <c>params</c> span is built by the call site, not declared as a rest
+    /// parameter, and TypeScript names a writable span the runtime
+    /// <c>Span&lt;T&gt;</c> interface, so it participates in equality.
+    /// </summary>
+    public bool IsSpan { get; init; }
+
     public bool Equals(IrArrayTypeRef? other) =>
         other is not null
         && IsReadOnly == other.IsReadOnly
+        && IsSpan == other.IsSpan
         && ElementType.Equals(other.ElementType);
 
     public override int GetHashCode() =>
-        HashCode.Combine(typeof(IrArrayTypeRef), ElementType, IsReadOnly);
+        HashCode.Combine(typeof(IrArrayTypeRef), ElementType, IsReadOnly, IsSpan);
 }
 
 /// <summary>

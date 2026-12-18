@@ -287,7 +287,8 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// True when a range access copies a sub-sequence the backends know how to
-    /// slice: an array, <c>string.Substring</c>, <c>List&lt;T&gt;.Slice</c>, or,
+    /// slice: an array, <c>string.Substring</c>, <c>ReadOnlySpan&lt;char&gt;.Slice</c>,
+    /// <c>List&lt;T&gt;.Slice</c>, or,
     /// for a target whose collections are runtime classes,
     /// <c>ImmutableArray&lt;T&gt;.Slice</c> (spec 011 FR-054). A user type's own
     /// <c>Slice</c> method is excluded — its argument convention (start,
@@ -298,7 +299,10 @@ public sealed partial class IrExpressionExtractor
         {
             IArrayElementReferenceOperation => true,
             IImplicitIndexerReferenceOperation { IndexerSymbol: IMethodSymbol slice } =>
-                IsStringSubstring(slice) || IsListSlice(slice) || IsImmutableArraySlice(slice),
+                IsStringSubstring(slice)
+                    || IsCharSpanSlice(slice)
+                    || IsListSlice(slice)
+                    || IsImmutableArraySlice(slice),
             _ => false,
         };
 
@@ -306,6 +310,15 @@ public sealed partial class IrExpressionExtractor
         !_context.KeepsNativeCollections
         && method.Name == nameof(List<int>.Slice)
         && CollectionKindResolver.KindOf(method.ContainingType) is IrCollectionKind.ImmutableArray;
+
+    /// <summary>
+    /// <c>ReadOnlySpan&lt;char&gt;.Slice</c>: the span is the string it views, which
+    /// never changes, so the substring sees what the span sees (spec 011 FR-059).
+    /// A range over any other span stays unsupported: a slice of an array would
+    /// be a copy.
+    /// </summary>
+    private static bool IsCharSpanSlice(IMethodSymbol method) =>
+        SpanTypes.IsCharReadOnly(method.ContainingType) && method.Name == "Slice";
 
     private static bool IsStringSubstring(IMethodSymbol method) =>
         method.ContainingType.SpecialType == SpecialType.System_String
