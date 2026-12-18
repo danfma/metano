@@ -1,5 +1,6 @@
 using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Caching;
+using Metano.Packaging.Dependencies;
 
 namespace Metano.Compiler.TypeScript.Transformation;
 
@@ -25,10 +26,10 @@ internal sealed class GroupOutcomes(int count)
 /// </summary>
 internal sealed record GroupEmission(
     IReadOnlyList<CachedFileMetadata> Files,
-    IReadOnlyDictionary<string, string> Dependencies,
+    IReadOnlyDictionary<string, PackageRequirement> Dependencies,
     bool IsCacheable = true
 )
 {
     public static GroupEmission Empty { get; } =
-        new([], new Dictionary<string, string>(StringComparer.Ordinal));
+        new([], new Dictionary<string, PackageRequirement>(StringComparer.Ordinal));
 }

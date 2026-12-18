@@ -11,6 +11,7 @@ using Metano.Compiler.TypeScript.Analysis;
 using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Parenthesization.Templates;
 using Metano.Compiler.TypeScript.Transformation;
+using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Bridge;
 
@@ -994,11 +995,11 @@ public static partial class IrToTsExpressionBridge
                 ? groupFastPath
                 : AccessedMemberName(ma);
 
-        var receiverContext = context.TemporalCallTarget is null
+        var receiverContext = context.CallTargetReportedByInvocation is null
             ? context
             : context with
             {
-                TemporalCallTarget = null,
+                CallTargetReportedByInvocation = null,
             };
 
         // `[Branded]` value read: the companion lowers the wrapper to
@@ -1037,10 +1038,11 @@ public static partial class IrToTsExpressionBridge
             if (IsForeignStaticData(ma.Origin) && !IsTemporalType(ma.Origin.DeclaringTypeFullName))
                 ReportUnmappedForeignStaticRead(ma.Origin);
 
-            ReportUnmappedCollectionMember(ma.Origin, "read");
-
-            if (!ReferenceEquals(ma, context.TemporalCallTarget))
+            if (!ReferenceEquals(ma, context.CallTargetReportedByInvocation))
+            {
+                ReportUnmappedCollectionMember(ma.Origin, "read");
                 ReportUnmappedTemporalRead(ma.Origin);
+            }
         }
 
         // `[External]` and `[NoContainer]` declaring types: the class
@@ -1320,7 +1322,7 @@ public static partial class IrToTsExpressionBridge
 
     private static TsExpression MapCall(IrCallExpression call, IrToTsBridgeContext context)
     {
-        call = WithArgumentsBoundFirst(SelfTypedStatics.OnSelfClass(call));
+        call = WithArgumentsBoundFirst(SelfTypedStatics.OnSelfClass(WithTemporalReceiver(call)));
 
         // TS doesn't support named arguments at the call site — the receiver's
         // parameter list defines positional order. At this layer we drop the
@@ -1568,7 +1570,7 @@ public static partial class IrToTsExpressionBridge
                 call.Target,
                 context with
                 {
-                    TemporalCallTarget = call.Target as IrMemberAccess,
+                    CallTargetReportedByInvocation = call.Target as IrMemberAccess,
                 }
             ),
             WithReifiedCallArguments(
@@ -1659,7 +1661,8 @@ public static partial class IrToTsExpressionBridge
                 DiagnosticCodes.UnsupportedFeature,
                 $"'{member.DeclaringTypeFullName}.{member.MemberName}' is not supported by the "
                     + $"metano-runtime collection: the {useNoun} is emitted by name and has no "
-                    + "JavaScript counterpart."
+                    + "JavaScript counterpart.",
+                UseSiteOf(member)
             )
         );
     }
@@ -1683,9 +1686,16 @@ public static partial class IrToTsExpressionBridge
                 DiagnosticCodes.UnsupportedFeature,
                 $"'{member.DeclaringTypeFullName}.{member.MemberName}' has no declarative "
                     + $"mapping to TypeScript: the {useNoun} is emitted by name and has no "
-                    + "JavaScript counterpart."
+                    + "JavaScript counterpart.",
+                UseSiteOf(member)
             )
         );
+
+    /// <summary>
+    /// Where the source uses <paramref name="member"/>, for the diagnostics about its use.
+    /// </summary>
+    private static Location? UseSiteOf(IrMemberOrigin? member) =>
+        member?.Span is { } span ? IrSourceSpanLocations.ToLocation(span) : null;
 
     /// <summary>
     /// The arguments of a call, <c>new</c> or <c>super(...)</c> to a rest parameter, without a trailing <c>params</c>

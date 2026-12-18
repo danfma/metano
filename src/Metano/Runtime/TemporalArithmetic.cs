@@ -266,3 +266,105 @@ using Metano.Annotations;
     RuntimeImports = "timeSpanRatio",
     WhenParameterTypes = [typeof(TimeSpan)]
 )]
+
+// Operators (#867). The extractor lowers a Temporal operator to a call of its `op_` method, so
+// these render like the named members above; an operator without a mapping (the DateTime to
+// DateTimeOffset conversion, which depends on the local time zone) reports MS0076.
+[assembly: MapMethod(
+    typeof(DateTime),
+    "op_Addition",
+    JsTemplate = "addDateTimeTicks($0, durationTicks($1))",
+    RuntimeImports = "addDateTimeTicks, durationTicks",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(DateTimeOffset),
+    "op_Addition",
+    JsTemplate = "addDateTimeTicks($0, durationTicks($1))",
+    RuntimeImports = "addDateTimeTicks, durationTicks",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(DateTime),
+    "op_Subtraction",
+    JsTemplate = "addDateTimeTicks($0, -durationTicks($1))",
+    RuntimeImports = "addDateTimeTicks, durationTicks",
+    WhenParameterTypes = [typeof(DateTime), typeof(TimeSpan)]
+)]
+[assembly: MapMethod(
+    typeof(DateTimeOffset),
+    "op_Subtraction",
+    JsTemplate = "addDateTimeTicks($0, -durationTicks($1))",
+    RuntimeImports = "addDateTimeTicks, durationTicks",
+    WhenParameterTypes = [typeof(DateTimeOffset), typeof(TimeSpan)]
+)]
+[assembly: MapMethod(
+    typeof(DateTime),
+    "op_Subtraction",
+    JsTemplate = "durationFromTicks(dateTimeDifference($0, $1))",
+    RuntimeImports = "durationFromTicks, dateTimeDifference",
+    WhenParameterTypes = [typeof(DateTime), typeof(DateTime)]
+)]
+[assembly: MapMethod(
+    typeof(DateTimeOffset),
+    "op_Subtraction",
+    JsTemplate = "durationFromTicks(dateTimeDifference($0, $1))",
+    RuntimeImports = "durationFromTicks, dateTimeDifference",
+    WhenParameterTypes = [typeof(DateTimeOffset), typeof(DateTimeOffset)]
+)]
+[assembly: MapMethod(
+    typeof(TimeOnly),
+    "op_Subtraction",
+    JsTemplate = "subtractTimeOnly($0, $1)",
+    RuntimeImports = "subtractTimeOnly",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_Addition",
+    JsTemplate = "addTimeSpan($0, $1)",
+    RuntimeImports = "addTimeSpan",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_Subtraction",
+    JsTemplate = "addTimeSpan($0, $1, true)",
+    RuntimeImports = "addTimeSpan",
+    WhenArgCount = 2
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_UnaryNegation",
+    JsTemplate = "negateTimeSpan($0)",
+    RuntimeImports = "negateTimeSpan",
+    WhenArgCount = 1
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_Multiply",
+    JsTemplate = "scaleTimeSpan($0, $1)",
+    RuntimeImports = "scaleTimeSpan",
+    WhenParameterTypes = [typeof(TimeSpan), typeof(double)]
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_Multiply",
+    JsTemplate = "multiplyByTimeSpan($0, $1)",
+    RuntimeImports = "multiplyByTimeSpan",
+    WhenParameterTypes = [typeof(double), typeof(TimeSpan)]
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_Division",
+    JsTemplate = "scaleTimeSpan($0, $1, true)",
+    RuntimeImports = "scaleTimeSpan",
+    WhenParameterTypes = [typeof(TimeSpan), typeof(double)]
+)]
+[assembly: MapMethod(
+    typeof(TimeSpan),
+    "op_Division",
+    JsTemplate = "timeSpanRatio($0, $1)",
+    RuntimeImports = "timeSpanRatio",
+    WhenParameterTypes = [typeof(TimeSpan), typeof(TimeSpan)]
+)]

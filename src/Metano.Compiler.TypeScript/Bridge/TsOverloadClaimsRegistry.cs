@@ -3,6 +3,7 @@ using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Transformation;
+using Metano.Packaging.Dependencies;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Bridge;

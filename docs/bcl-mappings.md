@@ -133,6 +133,12 @@ Consumer declarations in any dependency section win: pins and custom ranges are
 preserved, with no duplicate added. Only a generated-shaped `^x.y.z` entry in
 `dependencies` may be refreshed to the runtime version.
 
+A `Version` declared in C# for a package (`[ExportFromBcl]`, `[Import]`, `[EmitPackage]`),
+including `@js-temporal/polyfill`, wins over the built-in `^0.5.1`. When declarations of one
+package disagree, the highest version number is written and MS0007 is reported (#867), so
+the result does not depend on the order files are transpiled in. A consumer entry already in
+`package.json` still follows the rule above for the Temporal polyfill.
+
 Metano uses the [Temporal API](https://tc39.es/proposal-temporal/docs/) via the
 `@js-temporal/polyfill` package.
 
@@ -176,7 +182,12 @@ skipped.
 clamping and .NET's year bounds. `DateTime` and `DateTimeOffset` also support fractional
 `AddDays` through `AddMicroseconds`, exact `AddTicks`, `Add(TimeSpan)` and both `Subtract`
 overloads. Offset subtraction compares instants; tick/unit additions use exact elapsed
-time even in a named zone across DST. Normal constructed offsets remain fixed.
+time. Constructed offsets are fixed, as in .NET. A `ZonedDateTime` in a named zone (only
+reachable through interop) is moved to the fixed-offset zone of its current offset before a
+calendar or tick addition, so the offset does not change across DST; the result no longer
+names the zone, so `ZonedDateTime.equals` (which record equality uses) tells it apart from a
+named-zone value of the same instant, while `==` compares instants. An offset with seconds
+(local mean time, before standard time) has no offset zone and keeps the named one (#867).
 The measured .NET 10 AddDays/AddHours limits are 3652058 days / 87649415 hours;
 fractions beyond those limits are rejected even when the result would be in range.
 `TimeOnly.Add(TimeSpan)` / `AddHours` / `AddMinutes` wrap across midnight;
@@ -189,8 +200,28 @@ Typed `DateOnly`, `TimeOnly` and `DateTime.Equals` map to native `equals`.
 `DateTimeOffset.Equals` remains diagnosed: ZonedDateTime equality also compares its zone.
 Unmapped instance/static calls and non-matching property reads report MS0076.
 Matching native properties and mapped TimeSpan `ToString()` do not warn; unmapped
-`CompareTo` and culture-sensitive date/time `ToString()` do. Arithmetic operators are
-outside this named-method coverage; DateTimeKind remains unrepresented.
+`CompareTo` and culture-sensitive date/time `ToString()` do. DateTimeKind remains
+unrepresented.
+
+### Operators (#867)
+
+| C# | TypeScript |
+|----|----|
+| `dateTime + span` / `dateTime - span` (also `DateTimeOffset`) | `addDateTimeTicks(dateTime, ±durationTicks(span))` |
+| `dateTime - other` (also `DateTimeOffset`) | `durationFromTicks(dateTimeDifference(dateTime, other))` |
+| `time - other` (`TimeOnly`) | `subtractTimeOnly(time, other)`, wrapping across midnight |
+| `span + other` / `span - other` / `-span` | `addTimeSpan(span, other)` / `addTimeSpan(span, other, true)` / `negateTimeSpan(span)` |
+| `span * f` / `f * span` / `span / f` / `span / other` | `scaleTimeSpan(span, f)` / `multiplyByTimeSpan(f, span)` / `scaleTimeSpan(span, f, true)` / `timeSpanRatio(span, other)` |
+| `a == b` / `a != b` | `valueEquals(a, b)` / `!valueEquals(a, b)`; `dateTimeOffsetEquals` (instants) for `DateTimeOffset` |
+| `a < b`, `<=`, `>`, `>=` | `Temporal.X.compare(a, b) < 0` … |
+
+Lifted operators on `T?` operands keep C#'s null rules, compound assignments (`+=`, `-=`,
+`*=`, `/=`) store the result, and tuple `==` / `!=` compares Temporal elements the same way.
+The `DateTime` to `DateTimeOffset` conversion depends on the local time zone, which a
+`PlainDateTime` does not carry: it reports MS0076, also when C# applies it to an element of a
+tuple conversion, a deconstruction or a spread (the element is emitted unconverted). A `[Queryable]` expression tree keeps each
+operator as a token that `evaluateExprTree` applies as JavaScript's, so a Temporal operator
+inside a captured body reports MS0076 as well; the closure itself runs correctly.
 
 ### `DateTime` with a `DateTimeKind` (#753)
 

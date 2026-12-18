@@ -659,6 +659,16 @@ public sealed partial class IrStatementExtractor(
             return tuple;
 
         if (
+            _expressions.TemporalElementConversion(
+                fe.Type,
+                info.ElementConversion.MethodSymbol,
+                element
+            ) is
+            { } temporal
+        )
+            return temporal;
+
+        if (
             _expressions.UserElementConversion(
                 info.ElementConversion,
                 element,

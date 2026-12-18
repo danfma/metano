@@ -82,7 +82,7 @@ public sealed partial class IrExpressionExtractor
         return LiftUnary(OperandOf(operandSyntax), operand =>
             ReduceOverflow(
                 operation,
-                WithEnumResultType(node, BuildUnary(op, operand, operandSyntax))
+                WithEnumResultType(node, BuildUnary(node, op, operand, operandSyntax))
             )
         );
     }

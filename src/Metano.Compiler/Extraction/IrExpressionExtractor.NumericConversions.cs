@@ -133,8 +133,16 @@ public sealed partial class IrExpressionExtractor
         )
             return operand;
 
+        ReportTupleElementOperators(valueType, resultType, binary.Left);
+
         if (UserCoalescedValue(coalesce, operand.Value) is { } userConverted)
             return operand.WithValue(userConverted);
+
+        if (
+            TemporalConversionThrough(coalesce.ValueConversion.MethodSymbol, operand.Value) is
+            { } temporalConverted
+        )
+            return operand.WithValue(temporalConverted);
 
         if (
             NumericEndpoints.Of(valueType.UnwrapNullableValueType()) is not { } from

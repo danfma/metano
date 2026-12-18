@@ -14,6 +14,7 @@ using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Bridge;
 using Metano.Compiler.TypeScript.Caching;
 using Metano.Compiler.TypeScript.Transformation.Json;
+using Metano.Packaging.Dependencies;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -1131,9 +1132,35 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// </summary>
     private void DrainCrossPackageDependencies(TypeMappingContext typeMappingContext)
     {
-        foreach (var (packageName, version) in typeMappingContext.CrossPackageDependencies.All)
+        var writtenVersions = typeMappingContext.CrossPackageDependencies.SnapshotWrittenVersions();
+
+        foreach (var (packageName, version) in writtenVersions)
         {
             _crossPackageDependencies[packageName] = version;
+        }
+
+        ReportPackageVersionConflicts(typeMappingContext.CrossPackageDependencies);
+    }
+
+    /// <summary>Reports MS0007 for each package declared at disagreeing versions.</summary>
+    private void ReportPackageVersionConflicts(CrossPackageDependencyLedger dependencies)
+    {
+        foreach (var conflict in dependencies.Conflicts)
+        {
+            var versions = string.Join(
+                ", ",
+                conflict.DeclaredVersions.Select(version => $"'{version}'")
+            );
+
+            ReportDiagnostic(
+                new MetanoDiagnostic(
+                    MetanoDiagnosticSeverity.Warning,
+                    DiagnosticCodes.CrossPackageResolution,
+                    $"Package '{conflict.PackageName}' is declared at different versions "
+                        + $"({versions}); '{conflict.WrittenVersion}' is written to package.json. "
+                        + "Declare the same Version everywhere."
+                )
+            );
         }
     }
 

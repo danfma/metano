@@ -46,9 +46,13 @@ public sealed partial class IrExpressionExtractor
         )
             return null;
 
+        var deconstruction = _semantic.GetDeconstructionInfo(assignment);
+
+        ReportDeconstructionOperators(assignment.Left, assignment.Right, deconstruction);
+
         return new DeconstructionLowering(this, assignment).Lower(
             slots,
-            _semantic.GetDeconstructionInfo(assignment),
+            deconstruction,
             assignment.Right
         );
     }
@@ -67,10 +71,13 @@ public sealed partial class IrExpressionExtractor
             return null;
 
         var elementType = _semantic.GetForEachStatementInfo(loop).ElementType;
+        var deconstruction = _semantic.GetDeconstructionInfo(loop);
+
+        ReportDeconstructionOperators(loop.Variable, elementType, deconstruction);
 
         return new DeconstructionLowering(this, loop).LowerValue(
             slots,
-            _semantic.GetDeconstructionInfo(loop),
+            deconstruction,
             element,
             elementType is null ? null : IrTypeRefMapper.Map(elementType, _originResolver, _target),
             elementType
