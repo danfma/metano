@@ -259,6 +259,8 @@ using Metano.Annotations;
     RuntimeImports = "clampInt64",
     WhenParameterTypes = [typeof(long), typeof(long), typeof(long)]
 )]
+// The `nint` / `nuint` statics (`IntPtr` / `UIntPtr`; spec 012 FR-005, #771, #560) are the
+// `long` / `ulong` ones over the same `bigint`: each lowers to the 64-bit helper.
 [assembly: MapMethod(
     typeof(IntPtr),
     nameof(IntPtr.Clamp),
@@ -272,6 +274,69 @@ using Metano.Annotations;
     JsTemplate = "clampUInt64($0, $1, $2)",
     RuntimeImports = "clampUInt64",
     WhenParameterTypes = [typeof(UIntPtr), typeof(UIntPtr), typeof(UIntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(IntPtr),
+    nameof(IntPtr.Abs),
+    JsTemplate = "absInt64($0)",
+    RuntimeImports = "absInt64",
+    WhenParameterTypes = [typeof(IntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(IntPtr),
+    nameof(IntPtr.Max),
+    JsTemplate = "maxInt64($0, $1)",
+    RuntimeImports = "maxInt64",
+    WhenParameterTypes = [typeof(IntPtr), typeof(IntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(IntPtr),
+    nameof(IntPtr.Min),
+    JsTemplate = "minInt64($0, $1)",
+    RuntimeImports = "minInt64",
+    WhenParameterTypes = [typeof(IntPtr), typeof(IntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(IntPtr),
+    nameof(IntPtr.Sign),
+    JsTemplate = "signInt64($0)",
+    RuntimeImports = "signInt64",
+    WhenParameterTypes = [typeof(IntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(IntPtr),
+    nameof(IntPtr.DivRem),
+    JsTemplate = "divRemInt64($0, $1)",
+    RuntimeImports = "divRemInt64",
+    WhenParameterTypes = [typeof(IntPtr), typeof(IntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(UIntPtr),
+    nameof(UIntPtr.Max),
+    JsTemplate = "maxUInt64($0, $1)",
+    RuntimeImports = "maxUInt64",
+    WhenParameterTypes = [typeof(UIntPtr), typeof(UIntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(UIntPtr),
+    nameof(UIntPtr.Min),
+    JsTemplate = "minUInt64($0, $1)",
+    RuntimeImports = "minUInt64",
+    WhenParameterTypes = [typeof(UIntPtr), typeof(UIntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(UIntPtr),
+    nameof(UIntPtr.Sign),
+    JsTemplate = "signInt64($0)",
+    RuntimeImports = "signInt64",
+    WhenParameterTypes = [typeof(UIntPtr)]
+)]
+[assembly: MapMethod(
+    typeof(UIntPtr),
+    nameof(UIntPtr.DivRem),
+    JsTemplate = "divRemUInt64($0, $1)",
+    RuntimeImports = "divRemUInt64",
+    WhenParameterTypes = [typeof(UIntPtr), typeof(UIntPtr)]
 )]
 [assembly: MapMethod(
     typeof(long),

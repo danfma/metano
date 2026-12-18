@@ -315,7 +315,8 @@ Not mapped, reported with `MS0001`: `GroupJoin`, and the
 Not mapped, reported with `MS0001`: `ElementAt(Index)`, `Array.IndexOf(a, v, start, count)`,
 `Array.Sort(a, index, length)`. Known gaps: `(decimal)double` emits the raw double; a record has no
 `toString`; `-0` dictionary keys and `list.Equals` differ from .NET; `ReadOnlyDictionary`,
-`FrozenDictionary`, `nint` / `nuint` members and the non-generic `TaskCompletionSource` are unmapped.
+`FrozenDictionary` and the non-generic `TaskCompletionSource` are unmapped; the `nint` / `nuint`
+conversions `long` / `ulong` lack (`ToInt32`, `ToInt64`, `ToUInt32`, `ToUInt64`, `ToPointer`) report `MS0001`.
 A cast of a set, queue or dictionary to `IList<T>` passes through (known gap, #710). Other numeric details:
 `decimal` in a module function, a branded type or a JSX body is spelled `Decimal`; `decimal` to a
 narrow integer is `narrowFromDecimal(d, 32, true)`; a record hashes a tuple-typed member by its elements, while `HashCode.add` still hashes an array by reference.
@@ -1371,17 +1372,17 @@ Every conversion across a 64-bit integer is explicit, from Roslyn's semantic mod
 
 | C# | TypeScript |
 |----|----|
-| `Math.Abs(l)` / `long.Abs(l)` | `absInt64(l)` (`long.MinValue` throws) |
-| `Math.Max(a, b)` / `Math.Min` | `maxInt64(a, b)` / `minInt64(a, b)` (and `…UInt64`) |
-| `Math.Sign(l)` | `signInt64(l)` |
+| `Math.Abs(l)` / `long.Abs(l)` / `nint.Abs(n)` | `absInt64(l)` (`long.MinValue` throws) |
+| `Math.Max(a, b)` / `Math.Min` / `long.Max` / `ulong.Max` / `nint.Max` / `nuint.Max` | `maxInt64(a, b)` / `minInt64(a, b)` (and `…UInt64`) |
+| `Math.Sign(l)` / `long.Sign` / `ulong.Sign` / `nint.Sign` / `nuint.Sign` | `signInt64(l)` |
 | `Math.Clamp(v, lo, hi)` / `long.Clamp` / `nint.Clamp` | `clampInt64(v, lo, hi)` (`ulong` / `nuint`: `clampUInt64`) |
-| `Math.DivRem(a, b)` | `divRemInt64(a, b)` (a mutable `[quotient, remainder]`) |
+| `Math.DivRem(a, b)` / `long.DivRem` / `nint.DivRem` | `divRemInt64(a, b)` (a mutable `[quotient, remainder]`; `ulong` / `nuint`: `divRemUInt64`) |
 | `Math.BigMul(a, b, out var low)` | `const [high, low] = bigMulInt64(a, b)` |
 | `arr[l]`, `arr.LongLength`, `new int[l]` | `arr[Number(l)]`, `BigInt(arr.length)`, `new Array<number>(Number(l)).fill(0)` |
 
-The `nint` / `nuint` overloads of `Math` (`IntPtr` / `UIntPtr`) and the `nint.Clamp` /
-`nuint.Clamp` statics route to the same helpers; the other `nint` / `nuint` statics stay
-unmapped (`MS0001`). A
+The `nint` / `nuint` overloads of `Math` (`IntPtr` / `UIntPtr`) and the `nint` / `nuint`
+statics (`Abs`, `Max`, `Min`, `Sign`, `Clamp`, `DivRem`) route to the same helpers (spec 012
+FR-005, #560); the bit-twiddling statics stay unmapped (`MS0001`), as for `long`. A
 `List<T>` or `string` indexer takes an `int`, so `xs[(int)l]` lowers the `(int)`
 conversion (`xs[Number(BigInt.asIntN(32, l))]`); only an array takes the 64-bit index
 directly.
@@ -1391,19 +1392,23 @@ directly.
 | C# | TypeScript |
 |----|----|
 | `l.ToString("N0")`, `$"{l,8}"`, `$"{l:X}"` (also `nint` / `nuint`) | `formatInt64(l, "N0")`, `formatInt64(l, null, 8)`, `formatInt64(l, "X")` (`G D N F E P C X R` in the invariant culture, see [Number formatting](#number-formatting-format-strings-and-interpolation-clauses); `B` or a custom format reports `MS0066` and throws) |
-| `long.Parse(s)` / `ulong.Parse(s, NumberStyles.HexNumber)` | `parseInt64(s)` / `parseUInt64(s, 515)` |
-| `long.TryParse(s, out var x)` | `const [ok, x] = tryParseInt64(s)` |
+| `long.Parse(s)` / `ulong.Parse(s, NumberStyles.HexNumber)` (also `nint` / `nuint`) | `parseInt64(s)` / `parseUInt64(s, 515)` (the 64-bit range for `nint` / `nuint` too) |
+| `long.TryParse(s, out var x)` (also `nint` / `nuint`) | `const [ok, x] = tryParseInt64(s)` |
 | `Convert.ToInt64(d)` / `(s)` / `(s, 16)` | `convertDoubleToInt64(d)` / `convertStringToInt64(s)` / `convertStringToInt64(s, 16)` |
 | `Convert.ToInt32(l)` | `Number(convertNarrow(l, "Int32"))` |
 | `Convert.ToDecimal(l)` (`long` / `ulong`) | `new Decimal(l.toString())`, as `(decimal)l` |
 | `Convert.ToInt64(o)` / `ToUInt64(o)` (`object`) | `convertObjectToInt64(o)` / `convertObjectToUInt64(o)`; a boxed `char` is parsed as its text (see below) |
-| `l.CompareTo(m)` / `l.Equals(m)` / `l.GetHashCode()` | `compareInt64(l, m)`, `l === m`, `valueHashCode(l)` (the .NET word fold) |
+| `l.CompareTo(m)` / `l.Equals(m)` / `l.GetHashCode()` (also `nint` / `nuint`) | `compareInt64(l, m)`, `l === m`, `valueHashCode(l)` (the .NET word fold) |
 | `ids.Sum()` / `ids.Average()` / `ids.Max()` | `linq(ids, sumInt64())` / `averageInt64()` / `maxInt64Of()` (the checked 64-bit terminals) |
 | `ts.Ticks` / `TimeSpan.FromTicks(l)` / `dt.Ticks` | `durationTicks(ts)` / `durationFromTicks(l)` / `plainDateTimeTicks(dt)` |
 | `Console.WriteLine(l)` | `console.log(String(l))` |
 
 `MS0066` is reported at the format or `NumberStyles` argument, or at the interpolation
-hole. A `char` is a one-character string at run time, so a **boxed** `char` keeps no type:
+hole. `Convert` has no `nint` / `nuint` overloads: C# binds a native integer to the `long` /
+`ulong` one. `n.Equals(object)` on a `nint` is `objectEquals`, which cannot tell a boxed `nint`
+from a boxed `long` of the same value (.NET: `false`); `n.Equals(l)` with a `long` argument
+binds `Equals(object)` (`long` → `nint` is explicit), so it answers `true` for equal values where
+.NET answers `false`, as `l.Equals(u)` with a `ulong` argument does for `long`. A `char` is a one-character string at run time, so a **boxed** `char` keeps no type:
 `Convert.ToInt64((object)'A')` throws `FormatException` and `(object)'5'` gives `5n`, where
 .NET answers the codes `65` and `53`. Pass a `char`-typed value to get the code.
 
@@ -1418,6 +1423,11 @@ test reads the range — `object o = 5UL; o is long` is `true` in TypeScript whe
 says `false` (the analogue of 011's number-box divergence). A `bigint` outside the
 `long` range also answers `o is long` with `false` and `o is ulong` with `true`, but the
 test is a range check, not a stored box.
+
+`nint` and `long` (and `nuint` and `ulong`) share one runtime test, so two overloads that
+differ only by them, `M(nint)` and `M(long)`, cannot be told apart by the dispatcher: it
+keeps the first and reports the other with `MS0063`, naming the fast path (`mInt64`)
+hand-written TypeScript must call. A call transpiled from C# binds its own fast path.
 
 In 2.x `isInt64` / `isUInt64` were `number` range checks over the safe integers, and
 `tryParseInt64` returned a `number`; 3.0 replaces all three with the `bigint` versions
