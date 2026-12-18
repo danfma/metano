@@ -72,7 +72,7 @@ public sealed partial class IrExpressionExtractor
     private static bool IsIntegerParserStyles(IMethodSymbol method, IParameterSymbol parameter) =>
         IsParserName(method.Name)
         && IsNumberStylesParameter(parameter)
-        && IsFixedWidthInteger(method.ContainingType.SpecialType);
+        && HasMappedIntegerParser(method.ContainingType.SpecialType);
 
     private static bool IsFormatParameter(IParameterSymbol parameter) =>
         parameter.Name == FormatParameterName;
