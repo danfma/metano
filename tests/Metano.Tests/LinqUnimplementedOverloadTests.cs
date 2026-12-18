@@ -7,9 +7,10 @@ namespace Metano.Tests;
 /// method name and lowers to the throwing placeholder (#648) instead of
 /// running another overload, ignoring a comparer, misplacing a queryable
 /// tree or becoming a member call on the receiver (<c>xs.join(…)</c>
-/// reaching <c>Array.prototype.join</c>). A <c>null</c> comparer lowers as
-/// the comparer-less overload and a tree an operator reads nowhere is
-/// dropped, as both mean what C# means. Every overload the runtime
+/// reaching <c>Array.prototype.join</c>). A default comparer (<c>null</c> or
+/// <c>EqualityComparer&lt;T&gt;.Default</c>) lowers as the comparer-less
+/// overload and a tree an operator reads nowhere is dropped, as both mean what
+/// C# means. Every overload the runtime
 /// implements emits what it emitted before (<c>linq-supported-overloads.ts</c>,
 /// which compiles under <c>tsgo --strict --noImplicitOverride</c>).
 /// </summary>
@@ -202,11 +203,6 @@ public class LinqUnimplementedOverloadTests
     [Arguments("xs.Min(order)", "Min", "order")]
     [Arguments("xs.Max(order)", "Max", "order")]
     [Arguments("xs.OrderBy(comparer: order, keySelector: x => x)", "OrderBy", "order")]
-    [Arguments(
-        "xs.ToHashSet(EqualityComparer<int>.Default)",
-        "ToHashSet",
-        "EqualityComparer<int>.Default"
-    )]
     public async Task IgnoredComparer_ReportsAtTheComparer(
         string call,
         string method,
@@ -229,9 +225,10 @@ public class LinqUnimplementedOverloadTests
     }
 
     /// <summary>
-    /// A comparer that is the <c>null</c> constant asks for the default
-    /// comparison, as the comparer-less overload does: the call lowers as
-    /// that overload and reports nothing.
+    /// A comparer that is the <c>null</c> constant or
+    /// <c>EqualityComparer&lt;T&gt;.Default</c> asks for the default comparison,
+    /// as the comparer-less overload does: the call lowers as that overload and
+    /// reports nothing.
     /// </summary>
     [Test]
     [Arguments("xs.DistinctBy(x => x % 3, null)", "xs.DistinctBy(x => x % 3)")]
@@ -251,7 +248,15 @@ public class LinqUnimplementedOverloadTests
         "xs.ToDictionary(x => x, comparer: default(IEqualityComparer<int>))",
         "xs.ToDictionary(x => x)"
     )]
-    public async Task NullComparer_LowersAsTheComparerLessOverload(string call, string comparerLess)
+    [Arguments("xs.ToHashSet(EqualityComparer<int>.Default)", "xs.ToHashSet()")]
+    [Arguments(
+        "xs.ToDictionary(comparer: EqualityComparer<int>.Default, keySelector: x => x)",
+        "xs.ToDictionary(x => x)"
+    )]
+    public async Task DefaultComparer_LowersAsTheComparerLessOverload(
+        string call,
+        string comparerLess
+    )
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(Body(call));
         var expected = TranspileHelper.Transpile(Body(comparerLess));

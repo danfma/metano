@@ -29,14 +29,156 @@ public class UnmodeledBclMemberTests
             """
         );
 
-        var reports = diagnostics
-            .Where(diagnostic =>
-                diagnostic.Code == DiagnosticCodes.UnsupportedFeature
-                && diagnostic.Message.Contains(message)
-            )
-            .ToList();
+        var report = await Assert.That(diagnostics).HasSingleItem();
 
-        await Assert.That(reports.Count).IsEqualTo(1);
+        await Assert.That(report.Code).IsEqualTo(DiagnosticCodes.UnsupportedFeature);
+        await Assert.That(report.Message).Contains(message);
+    }
+
+    [Test]
+    [Arguments(
+        "Func<DateTime> f = d.ToUniversalTime;",
+        "'DateTime.ToUniversalTime' is not supported"
+    )]
+    [Arguments("Func<DateTime> f = d.ToLocalTime;", "'DateTime.ToLocalTime' is not supported")]
+    [Arguments("var f = (d.ToUniversalTime);", "'DateTime.ToUniversalTime' is not supported")]
+    [Arguments(
+        "var f = new Func<DateTime>(d.ToUniversalTime);",
+        "'DateTime.ToUniversalTime' is not supported"
+    )]
+    [Arguments(
+        "Func<DateTime, DateTimeKind, DateTime> f = DateTime.SpecifyKind;",
+        "'DateTime.SpecifyKind' is not supported"
+    )]
+    [Arguments(
+        "Func<DateTime, DateTimeKind, DateTime> f = SpecifyKind;",
+        "'DateTime.SpecifyKind' is not supported"
+    )]
+    [Arguments(
+        "Action<ReadOnlySpan<byte>> f = new HashCode().AddBytes;",
+        "'HashCode.AddBytes' is not supported"
+    )]
+    [Arguments(
+        "Action f = token.ThrowIfCancellationRequested;",
+        "'CancellationToken.ThrowIfCancellationRequested' is not supported"
+    )]
+    [Arguments("Consume(d.ToUniversalTime);", "'DateTime.ToUniversalTime' is not supported")]
+    [Arguments(
+        "Func<ValueTask> f = cursor.DisposeAsync;",
+        "'IAsyncEnumerator.DisposeAsync' is not supported"
+    )]
+    [Arguments(
+        "Action<string, IEqualityComparer<string>> f = new HashCode().Add;",
+        "'HashCode.Add' with an IEqualityComparer"
+    )]
+    public async Task UnmodeledMethodGroups_ReportOnceAndEmitAPlaceholder(
+        string statement,
+        string message
+    )
+    {
+        var source = $$"""
+            using System;
+            using System.Collections.Generic;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using static System.DateTime;
+            using Metano.Annotations;
+
+            [Transpile]
+            public class Stamps
+            {
+                public void Run(
+                    DateTime d,
+                    CancellationToken token,
+                    IAsyncEnumerator<int> cursor
+                )
+                {
+                    {{statement}}
+                }
+
+                private static void Consume(Func<DateTime> read) { }
+            }
+            """;
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(source);
+        var (dartFiles, dartDiagnostics) = TranspileHelper.TranspileDart(source);
+
+        var report = await Assert.That(diagnostics).HasSingleItem();
+
+        await Assert.That(report.Code).IsEqualTo(DiagnosticCodes.UnsupportedFeature);
+        await Assert.That(report.Message).Contains(message);
+        await Assert
+            .That(files["stamps.ts"])
+            .Contains(
+                "(() => throwError(new Error(\"Unsupported expression: UnmodeledBclMethodGroup\"))) as "
+            );
+
+        var dartReport = await Assert.That(dartDiagnostics).HasSingleItem();
+
+        await Assert.That(dartReport.Message).Contains(message);
+        await Assert
+            .That(dartFiles.Values.Single())
+            .Contains(
+                "=> (throw UnsupportedError('Unsupported expression: UnmodeledBclMethodGroup')))"
+            );
+    }
+
+    [Test]
+    public async Task StaticFieldMethodGroup_ThrowsWhenInvokedNotWhenLoaded()
+    {
+        const string source = """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile]
+            public class Stamps
+            {
+                public static readonly Func<DateTime, DateTimeKind, DateTime> Specify =
+                    DateTime.SpecifyKind;
+            }
+            """;
+
+        var (files, _) = TranspileHelper.TranspileWithDiagnostics(source);
+        var (dartFiles, _) = TranspileHelper.TranspileDart(source);
+
+        await Assert
+            .That(files["stamps.ts"])
+            .Contains(
+                "(() => throwError(new Error(\"Unsupported expression: UnmodeledBclMethodGroup\"))) "
+                    + "as (arg1: Temporal.PlainDateTime, arg2: DateTimeKind) => Temporal.PlainDateTime"
+            );
+        await Assert
+            .That(dartFiles.Values.Single())
+            .Contains(
+                "((arg1, arg2) => (throw UnsupportedError('Unsupported expression: UnmodeledBclMethodGroup')))"
+            );
+    }
+
+    [Test]
+    public async Task ModeledMethodGroups_ReportNothing()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public class Hashes
+            {
+                public int Run(string a)
+                {
+                    var hash = new HashCode();
+                    Action<string> add = hash.Add;
+                    Func<double, double> root = Math.Sqrt;
+                    add(a);
+
+                    return (int)root(hash.ToHashCode());
+                }
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(files["hashes.ts"]).Contains("hash.add.bind(hash)");
+        await Assert.That(files["hashes.ts"]).Contains("Math.sqrt");
+        await Assert.That(files["hashes.ts"]).DoesNotContain("Unsupported expression");
     }
 
     [Test]

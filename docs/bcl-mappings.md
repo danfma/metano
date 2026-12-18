@@ -557,7 +557,19 @@ as the element or key of a LINQ operator that compares by default (`Distinct`, `
 `GroupBy`, `Except`, `Intersect`, `Union`, `ToHashSet`, `ToDictionary`, `ToLookup`, `Join`,
 `GroupJoin`, `SequenceEqual`, `Contains`; nullable tuples included) reports MS0001, because two
 equal tuples built separately are not found (#746). Pass an `IEqualityComparer` or use a
-record as the element or key.
+record as the element or key. A custom comparer silences the report of the call that takes it
+(a LINQ operator, a `HashSet` / `Dictionary` constructor); the default one does not, however it
+is written: `null`, `default`, `(IEqualityComparer<T>?)null` or `EqualityComparer<T>.Default`,
+positional or named. The check reads the argument as written, so a variable or field that holds
+the default comparer counts as custom. A later member call (`set.Add`, `map.TryGetValue`) still
+reports, because the check cannot tell which comparer the collection holds.
+
+A `DateTime` member that reads or converts by `DateTimeKind` (`Kind`, `ToUniversalTime`,
+`ToLocalTime`, `SpecifyKind`), as well as `HashCode.AddBytes`, `HashCode.Add(value, comparer)`
+and the unsupported cancellation and async-stream members, reports `MS0001`, called or passed
+as a method group (`Func<DateTime> f = d.ToUniversalTime;`). A call or a read is emitted by
+name; a method group lowers to a function that throws when the delegate is invoked, not where it
+is created.
 
 ### IGrouping and other LINQ shapes
 
@@ -674,9 +686,10 @@ selector (#648). Only `Distinct` takes a comparer (#687), so any other comparer 
 (`IEqualityComparer<T>` / `IComparer<T>`, as in `OrderBy(k, comparer)`,
 `ToDictionary(k, comparer)`, `Contains(x, comparer)`,
 `Min(comparer)`) reports `MS0001` at the argument, unless it is the `null`
-constant (`null`, `default`, `(IComparer<int>?)null`): that asks for the
-default comparison and lowers as the comparer-less overload. A comparer that is
-`null` only at run time still reports. A queryable stage passes its expression
+constant (`null`, `default`, `(IComparer<int>?)null`) or
+`EqualityComparer<T>.Default`: that asks for the default comparison and lowers
+as the comparer-less overload. A comparer that is `null` only at run time still
+reports. A queryable stage passes its expression
 tree to an operator that reads one, drops it for an operator that reads none
 (`queryable.Aggregate(seed, func)` runs `aggregate(seed, func)`), and reports
 when the tree would land in another argument's slot
@@ -1013,14 +1026,18 @@ the runtime `MidpointRounding` object, which keeps the .NET member names and val
 
 | C# | TypeScript |
 |----|----|
-| `Math.Clamp(v, lo, hi)` / `int.Clamp` / `double.Clamp` (every `number`-backed overload) | `clampNumber(v, lo, hi)` (runtime) |
+| `Math.Clamp(v, lo, hi)` / `int.Clamp` / `double.Clamp` (every `number`-backed overload but `float`) | `clampNumber(v, lo, hi)` (runtime) |
+| `Math.Clamp` / `float.Clamp` on `float` | `clampSingle(v, lo, hi)` (runtime; compares and prints the bounds as `float`) |
 | `Math.Clamp` / `decimal.Clamp` on `decimal` | `clampDecimal(v, lo, hi)` (runtime; keeps the `Decimal`) |
-| `Math.Clamp` / `long.Clamp` on `long`, `ulong` | `clampInt64` / `clampUInt64` (runtime) |
+| `Math.Clamp` / `long.Clamp` / `nint.Clamp` on `long`, `ulong`, `nint`, `nuint` | `clampInt64` / `clampUInt64` (runtime) |
 | `HashCode.Combine(v1 … v8)` | `HashCode.combine(v1, …)` (runtime, variadic) |
 | `new HashCode()`, `Add(v)`, `ToHashCode()` | `new HashCode()`, `add(v)`, `toHashCode()` |
 
 JavaScript has no `Math.clamp`. Every clamp throws .NET's `ArgumentException` when `lo > hi`
-(`'5' cannot be greater than 2.`, bounds formatted as .NET formats them). `HashCode` hashes by
+(`'5' cannot be greater than 2.`, bounds formatted as .NET formats them: a `float` bound prints
+`0.1`, not the `0.10000000149011612` of the `number` that carries it). `Half.Clamp`,
+`Int128.Clamp` and `UInt128.Clamp` stay unmapped (`MS0001`): the target has no representation
+for those types. `HashCode` hashes by
 the runtime's rules and is deterministic across runs, where .NET seeds it per process, so
 compare hashes only for equality. `HashCode` lowers to a class, so copying one (`var b = a;`)
 shares state (#762). `Add(value, comparer)` and `AddBytes` report MS0001.
@@ -1352,12 +1369,14 @@ Every conversion across a 64-bit integer is explicit, from Roslyn's semantic mod
 | `Math.Abs(l)` / `long.Abs(l)` | `absInt64(l)` (`long.MinValue` throws) |
 | `Math.Max(a, b)` / `Math.Min` | `maxInt64(a, b)` / `minInt64(a, b)` (and `…UInt64`) |
 | `Math.Sign(l)` | `signInt64(l)` |
-| `Math.Clamp(v, lo, hi)` | `clampInt64(v, lo, hi)` |
+| `Math.Clamp(v, lo, hi)` / `long.Clamp` / `nint.Clamp` | `clampInt64(v, lo, hi)` (`ulong` / `nuint`: `clampUInt64`) |
 | `Math.DivRem(a, b)` | `divRemInt64(a, b)` (a mutable `[quotient, remainder]`) |
 | `Math.BigMul(a, b, out var low)` | `const [high, low] = bigMulInt64(a, b)` |
 | `arr[l]`, `arr.LongLength`, `new int[l]` | `arr[Number(l)]`, `BigInt(arr.length)`, `new Array<number>(Number(l)).fill(0)` |
 
-The `nint` / `nuint` overloads (`IntPtr` / `UIntPtr`) route to the same helpers. A
+The `nint` / `nuint` overloads of `Math` (`IntPtr` / `UIntPtr`) and the `nint.Clamp` /
+`nuint.Clamp` statics route to the same helpers; the other `nint` / `nuint` statics stay
+unmapped (`MS0001`). A
 `List<T>` or `string` indexer takes an `int`, so `xs[(int)l]` lowers the `(int)`
 conversion (`xs[Number(BigInt.asIntN(32, l))]`); only an array takes the 64-bit index
 directly.

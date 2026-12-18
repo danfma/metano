@@ -76,6 +76,31 @@ public static class W9N1Probes
 
     public static string ClampInvalidDecimal() => Safe(() => Math.Clamp(1m, 5m, 2m));
 
+    public static string ClampSingle() =>
+        Math.Clamp(1.5f, 0f, 1f) + "," + float.Clamp(-0.5f, 0f, 1f) + "," + Math.Clamp(5, 0f, 1f);
+
+    public static string ClampInvalidSingle() => Safe(() => Math.Clamp(1f, 0.1f, 0.01f));
+
+    public static string ClampInvalidStaticSingle() => Safe(() => float.Clamp(1f, 1.2f, 1.1f));
+
+    public static string ClampInvalidLargeSingle() => Safe(() => Math.Clamp(0f, 1e10f, 1f));
+
+    public static string ClampInvalidSingleSum()
+    {
+        var third = 1f / 3;
+        var sum = 0.1f + 0.2f;
+
+        return Safe(() => Math.Clamp(1f, third, 0.1f))
+            + ";"
+            + Safe(() => Math.Clamp(1f, sum, 0.3f).ToString());
+    }
+
+    public static string ClampNative() =>
+        nint.Clamp(15, 0, 10) + "," + nint.Clamp(-5, -3, 10) + "," + nuint.Clamp(15, 0, 10);
+
+    public static string ClampInvalidNative() =>
+        Safe(() => nint.Clamp(1, 5, 2)) + ";" + Safe(() => nuint.Clamp(1, 5, 2));
+
     public static string DateTimeUtcKind()
     {
         var value = new DateTime(2024, 3, 5, 10, 20, 30, DateTimeKind.Utc);
