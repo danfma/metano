@@ -1,6 +1,6 @@
 /**
  * Mirrors `System.Collections.ObjectModel.ReadOnlyDictionary<TKey, TValue>`
- * (spec 001 FR-124): its own class (`instanceof Dictionary` is `false`, as
+ * (spec 001 FR-125): its own class (`instanceof Dictionary` is `false`, as
  * `is Dictionary<K, V>` in .NET), a live read-only view over another
  * dictionary. Reads, `count` and enumeration follow the source (a `Dictionary`
  * source throws on modification), lookups use the source's comparer, and every

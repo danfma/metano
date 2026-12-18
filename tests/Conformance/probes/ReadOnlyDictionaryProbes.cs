@@ -62,7 +62,7 @@ static class DictionaryText
 }
 
 /// <summary>
-/// Spec 001 FR-124 (#416): <c>ReadOnlyDictionary&lt;K, V&gt;</c> as the runtime
+/// Spec 001 FR-125 (#416): <c>ReadOnlyDictionary&lt;K, V&gt;</c> as the runtime
 /// read-only view over another dictionary.
 /// </summary>
 public static class ReadOnlyDictionaryProbes
@@ -276,7 +276,7 @@ public static class ReadOnlyDictionaryProbes
 }
 
 /// <summary>
-/// Spec 001 FR-124 (#416): <c>FrozenDictionary&lt;K, V&gt;</c> as the runtime
+/// Spec 001 FR-125 (#416): <c>FrozenDictionary&lt;K, V&gt;</c> as the runtime
 /// snapshot dictionary. .NET leaves its enumeration order unspecified, so the
 /// rows print sorted.
 /// </summary>
@@ -459,7 +459,7 @@ public static class FrozenDictionaryProbes
 }
 
 /// <summary>
-/// Spec 001 FR-124 (#416): every member of <c>IImmutableDictionary&lt;K, V&gt;</c>
+/// Spec 001 FR-125 (#416): every member of <c>IImmutableDictionary&lt;K, V&gt;</c>
 /// through an interface-typed receiver.
 /// </summary>
 public static class ImmutableDictionaryInterfaceProbes

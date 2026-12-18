@@ -176,7 +176,7 @@ public class UnmodeledBclMemberTests
         );
 
         await Assert.That(diagnostics).IsEmpty();
-        await Assert.That(files["hashes.ts"]).Contains("hash.add.bind(hash)");
+        await Assert.That(files["hashes.ts"]).Contains("delegateBind(hash, hash.add)");
         await Assert.That(files["hashes.ts"]).Contains("Math.sqrt");
         await Assert.That(files["hashes.ts"]).DoesNotContain("Unsupported expression");
     }

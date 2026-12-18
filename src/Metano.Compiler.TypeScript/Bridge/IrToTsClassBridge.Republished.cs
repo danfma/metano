@@ -80,8 +80,16 @@ internal static partial class IrToTsClassBridge
         TsMemberVisibility visibility
     ) =>
         [
-            BuildRepublishedEventAccessor($"{name}$add", handlerParam, visibility),
-            BuildRepublishedEventAccessor($"{name}$remove", handlerParam, visibility),
+            BuildRepublishedEventAccessor(
+                EventAccessorNames.Of(name, IrEventSubscriptionKind.Add),
+                handlerParam,
+                visibility
+            ),
+            BuildRepublishedEventAccessor(
+                EventAccessorNames.Of(name, IrEventSubscriptionKind.Remove),
+                handlerParam,
+                visibility
+            ),
         ];
 
     private static TsMethodMember BuildRepublishedEventAccessor(

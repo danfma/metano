@@ -142,7 +142,7 @@
         "Queue empty.",
         "Stack empty."
       ],
-      "$comment": "001 FR-124 (#416): measured size + 10% (bun 6596 B / esbuild 6517 B). ImmutableArray is always in this bundle, read `.keys` or not: a bundler keeps every member of a class, so the `keys` / `values` getters retain it."
+      "$comment": "001 FR-125 (#416): measured size + 10% (bun 6596 B / esbuild 6517 B). ImmutableArray is always in this bundle, read `.keys` or not: a bundler keeps every member of a class, so the `keys` / `values` getters retain it."
     },
     {
       "name": "ReadOnlyDictionary alone (with the key view)",
@@ -152,7 +152,7 @@
         "Queue empty.",
         "Stack empty."
       ],
-      "$comment": "001 FR-124 (#416): measured size + 10% (bun 3371 B / esbuild 3280 B)."
+      "$comment": "001 FR-125 (#416): measured size + 10% (bun 3371 B / esbuild 3280 B)."
     },
     {
       "name": "List + Dictionary + HashSet together",
@@ -198,22 +198,22 @@
     {
       "name": "ReadOnlyList alone",
       "entry": "entries/read-only-list-only.js",
-      "maxGzip": 2904,
+      "maxGzip": 2939,
       "mustNotContain": [
         "Queue empty.",
         "upperValue"
       ],
-      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 2549 B / esbuild 2462 B (proposed 819 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 2803 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 2875 B / esbuild 2789 B (+226 B over origin/main's bun 2649 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 2549 B / esbuild 2462 B (proposed 819 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 2803 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 2875 B / esbuild 2789 B (+226 B over origin/main's bun 2649 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix. #810/#416 integration: structural delegate equality in collection lookups plus the subclass-safe $runtimeType / $openDescriptor getters measured bun 2909 B / esbuild 2831 B, 5 B above the previous 2904 B budget; maxGzip is ceil(larger * 1.01) = 2939 B, approved for the #416 main merge (2026-12-18)."
     },
     {
       "name": "ConcurrentDictionary alone (with the shared hash core, without Dictionary)",
       "entry": "entries/concurrent-dictionary-only.js",
-      "maxGzip": 4874,
+      "maxGzip": 4931,
       "mustNotContain": [
         "Queue empty.",
         "upperValue"
       ],
-      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 4372 B / esbuild 4299 B (proposed 3584 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 4809 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 4825 B / esbuild 4753 B (+223 B over origin/main's bun 4602 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix."
+      "$comment": "Stage 011h, maintainer decision W4-42 (the W4-25 (d) rule: measured size + 10%): bun 4372 B / esbuild 4299 B (proposed 3584 B). NFR-008 reason, as for 011c's classes: FR-016's exception classes, elementEquals / defaultCompare and the type-name / closeFor helpers, shared when several collections are used. #915: raised from 4809 B: the nested-type construction compare (same-construction), specialize's container arguments and its reconciling of descriptors from other compiler versions measured bun 4825 B / esbuild 4753 B (+223 B over origin/main's bun 4602 B); maxGzip is the larger + 1%, accepted in the #923 review (2026-12-14) for the #915 fix. #810/#416 integration: structural delegate equality in collection lookups plus the subclass-safe $runtimeType / $openDescriptor getters measured bun 4882 B / esbuild 4804 B, 8 B above the previous 4874 B budget; maxGzip is ceil(larger * 1.01) = 4931 B, approved for the #416 main merge (2026-12-18)."
     },
     {
       "name": "ReadOnlyList over List (List + ReadOnlyList minus List alone)",
@@ -357,6 +357,7 @@
     "system/decimal-parsing",
     "system/decimal",
     "system/default-text",
+    "system/delegate-equality",
     "system/delegates",
     "system/disposable",
     "system/double-format",

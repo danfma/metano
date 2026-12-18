@@ -1,5 +1,5 @@
 // Declarative BCL → JavaScript mappings for `System.Collections.Frozen.FrozenDictionary`
-// (spec 001 FR-124): the `metano-runtime` `FrozenDictionary` class, a
+// (spec 001 FR-125): the `metano-runtime` `FrozenDictionary` class, a
 // snapshot with the comparer given to its factory (contracts/runtime-collections.md).
 // `GetAlternateLookup`, `TryGetAlternateLookup`, `GetValueRefOrNullRef` and
 // `CopyTo(Span<…>)` have no runtime counterpart and are reported (MS0001).

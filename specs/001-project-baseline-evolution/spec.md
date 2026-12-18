@@ -2508,7 +2508,47 @@ Product requirements added after the migration (normative; each one is traced by
   each reports `MS0001`.
   - Tests: `tests/Metano.Tests/NestedEnumLoadOrderTests.cs`.
 
-- **FR-124** (read-only and frozen dictionaries, #416): On TypeScript,
+- **FR-124** (delegate combine, remove and equality, #810, TypeScript): `+=` / `-=` on a
+  delegate field, property, local, array or collection element or extension property, `a + b` /
+  `a - b` on delegates, `Delegate.Combine` / `Delegate.Remove` and delegate equality MUST behave
+  as in .NET, never as the native JavaScript operator:
+  - **Invocation list.** A combined delegate MUST call every entry in order and return the
+    last value. Delegates MUST be immutable: combining or removing builds a new delegate, and
+    leaves the operands, and an invocation in progress, unchanged. Each operation MUST cost
+    time and memory linear in the size of its lists: no delegate is shared or cached.
+  - **Null.** Combining with `null` MUST yield the other operand, removing `null` the source,
+    and removing every entry MUST yield `null`.
+  - **Removal.** MUST remove the last contiguous occurrence of the whole invocation list of
+    the right-hand side, and leave the source as it is when there is none.
+  - **Evaluation.** The receiver and index of the target MUST be evaluated once.
+  - **Equality.** `==` / `!=` between delegate-typed operands, `Equals`, record and tuple
+    equality, and list, set and dictionary lookups MUST compare structurally: method groups by
+    target and method, multicast delegates by their invocation lists, entry by entry. A method
+    group therefore removes what the same method group added. `==` with a `null` literal, or
+    with an `object` operand (reference equality in C#), stays `===`, and so does `==` between a
+    `Delegate` and a specific delegate type, which C# also binds to reference equality. Limits: two
+    evaluations of a lambda expression are never equal (.NET may reuse the instance of one
+    lambda site); a method group on a `number`, `boolean` or `bigint` receiver, on a reified
+    generic method, or one that lowers to a function expression (`[Inline]`) equals only
+    itself; a method group over a struct receiver compares by that object, where .NET boxes a
+    copy per conversion. A method group over an `[Emit]` method (no member is emitted for it) is
+    neither lowered nor diagnosed: pass a lambda that calls it.
+  - **Events.** `+=` / `-=` on an instance event of a transpiled class, or of an interface
+    that is not bound to JavaScript (`INotifyPropertyChanged` included), MUST call its
+    `$add` / `$remove` accessor, inside and outside the declaring type, `base.` and `?.`
+    included.
+  - **Diagnostics.** MS0001 MUST report, as an error at the site, every form that is not
+    lowered: a static event, an event of a class the toolchain does not emit (BCL, `[Import]`,
+    `[External]`, `[PlainObject]`) or of an `[Import]` / `[External]` interface, a `dynamic`
+    delegate operation (`+`, `-`, `+=`, `-=`), `Delegate.Combine` given
+    an array or span, or either method with named arguments, `?.Equals` on a delegate, a
+    method group over an extension method called on a receiver (`[Inline]` excepted), and on
+    Dart every delegate combine, remove and event subscription. `GetInvocationList` MUST
+    report MS0001 as an unmodeled BCL member (warning).
+  - Tests: `tests/Metano.Tests/DelegateCombineTranspileTests.cs`, runtime
+    `test/system/delegates.test.ts`, conformance `DelegateCombineProbes`.
+
+- **FR-125** (read-only and frozen dictionaries, #416): On TypeScript,
   `ReadOnlyDictionary<K, V>` MUST lower to the runtime class of the same name, a live
   read-only view over another dictionary: it takes the source's comparer, its mutators throw
   `NotSupportedException`, `Empty` is one instance per closed type, and `AsReadOnly()` on an

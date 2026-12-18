@@ -832,8 +832,8 @@ The sections below are stage 011h's (group H), unchanged by R0; they build on th
 | `red-black-tree.ts` (internal) | `RedBlackTree`, `successor`, `predecessor` (shared by `SortedSet` and `SortedDictionary`; a pure ordered map over a `Comparison<T>`: no exceptions, no version) | — |
 | `sorted-array.ts` (internal) | `binarySearch` (.NET's `Array.BinarySearch`, over R's `Comparison<T>`): the one .NET-order search, used by `SortedList` and `List.binarySearch` (W4-15) | — |
 | `concurrent-dictionary.ts` | `ConcurrentDictionary` | `hash-core`, `ReadOnlyList` |
-| `read-only-dictionary.ts` (001 FR-124) | `ReadOnlyDictionary`, type `DictionaryReads` | `Dictionary` (for `Empty`), `KeyCollection` / `ValueCollection`, throw helpers |
-| `frozen-dictionary.ts` (001 FR-124) | `FrozenDictionary` | `hash-core`, `ImmutableArray`, `normalizedComparer`, throw helpers |
+| `read-only-dictionary.ts` (001 FR-125) | `ReadOnlyDictionary`, type `DictionaryReads` | `Dictionary` (for `Empty`), `KeyCollection` / `ValueCollection`, throw helpers |
+| `frozen-dictionary.ts` (001 FR-125) | `FrozenDictionary` | `hash-core`, `ImmutableArray`, `normalizedComparer`, throw helpers |
 
 `ImmutableList` never imports its builder (the builder module imports `ImmutableList`), so the graph is acyclic and `ImmutableList` alone pulls no `List`.
 
@@ -1159,7 +1159,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
 Storage, in order: `_store` (`HashCore<K, V>`), `$typeArguments$ConcurrentDictionary`; no `_version`. Keys through `hash-core` (`elementEquals` / `elementHashCode` or the comparer); a `null` key throws `ArgumentNullException` (`key`, `requireKey`) before any factory is checked; a `null` factory `ArgumentNullException` (`valueFactory` / `addValueFactory` / `updateValueFactory`). `withCapacity`: a `concurrencyLevel` below 1 other than -1 throws `ArgumentOutOfRangeException` (`The concurrencyLevel argument must be positive, or -1 to indicate a default level. (Parameter 'concurrencyLevel')`); a negative `capacity` `throwNegativeValue("capacity", …)`. The value and factory forms of `GetOrAdd` / `AddOrUpdate` are distinct members chosen by the C# overload, never by `typeof` at run time, because `V` may itself be a function type. As .NET: a factory runs only when needed; a value `getOrAddWith`'s factory stored under the same key wins; `addOrUpdate` / `addOrUpdateWith` store an update only if the current value is still the one read (else they run again) and an add only if the key is still absent. The enumerator walks the live store and never throws: an entry removed before it is reached is not yielded, an added one may be (as .NET). Enumeration order is insertion order (.NET's is its bucket order; conformance rows compare sorted). `TryRemove(KeyValuePair<K,V>)`, `GetOrAdd` / `AddOrUpdate` overloads beyond these and `ICollection<KeyValuePair<K,V>>.CopyTo` report `MS0001`.
 
-### `ReadOnlyDictionary<K, V>` and `FrozenDictionary<K, V>` (spec 001 FR-124, #416)
+### `ReadOnlyDictionary<K, V>` and `FrozenDictionary<K, V>` (spec 001 FR-125, #416)
 
 ```ts
 export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
@@ -1210,7 +1210,7 @@ export type KeyedCollectionDescriptor = {         // JSON object; keys parsed by
 };
 ```
 
-Read: the element (or key and value) converters run first, then `create` receives the values in document order. Write: iteration (`for..of`), so the sorted kinds write in key order, as .NET does. The context writes `create` as a closure, with the FR-008 type arguments when the compilation asks: `immutableList` → `(items) => ImmutableList.from(items)`, `immutableArray` → `ImmutableArray.from(items)`, `immutableHashSet` → `ImmutableHashSet.from(items)`, `sortedSet` → `new SortedSet(items)` (duplicates ignored), `immutableDictionary` → `ImmutableDictionary.empty().setItems(entries)`, `concurrentDictionary` / `sortedDictionary` / `sortedList` → `<Class>.assign(entries)`: a repeated key keeps its **last** value, which .NET 10's System.Text.Json does for every one of these kinds (read 2026-11-19). `readOnlyList` serializes, and its `create` throws `NotSupportedException`, because System.Text.Json does not deserialize `ReadOnlyCollection<T>` (no usable constructor; read from .NET 10). The `readOnlyDictionary` and `frozenDictionary` kinds (001 FR-124) behave the same way, each with .NET 10's message.
+Read: the element (or key and value) converters run first, then `create` receives the values in document order. Write: iteration (`for..of`), so the sorted kinds write in key order, as .NET does. The context writes `create` as a closure, with the FR-008 type arguments when the compilation asks: `immutableList` → `(items) => ImmutableList.from(items)`, `immutableArray` → `ImmutableArray.from(items)`, `immutableHashSet` → `ImmutableHashSet.from(items)`, `sortedSet` → `new SortedSet(items)` (duplicates ignored), `immutableDictionary` → `ImmutableDictionary.empty().setItems(entries)`, `concurrentDictionary` / `sortedDictionary` / `sortedList` → `<Class>.assign(entries)`: a repeated key keeps its **last** value, which .NET 10's System.Text.Json does for every one of these kinds (read 2026-11-19). `readOnlyList` serializes, and its `create` throws `NotSupportedException`, because System.Text.Json does not deserialize `ReadOnlyCollection<T>` (no usable constructor; read from .NET 10). The `readOnlyDictionary` and `frozenDictionary` kinds (001 FR-125) behave the same way, each with .NET 10's message.
 
 ### C# member → emitted TS (011h)
 

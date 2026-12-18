@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
+import { delegateBind } from "metano-runtime";
 import type { Counter } from "../models/counter.js";
 import { Renderer } from "../views/renderer.js";
 import type { ICounterView } from "./i-counter-view.js";
@@ -15,7 +16,7 @@ export class CounterPresenter {
   startApplication(containerName: string): void {
     const renderer = new Renderer(containerName);
     renderer.render(this._view);
-    this._view.onButtonClick = this.onButtonClicked.bind(this);
+    this._view.onButtonClick = delegateBind(this, this.onButtonClicked);
     this._view.showCounter(this._state.count);
   }
 

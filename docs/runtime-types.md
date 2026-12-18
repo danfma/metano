@@ -99,7 +99,7 @@ Differences from .NET, documented and not diagnosed (OD-11, OD-12):
 - An implicit conversion passes the value as is: `F(long x)` called as `F(d)` passes a `number`
   where a `bigint` is expected.
 - A `char` held in a `dynamic` is a one-character string: only a `char` target accepts it.
-- `d.E += h` on an event passes through as a compound assignment; `d + d` with a user-defined
+- `d.E += h` with a delegate `h` reports `MS0001` (error); `d + d` with a user-defined
   operator is not detected; `using (d)` reports `MS0001`, as `using` does for any operand.
 - A `dynamic` value mixed with a `long` (`d + someLong`, `l += d`) throws JavaScript's
   `TypeError` for mixing a `bigint` with a `number`.

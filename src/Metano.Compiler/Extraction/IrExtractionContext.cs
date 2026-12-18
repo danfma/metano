@@ -78,6 +78,14 @@ public sealed record IrExtractionContext(
     internal bool KeepsReflectionSourceForms => Target == Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
+    /// Whether the target's runtime runs C#'s delegate operations (FR-124):
+    /// combine, remove, event subscription, equality and method group binding.
+    /// Where it does not (Dart, whose tear-offs bind and compare natively), a
+    /// combine, remove or subscription is reported instead.
+    /// </summary>
+    internal bool RunsDelegateOperations => Target != Metano.Annotations.TargetLanguage.Dart;
+
+    /// <summary>
     /// Whether the target can assign a local inside a test expression and go
     /// on testing (an assignment in a comma expression:
     /// <c>($subject0 = next(), true) &amp;&amp; …</c>), so a pattern that binds

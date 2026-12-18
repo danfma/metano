@@ -1,6 +1,6 @@
 /**
  * Mirrors `System.Collections.Frozen.FrozenDictionary<TKey, TValue>` (spec 001
- * FR-124): a snapshot over its own `hash-core`, never changed after it is
+ * FR-125): a snapshot over its own `hash-core`, never changed after it is
  * built. Keys by `elementEquals` / `elementHashCode` or the comparer given to
  * the factory (a source dictionary's comparer is not inherited, as on .NET).
  * Entries enumerate in insertion order; .NET leaves the order unspecified.

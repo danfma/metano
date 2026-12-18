@@ -116,8 +116,12 @@ internal sealed class TsClassMemberTable
         var name = TypeScriptNaming.ToCamelCaseMember(evt.Name);
 
         Declare(evt.IsStatic, name, evt.Name);
-        Declare(evt.IsStatic, $"{name}$add", evt.Name);
-        Declare(evt.IsStatic, $"{name}$remove", evt.Name);
+        Declare(evt.IsStatic, EventAccessorNames.Of(name, IrEventSubscriptionKind.Add), evt.Name);
+        Declare(
+            evt.IsStatic,
+            EventAccessorNames.Of(name, IrEventSubscriptionKind.Remove),
+            evt.Name
+        );
     }
 
     /// <summary>

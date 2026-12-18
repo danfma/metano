@@ -340,7 +340,7 @@ unspecified. Dart keeps a native `Map` for both types and supports only `Count`,
 source or for `Length`. It also reports `MS0001` at a type test, cast or pattern naming one of the
 two types (a `Map` cannot be told apart from another) and wherever one is viewed as
 `IDictionary<K, V>` or `ICollection<KeyValuePair<K, V>>` (the `Map` would take writes) (spec 001
-FR-124). Not seen, so there the `Map` takes the write that .NET rejects: a value that reaches the
+FR-125). Not seen, so there the `Map` takes the write that .NET rejects: a value that reaches the
 interface through `object`, an unconstrained generic, a method-group or delegate variance
 conversion, or a deconstructing `foreach`.
 
@@ -1472,6 +1472,46 @@ about the `number` cost on V8; `formatInt64` beats `Intl` by two orders of magni
 both runtimes; the exact JSON path costs 2–3× the `number` round trip. The division row
 compares one helper call plus one inline division per element against one `number`
 division per element, so the ratio reads per-operation, not per-case.
+
+## Delegates and events (spec 001 FR-124, #810)
+
+A delegate is a function. Combining, removing and comparing run through `metano-runtime`,
+which keeps the .NET rules: an ordered, immutable invocation list; the last value wins; `-=`
+removes the last contiguous occurrence of the right-hand list; an empty result is `null`.
+
+| C# | TypeScript |
+|---|---|
+| `h += x`, `a + b`, `Delegate.Combine(a, b)` | `delegateAdd(h, x)` |
+| `h -= x`, `a - b`, `Delegate.Remove(a, b)` | `delegateRemove(h, x)` |
+| `a == b`, `a != b`, `a.Equals(b)` | `delegateEquals(a, b)`, `!delegateEquals(a, b)` |
+| `obj.Method` as a delegate | `delegateBind(obj, obj.method)` |
+| `source.Changed += x`, `-=` (events) | `source.changed$add(x)`, `source.changed$remove(x)` |
+
+Delegates compare by structure, not by reference. `delegateBind` returns a new bound function
+tagged with its receiver and method, and each combine or remove returns a new function carrying
+its list, so `===` tells equal delegates apart. `delegateEquals`, record equality and collection
+lookups compare the tags, as .NET compares target and method. Hand-written TypeScript that
+consumes generated delegates does the same. What differs from .NET:
+
+- Two evaluations of a lambda expression are two delegates. .NET may reuse the instance of one
+  lambda site, so `-=` with a re-evaluated lambda can remove there and not here: keep the
+  delegate in a variable to unsubscribe it.
+- A method group on a `number`, `boolean` or `bigint` receiver, on a reified generic method, or
+  one that lowers to a function expression (`[Inline]`) equals only itself.
+- A method group over a struct receiver compares by that object, where .NET boxes a copy per
+  conversion.
+- A method group over an `[Emit]` method is not lowered and not diagnosed, since no member is
+  emitted for it: pass a lambda that calls it.
+
+`MS0001` (error) reports what is not lowered: static events, events of classes that are not
+transpiled (and of `[Import]` / `[External]` interfaces), delegate operations on `dynamic`,
+`Delegate.Combine` given an array (pass the delegates one by one), `?.Equals` on a delegate, a
+method group over an extension method called on a receiver (pass a lambda; `[Inline]` methods
+are not affected), and every delegate combine, remove and event subscription on the Dart
+target. `GetInvocationList` is an unmodeled member (`MS0001`, warning).
+
+Runtime API: `createDelegate` takes at least one function, and the `DelegateFunc` type is
+removed. `delegateEquals` is new.
 
 ## Exceptions
 

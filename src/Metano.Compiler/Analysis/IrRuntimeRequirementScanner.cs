@@ -180,8 +180,19 @@ public static class IrRuntimeRequirementScanner
     {
         if (!evt.RepublishesInherited)
         {
-            acc.Add(new IrRuntimeRequirement("delegateAdd", IrRuntimeCategory.EventHandling));
-            acc.Add(new IrRuntimeRequirement("delegateRemove", IrRuntimeCategory.EventHandling));
+            acc.Add(
+                new IrRuntimeRequirement(
+                    IrDelegateOperationNames.Combine,
+                    IrRuntimeCategory.EventHandling
+                )
+            );
+
+            acc.Add(
+                new IrRuntimeRequirement(
+                    IrDelegateOperationNames.Remove,
+                    IrRuntimeCategory.EventHandling
+                )
+            );
         }
 
         ScanTypeRef(evt.HandlerType, acc);

@@ -92,6 +92,7 @@ public static class IrNodeChildren
                     .Select(o => o.Destination),
             ],
             IrRuntimeHelperCall helper => helper.Arguments,
+            IrEventSubscription subscription => [subscription.Receiver, subscription.Handler],
             IrTemplateExpression template =>
             [
                 .. (template.Receiver is null ? [] : new[] { template.Receiver }),

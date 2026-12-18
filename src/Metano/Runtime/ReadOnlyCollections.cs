@@ -7,7 +7,7 @@
 // `Array.AsReadOnly(array)`.
 
 // `ReadOnlyDictionary<K, V>` is the runtime `ReadOnlyDictionary` class, a live view over
-// another dictionary (spec 001 FR-124), built by its constructor and by the
+// another dictionary (spec 001 FR-125), built by its constructor and by the
 // `CollectionExtensions.AsReadOnly` extension over an `IDictionary<K, V>`.
 
 using System.Collections.ObjectModel;

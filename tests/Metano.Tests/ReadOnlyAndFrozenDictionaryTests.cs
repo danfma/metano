@@ -4,7 +4,7 @@ namespace Metano.Tests;
 
 /// <summary>
 /// <c>ReadOnlyDictionary&lt;K, V&gt;</c> and <c>FrozenDictionary&lt;K, V&gt;</c>
-/// as their metano-runtime classes (#416, spec 001 FR-124), their loud
+/// as their metano-runtime classes (#416, spec 001 FR-125), their loud
 /// <c>MS0001</c> gaps, and the Dart target's loud subset.
 /// </summary>
 public class ReadOnlyAndFrozenDictionaryTests
