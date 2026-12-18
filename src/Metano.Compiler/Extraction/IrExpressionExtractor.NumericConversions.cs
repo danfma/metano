@@ -133,6 +133,8 @@ public sealed partial class IrExpressionExtractor
         )
             return operand;
 
+        ReportTupleElementOperators(valueType, resultType, binary.Left);
+
         if (UserCoalescedValue(coalesce, operand.Value) is { } userConverted)
             return operand.WithValue(userConverted);
 

@@ -69,13 +69,6 @@ public sealed record IrExtractionContext(
     internal bool KeepsDynamicSourceForms => Target == Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
-    /// Whether the target lowers the operators of the Temporal-backed BCL types to calls of
-    /// their <c>op_</c> methods (#867): TypeScript, whose JavaScript operators do not work
-    /// on Temporal objects. Dart keeps the native operators.
-    /// </summary>
-    internal bool LowersTemporalOperators => LowersTemporalOperatorsFor(Target);
-
-    /// <summary>
     /// Whether the target keeps <c>GetType()</c> and <c>typeof</c> in the form
     /// the extraction gave them before spec 011 stage 011b (Dart until after
     /// 3.0.0, D28): <c>GetType()</c> as an ordinary call and <c>typeof</c> as an
@@ -210,13 +203,6 @@ public sealed record IrExtractionContext(
         target == Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
-    /// <see cref="LowersTemporalOperators"/> for a code path that holds only the target
-    /// language (the expression-tree extractor).
-    /// </summary>
-    internal static bool LowersTemporalOperatorsFor(Metano.Annotations.TargetLanguage? target) =>
-        target is null or Metano.Annotations.TargetLanguage.TypeScript;
-
-    /// <summary>
     /// The port through which a target says which types it emits with an
     /// addressable form per constructor overload — TypeScript a selector and,
     /// for a concrete type, a factory (spec 013 FR-007, FR-008, DECIDED-10),
@@ -304,6 +290,29 @@ public sealed record IrExtractionContext(
     /// </para>
     /// </summary>
     public Func<IMethodSymbol, int, bool>? LowersByDeclarativeMapping { get; init; }
+
+    /// <summary>
+    /// The port through which a target says that its own operators do not work on the
+    /// values of the Temporal-backed BCL types, so the extractor lowers their C# operators
+    /// to calls of the <c>op_</c> methods (#867). TypeScript sets it. <c>false</c>, the
+    /// default, keeps the native operators (Dart).
+    /// </summary>
+    public bool LowersTemporalOperators { get; init; }
+
+    /// <summary>
+    /// The port through which a target says that it cannot honor a user-defined operator
+    /// C# applies where the IR holds no call for it (see
+    /// <see cref="UnappliedOperatorSite"/>): it returns the diagnostic the extractor reports
+    /// at the site, or <c>null</c> when the operator does no harm there. TypeScript answers
+    /// for the operators of the Temporal-backed types. <c>null</c>, the default, reports
+    /// nothing (Dart).
+    /// </summary>
+    public Func<
+        IMethodSymbol,
+        UnappliedOperatorSite,
+        Location,
+        Diagnostics.MetanoDiagnostic?
+    >? UnappliedOperatorDiagnostic { get; init; }
 
     /// <summary>
     /// The port through which a target says which format strings it honors

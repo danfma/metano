@@ -1317,7 +1317,7 @@ public static partial class IrToTsExpressionBridge
 
     private static TsExpression MapCall(IrCallExpression call, IrToTsBridgeContext context)
     {
-        call = WithArgumentsBoundFirst(SelfTypedStatics.OnSelfClass(call));
+        call = WithArgumentsBoundFirst(SelfTypedStatics.OnSelfClass(WithTemporalReceiver(call)));
 
         // TS doesn't support named arguments at the call site — the receiver's
         // parameter list defines positional order. At this layer we drop the

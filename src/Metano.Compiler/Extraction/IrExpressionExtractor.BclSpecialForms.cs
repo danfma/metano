@@ -71,60 +71,53 @@ public sealed partial class IrExpressionExtractor
                 or SpecialType.System_SByte;
 
     /// <summary>
-    /// Returns the target Temporal subtype name
-    /// (<c>Temporal.PlainDate</c>, <c>Temporal.PlainDateTime</c>, …)
-    /// when either operand of a binary expression is one of the
-    /// Temporal-backed BCL types. Returns <c>null</c> otherwise so
-    /// the caller falls through to the regular operator lowering.
+    /// The Temporal-backed BCL type of either operand of a binary expression, or
+    /// <c>null</c>, so the caller falls through to the regular operator lowering.
     /// </summary>
-    private string? GetTemporalTypeName(ExpressionSyntax left, ExpressionSyntax right) =>
-        GetTemporalTypeName(left) ?? GetTemporalTypeName(right);
+    private ITypeSymbol? TemporalOperandType(ExpressionSyntax left, ExpressionSyntax right) =>
+        TemporalOperandType(left) ?? TemporalOperandType(right);
 
-    private string? GetTemporalTypeName(ExpressionSyntax expression)
+    private ITypeSymbol? TemporalOperandType(ExpressionSyntax expression)
     {
         var info = _semantic.GetTypeInfo(expression);
 
         // Nullable-value wrappers (`DateOnly?`, `TimeSpan?`, …) still
         // trip the same runtime error when the inner value is used in
         // a relational operator. Peel `System.Nullable<T>` so the
-        // underlying Temporal-backed type resolves against the map
-        // below.
-        return TemporalTypeNameOf((info.ConvertedType ?? info.Type).UnderlyingValueType());
+        // underlying type answers.
+        var type = (info.ConvertedType ?? info.Type).UnderlyingValueType();
+
+        return IsTemporalBacked(type) ? type : null;
     }
 
-    internal static string? TemporalTypeNameOf(ITypeSymbol? type)
-    {
-        if (type is null)
-            return null;
+    /// <summary>
+    /// Whether <paramref name="type"/> is one of the BCL date and time value types that
+    /// targets represent with a Temporal value.
+    /// </summary>
+    private static bool IsTemporalBacked(ITypeSymbol? type) =>
+        type?.OriginalDefinition.ToDisplayString()
+            is "System.DateTime"
+                or "System.DateTimeOffset"
+                or "System.DateOnly"
+                or "System.TimeOnly"
+                or "System.TimeSpan";
 
-        // BCL types map to Temporal subtypes. `DateTime` / `TimeSpan`
-        // carry `SpecialType`s so `OriginalDefinition.ToDisplayString`
-        // is the reliable key here rather than the `SpecialType.None`
-        // fast path.
-        return type.OriginalDefinition.ToDisplayString() switch
-        {
-            "System.DateTime" => "Temporal.PlainDateTime",
-            "System.DateTimeOffset" => "Temporal.ZonedDateTime",
-            "System.DateOnly" => "Temporal.PlainDate",
-            "System.TimeOnly" => "Temporal.PlainTime",
-            "System.TimeSpan" => "Temporal.Duration",
-            _ => null,
-        };
-    }
+    /// <summary>
+    /// The receiver of a call synthesized on a BCL type: the C# type itself, which each
+    /// target resolves to its own representation.
+    /// </summary>
+    private static IrTypeReference BclTypeReference(ITypeSymbol type) =>
+        new(type.Name, Namespace: nameof(System));
 
     private static IrExpression BuildTemporalCompareCall(
         IrExpression left,
         IrExpression right,
         IrBinaryOp op,
-        string temporalTypeName
+        ITypeSymbol temporalType
     )
     {
-        // Emit the qualified Temporal type name as an IrTypeReference
-        // so the bridge preserves the original PascalCase (type
-        // references bypass the camelCase member-access policy that
-        // would otherwise turn `.PlainDate` into `.plainDate`).
         var call = new IrCallExpression(
-            new IrMemberAccess(new IrTypeReference(temporalTypeName), "compare"),
+            new IrMemberAccess(BclTypeReference(temporalType), "compare"),
             [new IrArgument(left), new IrArgument(right)]
         );
         return new IrBinaryExpression(call, op, new IrLiteral(0, IrLiteralKind.Int32));

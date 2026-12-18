@@ -236,11 +236,15 @@ public sealed partial class IrExpressionExtractor
     private string LocalIrNameOf(ISymbol? symbol, string identifier) =>
         LocalNames.NameOf(symbol, identifier);
 
-    public IrExpression Extract(ExpressionSyntax expression) =>
-        WithForgivenNullStateAssertion(
+    public IrExpression Extract(ExpressionSyntax expression)
+    {
+        ReportImplicitTupleElementOperators(expression);
+
+        return WithForgivenNullStateAssertion(
             expression,
             WithImplicitTupleConversion(expression, ExtractWithoutTupleConversion(expression))
         );
+    }
 
     /// <summary>
     /// <paramref name="value"/> asserted non-null where C# flow analysis proves
@@ -265,14 +269,22 @@ public sealed partial class IrExpressionExtractor
     /// rebuilt as the tuple type Roslyn converts it to: for a consumer that
     /// converts the elements itself (a tuple <c>==</c>).
     /// </summary>
-    private IrExpression ExtractWithoutTupleConversion(ExpressionSyntax expression)
+    private IrExpression ExtractWithoutTupleConversion(ExpressionSyntax expression) =>
+        ReportedAt(MemberUseSiteOf(expression), () =>
+            ExtractWithoutTupleConversionCore(expression)
+        );
+
+    /// <summary>
+    /// <paramref name="extract"/> with its member uses reported at <paramref name="site"/>.
+    /// </summary>
+    private T ReportedAt<T>(SyntaxNode site, Func<T> extract)
     {
         var enclosingSite = _memberUseSite;
-        _memberUseSite = MemberUseSiteOf(expression);
+        _memberUseSite = site;
 
         try
         {
-            return ExtractWithoutTupleConversionCore(expression);
+            return extract();
         }
         finally
         {
@@ -2330,10 +2342,10 @@ public sealed partial class IrExpressionExtractor
         if (
             (_target is null or Metano.Annotations.TargetLanguage.TypeScript)
             && op.IsRelational()
-            && GetTemporalTypeName(left.Syntax, right.Syntax) is { } temporalTypeName
+            && TemporalOperandType(left.Syntax, right.Syntax) is { } temporalType
         )
         {
-            return BuildTemporalCompareCall(left.Value, right.Value, op, temporalTypeName);
+            return BuildTemporalCompareCall(left.Value, right.Value, op, temporalType);
         }
 
         return BuildNumericBinary(operatorSyntax, op, left.Value, right);

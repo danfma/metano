@@ -2354,7 +2354,9 @@ Product requirements added after the migration (normative; each one is traced by
   `Temporal.X.compare`. An operator without a mapping, such as the `DateTime` to
   `DateTimeOffset` conversion (it depends on the local time zone), MUST report MS0076 and
   MUST NOT emit JavaScript arithmetic or reference equality. That includes the conversions C#
-  applies to a `??` operand or a `foreach` element. A `[Queryable]` expression tree keeps
+  applies to a `??` operand or a `foreach` element, and to the elements of a tuple
+  conversion, a deconstruction or a spread, which the targets leave unconverted. A
+  `[Queryable]` expression tree keeps
   operators as tokens, which its evaluator applies as JavaScript's, so each Temporal operator
   of a captured body MUST report MS0076. Dart is unchanged.
   MS0076 and the neighboring MS0001 reports for unmapped static and runtime-collection

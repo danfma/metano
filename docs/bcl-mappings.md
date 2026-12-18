@@ -218,7 +218,8 @@ unrepresented.
 Lifted operators on `T?` operands keep C#'s null rules, compound assignments (`+=`, `-=`,
 `*=`, `/=`) store the result, and tuple `==` / `!=` compares Temporal elements the same way.
 The `DateTime` to `DateTimeOffset` conversion depends on the local time zone, which a
-`PlainDateTime` does not carry: it reports MS0076. A `[Queryable]` expression tree keeps each
+`PlainDateTime` does not carry: it reports MS0076, also when C# applies it to an element of a
+tuple conversion, a deconstruction or a spread (the element is emitted unconverted). A `[Queryable]` expression tree keeps each
 operator as a token that `evaluateExprTree` applies as JavaScript's, so a Temporal operator
 inside a captured body reports MS0076 as well; the closure itself runs correctly.
 

@@ -38,17 +38,14 @@ public sealed partial class IrExpressionExtractor
     private bool IsLoweredTemporalOperator([NotNullWhen(true)] IMethodSymbol? method) =>
         method is not null
         && _context.LowersTemporalOperators
-        && TemporalTypeNameOf(method.ContainingType) is not null;
+        && IsTemporalBacked(method.ContainingType);
 
     private IrCallExpression TemporalOperatorCall(
         IMethodSymbol method,
         params IrExpression[] operands
     ) =>
         new(
-            new IrMemberAccess(
-                new IrTypeReference(TemporalTypeNameOf(method.ContainingType)!),
-                method.Name
-            ),
+            new IrMemberAccess(BclTypeReference(method.ContainingType), method.Name),
             [.. operands.Select(operand => new IrArgument(operand))],
             Origin: BuildOrigin(method)
         );
@@ -160,20 +157,31 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The Temporal-backed type an element pair compares in: <c>DateTimeOffset</c> when
-    /// either element is one, since <c>DateTime</c> converts to it and not the reverse.
+    /// either element is one, since <c>DateTime</c> converts to it and not the reverse;
+    /// otherwise the Temporal-backed type of the left element, or else of the right one.
     /// </summary>
-    private static ITypeSymbol? ComparedTemporalTypeOf(ITypeSymbol? left, ITypeSymbol? right)
+    private ITypeSymbol? ComparedTemporalTypeOf(ITypeSymbol? left, ITypeSymbol? right)
     {
         var leftType = left?.UnwrapNullableValueType();
         var rightType = right?.UnwrapNullableValueType();
-        var leftIsTemporal = TemporalTypeNameOf(leftType) is not null;
-        var rightWins = !leftIsTemporal || rightType?.Name == nameof(DateTimeOffset);
 
-        if (rightWins && TemporalTypeNameOf(rightType) is not null)
+        if (IsDateTimeOffset(leftType))
+            return leftType;
+
+        if (IsDateTimeOffset(rightType))
             return rightType;
 
-        return leftIsTemporal ? leftType : null;
+        if (IsTemporalBacked(leftType))
+            return leftType;
+
+        return IsTemporalBacked(rightType) ? rightType : null;
     }
+
+    private bool IsDateTimeOffset(ITypeSymbol? type) =>
+        SymbolEqualityComparer.Default.Equals(
+            type,
+            _semantic.Compilation.GetTypeByMetadataName("System.DateTimeOffset")
+        );
 
     /// <summary>
     /// The type the extracted value of a tuple literal's element has: the converted one when
@@ -198,16 +206,21 @@ public sealed partial class IrExpressionExtractor
         ExpressionSyntax expression
     )
     {
-        if (
-            expression is ParenthesizedExpressionSyntax or CheckedExpressionSyntax
-            || expression.IsKind(SyntaxKind.SuppressNullableWarningExpression)
-        )
+        if (IsConversionWrapper(expression))
             return null;
 
         var conversion = semantic.GetConversion(expression);
 
         return conversion.IsUserDefined ? conversion.MethodSymbol : null;
     }
+
+    /// <summary>
+    /// Whether <paramref name="expression"/> only wraps an operand, whose conversion Roslyn
+    /// reports on the wrapper too.
+    /// </summary>
+    private static bool IsConversionWrapper(ExpressionSyntax expression) =>
+        expression is ParenthesizedExpressionSyntax or CheckedExpressionSyntax
+        || expression.IsKind(SyntaxKind.SuppressNullableWarningExpression);
 
     /// <summary>
     /// The <c>foreach</c> element through the Temporal conversion operator of its loop
@@ -217,18 +230,5 @@ public sealed partial class IrExpressionExtractor
         TypeSyntax variableType,
         IMethodSymbol? conversionOperator,
         IrExpression element
-    )
-    {
-        var enclosingSite = _memberUseSite;
-        _memberUseSite = variableType;
-
-        try
-        {
-            return TemporalConversionThrough(conversionOperator, element);
-        }
-        finally
-        {
-            _memberUseSite = enclosingSite;
-        }
-    }
+    ) => ReportedAt(variableType, () => TemporalConversionThrough(conversionOperator, element));
 }

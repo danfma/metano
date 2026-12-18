@@ -383,7 +383,8 @@ public sealed partial class IrExpressionExtractor
                 _originResolver,
                 _target,
                 this,
-                isExplicitOptIn: isExplicit
+                isExplicitOptIn: isExplicit,
+                _context.UnappliedOperatorDiagnostic
             );
 
             var meta = walker.TryExtract(lambda);
@@ -465,7 +466,8 @@ public sealed partial class IrExpressionExtractor
                 _originResolver,
                 _target,
                 this,
-                isExplicitOptIn: true
+                isExplicitOptIn: true,
+                _context.UnappliedOperatorDiagnostic
             );
 
             walker.TryExtract(lambda);

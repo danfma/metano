@@ -1,5 +1,9 @@
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
+using Metano.Compiler.Extraction;
+using Metano.Compiler.IR;
+using Metano.Tests.IR;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Metano.Tests;
 
@@ -355,6 +359,109 @@ public class TemporalOperatorTests
 
         await Assert.That(result["operators.ts"]).Contains("return a.add.bind(a);");
         await Assert.That(result["operators.ts"]).DoesNotContain("Temporal.Duration.add(");
+    }
+
+    [Test]
+    [Arguments("static (DateTimeOffset, int) Apply() => Source();")]
+    [Arguments("static (DateTimeOffset, int)? Apply() => Source();")]
+    [Arguments("static ((DateTimeOffset, int), int) Apply() => Nested();")]
+    [Arguments("static void Apply() { (DateTimeOffset, int) t = Source(); }")]
+    [Arguments("static (DateTimeOffset, int) Apply() => ((DateTimeOffset, int))Source();")]
+    [Arguments("static (DateTimeOffset, int) Apply(bool c) => c ? Source() : Source();")]
+    [Arguments(
+        "static (DateTimeOffset, int) Apply((DateTime, int)? m) => m ?? (default(DateTimeOffset), 0);"
+    )]
+    [Arguments(
+        "static void Apply() => Take(Source()); static void Take((DateTimeOffset, int) t) { }"
+    )]
+    [Arguments("static void Apply() { (DateTimeOffset a, int b) = Source(); }")]
+    [Arguments("static void Apply() { DateTimeOffset a; int b; (a, b) = Source(); }")]
+    [Arguments("static void Apply(Stamp stamp) { (DateTimeOffset a, int b) = stamp; }")]
+    [Arguments("static void Apply() { ((DateTimeOffset a, int b), int c) = (Source(), 1); }")]
+    [Arguments("static void Apply() { ((DateTimeOffset, int) p, int c) = (Source(), 1); }")]
+    [Arguments(
+        "static void Apply(List<(DateTime, int)> all) { foreach ((DateTimeOffset a, int b) in all) { } }"
+    )]
+    [Arguments(
+        "static void Apply(List<(DateTime, int)> all) { foreach ((DateTimeOffset, int) p in all) { } }"
+    )]
+    [Arguments("static DateTimeOffset[] Apply(DateTime[] all) => [.. all];")]
+    [Arguments("static (DateTimeOffset, int)[] Apply(List<(DateTime, int)> all) => [.. all];")]
+    public async Task ElementConversion_ReportsOneDiagnostic(string members)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System;
+            using System.Collections.Generic;
+            [assembly: TranspileAssembly]
+            public record Stamp(DateTime At, int Order);
+            public static class Operators
+            {
+                static (DateTime, int) Source() => (DateTime.UnixEpoch, 0);
+                static ((DateTime, int), int) Nested() => (Source(), 0);
+                {{members}}
+            }
+            """
+        );
+
+        var reported = diagnostics
+            .Where(d =>
+                d.Code == DiagnosticCodes.UnmappedTemporalMember
+                && d.Message.Contains("System.DateTimeOffset.op_Implicit")
+            )
+            .ToList();
+
+        await Assert.That(reported.Count).IsEqualTo(1);
+        await Assert.That(reported[0].Location!.IsInSource).IsTrue();
+    }
+
+    [Test]
+    public async Task CastTupleLiteral_ReportsOnlyTheEmittedConversion()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System;
+            [assembly: TranspileAssembly]
+            public static class Operators
+            {
+                public static (DateTimeOffset, int) Apply(DateTime a) =>
+                    ((DateTimeOffset, int))(a, 1);
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Count(d => d.Code == DiagnosticCodes.UnmappedTemporalMember))
+            .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task CoreIr_NamesTheCSharpTypeAsTheOperatorReceiver()
+    {
+        var compilation = IrTestHelper.Compile(
+            """
+            public static class Operators
+            {
+                public static TimeSpan Apply(TimeSpan a, TimeSpan b) => a + b;
+            }
+            """
+        );
+        var tree = compilation.SyntaxTrees.Single();
+        var body = tree.GetRoot()
+            .DescendantNodes()
+            .OfType<ArrowExpressionClauseSyntax>()
+            .Single()
+            .Expression;
+        var extractor = new IrExpressionExtractor(
+            compilation.GetSemanticModel(tree),
+            new IrExtractionContext { LowersTemporalOperators = true }
+        );
+
+        var call = (IrCallExpression)extractor.Extract(body);
+        var receiver = (IrTypeReference)((IrMemberAccess)call.Target).Target;
+
+        await Assert.That(receiver.Name).IsEqualTo(nameof(TimeSpan));
+        await Assert.That(receiver.Namespace).IsEqualTo(nameof(System));
     }
 
     [Test]
