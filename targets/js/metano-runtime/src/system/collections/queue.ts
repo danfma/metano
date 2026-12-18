@@ -29,6 +29,22 @@ const MINIMUM_COMPACTION = 32;
 
 let Queue$rt: CollectionType<Queue<unknown>> | undefined;
 
+function openDescriptor(): CollectionType<Queue<unknown>> {
+  return (Queue$rt ??= {
+    kind: "collection",
+    collection: "Queue",
+    name: "Queue",
+    fullName: "System.Collections.Generic.Queue",
+    namespace: "System.Collections.Generic",
+    ctor: Queue,
+    typeArguments: [],
+    variance: ["invariant"],
+    interfaces: [{ collection: "IReadOnlyCollection", arguments: [0] }],
+    test: (value: unknown): value is Queue<unknown> => value instanceof Queue,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 export class Queue<T> implements IReadOnlyCollection<T> {
   /** The queued elements are `_items[_head..]`; the slots before `_head` are consumed. */
   declare readonly _items: (T | undefined)[];
@@ -66,22 +82,8 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   }
 
   /** The runtime type descriptor of the open `Queue<T>`: a data literal, built on first read. */
-  static get $runtimeType(): CollectionType<Queue<unknown>> {
-    Queue$rt ??= {
-      kind: "collection",
-      collection: "Queue",
-      name: "Queue",
-      fullName: "System.Collections.Generic.Queue",
-      namespace: "System.Collections.Generic",
-      ctor: Queue,
-      typeArguments: [],
-      variance: ["invariant"],
-      interfaces: [{ collection: "IReadOnlyCollection", arguments: [0] }],
-      test: (value: unknown): value is Queue<unknown> => value instanceof Queue,
-      closeFor: (instance) => closeCollectionFor(Queue.$runtimeType, instance),
-    };
-
-    return Queue$rt;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

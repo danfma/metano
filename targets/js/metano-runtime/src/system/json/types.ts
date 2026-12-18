@@ -151,6 +151,8 @@ export type KeyedCollectionDescriptor = {
   readonly kind:
     | "dictionary"
     | "immutableDictionary"
+    | "readOnlyDictionary"
+    | "frozenDictionary"
     | "concurrentDictionary"
     | "sortedDictionary"
     | "sortedList";

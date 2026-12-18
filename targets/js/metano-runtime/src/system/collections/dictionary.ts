@@ -30,6 +30,27 @@ import {
 
 let Dictionary$rt: CollectionType<Dictionary<unknown, unknown>> | undefined;
 
+function openDescriptor(): CollectionType<Dictionary<unknown, unknown>> {
+  return (Dictionary$rt ??= {
+    kind: "collection",
+    collection: "Dictionary",
+    name: "Dictionary",
+    fullName: "System.Collections.Generic.Dictionary",
+    namespace: "System.Collections.Generic",
+    ctor: Dictionary,
+    typeArguments: [],
+    variance: ["invariant", "invariant"],
+    interfaces: [
+      { collection: "IDictionary", arguments: [0, 1] },
+      { collection: "IReadOnlyDictionary", arguments: [0, 1] },
+      { collection: "ICollection", arguments: null },
+      { collection: "IReadOnlyCollection", arguments: null },
+    ],
+    test: (value: unknown): value is Dictionary<unknown, unknown> => value instanceof Dictionary,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
   declare readonly _store: HashCore<K, V>;
   declare _version: number;
@@ -101,27 +122,8 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   /** The runtime type descriptor of the open `Dictionary<K, V>`: a data literal, built on first read. */
-  static get $runtimeType(): CollectionType<Dictionary<unknown, unknown>> {
-    Dictionary$rt ??= {
-      kind: "collection",
-      collection: "Dictionary",
-      name: "Dictionary",
-      fullName: "System.Collections.Generic.Dictionary",
-      namespace: "System.Collections.Generic",
-      ctor: Dictionary,
-      typeArguments: [],
-      variance: ["invariant", "invariant"],
-      interfaces: [
-        { collection: "IDictionary", arguments: [0, 1] },
-        { collection: "IReadOnlyDictionary", arguments: [0, 1] },
-        { collection: "ICollection", arguments: null },
-        { collection: "IReadOnlyCollection", arguments: null },
-      ],
-      test: (value: unknown): value is Dictionary<unknown, unknown> => value instanceof Dictionary,
-      closeFor: (instance) => closeCollectionFor(Dictionary.$runtimeType, instance),
-    };
-
-    return Dictionary$rt;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

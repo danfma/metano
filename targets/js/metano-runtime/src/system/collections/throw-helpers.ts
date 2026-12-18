@@ -108,6 +108,11 @@ export function throwReadOnly(): never {
   throw new NotSupportedException("Collection is read-only.");
 }
 
+/** A mutator a frozen collection does not support, with .NET's default message. */
+export function throwNotSupported(): never {
+  throw new NotSupportedException();
+}
+
 export function throwEmptyQueue(): never {
   throw new InvalidOperationException("Queue empty.");
 }
@@ -138,6 +143,14 @@ export function throwArrayTooSmall(): never {
   throw new ArgumentException(
     "Destination array was not long enough. Check the destination index, length, and the array's lower bounds.",
     "destinationArray",
+  );
+}
+
+/** `FrozenDictionary.CopyTo` into a destination with too little room. */
+export function throwDestinationTooShort(): never {
+  throw new ArgumentException(
+    "Capacity was less than the current Count of elements.",
+    "destination",
   );
 }
 

@@ -47,6 +47,8 @@ public static class IrCollectionKinds
             IrCollectionKind.ImmutableList,
             IrCollectionKind.ImmutableArray,
             IrCollectionKind.ImmutableHashSet,
+            IrCollectionKind.ReadOnlyDictionary,
+            IrCollectionKind.FrozenDictionary,
         ],
         [IrCollectionKind.IReadOnlyCollection] =
         [
@@ -70,6 +72,8 @@ public static class IrCollectionKinds
             IrCollectionKind.SortedDictionary,
             IrCollectionKind.SortedList,
             IrCollectionKind.ConcurrentDictionary,
+            IrCollectionKind.ReadOnlyDictionary,
+            IrCollectionKind.FrozenDictionary,
         ],
         [IrCollectionKind.IDictionary] =
         [
@@ -79,6 +83,8 @@ public static class IrCollectionKinds
             IrCollectionKind.ConcurrentDictionary,
             IrCollectionKind.ImmutableDictionaryBuilder,
             IrCollectionKind.ImmutableDictionary,
+            IrCollectionKind.ReadOnlyDictionary,
+            IrCollectionKind.FrozenDictionary,
         ],
         [IrCollectionKind.IReadOnlyDictionary] =
         [
@@ -88,6 +94,8 @@ public static class IrCollectionKinds
             IrCollectionKind.ConcurrentDictionary,
             IrCollectionKind.ImmutableDictionaryBuilder,
             IrCollectionKind.ImmutableDictionary,
+            IrCollectionKind.ReadOnlyDictionary,
+            IrCollectionKind.FrozenDictionary,
         ],
         [IrCollectionKind.ISet] =
         [
@@ -143,6 +151,8 @@ public static class IrCollectionKinds
             [IrCollectionKind.SortedDictionary] = "SortedDictionary`2",
             [IrCollectionKind.SortedList] = "SortedList`2",
             [IrCollectionKind.ConcurrentDictionary] = "ConcurrentDictionary`2",
+            [IrCollectionKind.ReadOnlyDictionary] = "ReadOnlyDictionary`2",
+            [IrCollectionKind.FrozenDictionary] = "FrozenDictionary`2",
         };
 
     /// <summary>
@@ -159,7 +169,9 @@ public static class IrCollectionKinds
                 or IrCollectionKind.ImmutableDictionaryBuilder
                 or IrCollectionKind.SortedDictionary
                 or IrCollectionKind.SortedList
-                or IrCollectionKind.ConcurrentDictionary;
+                or IrCollectionKind.ConcurrentDictionary
+                or IrCollectionKind.ReadOnlyDictionary
+                or IrCollectionKind.FrozenDictionary;
 
     /// <summary>
     /// Whether <paramref name="kind"/> holds a set of distinct elements: the
@@ -272,7 +284,9 @@ public static class IrCollectionKinds
     private static string ClrNamespaceOf(IrCollectionKind kind) =>
         kind switch
         {
-            IrCollectionKind.ReadOnlyCollection => "System.Collections.ObjectModel",
+            IrCollectionKind.ReadOnlyCollection or IrCollectionKind.ReadOnlyDictionary =>
+                "System.Collections.ObjectModel",
+            IrCollectionKind.FrozenDictionary => "System.Collections.Frozen",
             IrCollectionKind.ConcurrentDictionary => "System.Collections.Concurrent",
             IrCollectionKind.IImmutableList
             or IrCollectionKind.IImmutableSet

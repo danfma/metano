@@ -317,6 +317,7 @@ A consumer bundles a generated package with bun, esbuild, Rollup or webpack. Eve
   | `Stack<T>` | `Stack<T>` | `T[]` |
   | `ImmutableList<T>`, `ImmutableArray<T>` (OD-17), `IImmutableList<T>` | `ImmutableList<T>` (copy-on-write, FR-054) / its sibling `ImmutableArray<T>` (OD-17 amendment) / the runtime interface | `T[]` + `ImmutableCollection.*` |
   | `ReadOnlyCollection<T>` (`list.AsReadOnly()`, `Array.AsReadOnly`, `new ReadOnlyCollection<T>(source)`) | `ReadOnlyList<T>` (a live read-only view, FR-054) | no mapping (a bare named reference) |
+  | `ReadOnlyDictionary<K,V>` / `FrozenDictionary<K,V>` (spec 001 FR-125) | `ReadOnlyDictionary<K,V>` (live view) / `FrozenDictionary<K,V>` (snapshot) | no mapping (a bare named reference) |
   | `KeyValuePair<K,V>` | the tuple `[K, V]` (unchanged) | — |
   | `IEnumerable<T>`, `IQueryable<T>`, `IOrderedEnumerable<T>` | `Iterable<T>` (unchanged) | — |
   | `T[]` | native `T[]` (unchanged) | — |
@@ -736,4 +737,5 @@ Behaviour fixed after 3.0.0 against .NET 10; no requirement changes.
 - **Sorting and searching (#663, #664).** `Array.Sort` (all overloads but index ranges) and `MemoryExtensions.Sort` lower to `sortArray` / `sortArrayByKeys`; `Array.IndexOf` / `LastIndexOf` and span `Contains` / `IndexOf` / `LastIndexOf` lower to `arrayIndexOf` / `arrayLastIndexOf` / `arrayContains` with value equality. A record still has no `toString` (needs design).
 - **Comparers and casts (#687, #710).** `StringComparer.Ordinal` / `OrdinalIgnoreCase` are runtime singletons; LINQ `Distinct(comparer)` is supported. A cast of a set, queue or dictionary to `IList<T>` passes through (known gap `asListCast`); `-0` dictionary keys and `list.Equals` stay known gaps.
 - **LINQ and members (#617, #686, #584).** `ElementAt`, `ElementAtOrDefault`, `DefaultIfEmpty`, `StringBuilder`, `Lazy<T>`, `TaskCompletionSource<T>` and `KeyValuePair.Create` are mapped; `ElementAt(Index)` reports `MS0001`. The static LINQ form (#619) and the fluent-mapping removal (#657 items 1-3) were already shipped.
-- **Open (needs design).** `ReadOnlyDictionary` / `FrozenDictionary` runtime classes (#416); unmapped instance-member reporting (#358).
+- **Read-only and frozen dictionaries (#416).** `ReadOnlyDictionary` and `FrozenDictionary` are runtime classes; the requirement is spec 001 FR-125.
+- **Open (needs design).** Unmapped instance-member reporting (#358).

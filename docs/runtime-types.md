@@ -107,6 +107,21 @@ Differences from .NET, documented and not diagnosed (OD-11, OD-12):
   (`c + d` concatenates), where .NET adds the code.
 - Until stage 011b, a cast to an interface (`(IShape)d`) is not checked.
 
+## Public type of `$runtimeType` on the collection classes
+
+The static `$runtimeType` getter of `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary` and `SortedList` is typed plain `RuntimeType` (`RuntimeType<unknown>`), so that a generated closed subclass can declare its own getter under `strict`, even when collection members make its type arguments invariant. The value is the same collection descriptor, but code that reads `.collection` or `.interfaces` from it no longer type-checks until it narrows on `kind`:
+
+```ts
+const type = Dictionary.$runtimeType;
+
+if (type.kind === "collection") {
+  type.collection; // "Dictionary"
+  type.interfaces;
+}
+```
+
+`ReadOnlyDictionary` and `FrozenDictionary` type their getter the same way. `List<T>` is unsealed in .NET and user C# can derive from it. `FrozenDictionary<K, V>` has internal constructors and cannot be derived from in user C#. The immutable collections, immutable builders, dictionary views, and `SortedListView` keep `CollectionType<…>`.
+
 ## Boxed values
 
 A C# boxing conversion of an enum or `[InlineWrapper]` value (to `object`, `ValueType` or `Enum`) becomes a runtime `Boxed` value, so `GetType()`, `ToString()` and `Equals` answer as in .NET for `object`-typed values (spec 011 FR-050, FR-051). The runtime recognises a box by its string brand field `$boxed === true`, never by `instanceof`, so code that never boxes bundles no box code and a box made by a second copy of `metano-runtime` is still recognised. The limit: any object that carries an own `$boxed: true` field is taken for a box by `unbox`, `isType`, `asType`, `castTo`, `getRuntimeType` and the equality helpers. `Boxed.toString()` follows .NET's enum formatting: the member name, the number for an undeclared value (`"99"`), the comma-separated names for a `[Flags]` combination, and the whole number when a `[Flags]` value has an undeclared bit (`(Perms)9` prints `"9"`).

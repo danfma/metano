@@ -335,3 +335,12 @@ export function comparisonOf<T>(argument: ComparisonArgument<T>): Comparison<T> 
 
   return (a, b) => argument.compare(a, b);
 }
+
+/** `null` for the default equality comparer, so comparing comparers sees one default. */
+export function normalizedComparer<T>(
+  comparer: IEqualityComparer<T> | null | undefined,
+): IEqualityComparer<T> | null {
+  return comparer === undefined || comparer === null || comparer === defaultEqualityComparer
+    ? null
+    : comparer;
+}

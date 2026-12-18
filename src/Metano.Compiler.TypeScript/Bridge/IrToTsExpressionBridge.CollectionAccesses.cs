@@ -572,6 +572,7 @@ public static partial class IrToTsExpressionBridge
                 literal,
                 context
             ),
+            IrCollectionKind.FrozenDictionary => FrozenDictionaryOf(collection, literal, context),
             IrCollectionKind.ImmutableHashSet when literal is null => CollectionFactoryCall(
                 collection,
                 "empty",
@@ -588,6 +589,25 @@ public static partial class IrToTsExpressionBridge
             _ => null,
         };
     }
+
+    /// <summary>
+    /// <c>FrozenDictionary.empty()</c>, or <c>FrozenDictionary.from([[k, v], …])</c>
+    /// for the pairs of a non-empty literal (the last value of a key wins, as
+    /// .NET's collection builder does).
+    /// </summary>
+    private static TsExpression FrozenDictionaryOf(
+        IrCollectionTypeRef dictionary,
+        IrArrayLiteral? literal,
+        IrToTsBridgeContext context
+    ) =>
+        literal is null
+            ? CollectionFactoryCall(dictionary, "empty", [], context)
+            : CollectionFactoryCall(
+                dictionary,
+                "from",
+                [MapBareArrayLiteral(literal, context)],
+                context
+            );
 
     /// <summary>
     /// <c>ImmutableDictionary.empty&lt;K, V&gt;()</c>, then

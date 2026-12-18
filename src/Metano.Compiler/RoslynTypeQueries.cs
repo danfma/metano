@@ -33,6 +33,8 @@ public static class RoslynTypeQueries
         "System.Collections.Concurrent.ConcurrentDictionary",
         "System.Collections.Immutable.ImmutableDictionary",
         "System.Collections.Immutable.IImmutableDictionary",
+        "System.Collections.ObjectModel.ReadOnlyDictionary",
+        "System.Collections.Frozen.FrozenDictionary",
     ];
 
     private static readonly string[] SetTypeNames =

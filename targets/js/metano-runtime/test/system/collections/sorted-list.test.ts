@@ -225,7 +225,13 @@ describe("SortedList", () => {
   });
 
   test("the runtime type is a data literal", () => {
-    expect(SortedList.$runtimeType.collection).toBe("SortedList");
+    const type = SortedList.$runtimeType;
+
+    if (type.kind !== "collection") {
+      throw new Error("Expected a collection descriptor");
+    }
+
+    expect(type.collection).toBe("SortedList");
     expect(SortedList.$runtimeType.test(sample())).toBe(true);
   });
 

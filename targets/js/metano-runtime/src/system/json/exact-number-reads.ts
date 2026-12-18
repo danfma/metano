@@ -119,6 +119,8 @@ function closureReaches(
         return descriptorReaches(descriptor.element);
       case "dictionary":
       case "immutableDictionary":
+      case "readOnlyDictionary":
+      case "frozenDictionary":
       case "concurrentDictionary":
       case "sortedDictionary":
       case "sortedList":

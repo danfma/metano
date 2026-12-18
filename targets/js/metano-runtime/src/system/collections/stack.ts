@@ -23,6 +23,22 @@ import {
 
 let Stack$rt: CollectionType<Stack<unknown>> | undefined;
 
+function openDescriptor(): CollectionType<Stack<unknown>> {
+  return (Stack$rt ??= {
+    kind: "collection",
+    collection: "Stack",
+    name: "Stack",
+    fullName: "System.Collections.Generic.Stack",
+    namespace: "System.Collections.Generic",
+    ctor: Stack,
+    typeArguments: [],
+    variance: ["invariant"],
+    interfaces: [{ collection: "IReadOnlyCollection", arguments: [0] }],
+    test: (value: unknown): value is Stack<unknown> => value instanceof Stack,
+    closeFor: (instance) => closeCollectionFor(openDescriptor(), instance),
+  });
+}
+
 export class Stack<T> implements IReadOnlyCollection<T> {
   /** Bottom to top. */
   declare readonly _items: T[];
@@ -59,22 +75,8 @@ export class Stack<T> implements IReadOnlyCollection<T> {
   }
 
   /** The runtime type descriptor of the open `Stack<T>`: a data literal, built on first read. */
-  static get $runtimeType(): CollectionType<Stack<unknown>> {
-    Stack$rt ??= {
-      kind: "collection",
-      collection: "Stack",
-      name: "Stack",
-      fullName: "System.Collections.Generic.Stack",
-      namespace: "System.Collections.Generic",
-      ctor: Stack,
-      typeArguments: [],
-      variance: ["invariant"],
-      interfaces: [{ collection: "IReadOnlyCollection", arguments: [0] }],
-      test: (value: unknown): value is Stack<unknown> => value instanceof Stack,
-      closeFor: (instance) => closeCollectionFor(Stack.$runtimeType, instance),
-    };
-
-    return Stack$rt;
+  static get $runtimeType(): RuntimeType {
+    return openDescriptor();
   }
 
   get count(): number {

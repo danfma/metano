@@ -16,6 +16,8 @@
 // Only iterating the result is supported: IEnumerator<T>.MoveNext / Current / Reset are
 // not mapped.
 
+using System.Collections.Frozen;
+using System.Collections.ObjectModel;
 using Metano.Annotations;
 
 [assembly: MapMethod(
@@ -36,6 +38,16 @@ using Metano.Annotations;
 [assembly: MapMethod(
     typeof(Dictionary<,>),
     nameof(Dictionary<int, int>.GetEnumerator),
+    JsTemplate = "$this[Symbol.iterator]()"
+)]
+[assembly: MapMethod(
+    typeof(ReadOnlyDictionary<,>),
+    nameof(ReadOnlyDictionary<int, int>.GetEnumerator),
+    JsTemplate = "$this[Symbol.iterator]()"
+)]
+[assembly: MapMethod(
+    typeof(FrozenDictionary<,>),
+    nameof(FrozenDictionary<int, int>.GetEnumerator),
     JsTemplate = "$this[Symbol.iterator]()"
 )]
 [assembly: MapMethod(
