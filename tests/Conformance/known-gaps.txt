@@ -85,7 +85,7 @@ LinqSetProbes.comparers               #687  equality comparers are not accepted
 LinqSetProbes.setOpsRecords           #687  records compare by reference in set operations
 ParseProbes.doubleOk                  none  double.Parse of an invalid text returns Infinity instead of throwing
 Round2Probes.exCtorArgs               #651  BCL exception identity and messages
-StringProbes.formatting                 #662  string.Format composite formatting is unmapped
+StringProbes.formatting               #662  string.Format composite formatting is unmapped
 StringProbes.cases                    none  ToUpperInvariant("ß") gives SS in JavaScript
 StringProbes.emptyAndNullArgs         none  "abc".Contains(null) does not throw ArgumentNullException
 StringProbes.trimSpecial              none  JavaScript trims U+FEFF, .NET does not

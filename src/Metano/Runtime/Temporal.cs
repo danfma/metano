@@ -21,7 +21,7 @@ using Metano.Annotations;
     typeof(DateTimeOffset),
     nameof(DateTimeOffset.UtcNow),
     JsTemplate = "Temporal.Now.zonedDateTimeISO(\"UTC\")",
-    RuntimeImports = "Temporal"
+    RuntimeImports = MapMethodAttribute.TemporalPolyfillImport
 )]
 
 // DateOnly.DayNumber → dayNumber($this)
@@ -389,25 +389,25 @@ using Metano.Annotations;
 [assembly: MapProperty(
     typeof(TimeSpan),
     nameof(TimeSpan.TotalDays),
-    JsTemplate = "(Number(durationTicks($this)) / 864000000000)",
+    JsTemplate = "(Number(durationTicks($this)) / 864_000_000_000)",
     RuntimeImports = "durationTicks"
 )]
 [assembly: MapProperty(
     typeof(TimeSpan),
     nameof(TimeSpan.TotalHours),
-    JsTemplate = "(Number(durationTicks($this)) / 36000000000)",
+    JsTemplate = "(Number(durationTicks($this)) / 36_000_000_000)",
     RuntimeImports = "durationTicks"
 )]
 [assembly: MapProperty(
     typeof(TimeSpan),
     nameof(TimeSpan.TotalMinutes),
-    JsTemplate = "(Number(durationTicks($this)) / 600000000)",
+    JsTemplate = "(Number(durationTicks($this)) / 600_000_000)",
     RuntimeImports = "durationTicks"
 )]
 [assembly: MapProperty(
     typeof(TimeSpan),
     nameof(TimeSpan.TotalSeconds),
-    JsTemplate = "(Number(durationTicks($this)) / 10000000)",
+    JsTemplate = "(Number(durationTicks($this)) / 10_000_000)",
     RuntimeImports = "durationTicks"
 )]
 [assembly: MapProperty(

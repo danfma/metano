@@ -27,10 +27,10 @@ public class TimeConvertMathMappingTests
             """
         );
 
-        await Assert.That(output).Contains("(Number(durationTicks(t)) / 864000000000)");
-        await Assert.That(output).Contains("(Number(durationTicks(t)) / 36000000000)");
-        await Assert.That(output).Contains("(Number(durationTicks(t)) / 600000000)");
-        await Assert.That(output).Contains("(Number(durationTicks(t)) / 10000000)");
+        await Assert.That(output).Contains("(Number(durationTicks(t)) / 864_000_000_000)");
+        await Assert.That(output).Contains("(Number(durationTicks(t)) / 36_000_000_000)");
+        await Assert.That(output).Contains("(Number(durationTicks(t)) / 600_000_000)");
+        await Assert.That(output).Contains("(Number(durationTicks(t)) / 10_000_000)");
         await Assert.That(output).Contains("return timeSpanTotalMilliseconds(t);");
         await Assert.That(output).Contains("(Number(durationTicks(t)) / 10)");
         await Assert.That(output).Contains("(Number(durationTicks(t)) * 100)");
@@ -116,14 +116,57 @@ public class TimeConvertMathMappingTests
     {
         var (output, diagnostics) = Transpile(
             $$"""
-            public static {{type}} Plain(string s) => Convert.{{method}}(s);
-            public static {{type}} Invariant(string s) =>
-                Convert.{{method}}(s, CultureInfo.InvariantCulture);
+            public static {{type}} Read(string s) => Convert.{{method}}(s);
             """
         );
 
-        await Assert.That(CountOf(output, $"return {helper}(s);")).IsEqualTo(2);
-        await Assert.That(diagnostics.Where(d => d.Message.Contains("Convert."))).IsEmpty();
+        await Assert.That(output).Contains($"return {helper}(s);");
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("sbyte", "ToSByte", "convertStringToSByte")]
+    [Arguments("byte", "ToByte", "convertStringToByte")]
+    [Arguments("short", "ToInt16", "convertStringToInt16")]
+    [Arguments("ushort", "ToUInt16", "convertStringToUInt16")]
+    [Arguments("int", "ToInt32", "convertStringToInt32")]
+    [Arguments("uint", "ToUInt32", "convertStringToUInt32")]
+    [Arguments("bool", "ToBoolean", "convertStringToBoolean")]
+    public async Task ConvertIntegerOrBooleanWithProvider_DropsTheProvider(
+        string type,
+        string method,
+        string helper
+    )
+    {
+        var (output, diagnostics) = Transpile(
+            $$"""
+            public static {{type}} Read(string s, IFormatProvider provider) =>
+                Convert.{{method}}(s, provider);
+            """
+        );
+
+        await Assert.That(output).Contains($"return {helper}(s);");
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    // The culture changes how a fraction reads ("1,5" is 1.5 in de-DE), so the
+    // invariant parser must not answer for these overloads.
+    [Test]
+    [Arguments("float", "ToSingle")]
+    [Arguments("double", "ToDouble")]
+    public async Task ConvertFloatingPointWithProvider_StaysUnmapped(string type, string method)
+    {
+        var (output, diagnostics) = Transpile(
+            $$"""
+            public static {{type}} Read(string s, IFormatProvider provider) =>
+                Convert.{{method}}(s, provider);
+            """
+        );
+
+        await Assert.That(output).DoesNotContain($"convertStringTo{method[2..]}");
+        await Assert
+            .That(diagnostics.Select(d => d.Code))
+            .Contains(DiagnosticCodes.UnsupportedFeature);
     }
 
     // No signature spells a Temporal type, so only the emitted value names the polyfill.
@@ -183,6 +226,39 @@ public class TimeConvertMathMappingTests
         );
 
         await Assert.That(files["clock.ts"]).Contains("from \"host-clock\";");
+        await Assert.That(files["clock.ts"]).DoesNotContain("@js-temporal/polyfill");
+    }
+
+    // A mapping template means the polyfill, which cannot share the name with the
+    // user's binding: two `Temporal` imports would not load.
+    [Test]
+    [Arguments("""[Import(name: "Temporal", from: "host-clock")]""")]
+    [Arguments("[Transpile]")]
+    public async Task PolyfillTemplateBesideAUserTemporal_ReportsTheNameClash(string binding)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            using System;
+
+            {{binding}}
+            public static class Temporal
+            {
+                public static int Ticks() => 1;
+            }
+
+            [Transpile]
+            public static class Clock
+            {
+                public static int Read() => Temporal.Ticks();
+
+                public static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Select(d => d.Code))
+            .Contains(DiagnosticCodes.ImportedNameClash);
         await Assert.That(files["clock.ts"]).DoesNotContain("@js-temporal/polyfill");
     }
 

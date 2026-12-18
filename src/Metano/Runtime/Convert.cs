@@ -451,8 +451,10 @@ using Metano.Annotations;
 
 // ─── From a string (#686) ────────────────────────────────────────────────────────────
 // Each parses as the target type's `Parse` does, with its exceptions, except that `null`
-// converts to `0` (`false` for `ToBoolean`). The `IFormatProvider` argument is dropped: the
-// runtime parses in the invariant culture.
+// converts to `0` (`false` for `ToBoolean`). The integer and `bool` overloads drop the
+// `IFormatProvider` argument without evaluating it. The `float` and `double` overloads with a
+// provider stay unmapped (MS0001), as `double.Parse(s, provider)` does: the culture changes
+// how a fraction reads, and the runtime parses in the invariant one.
 [assembly: MapMethod(
     typeof(Convert),
     nameof(Convert.ToSByte),
@@ -546,24 +548,10 @@ using Metano.Annotations;
 )]
 [assembly: MapMethod(
     typeof(Convert),
-    nameof(Convert.ToSingle),
-    JsTemplate = "convertStringToSingle($0)",
-    RuntimeImports = "convertStringToSingle",
-    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
-)]
-[assembly: MapMethod(
-    typeof(Convert),
     nameof(Convert.ToDouble),
     JsTemplate = "convertStringToDouble($0)",
     RuntimeImports = "convertStringToDouble",
     WhenParameterTypes = [typeof(string)]
-)]
-[assembly: MapMethod(
-    typeof(Convert),
-    nameof(Convert.ToDouble),
-    JsTemplate = "convertStringToDouble($0)",
-    RuntimeImports = "convertStringToDouble",
-    WhenParameterTypes = [typeof(string), typeof(IFormatProvider)]
 )]
 [assembly: MapMethod(
     typeof(Convert),

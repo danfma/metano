@@ -1698,7 +1698,7 @@ an expression or a `metano-runtime` helper; an overload that is not listed stays
 | `Convert.ToDouble(x)` for `int`-sized integers, `double`, `float` | `x` |
 | `Convert.ToDouble(decimal)`, `decimal.ToDouble(d)` | `d.toNumber()` |
 | `Convert.ToDouble(bool)` | `(b ? 1 : 0)` |
-| `Convert.ToSByte`, `ToByte`, `ToInt16`, `ToUInt16`, `ToInt32`, `ToUInt32`, `ToSingle`, `ToDouble`, `ToBoolean` of a `string` (with or without an `IFormatProvider`) | `convertStringToInt32(s)` and siblings: the target type's `Parse`, except that `null` is `0` (`false`). Bad text throws `FormatException`, an integer out of range `OverflowException`. The provider is dropped without being evaluated (the parse is culture-invariant). The `fromBase` and `object` overloads stay unmapped. |
+| `Convert.ToSByte`, `ToByte`, `ToInt16`, `ToUInt16`, `ToInt32`, `ToUInt32`, `ToSingle`, `ToDouble`, `ToBoolean` of a `string`; the integer and `bool` ones also with an `IFormatProvider` | `convertStringToInt32(s)` and siblings: the target type's `Parse`, except that `null` is `0` (`false`). Bad text throws `FormatException`, an integer out of range `OverflowException`. The provider is dropped without being evaluated. `ToSingle` / `ToDouble` with a provider stay unmapped (`MS0001`), as do the `fromBase` and `object` overloads. |
 | `EqualityComparer<T>.Default` | `defaultEqualityComparerFor()`: value equality for records, structs and boxes |
 | `a.CompareTo(b)` for `int`, `uint`, `double`, `float` | `compareNumber(a, b)`: `-1`, `0`, `1`; `NaN` sorts first |
 | `a.CompareTo(b)` for `short`, `ushort`, `byte`, `sbyte`, `char` | `(a - b)` (the difference, as .NET returns it); a `char` compares by code unit |

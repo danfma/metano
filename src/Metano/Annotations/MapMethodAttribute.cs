@@ -58,6 +58,12 @@ namespace Metano.Annotations;
 public sealed class MapMethodAttribute(Type declaringType, string csharpMethod) : Attribute
 {
     /// <summary>
+    /// The reserved <see cref="RuntimeImports"/> value for a template that spells
+    /// <c>Temporal</c>: it imports the Temporal polyfill, not a <c>metano-runtime</c> helper.
+    /// </summary>
+    public const string TemporalPolyfillImport = "Temporal";
+
+    /// <summary>
     /// The method name that addresses the instance constructors of
     /// <see cref="DeclaringType"/> (the CLR's <c>.ctor</c>).
     /// </summary>
@@ -133,7 +139,7 @@ public sealed class MapMethodAttribute(Type declaringType, string csharpMethod) 
     /// When set, the transpiler treats the value as if it had been a referenced runtime
     /// identifier in the generated TS file, which causes the appropriate
     /// <c>import { … } from "metano-runtime";</c> line to be emitted. The one reserved value
-    /// is <c>"Temporal"</c>, which imports the Temporal polyfill instead.
+    /// is <see cref="TemporalPolyfillImport"/>, which imports the Temporal polyfill instead.
     /// </summary>
     public string? RuntimeImports { get; init; }
 

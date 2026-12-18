@@ -63,7 +63,9 @@ public sealed class MapPropertyAttribute(Type declaringType, string csharpProper
     /// Optional runtime helper identifier that the lowered access needs imported from
     /// <c>metano-runtime</c>. Used when a <see cref="JsTemplate"/> embeds a free
     /// identifier (e.g., <c>"dayNumber($this)"</c>) that the import collector cannot
-    /// detect by walking the AST. See <c>MapMethodAttribute.RuntimeImports</c>.
+    /// detect by walking the AST. See <c>MapMethodAttribute.RuntimeImports</c>. The one
+    /// reserved value is <c>MapMethodAttribute.TemporalPolyfillImport</c>, which imports the
+    /// Temporal polyfill instead.
     /// </summary>
     public string? RuntimeImports { get; init; }
 

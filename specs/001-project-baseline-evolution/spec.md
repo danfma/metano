@@ -529,7 +529,10 @@ Product requirements added after the migration (normative; each one is traced by
   `Temporal` only as a value (a `compare` for `<`, `DateTimeOffset.UtcNow`) MUST import it.
   These members are compared with real .NET by the conformance set (`tests/Conformance`).
   Not covered: `DateTimeOffset(DateTime)` without an offset, the `X` GUID format, the
-  `ReadOnlySpan<char>` forms of `Parse`, the `fromBase` and `object` overloads of `Convert`.
+  `ReadOnlySpan<char>` forms of `Parse`, the `fromBase` and `object` overloads of `Convert`,
+  and `Convert.ToSingle` / `ToDouble` of a `string` with an `IFormatProvider` (`MS0001`).
+  Known divergence: the integer and `bool` `Convert.ToX(string, IFormatProvider)` overloads
+  never evaluate the provider argument, so its side effects do not happen.
 
 - **FR-055** (decimal precision and rounding, #465 part a): The class the TypeScript target
   generates for `decimal` MUST be decimal.js configured for `System.Decimal` — 29 significant
