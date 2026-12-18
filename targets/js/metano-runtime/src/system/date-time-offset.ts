@@ -1,13 +1,15 @@
 /**
- * Runtime constructors for `System.DateTimeOffset` (#673). A `DateTimeOffset` lowers to a
- * `Temporal.ZonedDateTime`; these functions build one at a fixed offset from the arguments
- * .NET's constructors take, with their range and offset checks.
+ * Runtime constructors and reads of `System.DateTimeOffset` (#673, #686). A `DateTimeOffset`
+ * lowers to a `Temporal.ZonedDateTime`; the constructors build one at a fixed offset from the
+ * arguments .NET takes, with their range and offset checks, and the reads answer what has no
+ * Temporal property of the same meaning.
  */
 
 import type { Temporal } from "@js-temporal/polyfill";
 import { ArgumentException } from "./exceptions/argument-exception.ts";
 import { ArgumentOutOfRangeException } from "./exceptions/argument-out-of-range-exception.ts";
 import {
+  durationFromTicks,
   durationTicks,
   plainDateTime,
   plainDateTimeFromTicks,
@@ -15,6 +17,10 @@ import {
 } from "./temporal-helpers.ts";
 
 const TICKS_PER_MINUTE = 600_000_000n;
+
+const NANOSECONDS_PER_TICK = 100n;
+const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
+const NANOSECONDS_PER_SECOND = 1_000_000_000n;
 
 /** The largest offset a `DateTimeOffset` holds: fourteen hours. */
 const MAX_OFFSET_TICKS = 504_000_000_000n;
@@ -66,6 +72,28 @@ export function dateTimeOffsetFromTicks(
   offset: Temporal.Duration,
 ): Temporal.ZonedDateTime {
   return atOffset(plainDateTimeFromTicks(ticks), offset);
+}
+
+/** `DateTimeOffset.ToUnixTimeSeconds()`: whole seconds since 1970 UTC, rounded down. */
+export function dateTimeOffsetUnixSeconds(value: Temporal.ZonedDateTime): bigint {
+  return floorDivide(value.epochNanoseconds, NANOSECONDS_PER_SECOND);
+}
+
+/** `DateTimeOffset.ToUnixTimeMilliseconds()`: whole milliseconds since 1970 UTC, rounded down. */
+export function dateTimeOffsetUnixMilliseconds(value: Temporal.ZonedDateTime): bigint {
+  return floorDivide(value.epochNanoseconds, NANOSECONDS_PER_MILLISECOND);
+}
+
+/** `DateTimeOffset.Offset`: the offset from UTC as a `TimeSpan`. */
+export function dateTimeOffsetUtcOffset(value: Temporal.ZonedDateTime): Temporal.Duration {
+  return durationFromTicks(BigInt(value.offsetNanoseconds) / NANOSECONDS_PER_TICK);
+}
+
+/** `dividend / divisor` rounded toward negative infinity, for a positive `divisor`. */
+function floorDivide(dividend: bigint, divisor: bigint): bigint {
+  const quotient = dividend / divisor;
+
+  return dividend % divisor < 0n ? quotient - 1n : quotient;
 }
 
 function atOffset(
