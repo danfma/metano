@@ -18,11 +18,11 @@ public class CrossPackageDependencyLedgerTests
         if (restoreFirst)
         {
             ledger.Restore(Restored("@acme/shared", "1.2.3"));
-            ledger.Record("@acme/shared", "2.0.0");
+            ledger.RecordDeclared("@acme/shared", "2.0.0");
         }
         else
         {
-            ledger.Record("@acme/shared", "2.0.0");
+            ledger.RecordDeclared("@acme/shared", "2.0.0");
             ledger.Restore(Restored("@acme/shared", "1.2.3"));
         }
 
@@ -35,7 +35,7 @@ public class CrossPackageDependencyLedgerTests
         var ledger = new CrossPackageDependencyLedger();
 
         var snapshot = RecordedGroup(ledger);
-        ledger.Record("outside-group", "1.0.0");
+        ledger.RecordDeclared("outside-group", "1.0.0");
 
         await Assert.That(string.Join(",", snapshot.Keys)).IsEqualTo("@acme/shared,decimal.js,zod");
     }
@@ -50,11 +50,11 @@ public class CrossPackageDependencyLedgerTests
         if (builtInFirst)
         {
             ledger.RecordBuiltIn("@acme/shared", "^9.0.0");
-            ledger.Record("@acme/shared", "^1.0.0");
+            ledger.RecordDeclared("@acme/shared", "^1.0.0");
         }
         else
         {
-            ledger.Record("@acme/shared", "^1.0.0");
+            ledger.RecordDeclared("@acme/shared", "^1.0.0");
             ledger.RecordBuiltIn("@acme/shared", "^9.0.0");
         }
 
@@ -63,20 +63,21 @@ public class CrossPackageDependencyLedgerTests
     }
 
     [Test]
-    [Arguments("^1.9.0", "^1.10.0", "^1.10.0,^1.9.0")]
-    [Arguments("^1.10.0", "^1.9.0", "^1.10.0,^1.9.0")]
-    [Arguments("^1.0.0-beta", "^1.0.0", "^1.0.0,^1.0.0-beta")]
-    [Arguments("workspace:*", "^0.1.0", "^0.1.0,workspace:*")]
+    [Arguments("^1.9.0", "^1.10.0", "^1.10.0,^1.9.0", "^1.10.0")]
+    [Arguments("^1.10.0", "^1.9.0", "^1.10.0,^1.9.0", "^1.10.0")]
+    [Arguments("^1.0.0-beta", "^1.0.0", "^1.0.0,^1.0.0-beta", "^1.0.0")]
+    [Arguments("workspace:*", "^0.1.0", "^0.1.0,workspace:*", "^0.1.0")]
     public async Task ConflictingDeclaredVersions_ResolveToTheHighest_InEitherOrder(
         string first,
         string second,
-        string highestFirst
+        string highestFirst,
+        string expectedWritten
     )
     {
         var ledger = new CrossPackageDependencyLedger();
 
-        ledger.Record("@acme/shared", first);
-        ledger.Record("@acme/shared", second);
+        ledger.RecordDeclared("@acme/shared", first);
+        ledger.RecordDeclared("@acme/shared", second);
 
         var conflict = ledger.Conflicts.Single();
 
@@ -86,7 +87,7 @@ public class CrossPackageDependencyLedgerTests
             .That(ledger.SnapshotWrittenVersions()["@acme/shared"])
             .IsEqualTo(conflict.WrittenVersion.Value);
 
-        await Assert.That(conflict.WrittenVersion.Value).IsEqualTo(highestFirst.Split(',')[0]);
+        await Assert.That(conflict.WrittenVersion.Value).IsEqualTo(expectedWritten);
     }
 
     private static IReadOnlyDictionary<string, PackageRequirement> RecordedGroup(
@@ -95,9 +96,9 @@ public class CrossPackageDependencyLedgerTests
     {
         using var recording = ledger.BeginGroup();
 
-        ledger.Record("zod", "^3.0.0");
-        ledger.Record("@acme/shared", "1.2.3");
-        ledger.Record("decimal.js", "^10.0.0");
+        ledger.RecordDeclared("zod", "^3.0.0");
+        ledger.RecordDeclared("@acme/shared", "1.2.3");
+        ledger.RecordDeclared("decimal.js", "^10.0.0");
 
         return recording.SnapshotDependencies();
     }

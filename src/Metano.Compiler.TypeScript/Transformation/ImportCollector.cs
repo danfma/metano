@@ -643,7 +643,7 @@ public sealed partial class ImportCollector(
                 // Track for auto-deps when [Import] declared a Version. The package
                 // name is `extImport.From` (the module specifier).
                 if (extImport.Version is not null && extImport.Version.Length > 0)
-                    _typeMappingContext.CrossPackageDependencies.Record(
+                    _typeMappingContext.CrossPackageDependencies.RecordDeclared(
                         extImport.From,
                         extImport.Version
                     );
@@ -859,7 +859,7 @@ public sealed partial class ImportCollector(
 
                 importedNames.Add(bindingName);
                 if (ext.Version is { Length: > 0 } version)
-                    _typeMappingContext.CrossPackageDependencies.Record(ext.From, version);
+                    _typeMappingContext.CrossPackageDependencies.RecordDeclared(ext.From, version);
             }
         }
 
@@ -875,7 +875,7 @@ public sealed partial class ImportCollector(
         if (ImportsTemporal(imports))
             _typeMappingContext.CrossPackageDependencies.RecordBuiltIn(
                 TemporalModuleName,
-                TemporalPackageDependency.VersionSpecifier
+                TemporalPackageDependency.RequiredVersion
             );
 
         var (stampedImports, helperAliases) = AliasCollidingRuntimeHelpers(
@@ -1980,7 +1980,7 @@ public sealed partial class ImportCollector(
         var external = alias.External;
 
         if (external.Version is { Length: > 0 } version)
-            _typeMappingContext.CrossPackageDependencies.Record(external.From, version);
+            _typeMappingContext.CrossPackageDependencies.RecordDeclared(external.From, version);
 
         if (external.IsDefault)
             return new TsImport([alias.Alias], new TsPackageModule(external.From), IsDefault: true);

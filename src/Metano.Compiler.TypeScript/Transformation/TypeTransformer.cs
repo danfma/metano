@@ -1132,12 +1132,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// </summary>
     private void DrainCrossPackageDependencies(TypeMappingContext typeMappingContext)
     {
-        foreach (
-            var (
-                packageName,
-                version
-            ) in typeMappingContext.CrossPackageDependencies.SnapshotWrittenVersions()
-        )
+        var writtenVersions = typeMappingContext.CrossPackageDependencies.SnapshotWrittenVersions();
+
+        foreach (var (packageName, version) in writtenVersions)
         {
             _crossPackageDependencies[packageName] = version;
         }

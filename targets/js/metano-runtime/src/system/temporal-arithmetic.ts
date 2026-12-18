@@ -31,6 +31,7 @@ export function addCalendarUnits<T extends CalendarValue>(
 
   try {
     const result = atFixedOffset(value).add({ [unit]: amount }) as T;
+
     assertDateRange(result);
 
     return result;
@@ -76,6 +77,7 @@ export function addDateTimeTicks<T extends DateTimeValue>(value: T, ticks: bigin
       hours: Number(ticks / TICKS_PER_HOUR),
       nanoseconds: Number(ticks % TICKS_PER_HOUR) * 100,
     }) as T;
+
     assertDateRange(result);
 
     return result;
@@ -137,11 +139,16 @@ function atFixedOffset<T extends CalendarValue>(value: T): T {
 }
 
 /**
- * `UTC` never changes offset and keeps its identifier. An offset with seconds (local mean
- * time, before standard time) has no offset zone to move to.
+ * A value already in its offset zone has nowhere to move. `UTC` never changes offset and
+ * keeps its identifier. An offset with seconds (local mean time, before standard time) has
+ * no offset zone to move to.
  */
 function keepsItsTimeZone(value: Temporal.ZonedDateTime): boolean {
-  return value.timeZoneId === "UTC" || value.offsetNanoseconds % NANOSECONDS_PER_MINUTE !== 0;
+  if (value.timeZoneId === value.offset || value.timeZoneId === "UTC") {
+    return true;
+  }
+
+  return value.offsetNanoseconds % NANOSECONDS_PER_MINUTE !== 0;
 }
 
 function timeOfDayTicks(value: Temporal.PlainTime): bigint {

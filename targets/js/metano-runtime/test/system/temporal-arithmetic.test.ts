@@ -148,8 +148,10 @@ describe("Temporal BCL arithmetic", () => {
     expect(durationTicks(subtractTimeOnly(late, early))).toBe(792_000_000_000n);
     expect(durationTicks(subtractTimeOnly(early, early))).toBe(0n);
     expect(durationTicks(subtractTimeOnly(early.add({ nanoseconds: 100 }), early))).toBe(1n);
+
     // Sub-tick parts are dropped before subtracting, as .NET holds whole ticks.
     const subTick = early.add({ nanoseconds: 99 });
+
     expect(durationTicks(subtractTimeOnly(subTick, early.add({ nanoseconds: 100 })))).toBe(
       863_999_999_999n,
     );

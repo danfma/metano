@@ -32,14 +32,15 @@ public readonly partial record struct VersionSpecifier : IComparable<VersionSpec
 
     public int CompareTo(VersionSpecifier other)
     {
-        var numbers = CompareNumbers(other);
+        var numberOrder = CompareNumbers(other);
 
-        if (numbers != 0)
-            return numbers;
+        if (numberOrder != 0)
+            return numberOrder;
 
-        var release = IsPrerelease().CompareTo(other.IsPrerelease());
+        // The other side's prerelease first, so that a release sorts above its prerelease.
+        var stabilityOrder = other.IsPrerelease().CompareTo(IsPrerelease());
 
-        return release != 0 ? -release : string.CompareOrdinal(Value, other.Value);
+        return stabilityOrder != 0 ? stabilityOrder : string.CompareOrdinal(Value, other.Value);
     }
 
     /// <summary>Compares the version numbers alone, a missing part counting as zero.</summary>

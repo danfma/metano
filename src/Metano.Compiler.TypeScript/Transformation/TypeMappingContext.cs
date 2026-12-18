@@ -130,6 +130,6 @@ public sealed class TypeMappingContext(
     public void ConfirmCrossPackageDependency(string packageName)
     {
         if (CrossPackageVersionHints.TryGetValue(packageName, out var version))
-            CrossPackageDependencies.Record(packageName, version);
+            CrossPackageDependencies.RecordDeclared(packageName, version);
     }
 }

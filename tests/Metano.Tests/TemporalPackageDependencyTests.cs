@@ -89,7 +89,7 @@ public class TemporalPackageDependencyTests
                 crossPackageDependencies: new Dictionary<string, string>
                 {
                     [TemporalPackageDependency.PackageName] =
-                        TemporalPackageDependency.VersionSpecifier,
+                        TemporalPackageDependency.RequiredVersion,
                 }
             );
 
@@ -138,7 +138,7 @@ public class TemporalPackageDependencyTests
                 crossPackageDependencies: new Dictionary<string, string>
                 {
                     [TemporalPackageDependency.PackageName] =
-                        TemporalPackageDependency.VersionSpecifier,
+                        TemporalPackageDependency.RequiredVersion,
                 }
             );
 
@@ -149,7 +149,7 @@ public class TemporalPackageDependencyTests
                     updated["dependencies"]
                         ?[TemporalPackageDependency.PackageName]?.GetValue<string>()
                 )
-                .IsEqualTo(TemporalPackageDependency.VersionSpecifier);
+                .IsEqualTo(TemporalPackageDependency.RequiredVersion);
         }
         finally
         {

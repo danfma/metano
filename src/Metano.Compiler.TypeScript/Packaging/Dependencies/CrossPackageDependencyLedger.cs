@@ -44,7 +44,7 @@ public sealed class CrossPackageDependencyLedger
         );
 
     /// <summary>Records a version declared in C#.</summary>
-    public void Record(string packageName, string version) =>
+    public void RecordDeclared(string packageName, string version) =>
         Require(packageName, PackageRequirement.Declared(version));
 
     /// <summary>

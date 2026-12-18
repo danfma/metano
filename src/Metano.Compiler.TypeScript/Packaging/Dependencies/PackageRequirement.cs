@@ -21,7 +21,8 @@ public sealed record PackageRequirement
         if (declaredVersions is not { Count: > 0 } && builtInVersion is null)
             throw new ArgumentException("A package requirement names at least one version.");
 
-        DeclaredVersions = declaredVersions ?? [];
+        // Every path in, the group cache included, gets the same order.
+        DeclaredVersions = [.. (declaredVersions ?? []).Distinct().OrderDescending()];
         BuiltInVersion = builtInVersion;
     }
 
@@ -34,14 +35,14 @@ public sealed record PackageRequirement
     /// <summary>The specifier <c>package.json</c> receives.</summary>
     [JsonIgnore]
     public VersionSpecifier WrittenVersion =>
-        DeclaredVersions is [var highest, ..] ? highest : BuiltInVersion!.Value;
+        DeclaredVersions is [var highest, ..] ? highest : BuiltInVersion.GetValueOrDefault();
 
     [JsonIgnore]
     public bool HasConflictingDeclarations => DeclaredVersions.Count > 1;
 
     public PackageRequirement Merge(PackageRequirement other) =>
         new(
-            [.. DeclaredVersions.Union(other.DeclaredVersions).OrderDescending()],
+            [.. DeclaredVersions, .. other.DeclaredVersions],
             BuiltInVersion ?? other.BuiltInVersion
         );
 
