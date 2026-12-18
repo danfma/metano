@@ -140,7 +140,7 @@ export function convertStringToUInt64(text: string | null | undefined, fromBase?
  * `Convert.ToInt64(object)`: dispatches on the runtime value (`null`, a
  * `bigint`, a `number`, a `string`, a `boolean` or a decimal.js value). A
  * C# `char` is a one-character `string` at run time, so a boxed `char` is
- * parsed as text.
+ * parsed as text, where .NET answers its code.
  *
  * @throws InvalidCastException for any other value.
  */

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Metano.Compiler.IR;
 
 /// <summary>
@@ -439,6 +441,20 @@ public sealed record IrDynamicNumericConversion(
 // -- Invocations --
 
 /// <summary>
+/// A compile-time constant that selects how a call writes or reads a number,
+/// with where the source writes it (<c>null</c> outside source).
+/// </summary>
+public abstract record IrConstantTextOption(IrSourceSpan? Span);
+
+/// <summary>The constant <c>format</c> of a <c>ToString(format)</c>.</summary>
+public sealed record IrConstantFormatString(string Format, IrSourceSpan? Span)
+    : IrConstantTextOption(Span);
+
+/// <summary>The constant <c>NumberStyles</c> of a <c>Parse</c> or <c>TryParse</c>.</summary>
+public sealed record IrConstantNumberStyles(NumberStyles Styles, IrSourceSpan? Span)
+    : IrConstantTextOption(Span);
+
+/// <summary>
 /// A method/function call expression.
 /// <para>
 /// <see cref="Origin"/> carries the declaring type + method name resolved from the
@@ -463,6 +479,16 @@ public sealed record IrCallExpression(
     /// other call.
     /// </summary>
     public IrSelectedOverload? Overload { get; init; }
+
+    /// <summary>
+    /// The constant format string or <c>NumberStyles</c> an integer's
+    /// <c>ToString(format)</c>, <c>Parse</c> or <c>TryParse</c> passes, with
+    /// where it is written. A diagnostic annex, like a span: the call's
+    /// meaning stays in <see cref="Arguments"/>, and a target reads this to
+    /// report a constant it does not implement. <c>null</c> for any other
+    /// call, and when the argument is not a constant.
+    /// </summary>
+    public IrConstantTextOption? ConstantTextOption { get; init; }
 
     /// <summary>
     /// The order the source evaluates <see cref="Arguments"/> in, as indices
@@ -1433,6 +1459,13 @@ public sealed record IrInterpolationExpression(
     IrNumericKind? NumericKind = null
 ) : IrInterpolationPart
 {
+    /// <summary>
+    /// Where the hole is written, set on a hole whose clause the target renders
+    /// itself (a format it formats as .NET does, or an alignment alone), so it
+    /// can report a format while rendering; <c>null</c> otherwise.
+    /// </summary>
+    public IrSourceSpan? Span { get; init; }
+
     /// <summary>Whether the hole has a format or an alignment clause.</summary>
     public bool HasClause => FormatSpecifier is not null || Alignment is not null;
 }

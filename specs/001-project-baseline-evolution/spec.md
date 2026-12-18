@@ -367,7 +367,8 @@ Product requirements added after the migration (normative; each one is traced by
   printing it. Each backend either honors the clause with .NET invariant-culture parity or
   reports it. Legacy FR-014 (string interpolation) and #308 (the formatting policy) are
   the context.
-  1. *IR.* The core MUST carry the format string, the constant alignment and the value's
+  1. *IR.* The core MUST carry the format string, the constant alignment (any constant that
+     converts to `int`, a `short`, `byte` or `char` one included, #515) and the value's
      numeric kind (looking through `Nullable<T>`, not an enum) on the interpolation hole,
      target-agnostic. A hole with a clause carries its value unchanged (a `null` included);
      a hole without one keeps the null-safe concatenation operand. A format C# ignores is

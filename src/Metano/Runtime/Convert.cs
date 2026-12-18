@@ -7,7 +7,8 @@
 // `double` / `float`, `decimal`, `string` (with an optional base), `object`, `bool`,
 // `char`, the narrower integers (a negative one checks against `ulong`) and the two
 // 64-bit types themselves. `ToDouble` / `ToSingle` convert as the implicit conversions
-// do; `ToDecimal(long)` stays unmapped (a template cannot import decimal.js).
+// do; `ToDecimal(long)` has no declaration here (a template cannot import decimal.js): the
+// core lowers it as the cast (#515).
 
 using Metano.Annotations;
 

@@ -59,8 +59,8 @@ internal sealed partial class TsFormatStrings : IFormatStringCapability
     /// format when <see cref="FormatsInteger"/> says so.
     /// <para>
     /// TODO(#662): a 64-bit integer accepts every format here because
-    /// <see cref="Int64Formatting"/> reports its unsupported ones as MS0066,
-    /// without a location; unifying the two diagnostics drops this exception.
+    /// <see cref="Int64Formatting"/> reports its unsupported ones as MS0066;
+    /// unifying the two diagnostics drops this exception.
     /// </para>
     /// </summary>
     public bool Formats(IrNumericKind kind, string format) =>

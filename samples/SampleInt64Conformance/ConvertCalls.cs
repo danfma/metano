@@ -72,4 +72,8 @@ public static class DecimalConvertCalls
     public static long ConvertFromDecimal(decimal value) => Convert.ToInt64(value);
 
     public static ulong ConvertUnsignedFromDecimal(decimal value) => Convert.ToUInt64(value);
+
+    public static decimal ConvertToDecimal(long value) => Convert.ToDecimal(value);
+
+    public static decimal ConvertUnsignedToDecimal(ulong value) => Convert.ToDecimal(value);
 }

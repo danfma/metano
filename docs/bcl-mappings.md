@@ -1026,7 +1026,8 @@ standard numeric format strings in the invariant culture, with the same output a
   (`-0.001` with `F2` is `-0.00`). `G` and `R` without a precision print the shortest
   round-trip digits, in .NET's notation (`1E-05`, `1E+21`); `NaN` and the infinities print
   `NaN`, `Infinity`, `-Infinity` in every format.
-- **Alignment.** The width counts UTF-16 code units; a positive alignment pads on the left,
+- **Alignment.** C# takes any constant that converts to `int` (`{n,Width}` with a `const
+  short` or `byte` width included). The width counts UTF-16 code units; a positive alignment pads on the left,
   a negative one on the right, and a longer text is not truncated. An alignment without a
   format pads the text the hole prints without the clause: for a `bool`, `double` or
   `float` that is the default text below (`True`, `1E-07`); an enum prints its name or number
@@ -1317,10 +1318,17 @@ directly.
 | `long.TryParse(s, out var x)` | `const [ok, x] = tryParseInt64(s)` |
 | `Convert.ToInt64(d)` / `(s)` / `(s, 16)` | `convertDoubleToInt64(d)` / `convertStringToInt64(s)` / `convertStringToInt64(s, 16)` |
 | `Convert.ToInt32(l)` | `Number(convertNarrow(l, "Int32"))` |
+| `Convert.ToDecimal(l)` (`long` / `ulong`) | `new Decimal(l.toString())`, as `(decimal)l` |
+| `Convert.ToInt64(o)` / `ToUInt64(o)` (`object`) | `convertObjectToInt64(o)` / `convertObjectToUInt64(o)`; a boxed `char` is parsed as its text (see below) |
 | `l.CompareTo(m)` / `l.Equals(m)` / `l.GetHashCode()` | `compareInt64(l, m)`, `l === m`, `valueHashCode(l)` (the .NET word fold) |
 | `ids.Sum()` / `ids.Average()` / `ids.Max()` | `linq(ids, sumInt64())` / `averageInt64()` / `maxInt64Of()` (the checked 64-bit terminals) |
 | `ts.Ticks` / `TimeSpan.FromTicks(l)` / `dt.Ticks` | `durationTicks(ts)` / `durationFromTicks(l)` / `plainDateTimeTicks(dt)` |
 | `Console.WriteLine(l)` | `console.log(String(l))` |
+
+`MS0066` is reported at the format or `NumberStyles` argument, or at the interpolation
+hole. A `char` is a one-character string at run time, so a **boxed** `char` keeps no type:
+`Convert.ToInt64((object)'A')` throws `FormatException` and `(object)'5'` gives `5n`, where
+.NET answers the codes `65` and `53`. Pass a `char`-typed value to get the code.
 
 ### Runtime type tests and dispatch
 
@@ -1506,7 +1514,11 @@ TS-only. The other overloads (options, `Type`, streams, writers, spans, `JsonEle
 | C# | TypeScript |
 |----|----|
 | `Console.WriteLine(x)` | `console.log(x)` |
-| `Console.Error.WriteLine(x)` | `console.error(x)` |
+
+`Console.Write` and the `Console.Error` / `Console.Out` writers are not mapped (`MS0001`).
+For `Console.Write`, a browser console cannot write without ending the
+line, and `process.stdout` exists only under Node and Bun. A project that targets one host
+can map it with its own `[MapMethod]`.
 
 ## Enums
 
