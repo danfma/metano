@@ -104,6 +104,9 @@ public static class IrBodyCoverageProbe
             IrLetExpression let => IsCoveredExpression(let.Value) && IsCoveredExpression(let.Body),
             IrSequenceExpression sequence => sequence.Effects.All(IsCoveredExpression)
                 && IsCoveredExpression(sequence.Result),
+            IrRuntimeHelperCall helper => helper.Arguments.All(IsCoveredExpression),
+            IrEventSubscription subscription => IsCoveredExpression(subscription.Receiver)
+                && IsCoveredExpression(subscription.Handler),
             IrCallExpression call => IsCoveredExpression(call.Target)
                 && call.Arguments.All(a => IsCoveredExpression(a.Value)),
             IrBaseObjectMemberCall baseCall => baseCall.Arguments.All(a =>

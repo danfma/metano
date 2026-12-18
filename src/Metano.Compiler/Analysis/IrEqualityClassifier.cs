@@ -51,6 +51,8 @@ public static class IrEqualityClassifier
         type switch
         {
             IrTypeParameterRef => FieldEqualityKind.Default,
+            // Delegates compare by invocation list, which the default equality knows.
+            IrFunctionTypeRef => FieldEqualityKind.Default,
             IrPrimitiveTypeRef { Primitive: IrPrimitive.Object } => FieldEqualityKind.Default,
             IrNullableTypeRef nullable => EqualityOf(nullable.Inner),
             IrNamedTypeRef
@@ -91,7 +93,6 @@ public static class IrEqualityClassifier
             IrIteratorTypeRef => true,
             IrGeneratorTypeRef => true,
             IrPromiseTypeRef => true,
-            IrFunctionTypeRef => true,
             IrKeyValuePairTypeRef => true,
             IrGroupingTypeRef => true,
             // Tuples compare element-wise in C#; the runtime helper

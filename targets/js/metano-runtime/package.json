@@ -102,6 +102,8 @@
     "bench:node": "node --experimental-transform-types --no-warnings bench/collections.bench.ts",
     "bench:immutable": "bun bench/immutable-add.bench.ts",
     "bench:immutable:node": "node --experimental-transform-types --no-warnings bench/immutable-add.bench.ts",
+    "bench:delegates": "bun bench/delegates.bench.ts",
+    "bench:delegates:node": "node --experimental-transform-types --no-warnings bench/delegates.bench.ts",
     "bench:json": "bun bench/json/run.ts",
     "bench:int64": "bun bench/int64/run.ts"
   },

@@ -10,6 +10,7 @@
  * as soon as the answer is known.
  */
 import { elementEquals, type IEqualityComparer } from "../collections/default-comparer.ts";
+import { isIdentityComparable } from "../collections/array-helpers.ts";
 import { Dictionary } from "../collections/dictionary.ts";
 import { HashSet } from "../collections/hash-set.ts";
 import { throwArgumentNull, throwOOR } from "../collections/throw-helpers.ts";
@@ -620,9 +621,10 @@ export function contains<T>(
     value,
     comparer,
     apply: (source) => {
-      // A primitive other than NaN is equal to exactly what `===` says, with no comparer. `null`
-      // is left out: generated code can hold `undefined` where C# has null.
-      if (!comparer && value != null && typeof value !== "object" && !Number.isNaN(value)) {
+      // A primitive other than NaN, or a function with no `$equals`, is equal to exactly what
+      // `===` says, with no comparer. `null` is left out: generated code can hold `undefined`
+      // where C# has null.
+      if (!comparer && value != null && isIdentityComparable(value)) {
         for (const element of source) if (element === value) return true;
         return false;
       }

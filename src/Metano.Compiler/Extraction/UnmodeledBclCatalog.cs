@@ -15,6 +15,9 @@ public static class UnmodeledBclCatalog
 
     private const string HashCodeTypeName = "System.HashCode";
 
+    private const string InvocationListReason =
+        "the runtime does not hand out a delegate's invocation list";
+
     private const string DateTimeKindReason =
         "a DateTime lowers to a Temporal.PlainDateTime, which carries no DateTimeKind";
 
@@ -51,6 +54,9 @@ public static class UnmodeledBclCatalog
     private static readonly IReadOnlyDictionary<(string Type, string Member), string> Members =
         new Dictionary<(string, string), string>
         {
+            [("System.Delegate", "GetInvocationList")] = InvocationListReason,
+            [("System.Delegate", "EnumerateInvocationList")] = InvocationListReason,
+            [("System.MulticastDelegate", "GetInvocationList")] = InvocationListReason,
             [(DateTimeTypeName, "Kind")] = DateTimeKindReason,
             [(DateTimeTypeName, "ToUniversalTime")] = DateTimeKindReason,
             [(DateTimeTypeName, "ToLocalTime")] = DateTimeKindReason,

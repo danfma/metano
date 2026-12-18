@@ -196,9 +196,7 @@ export class HashCore<K, V> {
 
   /** Whether `key` is its own `Map` key: no user comparer, and identity is its equality. */
   private _direct(key: K): boolean {
-    return (
-      this.comparer === null && (typeof key !== "object" || key === null || !equalsByValue(key))
-    );
+    return this.comparer === null && !equalsByValue(key);
   }
 
   /** The stored key the index holds for `key`, or `MISSING`. */

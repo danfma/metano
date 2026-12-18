@@ -265,6 +265,11 @@ public sealed class DartIrRewriter
             },
             IrThrowExpression t => t with { Expression = RewriteExpression(t.Expression) },
             IrOutArgumentCall outCall => outCall.MapExpressions(RewriteExpression),
+            IrEventSubscription subscription => subscription with
+            {
+                Receiver = RewriteExpression(subscription.Receiver),
+                Handler = RewriteExpression(subscription.Handler),
+            },
             IrRuntimeHelperCall rh => rh with
             {
                 Arguments = rh.Arguments.Select(RewriteExpression).ToList(),

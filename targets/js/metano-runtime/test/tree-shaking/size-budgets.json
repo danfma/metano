@@ -335,6 +335,7 @@
     "system/decimal-parsing",
     "system/decimal",
     "system/default-text",
+    "system/delegate-equality",
     "system/delegates",
     "system/disposable",
     "system/double-format",

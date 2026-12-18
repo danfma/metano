@@ -748,6 +748,11 @@ public static class IrToTsJsxComponentBridge
             IrOutArgumentCall outCall => outCall.MapExpressions(e =>
                 Rewrite(e, propNames, referenced, capturing)
             ),
+            IrEventSubscription subscription => subscription with
+            {
+                Receiver = Rewrite(subscription.Receiver, propNames, referenced, capturing),
+                Handler = Rewrite(subscription.Handler, propNames, referenced, capturing),
+            },
             IrRuntimeHelperCall rh => rh with
             {
                 Arguments = rh

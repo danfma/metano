@@ -38,7 +38,7 @@ public sealed partial class IrExpressionExtractor
         )
             return null;
 
-        if (IsDartTarget)
+        if (!_context.RunsDelegateOperations)
             return invoked;
 
         if (EndsInParams(method) != EndsInParams(targetInvoke))

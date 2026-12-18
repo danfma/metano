@@ -1,3 +1,8 @@
+import { type AnyFunc, tagBound } from "./delegate-equality.ts";
+
+// Stands for the method of a wrapper, whose target is the wrapped delegate.
+const BIND_RECEIVER = /* @__PURE__ */ Symbol.for("metano.delegate.bindReceiver");
+
 /**
  * Bridges a C# `[This]`-decorated delegate (whose first parameter
  * is the JavaScript receiver) onto a TypeScript-idiomatic
@@ -22,11 +27,19 @@
  * Compatible with delegates whose target-facing type reads
  * `(this: Receiver, ...args: Rest) => R` — the TS compiler infers
  * `Receiver`, `Rest`, and `R` from the wrapped arrow's signature.
+ *
+ * Each call makes a new wrapper. It carries the wrapped function, so two
+ * wrappers of equal delegates are equal under `delegateEquals` and `-=` finds
+ * a `[This]` method group.
  */
 export function bindReceiver<Receiver, Rest extends readonly unknown[], R>(
   fn: (receiver: Receiver, ...rest: Rest) => R,
 ): (this: Receiver, ...args: Rest) => R {
-  return function (this: Receiver, ...args: Rest): R {
+  const wrapper = function (this: Receiver, ...args: Rest): R {
     return fn(this, ...args);
   };
+
+  tagBound(wrapper as unknown as AnyFunc, fn, BIND_RECEIVER);
+
+  return wrapper;
 }

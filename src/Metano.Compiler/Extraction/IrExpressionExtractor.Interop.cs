@@ -331,7 +331,7 @@ public sealed partial class IrExpressionExtractor
             : null;
     }
 
-    private static IrExpression UnsupportedInteropMethodGroup(
+    private IrExpression UnsupportedInteropMethodGroup(
         ExpressionSyntax expression,
         IMethodSymbol method
     )
@@ -361,7 +361,7 @@ public sealed partial class IrExpressionExtractor
         && InteropMethods.KindOf(_semantic.GetSymbolInfo(call).Symbol as IMethodSymbol)
             is InteropMethodKind.AsDynamic;
 
-    private static IrUnsupportedExpression UnsupportedAsDynamicAccess(ExpressionSyntax access) =>
+    private IrUnsupportedExpression UnsupportedAsDynamicAccess(ExpressionSyntax access) =>
         ReportUnsupported(
             access,
             "AsDynamicMemberAccess",

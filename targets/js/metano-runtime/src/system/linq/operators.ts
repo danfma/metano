@@ -12,7 +12,7 @@
  * Short-circuit terminals (`first`, `take(n)`) stop iterating as soon
  * as their result is determined.
  */
-import type { IEqualityComparer } from "../collections/default-comparer.ts";
+import { equalsByValue, type IEqualityComparer } from "../collections/default-comparer.ts";
 import { HashCore } from "../collections/hash-core.ts";
 import { HashSet } from "../collections/hash-set.ts";
 import { compareKeys } from "./compare-keys.ts";
@@ -487,7 +487,7 @@ export function groupBy<T, K>(
         for (const item of source) {
           const key = keySelector(item);
 
-          if (typeof key === "object" && key !== null) {
+          if (equalsByValue(key)) {
             buckets.append(key, item);
 
             continue;

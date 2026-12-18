@@ -134,7 +134,7 @@ public class DelegateEventTests
     {
         // C# method group conversion captures the receiver
         // implicitly. JS doesn't auto-bind, so the IR must wrap the
-        // member access in `.bind(this)` before assigning to the
+        // member access in `delegateBind(this, …)` before assigning to the
         // delegate field — otherwise invoking the delegate via
         // another object loses `this` and the body's member access
         // crashes at runtime.
@@ -164,7 +164,11 @@ public class DelegateEventTests
         );
 
         var output = result["app/presenter.ts"];
-        await Assert.That(output).Contains("this._view.onClick = this.onButtonClicked.bind(this)");
+
+        await Assert
+            .That(output)
+            .Contains("this._view.onClick = delegateBind(this, this.onButtonClicked)");
+
         await Assert.That(output).DoesNotContain("bindReceiver");
     }
 
@@ -172,7 +176,7 @@ public class DelegateEventTests
     public async Task MethodGroupAssignment_StaticMethod_SkipsBind()
     {
         // Static method groups have no instance to capture; the
-        // emitted reference stays bare. Wrapping in `.bind(...)`
+        // emitted reference stays bare. Wrapping in `delegateBind(...)`
         // would be wasted allocation.
         var result = TranspileHelper.Transpile(
             """
@@ -210,7 +214,7 @@ public class DelegateEventTests
     public async Task MethodGroupAssignment_ImpureReceiver_EvaluatesChainOnce()
     {
         // The receiver chain has observable side effects (a method
-        // call). Duplicating it in `chain.method.bind(chain)` would
+        // call). Duplicating it in `delegateBind(chain, chain.method)` would
         // run the call twice. Wrap the bind site in an IIFE arrow
         // that captures the receiver in a temporary so the chain is
         // evaluated exactly once.
@@ -245,12 +249,13 @@ public class DelegateEventTests
         );
 
         var output = result["app/worker.ts"];
+
         // A temporary captures the receiver once; the bind argument
         // reads it instead of re-running the chain. The receiver
         // expression itself appears exactly once in the emitted text.
         await Assert
             .That(output)
-            .Contains("($__r = this.getCache().service, $__r.tick.bind($__r))");
+            .Contains("($__r = this.getCache().service, delegateBind($__r, $__r.tick))");
 
         var occurrences = System
             .Text.RegularExpressions.Regex.Matches(output, @"this\.getCache\(\)")
@@ -291,7 +296,7 @@ public class DelegateEventTests
         );
 
         var output = result["app/worker.ts"];
-        await Assert.That(output).Contains("this._scheduler.run(this.tick.bind(this))");
+        await Assert.That(output).Contains("this._scheduler.run(delegateBind(this, this.tick))");
         await Assert.That(output).DoesNotContain("bindReceiver");
     }
 
@@ -321,7 +326,7 @@ public class DelegateEventTests
         );
 
         var output = result["app/box.ts"];
-        await Assert.That(output).Contains("return this.read.bind(this)");
+        await Assert.That(output).Contains("return delegateBind(this, this.read)");
         await Assert.That(output).DoesNotContain("bindReceiver");
     }
 
@@ -359,7 +364,7 @@ public class DelegateEventTests
         );
 
         var output = result["app/watcher.ts"];
-        await Assert.That(output).Contains("countChanged$add(this.onChanged.bind(this))");
+        await Assert.That(output).Contains("countChanged$add(delegateBind(this, this.onChanged))");
         await Assert.That(output).DoesNotContain("bind(this).bind");
     }
 
@@ -390,7 +395,7 @@ public class DelegateEventTests
 
         var output = result["app/calculator.ts"];
         await Assert.That(output).Contains("this.tick()");
-        await Assert.That(output).DoesNotContain(".bind(this)");
+        await Assert.That(output).DoesNotContain("delegateBind(");
     }
 
     [Test]
@@ -398,7 +403,7 @@ public class DelegateEventTests
     {
         // `base.Method` lowers to `super.method` in TS, but `super`
         // is not a value expression — it cannot be passed to
-        // `.bind(...)`. The wrapper substitutes `this` in the bind
+        // `delegateBind(...)`. The wrapper substitutes `this` in the bind
         // argument so the emitted JS stays valid; the base method
         // body still runs against the current instance, matching
         // the C# semantics of `base`-qualified method groups
@@ -425,8 +430,8 @@ public class DelegateEventTests
         );
 
         var output = result["app/derived-handler.ts"];
-        await Assert.That(output).Contains("super.handle.bind(this)");
-        await Assert.That(output).DoesNotContain("super.handle.bind(super)");
+        await Assert.That(output).Contains("delegateBind(this, super.handle)");
+        await Assert.That(output).DoesNotContain("delegateBind(super");
     }
 
     [Test]
@@ -463,15 +468,15 @@ public class DelegateEventTests
         );
 
         var output = result["app/derived-handler.ts"];
-        await Assert.That(output).Contains(".bind(this.forwarder)");
-        await Assert.That(output).DoesNotContain(".bind(super.forwarder)");
+        await Assert.That(output).Contains("delegateBind(this.forwarder, ");
+        await Assert.That(output).DoesNotContain("delegateBind(super");
     }
 
     [Test]
     public async Task ThisDelegate_InstanceMethodGroup_StacksBindAndBindReceiver()
     {
         // `[This]`-bearing delegate assigned an instance method
-        // group must stack both wraps: `.bind(this)` on the inner
+        // group must stack both wraps: `delegateBind(this, …)` on the inner
         // reference (so the body's own `this` survives the
         // dispatcher rebind) plus `bindReceiver(...)` on the
         // outside (so the dispatcher rewrites JS `this` into the
@@ -512,7 +517,10 @@ public class DelegateEventTests
         );
 
         var output = result["app/page.ts"];
-        await Assert.That(output).Contains("bindReceiver(this.onButtonClicked.bind(this))");
+
+        await Assert
+            .That(output)
+            .Contains("bindReceiver(delegateBind(this, this.onButtonClicked))");
     }
 
     [Test]
@@ -588,7 +596,7 @@ public class DelegateEventTests
     [Test]
     public async Task DartTarget_DoesNotEmitBind()
     {
-        // Dart tear-offs auto-bind, so the JS-only `.bind(this)`
+        // Dart tear-offs auto-bind, so the JS-only `delegateBind`
         // idiom must not appear in Dart output. The wrapper opts
         // out via the `IsDartTarget` guard.
         var (files, _) = TranspileDart(
@@ -616,7 +624,7 @@ public class DelegateEventTests
 
         var dart = files["presenter.dart"];
         await Assert.That(dart).Contains("onButtonClicked");
-        await Assert.That(dart).DoesNotContain(".bind(");
+        await Assert.That(dart).DoesNotContain("delegateBind(");
         await Assert.That(dart).DoesNotContain("bindReceiver");
     }
 
