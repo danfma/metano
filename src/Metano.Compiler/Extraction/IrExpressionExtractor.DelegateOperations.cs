@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
@@ -8,16 +9,16 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Metano.Compiler.Extraction;
 
 /// <summary>
-/// Delegate combine and remove (FR-124): <c>+=</c> / <c>-=</c>, <c>a + b</c> /
-/// <c>a - b</c> and <c>Delegate.Combine</c> / <c>Delegate.Remove</c> lower to the
-/// runtime operations of <see cref="IrDelegateOperationNames"/>, and an event
-/// subscription to the event's <c>$add</c> / <c>$remove</c> accessors, which run
-/// the same operations. A form with no lowering reports MS0001 as an error: the
-/// native operator would concatenate the two functions as text.
+/// Delegate operations (FR-124): <c>+=</c> / <c>-=</c>, <c>a + b</c> /
+/// <c>a - b</c>, <c>Delegate.Combine</c> / <c>Delegate.Remove</c>, <c>==</c> and
+/// <c>Equals</c> lower to the runtime operations of
+/// <see cref="IrDelegateOperationNames"/>, and an event subscription to an
+/// <see cref="IrEventSubscription"/>. A form with no lowering reports MS0001 as
+/// an error: the native operator would concatenate the two functions as text.
 /// </summary>
 public sealed partial class IrExpressionExtractor
 {
-    private const string NoMulticastDelegates = "this target has no multicast delegates";
+    private const string NoMulticastDelegatesReason = "this target has no multicast delegates";
 
     /// <summary>The delegate operation of the operator at <paramref name="node"/>.</summary>
     private string? DelegateOperationAt(SyntaxNode node) =>
@@ -36,19 +37,26 @@ public sealed partial class IrExpressionExtractor
         );
 
     /// <summary>
-    /// The severity of a report at <paramref name="node"/>: an unlowered
-    /// delegate assignment fails the build.
+    /// Whether <paramref name="node"/> combines, removes or subscribes a
+    /// delegate, however C# writes it.
     /// </summary>
-    private MetanoDiagnosticSeverity UnsupportedSeverityOf(SyntaxNode node) =>
-        IsDelegateCompoundAssignment(node)
-            ? MetanoDiagnosticSeverity.Error
-            : MetanoDiagnosticSeverity.Warning;
+    private bool IsDelegateOperation(SyntaxNode node) =>
+        // The semantic model answers only for the nodes of its own tree.
+        node.SyntaxTree == _semantic.SyntaxTree
+        && node switch
+        {
+            AssignmentExpressionSyntax assign => IsDelegateCompoundAssignment(assign),
+            BinaryExpressionSyntax => DelegateOperationAt(node) is not null,
+            InvocationExpressionSyntax inv => IsDelegateCombineOrRemove(
+                _semantic.GetSymbolInfo(inv).Symbol as IMethodSymbol
+            ),
+            _ => false,
+        };
 
     /// <summary>
     /// The report of a delegate operation that is known to have no lowering
-    /// before its operands are read: any on a target without multicast
-    /// delegates, and one the C# binder resolves at run time; <c>null</c> for
-    /// any other node.
+    /// before its operands are read: one the C# binder resolves at run time, and
+    /// any on a target that runs none; <c>null</c> for any other node.
     /// </summary>
     private IrUnsupportedExpression? TryReportUnloweredDelegateOperation(ExpressionSyntax node)
     {
@@ -58,13 +66,88 @@ public sealed partial class IrExpressionExtractor
                 "a delegate operation on 'dynamic' is not lowered"
             );
 
-        if (!_context.LacksMulticastDelegates)
+        if (_context.RunsDelegateOperations)
             return null;
 
-        var isDelegateOperation =
-            IsDelegateCompoundAssignment(node) || DelegateOperationAt(node) is not null;
+        return IsDelegateOperation(node)
+            ? ReportDelegateOperation(node, NoMulticastDelegatesReason)
+            : null;
+    }
 
-        return isDelegateOperation ? ReportDelegateOperation(node, NoMulticastDelegates) : null;
+    /// <summary>
+    /// The delegate lowering of a binary operator: combine, remove or equality;
+    /// <c>null</c> for any other operator.
+    /// </summary>
+    private IrExpression? TryExtractDelegateBinary(BinaryExpressionSyntax bin)
+    {
+        if (TryReportUnloweredDelegateOperation(bin) is { } unlowered)
+            return unlowered;
+
+        if (DelegateOperationAt(bin) is { } operation)
+            return DelegateOperationCall(
+                operation,
+                Extract(bin.Left),
+                Extract(bin.Right),
+                _semantic.GetTypeInfo(bin).ConvertedType
+            );
+
+        return TryExtractDelegateEquality(bin);
+    }
+
+    /// <summary>
+    /// <c>==</c> / <c>!=</c> between two delegate values, compared by invocation
+    /// list; a comparison with <c>null</c> keeps the native operator.
+    /// </summary>
+    private IrExpression? TryExtractDelegateEquality(BinaryExpressionSyntax bin)
+    {
+        if (!_context.RunsDelegateOperations || !IsDelegateEqualityComparison(bin))
+            return null;
+
+        return DelegateEquality(
+            Extract(bin.Left),
+            Extract(bin.Right),
+            negated: bin.IsKind(SyntaxKind.NotEqualsExpression)
+        );
+    }
+
+    private bool IsDelegateEqualityComparison(BinaryExpressionSyntax bin) =>
+        bin.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression
+        && ComparesDelegates(bin);
+
+    private bool ComparesDelegates(BinaryExpressionSyntax bin) =>
+        IsDelegateType(_semantic.GetTypeInfo(bin.Left).ConvertedType)
+        && IsDelegateType(_semantic.GetTypeInfo(bin.Right).ConvertedType)
+        && !IsNullLiteral(bin.Left)
+        && !IsNullLiteral(bin.Right);
+
+    /// <summary>
+    /// <c>delegate.Equals(other)</c> as the runtime comparison; <c>null</c> for
+    /// any other call.
+    /// </summary>
+    private IrExpression? TryExtractDelegateEqualsCall(
+        InvocationExpressionSyntax inv,
+        IMethodSymbol? method
+    )
+    {
+        if (!_context.RunsDelegateOperations || !IsInstanceEquals(method))
+            return null;
+
+        if (inv.Expression is MemberBindingExpressionSyntax)
+            return IsDelegateType(method.ContainingType)
+                ? ReportDelegateOperation(inv, "test for null, then call Equals")
+                : null;
+
+        if (
+            inv.Expression is not MemberAccessExpressionSyntax access
+            || !IsDelegateType(_semantic.GetTypeInfo(access.Expression).Type)
+        )
+            return null;
+
+        return DelegateEquality(
+            Extract(access.Expression),
+            Extract(inv.ArgumentList.Arguments[0].Expression),
+            negated: false
+        );
     }
 
     /// <summary>
@@ -117,10 +200,10 @@ public sealed partial class IrExpressionExtractor
         };
 
     /// <summary>
-    /// <c>event += handler</c> / <c>event -= handler</c> as a call of the event's
-    /// <c>$add</c> / <c>$remove</c> accessor, inside and outside the declaring
-    /// type; <c>null</c> for any other assignment. A null-conditional one is
-    /// lowered by <see cref="TryLowerNullConditionalAssignment"/>.
+    /// <c>event += handler</c> / <c>event -= handler</c> as an event
+    /// subscription, inside and outside the declaring type; <c>null</c> for any
+    /// other assignment. A null-conditional one is lowered by
+    /// <see cref="TryLowerNullConditionalAssignment"/>.
     /// </summary>
     private IrExpression? TryExtractEventSubscription(AssignmentExpressionSyntax assign)
     {
@@ -132,43 +215,42 @@ public sealed partial class IrExpressionExtractor
 
         return assign.Left switch
         {
-            MemberAccessExpressionSyntax access => EventAccessorCall(
+            MemberAccessExpressionSyntax access => EventSubscriptionOf(
                 Extract(access.Expression),
                 evt,
                 assign
             ),
-            IdentifierNameSyntax => EventAccessorCall(new IrThisExpression(), evt, assign),
+            IdentifierNameSyntax => EventSubscriptionOf(new IrThisExpression(), evt, assign),
             _ => ReportDelegateOperation(assign, "this event access is not lowered"),
         };
     }
 
-    private IrExpression EventAccessorCall(
+    private IrExpression EventSubscriptionOf(
         IrExpression receiver,
         IEventSymbol evt,
         AssignmentExpressionSyntax assign
     )
     {
-        if (ReasonWithoutAccessors(evt) is { } reason)
+        if (MissingAccessorsReason(evt) is { } reason)
             return ReportDelegateOperation(assign, reason);
 
-        var suffix = assign.IsKind(SyntaxKind.AddAssignmentExpression) ? "$add" : "$remove";
+        var kind = assign.IsKind(SyntaxKind.AddAssignmentExpression)
+            ? IrEventSubscriptionKind.Add
+            : IrEventSubscriptionKind.Remove;
 
-        return new IrCallExpression(
-            new IrMemberAccess(receiver, evt.Name + suffix),
-            [new IrArgument(Extract(assign.Right))]
-        );
+        return new IrEventSubscription(receiver, evt.Name, kind, Extract(assign.Right));
     }
 
     /// <summary>
-    /// Why <paramref name="evt"/> has no <c>$add</c> / <c>$remove</c> accessors
-    /// to call; <c>null</c> when it has them.
+    /// Why <paramref name="evt"/> has no accessors to call; <c>null</c> when it
+    /// has them.
     /// </summary>
-    private string? ReasonWithoutAccessors(IEventSymbol evt)
+    private string? MissingAccessorsReason(IEventSymbol evt)
     {
         if (evt.IsStatic)
             return "static events are not lowered";
 
-        return HasAccessors(evt.ContainingType)
+        return DeclaresEventAccessors(evt.ContainingType)
             ? null
             : "only an event of a transpiled class or of an interface is lowered";
     }
@@ -179,7 +261,7 @@ public sealed partial class IrExpressionExtractor
     /// interface the target does not bind to JavaScript, whose implementers are
     /// emitted classes (<c>INotifyPropertyChanged</c> included).
     /// </summary>
-    private bool HasAccessors(INamedTypeSymbol type) =>
+    private bool DeclaresEventAccessors(INamedTypeSymbol type) =>
         type.TypeKind == TypeKind.Interface
             ? !type.IsAmbient() && !SymbolHelper.HasImport(type)
             : SymbolHelper.IsToolchainDeclared(type, _semantic.Compilation.Assembly)
@@ -191,20 +273,16 @@ public sealed partial class IrExpressionExtractor
     /// <c>Combine</c> of more than two delegates combines them left to right,
     /// and one of none is <c>null</c>.
     /// </summary>
-    private IrExpression? TryExtractDelegateMethod(
+    private IrExpression? TryExtractDelegateCombineOrRemoveCall(
         InvocationExpressionSyntax inv,
         IMethodSymbol? method
     )
     {
-        if (
-            method
-                is not { IsStatic: true, Name: nameof(Delegate.Combine) or nameof(Delegate.Remove) }
-            || method.ContainingType.SpecialType != SpecialType.System_Delegate
-        )
+        if (!IsDelegateCombineOrRemove(method))
             return null;
 
-        if (_context.LacksMulticastDelegates)
-            return ReportDelegateOperation(inv, NoMulticastDelegates);
+        if (!_context.RunsDelegateOperations)
+            return ReportDelegateOperation(inv, NoMulticastDelegatesReason);
 
         if (!IsPositionalDelegateList(inv, method))
             return ReportDelegateOperation(
@@ -243,27 +321,81 @@ public sealed partial class IrExpressionExtractor
             argument.ArgumentKind is ArgumentKind.ParamArray or ArgumentKind.ParamCollection
         );
 
+    private IrUnsupportedExpression ReportDelegateOperation(ExpressionSyntax node, string reason) =>
+        ReportUnsupported(
+            node,
+            "DelegateOperation",
+            $"'{node}' is not supported: {reason}.",
+            MetanoDiagnosticSeverity.Error
+        );
+
     /// <summary>
     /// The delegate operation of the operator <paramref name="operation"/> binds
     /// to; <c>null</c> for any other operation.
     /// </summary>
-    private static string? DelegateOperationOf(IOperation? operation)
-    {
-        var kind = operation switch
-        {
-            IBinaryOperation { Type.TypeKind: TypeKind.Delegate } binary => (BinaryOperatorKind?)
-                binary.OperatorKind,
-            ICompoundAssignmentOperation { Type.TypeKind: TypeKind.Delegate } compound =>
-                compound.OperatorKind,
-            _ => null,
-        };
-
-        return kind switch
+    private static string? DelegateOperationOf(IOperation? operation) =>
+        DelegateOperatorKindOf(operation) switch
         {
             BinaryOperatorKind.Add => IrDelegateOperationNames.Combine,
             BinaryOperatorKind.Subtract => IrDelegateOperationNames.Remove,
             _ => null,
         };
+
+    private static BinaryOperatorKind? DelegateOperatorKindOf(IOperation? operation) =>
+        operation switch
+        {
+            IBinaryOperation { Type.TypeKind: TypeKind.Delegate } binary => binary.OperatorKind,
+            ICompoundAssignmentOperation { Type.TypeKind: TypeKind.Delegate } compound =>
+                compound.OperatorKind,
+            _ => null,
+        };
+
+    private static bool IsDelegateCombineOrRemove([NotNullWhen(true)] IMethodSymbol? method) =>
+        method
+            is {
+                IsStatic: true,
+                Name: nameof(Delegate.Combine) or nameof(Delegate.Remove),
+                ContainingType.SpecialType: SpecialType.System_Delegate,
+            };
+
+    private static bool IsDelegateType(ITypeSymbol? type) =>
+        type
+            is { TypeKind: TypeKind.Delegate }
+                or {
+                    SpecialType: SpecialType.System_Delegate or SpecialType.System_MulticastDelegate
+                };
+
+    private static bool IsInstanceEquals([NotNullWhen(true)] IMethodSymbol? method) =>
+        method is { Name: nameof(Delegate.Equals), IsStatic: false, Parameters.Length: 1 };
+
+    /// <summary>
+    /// Whether <paramref name="method"/> is an extension called on a receiver,
+    /// which lowers to a module function rather than a member the receiver
+    /// could be bound to. One that JavaScript declares on the receiver
+    /// (<c>[External]</c>, <c>[Import]</c>) stays a member.
+    /// </summary>
+    private static bool IsExtensionOverReceiver(IMethodSymbol method)
+    {
+        var container = ExtensionContainerOf(method);
+
+        return container is not null
+            && !container.IsAmbient()
+            && !SymbolHelper.HasImport(container);
+    }
+
+    /// <summary>
+    /// The static class that declares <paramref name="method"/> as an extension
+    /// called on a receiver; <c>null</c> for any other method. Roslyn gives the
+    /// type of a C# 14 <c>extension(...)</c> block an empty name.
+    /// </summary>
+    private static INamedTypeSymbol? ExtensionContainerOf(IMethodSymbol method)
+    {
+        if (method.ReducedFrom is { } extension)
+            return extension.ContainingType;
+
+        return method is { IsStatic: false, ContainingType.Name: "" }
+            ? method.ContainingType.ContainingType
+            : null;
     }
 
     private static bool IsAddOrSubtractAssignment(AssignmentExpressionSyntax assign) =>
@@ -271,16 +403,16 @@ public sealed partial class IrExpressionExtractor
             is SyntaxKind.AddAssignmentExpression
                 or SyntaxKind.SubtractAssignmentExpression;
 
-    private static IrUnsupportedExpression ReportDelegateOperation(
-        ExpressionSyntax node,
-        string reason
-    ) =>
-        ReportUnsupported(
-            node,
-            "DelegateOperation",
-            $"'{node}' is not supported: {reason}.",
-            MetanoDiagnosticSeverity.Error
-        );
+    private static IrExpression DelegateEquality(
+        IrExpression left,
+        IrExpression right,
+        bool negated
+    )
+    {
+        var call = new IrRuntimeHelperCall(IrDelegateOperationNames.AreEqual, [left, right]);
+
+        return negated ? new IrUnaryExpression(IrUnaryOp.LogicalNot, call) : call;
+    }
 
     /// <summary>
     /// <c>left + right</c> / <c>left - right</c> on delegates, as the runtime

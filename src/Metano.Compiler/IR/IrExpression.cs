@@ -1697,6 +1697,26 @@ public sealed record IrOutAssignment(IrExpression Destination) : IrOutTarget;
 /// <summary><c>out _</c> / <c>out var _</c>: the value is dropped.</summary>
 public sealed record IrOutDiscard : IrOutTarget;
 
+// -- Events --
+
+/// <summary>Whether an <see cref="IrEventSubscription"/> adds or removes its handler.</summary>
+public enum IrEventSubscriptionKind
+{
+    Add,
+    Remove,
+}
+
+/// <summary>
+/// C#'s <c>receiver.Event += handler</c> / <c>-= handler</c>. Each backend spells
+/// the event's accessor.
+/// </summary>
+public sealed record IrEventSubscription(
+    IrExpression Receiver,
+    string EventName,
+    IrEventSubscriptionKind Kind,
+    IrExpression Handler
+) : IrExpression;
+
 // -- Runtime helpers --
 
 /// <summary>

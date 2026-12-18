@@ -237,6 +237,200 @@ public class DelegateCombineTranspileTests
     }
 
     [Test]
+    public async Task DelegateEquality_CallsTheRuntimeComparison()
+    {
+        var output = TranspileUses(
+            """
+            public sealed class Uses
+            {
+                public Action? Handler;
+
+                public void Run(Action a, Action? b, Delegate general, object boxed)
+                {
+                    var same = a == b;
+                    var different = Handler != a;
+                    var called = a.Equals(b);
+                    var widened = general.Equals(a);
+                    var byReference = general == a;
+                    var tuples = (a, 1) == (b, 1);
+                    var none = b == null;
+                    var reference = (object)a == boxed;
+                }
+
+                public void Tick() { }
+
+                public bool Has(Action a) => a == Tick;
+            }
+            """
+        );
+
+        await Assert.That(output).Contains("const same = delegateEquals(a, b);");
+        await Assert.That(output).Contains("const different = !delegateEquals(this.handler, a);");
+        await Assert.That(output).Contains("const called = delegateEquals(a, b);");
+        await Assert.That(output).Contains("const widened = delegateEquals(general, a);");
+        // C# binds a Delegate-typed operand's == to object reference equality.
+        await Assert.That(output).Contains("const byReference = general === a;");
+        await Assert.That(output).Contains("delegateEquals(a, b) && 1 === 1");
+        await Assert.That(output).Contains("const none = b == null;");
+        await Assert.That(output).Contains("delegateEquals(a, delegateBind(this, this.tick))");
+        await Assert.That(output).Contains("const reference = a === boxed;");
+    }
+
+    [Test]
+    public async Task RecordDelegateFields_CompareThroughTheDefaultEquality()
+    {
+        var output = TranspileUses(
+            """
+            public sealed record Uses(Action Callback, Func<int, int>? Select);
+            """
+        );
+
+        await Assert
+            .That(output)
+            .Contains("defaultEquals(this.callback, other.callback)")
+            .And.Contains("defaultEquals(this.select, other.select)");
+    }
+
+    [Test]
+    public async Task TupleElements_CompareAsDelegatesOnlyWhenBothSidesAreDelegateTypes()
+    {
+        var output = TranspileUses(
+            """
+            public sealed class Uses
+            {
+                public void Run(Action a, object boxed, Delegate general)
+                {
+                    var mixed = (a, 1) == (boxed, 1);
+                    var widened = (general, 1) == (a, 1);
+                }
+            }
+            """
+        );
+
+        await Assert.That(output).DoesNotContain("delegateEquals(");
+    }
+
+    [Test]
+    public async Task ModuleFunctionsAndOverloads_EmitTheDelegateOperations()
+    {
+        var result = TranspileHelper.Transpile(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Source
+            {
+                public event Action? Raised;
+            }
+
+            public sealed class Listener
+            {
+                public void Hear() { }
+            }
+
+            [ExportedAsModule]
+            public static class Wiring
+            {
+                public static void Hook(Source source, Listener listener) =>
+                    source.Raised += listener.Hear;
+
+                public static bool Same(Action a, Action b) => a == b;
+            }
+
+            public sealed class Uses
+            {
+                public void Run(Listener listener)
+                {
+                    Action heard = listener.Hear;
+                }
+
+                public void Run(int times, Action a, Action b)
+                {
+                    var both = a + b;
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(result["wiring.ts"])
+            .Contains("source.raised$add(delegateBind(listener, listener.hear));")
+            .And.Contains("return delegateEquals(a, b);");
+
+        await Assert
+            .That(result["uses.ts"])
+            .Contains("delegateBind(listener, listener.hear)")
+            .And.Contains("delegateAdd(a, b)");
+    }
+
+    [Test]
+    public async Task ExtensionMethodGroups_ReportAnError()
+    {
+        var errors = ErrorsOf(
+            """
+            using System.Linq;
+
+            [assembly: TranspileAssembly]
+
+            public sealed class Target;
+
+            public static class Extensions
+            {
+                public static void Classic(this Target target) { }
+
+                extension(Target target)
+                {
+                    public void InBlock() { }
+                }
+            }
+
+            public sealed class Uses
+            {
+                public void Run(Target target, int[] numbers, Action a)
+                {
+                    a += target.Classic;
+                    Action block = target.InBlock;
+                    Func<bool> bcl = numbers.Any;
+                    Action<Target> unbound = Extensions.Classic;
+                    target.Classic();
+                }
+            }
+            """
+        );
+
+        const string Reason =
+            "is not supported: a method group over an extension method is not lowered; pass a lambda that calls it.";
+
+        await Assert
+            .That(errors)
+            .IsEquivalentTo([
+                $"'target.Classic' {Reason}",
+                $"'target.InBlock' {Reason}",
+                $"'numbers.Any' {Reason}",
+            ]);
+    }
+
+    [Test]
+    public async Task GetInvocationList_ReportsAnUnmodeledMember()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Uses
+            {
+                public int Count(Action a) => a.GetInvocationList().Length;
+            }
+            """
+        );
+
+        await Assert
+            .That(string.Join("\n", diagnostics.Select(d => d.Message)))
+            .IsEqualTo(
+                "'MulticastDelegate.GetInvocationList' is not supported: the runtime does not hand out a delegate's invocation list."
+            );
+    }
+
+    [Test]
     public async Task UnloweredShapes_ReportAnError()
     {
         var errors = ErrorsOf(
@@ -261,6 +455,7 @@ public class DelegateCombineTranspileTests
                     Source.Shared -= a;
                     numbers.CollectionChanged += (sender, args) => { };
                     var spread = Delegate.Combine(new Delegate?[] { a, a });
+                    var same = bag == null || a?.Equals(a) == true;
                     var named = Delegate.Remove(value: a, source: a);
                 }
             }
@@ -276,6 +471,7 @@ public class DelegateCombineTranspileTests
                 "'Source.Shared -= a' is not supported: static events are not lowered.",
                 "'numbers.CollectionChanged += (sender, args) => { }' is not supported: only an event of a transpiled class or of an interface is lowered.",
                 "'Delegate.Combine(new Delegate?[] { a, a })' is not supported: pass the delegates one by one, in order and without names.",
+                "'.Equals(a)' is not supported: test for null, then call Equals.",
                 "'Delegate.Remove(value: a, source: a)' is not supported: pass the delegates one by one, in order and without names.",
             ]);
     }
@@ -309,10 +505,41 @@ public class DelegateCombineTranspileTests
 
         var reported = diagnostics
             .Where(d => d.Severity == MetanoDiagnosticSeverity.Error)
-            .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
-            .Count();
+            .Select(d => d.Message)
+            .ToList();
 
-        await Assert.That(reported).IsEqualTo(5);
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                "'Handler += a' is not supported: this target has no multicast delegates.",
+                "'Raised -= a' is not supported: this target has no multicast delegates.",
+                "'.Handler += a' is not supported: this target has no multicast delegates.",
+                "'a + a' is not supported: this target has no multicast delegates.",
+                "'Delegate.Combine(a, a)' is not supported: this target has no multicast delegates.",
+            ]);
+    }
+
+    [Test]
+    public async Task DartTarget_KeepsItsNativeDelegateEquality()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileDart(
+            """
+            using System;
+            using Metano.Annotations;
+
+            [Transpile]
+            public class Uses
+            {
+                public bool Same(Action a, Action b) => a == b && !a.Equals(b);
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        await Assert.That(string.Join("\n", files.Values)).Contains("a == b && !a.equals(b)");
     }
 
     private static string TranspileUses(string source)

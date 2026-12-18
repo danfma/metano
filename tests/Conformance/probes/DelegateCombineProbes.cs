@@ -362,6 +362,72 @@ public static class DelegateCombineProbes
 
         return $"{pair == same},{list.Contains((a + b)!)},{list.Remove((a + b)!)}";
     }
+
+    public static string EqualityOfStoredAndFreshDelegates()
+    {
+        var log = new StringBuilder();
+        var first = new DelegateListener(log, "1");
+        var second = new DelegateListener(log, "2");
+        Action a = () => log.Append('a');
+        Action stored = first.Hear;
+        var combined = a + first.Hear;
+        Delegate? general = stored;
+        Action? none = null;
+
+        return $"{stored == first.Hear},{stored != second.Hear},{stored.Equals(first.Hear)},"
+            + $"{Equals(stored, first.Hear)},{general!.Equals((Action)first.Hear)},"
+            + $"{combined!.Equals(a + first.Hear)},{(combined, 1) == (a + first.Hear, 1)},"
+            + $"{(object)stored == (object)first.Hear},{none == null},{stored == none}";
+    }
+
+    public static string CollectionsFindEqualDelegates()
+    {
+        var log = new StringBuilder();
+        var first = new DelegateListener(log, "1");
+        var second = new DelegateListener(log, "2");
+        var list = new List<Action> { first.Hear, second.Hear };
+        var set = new HashSet<Action> { first.Hear };
+        var map = new Dictionary<Action, int> { [first.Hear] = 1, [second.Hear] = 2 };
+        var array = new Action[] { first.Hear, second.Hear };
+        var pair = new DelegatePair(first.Hear);
+
+        var found = list.IndexOf(second.Hear);
+        var removed = list.Remove(first.Hear);
+        var again = set.Add(first.Hear);
+        var value = map[second.Hear];
+        var inArray = Array.IndexOf(array, second.Hear);
+        var records = pair == new DelegatePair(first.Hear);
+
+        return $"{found},{removed},{list.Count},{again},{set.Contains(first.Hear)},"
+            + $"{value},{inArray},{records}";
+    }
+
+    public static string ManySubscribersLeaveInOrder()
+    {
+        var calls = 0;
+        var handlers = new List<Action>();
+
+        for (var i = 0; i < 500; i++)
+        {
+            handlers.Add(() => calls++);
+        }
+
+        Action? all = null;
+
+        foreach (var handler in handlers)
+        {
+            all += handler;
+        }
+
+        all!();
+
+        foreach (var handler in handlers)
+        {
+            all -= handler;
+        }
+
+        return $"{calls},{all == null}";
+    }
 }
 
 public sealed class DelegateHolder

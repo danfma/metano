@@ -462,7 +462,7 @@ public sealed partial class IrExpressionExtractor
     /// backends render as a parseable expression that throws at runtime, so
     /// one unsupported construct never aborts the whole build.
     /// </summary>
-    private static IrUnsupportedExpression ReportUnsupported(
+    private IrUnsupportedExpression ReportUnsupported(
         SyntaxNode node,
         string kind,
         string? message = null,
@@ -472,11 +472,20 @@ public sealed partial class IrExpressionExtractor
         ReportUnsupportedFeature(
             node,
             message ?? $"Expression '{node}' ({kind}) is not supported by the transpiler.",
-            severity
+            SeverityAt(node, severity)
         );
 
         return new IrUnsupportedExpression(kind);
     }
+
+    /// <summary>
+    /// The severity of a report at <paramref name="node"/>: an unlowered delegate
+    /// operation fails the build, whoever reports it.
+    /// </summary>
+    private MetanoDiagnosticSeverity SeverityAt(
+        SyntaxNode node,
+        MetanoDiagnosticSeverity requested
+    ) => IsDelegateOperation(node) ? MetanoDiagnosticSeverity.Error : requested;
 
     private static void ReportUnsupportedFeature(
         SyntaxNode node,
@@ -551,11 +560,7 @@ public sealed partial class IrExpressionExtractor
                 return shortCircuit;
 
             default:
-                return ReportUnsupported(
-                    whenNotNull,
-                    $"ConditionalAccess({whenNotNull.Kind()})",
-                    severity: UnsupportedSeverityOf(whenNotNull)
-                );
+                return ReportUnsupported(whenNotNull, $"ConditionalAccess({whenNotNull.Kind()})");
         }
     }
 
@@ -669,6 +674,9 @@ public sealed partial class IrExpressionExtractor
         AssignmentExpressionSyntax assign
     )
     {
+        if (TryReportUnloweredDelegateOperation(assign) is { } unlowered)
+            return unlowered;
+
         if (_target is not null && _target != Metano.Annotations.TargetLanguage.TypeScript)
             return null;
 
@@ -691,7 +699,7 @@ public sealed partial class IrExpressionExtractor
             if (!IsAddOrSubtractAssignment(assign) || rebound is not IrMemberAccess subscribed)
                 return null;
 
-            return WhenNotNull(receiver, EventAccessorCall(subscribed.Target, evt, assign));
+            return WhenNotNull(receiver, EventSubscriptionOf(subscribed.Target, evt, assign));
         }
 
         // Null-conditional extension property write — the rebound LHS is
@@ -1973,10 +1981,7 @@ public sealed partial class IrExpressionExtractor
     /// print <c>C.local(...)</c>, a call that fails when it runs. The
     /// reference reports MS0001 and becomes the throwing placeholder instead.
     /// </summary>
-    private static IrUnsupportedExpression ReportUnboundLocalFunction(
-        SyntaxNode node,
-        string name
-    ) =>
+    private IrUnsupportedExpression ReportUnboundLocalFunction(SyntaxNode node, string name) =>
         ReportUnsupported(
             node,
             "LocalFunction",
@@ -2235,19 +2240,12 @@ public sealed partial class IrExpressionExtractor
         if (MapBinaryOp(bin.Kind()) is not { } mappedOp)
             return ReportUnsupported(bin, bin.Kind().ToString());
 
-        if (TryReportUnloweredDelegateOperation(bin) is { } unloweredDelegate)
-            return unloweredDelegate;
+        // Ahead of the dynamic lowering, which takes a delegate for a number or text.
+        if (TryExtractDelegateBinary(bin) is { } delegateBinary)
+            return delegateBinary;
 
         if (TryExtractDynamicBinary(bin, mappedOp) is { } dynamicBinary)
             return dynamicBinary;
-
-        if (DelegateOperationAt(bin) is { } delegateOperation)
-            return DelegateOperationCall(
-                delegateOperation,
-                Extract(bin.Left),
-                Extract(bin.Right),
-                _semantic.GetTypeInfo(bin).ConvertedType
-            );
 
         var op = NarrowBuiltinOperator(mappedOp, bin);
 
@@ -3127,8 +3125,14 @@ public sealed partial class IrExpressionExtractor
         if (DelegateInvokeGroupValue(expression, method, invoke, reference) is { } invoked)
             return invoked;
 
-        if (IsDartTarget)
+        if (!_context.RunsDelegateOperations)
             return dispatched;
+
+        if (IsExtensionOverReceiver(method))
+            return ReportDelegateOperation(
+                expression,
+                "a method group over an extension method is not lowered; pass a lambda that calls it"
+            );
 
         var hasThisDelegate = Invocation.InvocationLoweringHelpers.HasThisParameter(invoke);
 
@@ -3277,8 +3281,8 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// The bound reference of an instance method group:
-    /// <c>delegateBind(obj, obj.method)</c>, one function per receiver and
-    /// method, so that delegate equality holds (FR-124). A receiver chain of
+    /// <c>delegateBind(obj, obj.method)</c>, a new function that equals another
+    /// of the same receiver and method, so that delegate equality holds (FR-124). A receiver chain of
     /// pure IR shape (identifier, <c>this</c>, <c>base</c>, or a chain of
     /// <see cref="IrMemberAccess"/> nodes rooted at one of those, what
     /// <see cref="IrEvaluationTraits.IsReusableReceiver"/> accepts) is repeated.
@@ -3342,7 +3346,7 @@ public sealed partial class IrExpressionExtractor
             };
     }
 
-    private static IrUnsupportedExpression ReportUnavailableOverloadDispatcher(
+    private IrUnsupportedExpression ReportUnavailableOverloadDispatcher(
         SyntaxNode node,
         IMethodSymbol method
     ) =>
@@ -3530,8 +3534,11 @@ public sealed partial class IrExpressionExtractor
         if (TryExtractDefaultTextInvocation(inv, symbol) is { } defaultText)
             return defaultText;
 
-        if (TryExtractDelegateMethod(inv, symbol) is { } delegateMethod)
-            return delegateMethod;
+        if (TryExtractDelegateCombineOrRemoveCall(inv, symbol) is { } delegateCall)
+            return delegateCall;
+
+        if (TryExtractDelegateEqualsCall(inv, symbol) is { } delegateEquals)
+            return delegateEquals;
 
         if (TryExtractDirectOverloadCall(inv, symbol) is { } directOverloadCall)
             return directOverloadCall;

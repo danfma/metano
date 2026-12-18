@@ -1446,30 +1446,43 @@ division per element, so the ratio reads per-operation, not per-case.
 
 ## Delegates and events (spec 001 FR-124, #810)
 
-A delegate is a function. Combining and removing run through `metano-runtime`, which keeps
-the .NET rules: an ordered, immutable invocation list; the last value wins; `-=` removes the
-last contiguous occurrence of the right-hand list; an empty result is `null`.
+A delegate is a function. Combining, removing and comparing run through `metano-runtime`,
+which keeps the .NET rules: an ordered, immutable invocation list; the last value wins; `-=`
+removes the last contiguous occurrence of the right-hand list; an empty result is `null`.
 
 | C# | TypeScript |
 |---|---|
 | `h += x`, `a + b`, `Delegate.Combine(a, b)` | `delegateAdd(h, x)` |
 | `h -= x`, `a - b`, `Delegate.Remove(a, b)` | `delegateRemove(h, x)` |
+| `a == b`, `a != b`, `a.Equals(b)` | `delegateEquals(a, b)`, `!delegateEquals(a, b)` |
 | `obj.Method` as a delegate | `delegateBind(obj, obj.method)` |
 | `source.Changed += x`, `-=` (events) | `source.changed$add(x)`, `source.changed$remove(x)` |
 
-Delegates compare by reference, and the runtime hands out one function per (receiver, method)
-pair and per invocation list, so `==`, record equality and collection lookups answer as in
-.NET. What differs:
+Delegates compare by structure, not by reference. `delegateBind` returns a new bound function
+tagged with its receiver and method, and each combine or remove returns a new function carrying
+its list, so `===` tells equal delegates apart. `delegateEquals`, record equality and collection
+lookups compare the tags, as .NET compares target and method. Hand-written TypeScript that
+consumes generated delegates does the same. What differs from .NET:
 
 - Two evaluations of a lambda expression are two delegates. .NET may reuse the instance of one
   lambda site, so `-=` with a re-evaluated lambda can remove there and not here: keep the
   delegate in a variable to unsubscribe it.
-- A method group on a primitive receiver, on a reified generic method, or one that lowers to
-  a function expression (`[Emit]`, `[Inline]`) is a new delegate each time.
+- A method group on a `number`, `boolean` or `bigint` receiver, on a reified generic method, or
+  one that lowers to a function expression (`[Inline]`) equals only itself.
+- A method group over a struct receiver compares by that object, where .NET boxes a copy per
+  conversion.
+- A method group over an `[Emit]` method is not lowered and not diagnosed, since no member is
+  emitted for it: pass a lambda that calls it.
 
 `MS0001` (error) reports what is not lowered: static events, events of classes that are not
-transpiled (and of `[Import]` / `[External]` interfaces), delegate operations on `dynamic`, `Delegate.Combine` given an array (pass the
-delegates one by one), and every delegate operation on the Dart target.
+transpiled (and of `[Import]` / `[External]` interfaces), delegate operations on `dynamic`,
+`Delegate.Combine` given an array (pass the delegates one by one), `?.Equals` on a delegate, a
+method group over an extension method called on a receiver (pass a lambda; `[Inline]` methods
+are not affected), and every delegate combine, remove and event subscription on the Dart
+target. `GetInvocationList` is an unmodeled member (`MS0001`, warning).
+
+Runtime API: `createDelegate` takes at least one function, and the `DelegateFunc` type is
+removed. `delegateEquals` is new.
 
 ## Exceptions
 

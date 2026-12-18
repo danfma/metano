@@ -126,8 +126,8 @@ public sealed partial class ImportCollector(
         "Object",
         "typeof",
         "unknown[]",
-        DelegateRuntimeExports.Add,
-        DelegateRuntimeExports.Remove,
+        RuntimeHelperExports.DelegateAdd,
+        RuntimeHelperExports.DelegateRemove,
     };
 
     /// <summary>

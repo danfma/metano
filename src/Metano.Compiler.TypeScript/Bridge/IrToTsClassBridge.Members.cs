@@ -511,11 +511,11 @@ internal static partial class IrToTsClassBridge
                 Initializer: new TsLiteral("null"),
                 Accessibility: TsAccessibility.Private
             ),
-            BuildDelegateAccessor(name, handlerParam, DelegateRuntimeExports.Add, eventVisibility),
+            BuildDelegateAccessor(name, handlerParam, IrEventSubscriptionKind.Add, eventVisibility),
             BuildDelegateAccessor(
                 name,
                 handlerParam,
-                DelegateRuntimeExports.Remove,
+                IrEventSubscriptionKind.Remove,
                 eventVisibility
             ),
         ];
@@ -524,13 +524,17 @@ internal static partial class IrToTsClassBridge
     private static TsMethodMember BuildDelegateAccessor(
         string eventName,
         TsParameter handlerParam,
-        string runtimeHelper,
+        IrEventSubscriptionKind kind,
         TsMemberVisibility visibility
     )
     {
-        var suffix = runtimeHelper == DelegateRuntimeExports.Add ? "$add" : "$remove";
+        var runtimeHelper =
+            kind == IrEventSubscriptionKind.Add
+                ? RuntimeHelperExports.DelegateAdd
+                : RuntimeHelperExports.DelegateRemove;
+
         return new TsMethodMember(
-            $"{eventName}{suffix}",
+            EventAccessorNames.Of(eventName, kind),
             [handlerParam],
             new TsVoidType(),
             Body:

@@ -191,6 +191,7 @@ public static partial class IrToTsExpressionBridge
             ),
             IrCallExpression call => InlinedSpreadLiterals(MapCall(call, context)),
             IrRuntimeHelperCall helper => MapRuntimeHelperCall(helper, context),
+            IrEventSubscription subscription => MapEventSubscription(subscription, context),
             IrBaseObjectMemberCall baseCall => MapBaseObjectMemberCall(baseCall, context),
             IrNewExpression ne => InlinedSpreadLiterals(MapNewExpression(ne, context)),
             IrBinaryExpression bin => EnumValueAssertion.Wrap(
@@ -379,6 +380,22 @@ public static partial class IrToTsExpressionBridge
         );
     }
 
+    /// <summary><c>receiver.name$add(handler)</c> / <c>receiver.name$remove(handler)</c>.</summary>
+    private static TsExpression MapEventSubscription(
+        IrEventSubscription subscription,
+        IrToTsBridgeContext context
+    ) =>
+        Map(
+            new IrCallExpression(
+                new IrMemberAccess(
+                    subscription.Receiver,
+                    EventAccessorNames.Of(subscription.EventName, subscription.Kind)
+                ),
+                [new IrArgument(subscription.Handler)]
+            ),
+            context
+        );
+
     /// <summary>A semantic runtime helper as a call of its <c>metano-runtime</c> export.</summary>
     private static TsCallExpression MapRuntimeHelperCall(
         IrRuntimeHelperCall helper,
@@ -386,7 +403,7 @@ public static partial class IrToTsExpressionBridge
     ) =>
         new(
             new TsRuntimeHelperReference(
-                DelegateRuntimeExports.ExportOf(helper.HelperName)
+                RuntimeHelperExports.ExportOf(helper.HelperName)
                     ?? throw new ArgumentOutOfRangeException(
                         nameof(helper),
                         helper.HelperName,

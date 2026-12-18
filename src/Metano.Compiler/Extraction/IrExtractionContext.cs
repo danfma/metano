@@ -78,10 +78,12 @@ public sealed record IrExtractionContext(
     internal bool KeepsReflectionSourceForms => Target == Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
-    /// Whether the target has no multicast delegates, so a delegate combine,
-    /// remove or event subscription is reported instead of lowered (FR-124).
+    /// Whether the target's runtime runs C#'s delegate operations (FR-124):
+    /// combine, remove, event subscription, equality and method group binding.
+    /// Where it does not (Dart, whose tear-offs bind and compare natively), a
+    /// combine, remove or subscription is reported instead.
     /// </summary>
-    internal bool LacksMulticastDelegates => Target == Metano.Annotations.TargetLanguage.Dart;
+    internal bool RunsDelegateOperations => Target != Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
     /// Whether the target can assign a local inside a test expression and go

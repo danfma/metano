@@ -269,8 +269,7 @@ public sealed partial class IrExpressionExtractor
                 operation,
                 operation.Kind().ToString(),
                 $"'{operation}' is not supported: its target cannot be read and written "
-                    + "without evaluating it twice.",
-                UnsupportedSeverityOf(operation)
+                    + "without evaluating it twice."
             ),
         };
 
@@ -308,23 +307,15 @@ public sealed partial class IrExpressionExtractor
     /// forms, the types narrower than <c>int</c>, shifts, <c>uint</c> bitwise
     /// reads) keep their warning.
     /// </summary>
-    private IrUnsupportedExpression ReportDictionaryEntryStore(ExpressionSyntax operation)
-    {
-        var severity = StoresAnInt32ArithmeticWrap(operation)
-            ? MetanoDiagnosticSeverity.Error
-            : UnsupportedSeverityOf(operation);
-
-        ExtractionDiagnostics.Report(
-            new MetanoDiagnostic(
-                severity,
-                DiagnosticCodes.UnsupportedFeature,
-                $"'{operation}' on a dictionary entry is not supported.",
-                operation.GetLocation()
-            )
+    private IrUnsupportedExpression ReportDictionaryEntryStore(ExpressionSyntax operation) =>
+        ReportUnsupported(
+            operation,
+            operation.Kind().ToString(),
+            $"'{operation}' on a dictionary entry is not supported.",
+            StoresAnInt32ArithmeticWrap(operation)
+                ? MetanoDiagnosticSeverity.Error
+                : MetanoDiagnosticSeverity.Warning
         );
-
-        return new IrUnsupportedExpression(operation.Kind().ToString());
-    }
 
     /// <summary>
     /// Whether <paramref name="operation"/> stores the FR-074 wrap of

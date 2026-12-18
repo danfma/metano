@@ -2,8 +2,9 @@ namespace Metano.Compiler.IR;
 
 /// <summary>
 /// The <see cref="IrRuntimeHelperCall.HelperName"/> values of the C# delegate
-/// operations a target without multicast delegates runs through its runtime.
-/// Each target that receives one maps it to its own export.
+/// operations that a target runs through its runtime
+/// (<c>IrExtractionContext.RunsDelegateOperations</c>). Each such target maps
+/// them to its own exports.
 /// </summary>
 public static class IrDelegateOperationNames
 {
@@ -18,4 +19,8 @@ public static class IrDelegateOperationNames
     /// pairs, so that <c>-=</c> finds it.
     /// </summary>
     public const string Bind = "DelegateBind";
+
+    /// <summary><c>==</c> and <c>Equals</c> over two delegate values.</summary>
+    /// <remarks>Not called <c>Equals</c>, which would hide <see cref="object.Equals(object)"/>.</remarks>
+    public const string AreEqual = "DelegateEquals";
 }

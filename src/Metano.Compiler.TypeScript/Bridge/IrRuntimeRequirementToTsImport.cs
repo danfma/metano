@@ -116,8 +116,9 @@ public static class IrRuntimeRequirementToTsImport
             "UUID" => ("metano-runtime", "UUID", false),
             "Grouping" => ("metano-runtime", "Grouping", true),
             "Temporal" => (TemporalPackageDependency.PackageName, "Temporal", false),
-            // The delegate operations event accessors run.
-            _ => DelegateRuntimeExports.ExportOf(req.HelperName) is { } export
+            // A semantic runtime operation (such as those event accessors call), else a
+            // collection type.
+            _ => RuntimeHelperExports.ExportOf(req.HelperName) is { } export
                 ? ("metano-runtime", export, false)
                 : CollectionImportOf(req),
         };

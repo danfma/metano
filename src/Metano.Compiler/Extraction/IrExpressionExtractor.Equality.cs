@@ -402,6 +402,14 @@ public sealed partial class IrExpressionExtractor
         if (TryCompareTemporalElements(left, right, negated) is { } temporal)
             return temporal;
 
+        // Both sides, as for a scalar ==: an object or Delegate one compares references.
+        if (
+            _context.RunsDelegateOperations
+            && left.Type?.TypeKind == TypeKind.Delegate
+            && right.Type?.TypeKind == TypeKind.Delegate
+        )
+            return DelegateEquality(left.Value, right.Value, negated);
+
         var (leftValue, rightValue) = PromotedElements(left, right);
 
         return new IrBinaryExpression(
