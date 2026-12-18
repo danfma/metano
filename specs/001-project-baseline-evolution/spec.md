@@ -2525,7 +2525,8 @@ Product requirements added after the migration (normative; each one is traced by
     equality, and list, set and dictionary lookups MUST compare structurally: method groups by
     target and method, multicast delegates by their invocation lists, entry by entry. A method
     group therefore removes what the same method group added. `==` with a `null` literal, or
-    with a `Delegate` or `object` operand (reference equality in C#), stays `===`. Limits: two
+    with an `object` operand (reference equality in C#), stays `===`, and so does `==` between a
+    `Delegate` and a specific delegate type, which C# also binds to reference equality. Limits: two
     evaluations of a lambda expression are never equal (.NET may reuse the instance of one
     lambda site); a method group on a `number`, `boolean` or `bigint` receiver, on a reified
     generic method, or one that lowers to a function expression (`[Inline]`) equals only

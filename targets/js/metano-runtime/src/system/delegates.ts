@@ -7,9 +7,11 @@
  * {@link delegateAdd} and {@link delegateRemove} never change their operands,
  * and each builds a new one by copying the list.
  *
- * The list is never written after its delegate exists. It is not frozen: a
- * frozen array takes the slow path of both engines, about a thousand times
- * slower to copy in Bun and several times slower to iterate.
+ * The invocation list is immutable by convention only: nothing here writes to it
+ * after its delegate exists, but other code can reach it through the registered
+ * symbol `Symbol.for("metano.delegate.invocationList")` and change it. It is not
+ * frozen because freezing each copy made subscribing and unsubscribing about
+ * 10-15x slower on Bun and 4-7x slower on Node, and more on long lists in Bun.
  *
  * Equal delegates are not always the same function, so compare them with
  * {@link delegateEquals}, not with `===`.
