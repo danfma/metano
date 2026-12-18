@@ -1660,4 +1660,37 @@ public class UnemittedTypeReferenceRuleTests
         await Assert.That(files["app/client.ts"]).Contains(expectedLine);
         await Assert.That(files["app/client.ts"]).DoesNotContain("SecretEnum$runtimeType");
     }
+
+    /// <summary>
+    /// A descriptor is looked up by namespace and name, so another package's internal
+    /// type must not take it from a type of this compilation with the same two.
+    /// </summary>
+    [Test]
+    public async Task EnumNamedAsAnotherPackagesInternalOne_OnTypeScript_KeepsItsDescriptor()
+    {
+        var consumer = """
+            [assembly: TranspileAssembly]
+
+            namespace MyLib;
+
+            public enum SecretEnum
+            {
+                Zero = 0,
+            }
+
+            public static class Client
+            {
+                public static bool Run(object value) => value is SecretEnum;
+            }
+            """;
+
+        var (files, _) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            FriendLibrary,
+            consumer
+        );
+
+        var client = files.Single(file => file.Key.EndsWith("client.ts", StringComparison.Ordinal));
+
+        await Assert.That(client.Value).Contains("SecretEnum$runtimeType");
+    }
 }
