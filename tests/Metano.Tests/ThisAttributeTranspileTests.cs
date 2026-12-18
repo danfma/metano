@@ -361,13 +361,13 @@ public class ThisAttributeTranspileTests
         );
 
         var output = result["widget.ts"];
-        // Instance method group must `.bind(this)` before the
+        // Instance method group must `delegateBind(this, …)` before the
         // bindReceiver wrap so the body's own `this` survives the
         // dispatcher's runtime rebinding. Otherwise the C# method
         // body would see `this === undefined` and any field access
         // (`this.someState`) would crash at runtime.
-        await Assert.That(output).Contains("bindReceiver(this.handler.bind(this))");
-        await Assert.That(output).Contains("import { bindReceiver }");
+        await Assert.That(output).Contains("bindReceiver(delegateBind(this, this.handler))");
+        await Assert.That(output).Contains("import { bindReceiver, delegateBind }");
     }
 
     [Test]
@@ -413,7 +413,7 @@ public class ThisAttributeTranspileTests
     }
 
     [Test]
-    public async Task This_MethodGroupForPlainDelegate_NotWrapped()
+    public async Task This_MethodGroupForPlainDelegate_NotWrappedInBindReceiver()
     {
         // Regression guard: method groups assigned to plain (non-
         // `[This]`) delegates stay on the bare-reference path.
@@ -437,7 +437,7 @@ public class ThisAttributeTranspileTests
         );
 
         var output = result["widget.ts"];
-        await Assert.That(output).Contains("this.handler = this.run");
+        await Assert.That(output).Contains("this.handler = delegateBind(this, this.run)");
         await Assert.That(output).DoesNotContain("bindReceiver");
     }
 
@@ -561,7 +561,7 @@ public class ThisAttributeTranspileTests
         );
 
         var output = result["widget.ts"];
-        await Assert.That(output).Contains("bindReceiver(this.handler.bind(this))");
+        await Assert.That(output).Contains("bindReceiver(delegateBind(this, this.handler))");
     }
 
     [Test]

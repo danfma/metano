@@ -190,6 +190,7 @@ public static partial class IrToTsExpressionBridge
                 InlinedSpreadLiterals(MapCall(call, context))
             ),
             IrCallExpression call => InlinedSpreadLiterals(MapCall(call, context)),
+            IrRuntimeHelperCall helper => MapRuntimeHelperCall(helper, context),
             IrBaseObjectMemberCall baseCall => MapBaseObjectMemberCall(baseCall, context),
             IrNewExpression ne => InlinedSpreadLiterals(MapNewExpression(ne, context)),
             IrBinaryExpression bin => EnumValueAssertion.Wrap(
@@ -377,6 +378,23 @@ public static partial class IrToTsExpressionBridge
             MapOperand(bin.Right, comparesWithLiteral, context)
         );
     }
+
+    /// <summary>A semantic runtime helper as a call of its <c>metano-runtime</c> export.</summary>
+    private static TsCallExpression MapRuntimeHelperCall(
+        IrRuntimeHelperCall helper,
+        IrToTsBridgeContext context
+    ) =>
+        new(
+            new TsRuntimeHelperReference(
+                DelegateRuntimeExports.ExportOf(helper.HelperName)
+                    ?? throw new ArgumentOutOfRangeException(
+                        nameof(helper),
+                        helper.HelperName,
+                        "Unmapped runtime helper."
+                    )
+            ),
+            [.. helper.Arguments.Select(argument => Map(argument, context))]
+        );
 
     /// <summary>
     /// The JS operator of <paramref name="bin"/>. C# shifts a <c>uint</c>

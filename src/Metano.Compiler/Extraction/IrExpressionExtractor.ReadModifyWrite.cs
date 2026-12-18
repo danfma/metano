@@ -95,7 +95,8 @@ public sealed partial class IrExpressionExtractor
         || NeedsSixtyFourBitReadModifyWrite(op, assign)
         || NeedsLogicalShiftReadModifyWrite(op, assign)
         || IsDecimalCompound(op, assign)
-        || IsTemporalCompound(assign);
+        || IsTemporalCompound(assign)
+        || DelegateOperationAt(assign) is not null;
 
     private bool IsTemporalCompound(AssignmentExpressionSyntax assign) =>
         TemporalOperatorOf(_semantic.GetOperation(assign)) is not null;
@@ -114,7 +115,8 @@ public sealed partial class IrExpressionExtractor
     /// The value <c>target op= right</c> stores: the binary form over the
     /// current value, carrying its enum result type before receiver binding
     /// and reduced as the compound operation needs (FR-024), or
-    /// the method call of a <c>decimal</c> or Temporal compound operator.
+    /// the method call of a <c>decimal</c> or Temporal compound operator, or
+    /// the runtime helper of a delegate one.
     /// </summary>
     private IrExpression CompoundValue(
         AssignmentExpressionSyntax assign,
@@ -127,6 +129,14 @@ public sealed partial class IrExpressionExtractor
 
         if (TemporalOperatorOf(operation) is { } temporalOperator)
             return TemporalOperatorCall(temporalOperator, current, right);
+
+        if (DelegateOperationOf(operation) is { } delegateOperation)
+            return DelegateOperationCall(
+                delegateOperation,
+                current,
+                right,
+                DeclaredTypeOf(assign.Left)
+            );
 
         if (IsDecimalCompound(op, assign))
             return BuildDecimalBinaryCall(current, right, MapDecimalBinaryMethod(op)!);
@@ -259,7 +269,8 @@ public sealed partial class IrExpressionExtractor
                 operation,
                 operation.Kind().ToString(),
                 $"'{operation}' is not supported: its target cannot be read and written "
-                    + "without evaluating it twice."
+                    + "without evaluating it twice.",
+                UnsupportedSeverityOf(operation)
             ),
         };
 
@@ -301,7 +312,7 @@ public sealed partial class IrExpressionExtractor
     {
         var severity = StoresAnInt32ArithmeticWrap(operation)
             ? MetanoDiagnosticSeverity.Error
-            : MetanoDiagnosticSeverity.Warning;
+            : UnsupportedSeverityOf(operation);
 
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(

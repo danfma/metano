@@ -357,7 +357,7 @@ public class TemporalOperatorTests
             """
         );
 
-        await Assert.That(result["operators.ts"]).Contains("return a.add.bind(a);");
+        await Assert.That(result["operators.ts"]).Contains("return delegateBind(a, a.add);");
         await Assert.That(result["operators.ts"]).DoesNotContain("Temporal.Duration.add(");
     }
 

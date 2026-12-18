@@ -1,3 +1,7 @@
+import { internWeakly } from "./weak-intern.ts";
+
+const receiverBindings = /* @__PURE__ */ new WeakMap<object, WeakRef<object>>();
+
 /**
  * Bridges a C# `[This]`-decorated delegate (whose first parameter
  * is the JavaScript receiver) onto a TypeScript-idiomatic
@@ -22,11 +26,16 @@
  * Compatible with delegates whose target-facing type reads
  * `(this: Receiver, ...args: Rest) => R` — the TS compiler infers
  * `Receiver`, `Rest`, and `R` from the wrapped arrow's signature.
+ *
+ * Wrapping the same function again yields the same wrapper, so a bound method
+ * group stays equal to itself and `-=` finds it.
  */
 export function bindReceiver<Receiver, Rest extends readonly unknown[], R>(
   fn: (receiver: Receiver, ...rest: Rest) => R,
 ): (this: Receiver, ...args: Rest) => R {
-  return function (this: Receiver, ...args: Rest): R {
-    return fn(this, ...args);
-  };
+  return internWeakly(receiverBindings, fn, () => {
+    return function (this: Receiver, ...args: Rest): R {
+      return fn(this, ...args);
+    };
+  }) as (this: Receiver, ...args: Rest) => R;
 }

@@ -551,7 +551,11 @@ public sealed partial class IrExpressionExtractor
                 return shortCircuit;
 
             default:
-                return ReportUnsupported(whenNotNull, $"ConditionalAccess({whenNotNull.Kind()})");
+                return ReportUnsupported(
+                    whenNotNull,
+                    $"ConditionalAccess({whenNotNull.Kind()})",
+                    severity: UnsupportedSeverityOf(whenNotNull)
+                );
         }
     }
 
@@ -656,12 +660,8 @@ public sealed partial class IrExpressionExtractor
     ///   member-access nodes; complex receivers fall through to
     ///   the unsupported path until the IR grows a let-binding
     ///   shape that can host the temp.</item>
-    ///   <item>Event-style left-hand sides (<c>+=</c>/<c>-=</c> on
-    ///   an <c>IEventSymbol</c>) need the runtime
-    ///   <c>delegateAdd</c>/<c>delegateRemove</c> dispatch from
-    ///   <see cref="ExtractAssignment"/>. Bail out so the
-    ///   diagnostic surfaces instead of silently emitting a plain
-    ///   compound assignment.</item>
+    ///   <item>An event's <c>+=</c> / <c>-=</c> calls its accessor, as
+    ///   <see cref="TryExtractEventSubscription"/> does.</item>
     /// </list>
     /// </summary>
     private IrExpression? TryLowerNullConditionalAssignment(
@@ -685,12 +685,14 @@ public sealed partial class IrExpressionExtractor
 
         if (RebindAssignmentTarget(assign.Left, receiver) is not { } rebound)
             return null;
-        // Reject event accessors — the dedicated `event += handler`
-        // path in `ExtractAssignment` synthesizes
-        // `delegateAdd`/`delegateRemove` calls that this lowering
-        // does not reproduce.
-        if (_semantic.GetSymbolInfo(assign.Left).Symbol is IEventSymbol)
-            return null;
+
+        if (_semantic.GetSymbolInfo(assign.Left).Symbol is IEventSymbol evt)
+        {
+            if (!IsAddOrSubtractAssignment(assign) || rebound is not IrMemberAccess subscribed)
+                return null;
+
+            return WhenNotNull(receiver, EventAccessorCall(subscribed.Target, evt, assign));
+        }
 
         // Null-conditional extension property write — the rebound LHS is
         // a member access whose symbol resolves to an extension property
@@ -2233,8 +2235,19 @@ public sealed partial class IrExpressionExtractor
         if (MapBinaryOp(bin.Kind()) is not { } mappedOp)
             return ReportUnsupported(bin, bin.Kind().ToString());
 
+        if (TryReportUnloweredDelegateOperation(bin) is { } unloweredDelegate)
+            return unloweredDelegate;
+
         if (TryExtractDynamicBinary(bin, mappedOp) is { } dynamicBinary)
             return dynamicBinary;
+
+        if (DelegateOperationAt(bin) is { } delegateOperation)
+            return DelegateOperationCall(
+                delegateOperation,
+                Extract(bin.Left),
+                Extract(bin.Right),
+                _semantic.GetTypeInfo(bin).ConvertedType
+            );
 
         var op = NarrowBuiltinOperator(mappedOp, bin);
 
@@ -2483,6 +2496,9 @@ public sealed partial class IrExpressionExtractor
         )
             return unsupportedWrite;
 
+        if (TryReportUnloweredDelegateOperation(assign) is { } unloweredDelegate)
+            return unloweredDelegate;
+
         if (
             !_context.KeepsNativeCollections
             && TryExtractCollectionElementUpdate(assign) is { } elementUpdate
@@ -2533,29 +2549,8 @@ public sealed partial class IrExpressionExtractor
         if (TryExtractUserCompoundAssignment(assign) is { } userCompound)
             return userCompound;
 
-        // `event += handler` / `event -= handler` — when the left side binds
-        // to an event symbol, rewrite the compound assignment into a call to
-        // the synthesized `event$add(handler)` / `event$remove(handler)`
-        // helper the runtime emits for each event. The legacy
-        // ExpressionTransformer handles this the same way.
-        if (
-            assign.Kind()
-                is Microsoft.CodeAnalysis.CSharp.SyntaxKind.AddAssignmentExpression
-                    or Microsoft.CodeAnalysis.CSharp.SyntaxKind.SubtractAssignmentExpression
-            && _semantic.GetSymbolInfo(assign.Left).Symbol is IEventSymbol evtSymbol
-            && assign.Left is MemberAccessExpressionSyntax memberAccess
-        )
-        {
-            var receiver = Extract(memberAccess.Expression);
-            var suffix =
-                assign.Kind() is Microsoft.CodeAnalysis.CSharp.SyntaxKind.AddAssignmentExpression
-                    ? "$add"
-                    : "$remove";
-            return new IrCallExpression(
-                new IrMemberAccess(receiver, evtSymbol.Name + suffix),
-                [new IrArgument(Extract(assign.Right))]
-            );
-        }
+        if (TryExtractEventSubscription(assign) is { } subscription)
+            return subscription;
 
         if (TryExtractDynamicCompoundAssignment(assign) is { } dynamicCompound)
             return dynamicCompound;
@@ -3097,8 +3092,8 @@ public sealed partial class IrExpressionExtractor
     /// leaves the access expression. This wrapper normalizes the IR
     /// so the emitted TS preserves the C# semantics in two layers:
     /// <list type="bullet">
-    ///   <item><c>.bind(receiver)</c> on every instance method group
-    ///   assigned to a delegate slot. Static methods skip the bind
+    ///   <item><c>delegateBind(receiver, method)</c> on every instance method
+    ///   group assigned to a delegate slot. Static methods skip the bind
     ///   (no instance to capture). Type-qualified references
     ///   (<c>Class.StaticMember</c>) skip too.</item>
     ///   <item><c>bindReceiver(...)</c> trampoline added on top when
@@ -3109,8 +3104,8 @@ public sealed partial class IrExpressionExtractor
     /// </list>
     /// Plain identifier references (calls or non-delegate uses)
     /// fall through unchanged. The Dart target is opted out — Dart
-    /// tear-offs auto-bind, so the runtime helpers and the JS-only
-    /// <c>.bind</c> idiom would only get in the way.
+    /// tear-offs auto-bind, so the JS-only runtime helpers would only get
+    /// in the way.
     /// </summary>
     private IrExpression WrapMethodGroupForDelegate(
         ExpressionSyntax expression,
@@ -3118,7 +3113,7 @@ public sealed partial class IrExpressionExtractor
         IrExpression reference
     )
     {
-        if (symbol is not IMethodSymbol method)
+        if ((symbol ?? NaturalTypeMethodOf(expression)) is not IMethodSymbol method)
             return reference;
 
         if (ReportAndLowerUnmodeledMethodGroup(expression, method) is { } unmodeled)
@@ -3126,14 +3121,7 @@ public sealed partial class IrExpressionExtractor
 
         var dispatched = WithDispatchedFastPath(method, reference, expression);
 
-        if (
-            _semantic.GetTypeInfo(expression).ConvertedType
-            is not INamedTypeSymbol
-            {
-                TypeKind: TypeKind.Delegate,
-                DelegateInvokeMethod: IMethodSymbol invoke,
-            }
-        )
+        if (DelegateSignatureOf(expression) is not { } invoke)
             return dispatched;
 
         if (DelegateInvokeGroupValue(expression, method, invoke, reference) is { } invoked)
@@ -3165,6 +3153,31 @@ public sealed partial class IrExpressionExtractor
                 [new IrArgument(boundReference)]
             )
             : boundReference;
+    }
+
+    /// <summary>
+    /// The method of a method group converted to <c>System.Delegate</c>, which
+    /// binds through its natural type and has no symbol of its own.
+    /// </summary>
+    private IMethodSymbol? NaturalTypeMethodOf(ExpressionSyntax expression) =>
+        (_semantic.GetOperation(expression) as IMethodReferenceOperation)?.Method;
+
+    /// <summary>
+    /// The signature a method group converted at <paramref name="expression"/>
+    /// takes: the delegate type's, or that of the delegate C# creates first
+    /// where the target is <c>System.Delegate</c>
+    /// (<c>Delegate.Combine(a.Run, b.Run)</c>); <c>null</c> where it is not
+    /// converted to a delegate.
+    /// </summary>
+    private IMethodSymbol? DelegateSignatureOf(ExpressionSyntax expression)
+    {
+        var converted = _semantic.GetTypeInfo(expression).ConvertedType;
+
+        var created = converted is INamedTypeSymbol { TypeKind: TypeKind.Delegate }
+            ? converted
+            : (_semantic.GetOperation(expression)?.Parent as IDelegateCreationOperation)?.Type;
+
+        return (created as INamedTypeSymbol)?.DelegateInvokeMethod;
     }
 
     private static IrExpression WrapReifiedMethodGroupForDelegate(
@@ -3263,29 +3276,23 @@ public sealed partial class IrExpressionExtractor
         };
 
     /// <summary>
-    /// Builds the <c>.bind(receiver)</c> expression for an instance
-    /// method group. When the receiver chain reduces to a pure IR
-    /// shape (identifier, <c>this</c>, <c>base</c>, or a chain of
-    /// <see cref="IrMemberAccess"/> nodes rooted at one of those)
-    /// emits the simple <c>obj.method.bind(obj)</c>. The shape
-    /// predicate matches what <see cref="IrEvaluationTraits.IsReusableReceiver"/>
-    /// already accepts elsewhere in the extractor, so a property
-    /// getter that observably mutates state is treated as pure
-    /// here too — symbol-aware purity tracking is a separate
-    /// follow-up. Receivers whose IR shape includes a call
-    /// expression, indexer, or other non-member node are wrapped
-    /// in an IIFE arrow that captures the receiver in a temporary
-    /// so the chain is evaluated exactly once:
-    /// <c>((__r) => __r.method.bind(__r))(originalReceiver)</c>.
+    /// The bound reference of an instance method group:
+    /// <c>delegateBind(obj, obj.method)</c>, one function per receiver and
+    /// method, so that delegate equality holds (FR-124). A receiver chain of
+    /// pure IR shape (identifier, <c>this</c>, <c>base</c>, or a chain of
+    /// <see cref="IrMemberAccess"/> nodes rooted at one of those, what
+    /// <see cref="IrEvaluationTraits.IsReusableReceiver"/> accepts) is repeated.
+    /// Any other receiver is captured by an IIFE arrow so it is evaluated once:
+    /// <c>((__r) => delegateBind(__r, __r.method))(originalReceiver)</c>.
     /// </summary>
     private static IrExpression BuildBoundReference(IrMemberAccess instanceAccess)
     {
         var receiver = instanceAccess.Target;
 
         if (IrEvaluationTraits.IsReusableReceiver(receiver))
-            return new IrCallExpression(
-                new IrMemberAccess(instanceAccess, "bind"),
-                [new IrArgument(BindArgumentFor(receiver))]
+            return new IrRuntimeHelperCall(
+                IrDelegateOperationNames.Bind,
+                [BindArgumentFor(receiver), instanceAccess]
             );
 
         const string TempName = "__r";
@@ -3297,13 +3304,11 @@ public sealed partial class IrExpressionExtractor
             Body:
             [
                 new IrReturnStatement(
-                    new IrCallExpression(
-                        new IrMemberAccess(rebound, "bind"),
-                        [new IrArgument(tempRef)]
-                    )
+                    new IrRuntimeHelperCall(IrDelegateOperationNames.Bind, [tempRef, rebound])
                 ),
             ]
         );
+
         return new IrCallExpression(lambda, [new IrArgument(receiver)]);
     }
 
@@ -3349,12 +3354,11 @@ public sealed partial class IrExpressionExtractor
         );
 
     /// <summary>
-    /// True when an instance method-group reference must
-    /// <c>.bind(receiver)</c> the underlying member access. Static
-    /// methods and type-qualified references skip the bind because
-    /// there is no instance to capture; non-member-access shapes
-    /// (bare identifiers from local functions, locals, parameters)
-    /// also skip — there is nothing to bind onto.
+    /// True when an instance method-group reference must be bound to its
+    /// receiver. Static methods and type-qualified references skip the bind
+    /// because there is no instance to capture; non-member-access shapes (bare
+    /// identifiers from local functions, locals, parameters) also skip — there
+    /// is nothing to bind onto.
     /// </summary>
     private static bool ShouldBindInstanceReceiver(
         IMethodSymbol method,
@@ -3525,6 +3529,9 @@ public sealed partial class IrExpressionExtractor
 
         if (TryExtractDefaultTextInvocation(inv, symbol) is { } defaultText)
             return defaultText;
+
+        if (TryExtractDelegateMethod(inv, symbol) is { } delegateMethod)
+            return delegateMethod;
 
         if (TryExtractDirectOverloadCall(inv, symbol) is { } directOverloadCall)
             return directOverloadCall;

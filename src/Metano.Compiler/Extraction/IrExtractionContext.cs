@@ -78,6 +78,12 @@ public sealed record IrExtractionContext(
     internal bool KeepsReflectionSourceForms => Target == Metano.Annotations.TargetLanguage.Dart;
 
     /// <summary>
+    /// Whether the target has no multicast delegates, so a delegate combine,
+    /// remove or event subscription is reported instead of lowered (FR-124).
+    /// </summary>
+    internal bool LacksMulticastDelegates => Target == Metano.Annotations.TargetLanguage.Dart;
+
+    /// <summary>
     /// Whether the target can assign a local inside a test expression and go
     /// on testing (an assignment in a comma expression:
     /// <c>($subject0 = next(), true) &amp;&amp; …</c>), so a pattern that binds

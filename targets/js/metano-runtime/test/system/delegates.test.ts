@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { createDelegate, delegateAdd, delegateRemove, isDelegate } from "#/system/delegates.ts";
+import {
+  createDelegate,
+  delegateAdd,
+  delegateBind,
+  delegateRemove,
+  isDelegate,
+} from "#/system/delegates.ts";
 
 describe("isDelegate", () => {
   test("returns false for a plain function", () => {
@@ -12,12 +18,33 @@ describe("isDelegate", () => {
   });
 
   test("returns true for a delegate created via createDelegate", () => {
-    const fn = createDelegate((x: number) => x * 2);
+    const fn = createDelegate(
+      (x: number) => x * 2,
+      (x: number) => x * 3,
+    );
+
     expect(isDelegate(fn)).toBe(true);
   });
 });
 
 describe("createDelegate", () => {
+  test("a single handler is the delegate itself", () => {
+    const handler = () => {};
+
+    expect(createDelegate(handler)).toBe(handler);
+  });
+
+  test("flattens the invocation list of each handler", () => {
+    const a = () => {};
+    const b = () => {};
+    const c = () => {};
+
+    const nested = createDelegate(delegateAdd(a, b), c);
+
+    expect(nested).toBe(createDelegate(a, b, c));
+    expect(delegateRemove(nested, a)).toBe(delegateAdd(b, c));
+  });
+
   test("calls all handlers and returns the last result", () => {
     const results: string[] = [];
 
@@ -79,16 +106,79 @@ describe("delegateAdd", () => {
     expect(log).toEqual([5, 50, 500]);
   });
 
-  test("adding to an existing delegate mutates in place", () => {
+  test("adding to a delegate does not change it", () => {
+    const log: string[] = [];
+    const a = () => log.push("a");
+    const b = () => log.push("b");
+    const c = () => log.push("c");
+    const both = delegateAdd(a, b);
+
+    const all = delegateAdd(both, c);
+    both();
+
+    expect(all).not.toBe(both);
+    expect(log).toEqual(["a", "b"]);
+  });
+
+  test("a null handler yields the target", () => {
+    const handler = () => {};
+
+    expect(delegateAdd(handler, null)).toBe(handler);
+    expect(delegateAdd(null, null)).toBeNull();
+    expect(delegateAdd(undefined, handler)).toBe(handler);
+  });
+
+  test("combining flattens the invocation list of each operand", () => {
     const a = () => {};
     const b = () => {};
     const c = () => {};
 
-    let d = delegateAdd(delegateAdd(null as (() => void) | null, a), b);
-    const ref = d;
-    d = delegateAdd(d, c);
+    const left = delegateAdd(delegateAdd(a, b), c);
+    const right = delegateAdd(a, delegateAdd(b, c));
 
-    expect(d).toBe(ref); // same reference — mutated in place
+    expect(left).toBe(right);
+  });
+
+  test("equal invocation lists are the same delegate, others are not", () => {
+    const a = () => {};
+    const b = () => {};
+
+    expect(delegateAdd(a, b)).toBe(delegateAdd(a, b));
+    expect(delegateAdd(a, b)).not.toBe(delegateAdd(b, a));
+    expect(delegateAdd(a, a)).not.toBe(a);
+  });
+
+  test("forwards this and keeps the arity of the first entry", () => {
+    const seen: unknown[] = [];
+
+    function record(this: unknown, value: number): void {
+      seen.push(this, value);
+    }
+
+    const both = delegateAdd(record, record);
+    const receiver = {};
+    both.call(receiver, 1);
+
+    expect(seen).toEqual([receiver, 1, receiver, 1]);
+    expect(both.length).toBe(1);
+  });
+
+  test("a handler that unsubscribes does not change the running invocation", () => {
+    const log: string[] = [];
+    let handler: (() => void) | null = null;
+    const second = () => log.push("2");
+
+    const first = () => {
+      log.push("1");
+      handler = delegateRemove(handler, second);
+    };
+
+    handler = delegateAdd(first, second);
+
+    handler();
+
+    expect(log).toEqual(["1", "2"]);
+    expect(handler).toBe(first);
   });
 });
 
@@ -117,6 +207,40 @@ describe("delegateRemove", () => {
     expect(d).toBeNull();
   });
 
+  test("removes the last contiguous occurrence of the whole invocation list", () => {
+    const log: string[] = [];
+    const a = () => log.push("a");
+    const b = () => log.push("b");
+    const c = () => log.push("c");
+    const list = createDelegate(a, b, c, a, b);
+
+    delegateRemove(list, delegateAdd(a, b))?.();
+
+    expect(log).toEqual(["a", "b", "c"]);
+  });
+
+  test("a sublist that is not contiguous is not removed", () => {
+    const a = () => {};
+    const b = () => {};
+    const c = () => {};
+    const list = createDelegate(a, b, c);
+
+    expect(delegateRemove(list, delegateAdd(a, c))).toBe(list);
+  });
+
+  test("removing a whole invocation list leaves null", () => {
+    const a = () => {};
+    const b = () => {};
+
+    expect(delegateRemove(delegateAdd(a, b), delegateAdd(a, b))).toBeNull();
+  });
+
+  test("removing null returns the source", () => {
+    const a = () => {};
+
+    expect(delegateRemove(a, null)).toBe(a);
+  });
+
   test("removing down to one handler depromotes to plain function", () => {
     const a = () => {};
     const b = () => {};
@@ -129,6 +253,36 @@ describe("delegateRemove", () => {
     d = delegateRemove(d, b);
     expect(d).toBe(a); // depromoted back to the original function
     expect(isDelegate(d)).toBe(false);
+  });
+});
+
+describe("delegateBind", () => {
+  test("one receiver and method yield one delegate", () => {
+    const counter = {
+      count: 0,
+      increment() {
+        this.count++;
+      },
+    };
+
+    const bound = delegateBind(counter, counter.increment);
+    bound();
+
+    expect(counter.count).toBe(1);
+    expect(delegateBind(counter, counter.increment)).toBe(bound);
+    expect(delegateRemove(bound, delegateBind(counter, counter.increment))).toBeNull();
+  });
+
+  test("different receivers yield different delegates", () => {
+    const increment = () => {};
+
+    expect(delegateBind({}, increment)).not.toBe(delegateBind({}, increment));
+  });
+
+  test("binds a primitive receiver", () => {
+    const contains = delegateBind("abc", "abc".includes);
+
+    expect(contains("b")).toBe(true);
   });
 });
 

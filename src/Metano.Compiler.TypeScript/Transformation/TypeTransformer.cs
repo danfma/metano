@@ -3870,8 +3870,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         "UUID",
         "bindReceiver",
         IrRuntimeRequirementToTsImport.ImportedNameOf("RecordCopy"),
-        "delegateAdd",
-        "delegateRemove",
+        DelegateRuntimeExports.Add,
+        DelegateRuntimeExports.Bind,
+        DelegateRuntimeExports.Remove,
     };
 
     private enum ReservedImportKind

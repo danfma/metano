@@ -479,6 +479,7 @@
     "system/time-span",
     "system/type-initializer",
     "system/uuid",
+    "system/weak-intern",
     "type-checking/index",
     "type-checking/primitive-type-checks"
   ]

@@ -161,7 +161,11 @@ public class BrandedEmissionGapTests
         );
 
         await Assert.That(result["holder.ts"]).Contains("const tag = UId.tag;");
-        await Assert.That(result["holder.ts"]).Contains("const get = this.get.bind(this);");
+
+        await Assert
+            .That(result["holder.ts"])
+            .Contains("const get = delegateBind(this, this.get);");
+
         await Assert.That(result["holder.ts"]).Contains("const inc = (x: number) => (x + 1) | 0;");
         await Assert.That(result["holder.ts"]).DoesNotContain("new Object(");
     }

@@ -488,18 +488,14 @@ public class ExtensionIndexerTests
     }
 
     [Test]
-    public async Task ExtensionAccessor_DelegateCompound_ReportsMs0001Error()
+    public async Task ExtensionAccessor_DelegateCompound_CombinesThroughTheAccessors()
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
-            TextsSource(
-                "public void Run(Texts t, System.Action a) { t.OnEvent += a; t[1] += \"z\"; }"
-            )
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            TextsSource("public void Run(Texts t, System.Action a) { t.OnEvent += a; }")
         );
 
-        var unsupported = diagnostics.Single(d => d.Code == DiagnosticCodes.UnsupportedFeature);
-
-        await Assert.That(unsupported.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
-        await Assert.That(unsupported.Message).Contains("delegate '+=' / '-='");
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(files["app/caller.ts"]).Contains("delegateAdd(");
     }
 
     [Test]

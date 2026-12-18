@@ -1444,6 +1444,33 @@ both runtimes; the exact JSON path costs 2–3× the `number` round trip. The di
 compares one helper call plus one inline division per element against one `number`
 division per element, so the ratio reads per-operation, not per-case.
 
+## Delegates and events (spec 001 FR-124, #810)
+
+A delegate is a function. Combining and removing run through `metano-runtime`, which keeps
+the .NET rules: an ordered, immutable invocation list; the last value wins; `-=` removes the
+last contiguous occurrence of the right-hand list; an empty result is `null`.
+
+| C# | TypeScript |
+|---|---|
+| `h += x`, `a + b`, `Delegate.Combine(a, b)` | `delegateAdd(h, x)` |
+| `h -= x`, `a - b`, `Delegate.Remove(a, b)` | `delegateRemove(h, x)` |
+| `obj.Method` as a delegate | `delegateBind(obj, obj.method)` |
+| `source.Changed += x`, `-=` (events) | `source.changed$add(x)`, `source.changed$remove(x)` |
+
+Delegates compare by reference, and the runtime hands out one function per (receiver, method)
+pair and per invocation list, so `==`, record equality and collection lookups answer as in
+.NET. What differs:
+
+- Two evaluations of a lambda expression are two delegates. .NET may reuse the instance of one
+  lambda site, so `-=` with a re-evaluated lambda can remove there and not here: keep the
+  delegate in a variable to unsubscribe it.
+- A method group on a primitive receiver, on a reified generic method, or one that lowers to
+  a function expression (`[Emit]`, `[Inline]`) is a new delegate each time.
+
+`MS0001` (error) reports what is not lowered: static events, events of classes that are not
+transpiled (and of `[Import]` / `[External]` interfaces), delegate operations on `dynamic`, `Delegate.Combine` given an array (pass the
+delegates one by one), and every delegate operation on the Dart target.
+
 ## Exceptions
 
 Each BCL exception below is a `metano-runtime` class (spec 011 FR-013, FR-014), one module

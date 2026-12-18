@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
+import { delegateBind } from "metano-runtime";
 import { BuildContext } from "./build-context.js";
 import { StateHolder } from "./state-holder.js";
 import type { StatefulWidget } from "./stateful-widget.js";
@@ -10,7 +11,7 @@ export class App {
     const holder = new StateHolder(widget.initial());
     const container = App.resolveContainer(containerId);
     const render = () => {
-      widget.bind(new BuildContext(holder.state, holder.update.bind(holder)));
+      widget.bind(new BuildContext(holder.state, delegateBind(holder, holder.update)));
       container.innerHTML = "";
       container.append(widget.render());
     };

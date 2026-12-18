@@ -230,17 +230,6 @@ public sealed partial class IrExpressionExtractor
         bool isValueUsed
     )
     {
-        if (IsDelegateCompound(assign, property))
-        {
-            DroppedCodeDiagnostics.Report(
-                $"'{assign}' is not supported: a delegate '+=' / '-=' through the extension "
-                    + $"accessor '{property.ToDisplayString()}' is not lowered.",
-                assign.GetLocation()
-            );
-
-            return new IrUnsupportedExpression(assign.Kind().ToString());
-        }
-
         if (assign.IsKind(SyntaxKind.CoalesceAssignmentExpression))
             return new IrBinaryExpression(
                 read(),
@@ -250,21 +239,6 @@ public sealed partial class IrExpressionExtractor
 
         return StoreThroughSetter(ExtensionStoredValue(assign, property, read), write, isValueUsed);
     }
-
-    /// <summary>
-    /// Whether <paramref name="assign"/> combines or removes a delegate
-    /// (<c>+=</c> / <c>-=</c> on a delegate-typed accessor), which has no
-    /// lowering through accessor helpers and is reported instead of emitted
-    /// as the JS <c>+</c>.
-    /// </summary>
-    private static bool IsDelegateCompound(
-        AssignmentExpressionSyntax assign,
-        IPropertySymbol property
-    ) =>
-        property.Type.TypeKind == TypeKind.Delegate
-        && assign.Kind()
-            is SyntaxKind.AddAssignmentExpression
-                or SyntaxKind.SubtractAssignmentExpression;
 
     /// <summary>
     /// The value an extension accessor store passes to the setter: the
