@@ -2,8 +2,6 @@ using Metano.Annotations;
 using Metano.Compiler;
 using Metano.Compiler.Diagnostics;
 using Metano.Tests.Support;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Metano.Tests;
 
@@ -1627,6 +1625,14 @@ public class UnemittedTypeReferenceRuleTests
         "object value = 1; switch (value) { case MyLib.SecretEnum.One: return 1; default: return 0; }",
         "const value = 1;"
     )]
+    [Arguments(
+        "object value = 1; return value is System.Collections.Generic.List<MyLib.SecretEnum> ? 1 : 0;",
+        "const value = 1;"
+    )]
+    [Arguments(
+        "object value = 1; var items = new System.Collections.Generic.List<MyLib.SecretEnum>(); return value is System.Collections.Generic.List<int> ? items.Count : 0;",
+        "const value = 1;"
+    )]
     public async Task RuntimeUseOfAnotherPackagesInternalEnum_OnTypeScript_ReadsNoDescriptor(
         string body,
         string expectedLine
@@ -1652,6 +1658,6 @@ public class UnemittedTypeReferenceRuleTests
         );
 
         await Assert.That(files["app/client.ts"]).Contains(expectedLine);
-        await Assert.That(files["app/client.ts"]).DoesNotContain("$runtimeType");
+        await Assert.That(files["app/client.ts"]).DoesNotContain("SecretEnum$runtimeType");
     }
 }

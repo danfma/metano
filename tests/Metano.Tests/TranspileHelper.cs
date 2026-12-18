@@ -693,6 +693,7 @@ public static class TranspileHelper
                 file.Path
             )
         );
+
         var compilation = CSharpCompilation.Create(
             "TestConsumer",
             trees,

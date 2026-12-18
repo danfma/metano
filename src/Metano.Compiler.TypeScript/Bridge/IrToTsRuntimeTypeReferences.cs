@@ -310,7 +310,7 @@ internal static class IrToTsRuntimeTypeReferences
     /// Fails loudly when a descriptor of this compilation is read outside the
     /// reached set. A type of a referenced <c>[EmitPackage]</c> library always
     /// has its descriptor (D29), and so does a type the BCL lowers to a runtime
-    /// class.
+    /// class. An undescribable type has none to read, so nothing is emitted for it.
     /// </summary>
     public static void AssertReached(
         IrNamedTypeRef named,
@@ -321,6 +321,7 @@ internal static class IrToTsRuntimeTypeReferences
         if (
             named.Origin is not null
             || named.Semantics is not { IsTranspilable: true }
+            || reachability.Undescribable.Contains(named.SupertypeKey)
             || reachability.Reaches(named.SupertypeKey)
         )
             return;

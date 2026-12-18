@@ -112,6 +112,7 @@ internal sealed partial class RuntimeTypeReachability
             ir.ReifiedTypeAnalysis
         );
 
+        analysis.MarkUnimportableDescriptors();
         analysis.ReachRoots(ir);
         analysis.ReachJsonRoots(json?.ConstructedClasses ?? []);
         analysis.ReachCollectionConstructions(ir, json?.CollectionTypes ?? []);
@@ -119,6 +120,31 @@ internal sealed partial class RuntimeTypeReachability
         analysis.Close();
 
         return analysis.ToResult(ir);
+    }
+
+    /// <summary>
+    /// The non-public types of the assemblies that show this compilation their
+    /// internals have no descriptor it can import, yet their source symbols can
+    /// classify them as transpilable. Recording them as undescribable makes every
+    /// bridge leave them alone, whether or not a runtime question names them.
+    /// </summary>
+    private void MarkUnimportableDescriptors()
+    {
+        var friendAssemblies = _compilation.SourceModule.ReferencedAssemblySymbols.Where(assembly =>
+            assembly.GivesAccessTo(_compilation.Assembly)
+        );
+
+        foreach (var assembly in friendAssemblies)
+            MarkUnimportableDescriptorsIn(assembly.GlobalNamespace);
+    }
+
+    private void MarkUnimportableDescriptorsIn(INamespaceOrTypeSymbol container)
+    {
+        if (container is INamedTypeSymbol type && !IsPublic(type) && !HasRuntimeDescriptor(type))
+            _undescribable.Add(KeyOf(type));
+
+        foreach (var nested in container.GetMembers().OfType<INamespaceOrTypeSymbol>())
+            MarkUnimportableDescriptorsIn(nested);
     }
 
     private void ReachRoots(IrCompilation ir)
@@ -162,8 +188,6 @@ internal sealed partial class RuntimeTypeReachability
 
     private void Answer(IrRuntimeQuestion question)
     {
-        MarkUnimportableDescriptor(question.Type);
-
         if (question.IsStaticallySatisfied)
             return;
 
@@ -201,26 +225,6 @@ internal sealed partial class RuntimeTypeReachability
                 AnswerBox(question);
                 break;
         }
-    }
-
-    /// <summary>
-    /// Another package's non-public type has no descriptor this compilation can
-    /// import, yet its source symbol can classify it as transpilable. Recording it as
-    /// undescribable makes every bridge leave it alone.
-    /// </summary>
-    private void MarkUnimportableDescriptor(IrQuestionedType questioned)
-    {
-        if (
-            questioned is { Shape: IrQuestionedTypeShape.Named, Key: { } key }
-            && IrTypeKeys.Find(key, _compilation) is { } type
-            && !SymbolEqualityComparer.Default.Equals(
-                type.ContainingAssembly,
-                _compilation.Assembly
-            )
-            && !IsPublic(type)
-            && !HasRuntimeDescriptor(type)
-        )
-            _undescribable.Add(KeyOf(type));
     }
 
     /// <summary>
