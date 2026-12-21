@@ -77,8 +77,9 @@ internal sealed record RuntimeTypeReachabilityResult
     /// <summary>
     /// Whether the compilation may read a class descriptor (<c>typeof</c>, <c>GetType()</c>,
     /// <c>default(T)</c> on a value type, reified type/base arguments, or collection type
-    /// descriptors): when false, no code reads <c>Class$runtimeType.ctor</c>, so
-    /// static-initializer TDZ <c>$class</c> guards can be omitted to preserve tree-shaking.
+    /// descriptors): when false, no code in the compilation reads <c>Class$runtimeType.ctor</c>,
+    /// so static-initializer TDZ <c>$class</c> guards can be skipped unless the class exposes its
+    /// own descriptor through a link or constructor self-registration.
     /// </summary>
     public bool ReadsClassDescriptors { get; init; }
 
@@ -92,24 +93,26 @@ internal sealed record RuntimeTypeReachabilityResult
     public bool ListsTypeNames { get; init; }
 
     /// <summary>
-    /// Whether the compilation is an <c>[EmitPackage]</c> library: its classes never link to
-    /// their descriptors unless it asks <c>GetType()</c> itself, since a consumer registers them.
+    /// Whether the compilation is an <c>[EmitPackage]</c> library: its unquestioned classes stay
+    /// unlinked and unregistered unless it asks <c>GetType()</c> itself, while classes reached
+    /// explicitly by a runtime question or <c>[EmitRuntimeType]</c> still link or self-register
+    /// so downstream libraries can inspect them.
     /// </summary>
     public bool IsLibrary { get; init; }
 
     /// <summary>
-    /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. Only
-    /// such a compilation links its reached classes to their descriptors
-    /// (<c>static get $runtimeType()</c>), self-registers concrete unlinked classes in their
-    /// constructors, and registers the classes of referenced libraries before it asks, so a
-    /// program that never asks keeps no descriptor of its classes.
+    /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. When
+    /// true, every reached class links to its descriptor (<c>static get $runtimeType()</c>) or
+    /// self-registers in its constructor, and referenced library classes register via
+    /// <c>$registerRuntimeTypes</c>; when false, a compilation keeps only program non-exceptions
+    /// and explicitly questioned or <c>[EmitRuntimeType]</c> classes active.
     /// </summary>
     public bool AsksRuntimeTypeOfValues { get; init; }
 
     /// <summary>
     /// The types reached by a runtime question or <c>[EmitRuntimeType]</c> before closure:
-    /// used to link explicitly asked <c>Exception</c> subclasses in a program that does not
-    /// call <c>GetType()</c> itself.
+    /// used to link or self-register explicitly asked exceptions and library classes even when
+    /// the declaring compilation does not call <c>GetType()</c> itself.
     /// </summary>
     public IReadOnlySet<SupertypeKey> Questioned { get; init; } = new HashSet<SupertypeKey>();
 

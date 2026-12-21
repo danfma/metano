@@ -680,7 +680,7 @@ internal sealed class RuntimeQuestionScanner
 
     private void RecordReifiedBaseArguments(INamedTypeSymbol baseType, Location location)
     {
-        if (!_reifiedTypeAnalysis.IsEnabled || !baseType.IsGenericType)
+        if (!_reifiedTypeAnalysis.IsEnabled)
             return;
 
         var reified = _reifiedTypeAnalysis.ReifiedParametersOf(baseType);
@@ -691,11 +691,13 @@ internal sealed class RuntimeQuestionScanner
         foreach (var parameter in reified)
         {
             if (parameter.Position >= 0 && parameter.Position < baseType.TypeArguments.Length)
+            {
                 AddQuestion(
                     IrRuntimeQuestionKind.TypeOf,
                     baseType.TypeArguments[parameter.Position],
                     location
                 );
+            }
         }
     }
 

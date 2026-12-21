@@ -904,16 +904,6 @@ internal sealed partial class RuntimeTypeReachability
             HasBoxingConversion = _hasBoxingConversion,
         };
 
-    private static bool ReadsClassDescriptorsIn(IrCompilation ir) =>
-        ir.QuestionedCollectionTypes.Count > 0
-        || ir.RuntimeQuestions.Any(question =>
-            !question.IsStaticallySatisfied
-            && question.Kind
-                is IrRuntimeQuestionKind.TypeOf
-                    or IrRuntimeQuestionKind.GetType
-                    or IrRuntimeQuestionKind.StructDefault
-        );
-
     private IReadOnlyList<INamedTypeSymbol> ReachedClassSymbols() =>
         [
             .. _reachedOrder
@@ -1250,4 +1240,14 @@ internal sealed partial class RuntimeTypeReachability
             && !SymbolHelper.IsPrimitiveBackedBranded(type)
             && !SymbolHelper.IsJsxComponent(type);
     }
+
+    private static bool ReadsClassDescriptorsIn(IrCompilation ir) =>
+        ir.QuestionedCollectionTypes.Count > 0
+        || ir.RuntimeQuestions.Any(question =>
+            !question.IsStaticallySatisfied
+            && question.Kind
+                is IrRuntimeQuestionKind.TypeOf
+                    or IrRuntimeQuestionKind.GetType
+                    or IrRuntimeQuestionKind.StructDefault
+        );
 }

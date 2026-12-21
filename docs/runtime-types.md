@@ -132,25 +132,22 @@ export class Circle extends Shape implements IHasArea {
   consumers test its classes; every class also lists the interfaces of referenced libraries and of
   the runtime that have a descriptor, so a library that receives the instance can test them.
   Nothing runs when a module loads.
-- A reached class also carries `static get $runtimeType() { return Circle$runtimeType; }` in a
-  compilation that asks `GetType()` of a value, and, in a program (not a library), for every
-  reached non-exception class plus every `Exception` subclass explicitly questioned or marked
-  `[EmitRuntimeType]`: its descriptor is already part of the program, and a library that receives
-  the instance asks `GetType()` of it.
-- Concrete classes whose base chain leaves the compilation for a referenced
-  `[TranspileAssembly]` library class carry no link and instead self-register once on first `new`
-  at the start of their constructor before `super()`
-  (`if (!C$registered) { C$registered = true; registerRuntimeType(C, () => C$runtimeType); }`,
-  zero module-load side effects) whenever the compilation links or registers reached classes (in a
-  program — excluding unasked exceptions — or in a library that asks `GetType()` of a value), so
-  instances keep their full descriptor across files without creating cross-file import cycles. The
-  classes of referenced libraries that the compilation mentions (plus public custom `Exception`
-  subclasses of referenced libraries) carry no link either: a file whose `GetType()` can meet one
-  declares `function $registerRuntimeTypes()` and the call renders
+- A reached class carries `static get $runtimeType() { return Circle$runtimeType; }` — or, when it
+  is concrete and its base chain leaves the compilation for a referenced `[TranspileAssembly]`
+  library class, self-registers once on first `new` at the start of its constructor before
+  `super()` (`if (!C$registered) { C$registered = true; registerRuntimeType(C, () => C$runtimeType); }`,
+  zero module-load side effects) — in a compilation that asks `GetType()` of a value, for any
+  class the compilation explicitly reaches through a runtime question or `[EmitRuntimeType]`, and
+  in a program (not a library) for every reached non-exception class.
+- An `[EmitPackage]` library that never asks `GetType()` leaves its unquestioned classes
+  unlinked and unregistered so consumers that never ask keep none of their descriptors. The classes
+  of referenced libraries that a compilation mentions (plus public custom `Exception` subclasses of
+  referenced libraries) carry no link either: a file whose `GetType()` can meet one declares
+  `function $registerRuntimeTypes()` and the call renders
   `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers those library classes
   (`registerRuntimeType`) once, the first time it meets a class with no descriptor. A program that
-  never asks `GetType()` keeps no class descriptor beyond the ones it reads or registers for library
-  calls.
+  never asks `GetType()` keeps no class descriptor beyond the ones it reads or self-registers for
+  library calls, or keeps for explicit questions, `[EmitRuntimeType]`, or reached non-exceptions.
 - A failed cast reads `$typeName`, so `InvalidCastException` reports
   `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()` or `typeof`:
   a compilation that contains a cast states it on every class whose CLR name differs from its

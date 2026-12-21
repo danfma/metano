@@ -17,11 +17,24 @@ internal static class BunTestRunner
     /// referenced <c>[EmitPackage]</c> library resolvable as the package
     /// <paramref name="libraryPackage"/> (<c>acme-lib/lib</c> is the library's <c>lib/index.ts</c>).
     /// </summary>
-    public static async Task<string> Run(
+    public static Task<string> Run(
         IReadOnlyDictionary<string, string> files,
         string driver,
         string? libraryPackage,
         IReadOnlyDictionary<string, string>? library
+    ) =>
+        libraryPackage is not null && library is not null
+            ? Run(files, driver, [(libraryPackage, library)])
+            : Run(files, driver, []);
+
+    /// <summary>
+    /// Runs <paramref name="files"/> and <paramref name="driver"/> with each package in
+    /// <paramref name="libraries"/> resolvable under <c>node_modules/&lt;Package&gt;</c>.
+    /// </summary>
+    public static async Task<string> Run(
+        IReadOnlyDictionary<string, string> files,
+        string driver,
+        params (string Package, IReadOnlyDictionary<string, string> Files)[] libraries
     )
     {
         var root = Directory.CreateTempSubdirectory("metano-bun-").FullName;
@@ -32,11 +45,11 @@ internal static class BunTestRunner
             File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
             Directory.CreateDirectory(Path.Combine(root, "node_modules"));
 
-            if (libraryPackage is not null && library is not null)
+            foreach (var (packageName, packageFiles) in libraries)
             {
                 StrictTypeCheck.WriteFiles(
-                    Path.Combine(root, "node_modules", libraryPackage),
-                    library
+                    Path.Combine(root, "node_modules", packageName),
+                    packageFiles
                 );
             }
 

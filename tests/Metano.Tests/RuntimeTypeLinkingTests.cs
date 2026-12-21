@@ -1638,7 +1638,9 @@ public class RuntimeTypeLinkingTests
                 classClashDiagnostics.Any(d =>
                     d.Code == DiagnosticCodes.UnsupportedFeature
                     && d.Severity == MetanoDiagnosticSeverity.Error
-                    && d.Message.Contains("'Widget$class'")
+                    && d.Message.Contains(
+                        "The synthetic descriptor TDZ guard variable 'Widget$class'"
+                    )
                 )
             )
             .IsTrue();
@@ -1674,7 +1676,9 @@ public class RuntimeTypeLinkingTests
                 regClashDiagnostics.Any(d =>
                     d.Code == DiagnosticCodes.UnsupportedFeature
                     && d.Severity == MetanoDiagnosticSeverity.Error
-                    && d.Message.Contains("'Widget$registered'")
+                    && d.Message.Contains(
+                        "The synthetic registration guard variable 'Widget$registered'"
+                    )
                 )
             )
             .IsTrue();
@@ -1749,7 +1753,7 @@ public class RuntimeTypeLinkingTests
             .That(files["pure-check/json-context.ts"])
             .Contains("export const JsonContext$runtimeType")
             .And.Contains("/* @__PURE__ */ new JsonContext()");
-        await Assert.That(files["pure-check/other.ts"]).Contains("Other$runtimeType");
+        await Assert.That(files["pure-check/other.ts"]).Contains("export const Other$runtimeType");
     }
 
     [Test]
@@ -1797,6 +1801,11 @@ public class RuntimeTypeLinkingTests
                     public MyEx3(string message) : base(message) { }
                 }
 
+                public class UnaskedEx3 : Lib.LibEx1
+                {
+                    public UnaskedEx3(string message) : base(message) { }
+                }
+
                 public static class Wiring
                 {
                     public static void Init()
@@ -1817,6 +1826,10 @@ public class RuntimeTypeLinkingTests
 
         await Assert.That(files["app/w3.ts"]).Contains("registerRuntimeType(W3");
         await Assert.That(files["app/my-ex3.ts"]).Contains("registerRuntimeType(MyEx3");
+        await Assert
+            .That(files["app/unasked-ex3.ts"])
+            .DoesNotContain("registerRuntimeType")
+            .And.DoesNotContain("get $runtimeType");
         await Assert.That(files["app/wiring.ts"]).DoesNotContain("getRuntimeType");
 
         var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, files);
@@ -1918,6 +1931,290 @@ public class RuntimeTypeLinkingTests
 
                 public static readonly SelfIs Inst = new(0);
             }
+            """;
+
+        var files = TranspileHelper.Transpile(source);
+
+        foreach (
+            var file in new[]
+            {
+                "tdz-cases/acc.ts",
+                "tdz-cases/d-explicit.ts",
+                "tdz-cases/d-implicit.ts",
+                "tdz-cases/field-init.ts",
+                "tdz-cases/self-is.ts",
+            }
+        )
+        {
+            await Assert.That(files[file]).Contains("$class = this;");
+        }
+
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(
+            new Dictionary<string, string>(),
+            files
+        );
+
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        const string driver = """
+            import { Acc } from './tdz-cases/acc.ts';
+            import { DExplicit } from './tdz-cases/d-explicit.ts';
+            import { DImplicit } from './tdz-cases/d-implicit.ts';
+            import { FieldInit } from './tdz-cases/field-init.ts';
+            import { SelfIs } from './tdz-cases/self-is.ts';
+
+            console.log(
+              [
+                Acc.inst.ok,
+                DExplicit.inst.seenExplicit,
+                DImplicit.inst.seenImplicit,
+                FieldInit.inst.ok,
+                SelfIs.inst.ok,
+              ].join(':'),
+            );
+            """;
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver))
+            .IsEqualTo("true:true:true:true:true");
+    }
+
+    [Test]
+    public async Task IntermediateLibraryWithoutGetType_LinksAndSelfRegistersQuestionedClassesAcrossThreePackages()
+    {
+        const string libSource = """
+            using System;
+            using System.Collections.Generic;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib
+            {
+                public class Base { }
+
+                public class LibEx1 : Exception
+                {
+                    public LibEx1(string message) : base(message) { }
+                }
+
+                public static class TypeMap
+                {
+                    private static readonly Dictionary<Type, int> Codes = new();
+
+                    public static void Register(Type type, int code) => Codes[type] = code;
+
+                    public static int Code(object o) => Codes.TryGetValue(o.GetType(), out var code) ? code : -1;
+                }
+            }
+            """;
+
+        const string midSource = """
+            using System;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("mid-lib")]
+
+            namespace Mid
+            {
+                public class MW : Lib.Base { }
+
+                public class MW2 : MW { }
+
+                public class MP { }
+
+                public class ME : Exception
+                {
+                    public ME(string message) : base(message) { }
+                }
+
+                public class MX : Lib.LibEx1
+                {
+                    public MX(string message) : base(message) { }
+                }
+
+                public class UnaskedBase { }
+
+                public class AskedSub : UnaskedBase { }
+
+                public class UnaskedMid { }
+
+                public static class MidReg
+                {
+                    public static void Setup()
+                    {
+                        Lib.TypeMap.Register(typeof(MW), 11);
+                        Lib.TypeMap.Register(typeof(MX), 12);
+                        Lib.TypeMap.Register(typeof(MW2), 13);
+                        Lib.TypeMap.Register(typeof(AskedSub), 14);
+                        Lib.TypeMap.Register(typeof(MP), 16);
+                        Lib.TypeMap.Register(typeof(ME), 17);
+                    }
+
+                    public static int CW() => Lib.TypeMap.Code(new MW());
+
+                    public static void TouchUnasked() => _ = new UnaskedMid();
+                }
+            }
+            """;
+
+        var (libComp, libFiles) = TranspileHelper.CompileAndTranspileLibrary(libSource, "AcmeLib");
+        var (midComp, midFiles) = TranspileHelper.CompileAndTranspileLibrary(
+            midSource,
+            "MidLib",
+            libComp
+        );
+
+        await Assert
+            .That(midFiles["mid/mp.ts"])
+            .Contains("static get $runtimeType()")
+            .And.DoesNotContain("override get $runtimeType");
+        await Assert.That(midFiles["mid/me.ts"]).Contains("static override get $runtimeType()");
+        await Assert
+            .That(midFiles["mid/unasked-base.ts"])
+            .Contains("export const UnaskedBase$runtimeType")
+            .And.DoesNotContain("get $runtimeType")
+            .And.DoesNotContain("registerRuntimeType");
+        await Assert
+            .That(midFiles["mid/asked-sub.ts"])
+            .Contains("static get $runtimeType()")
+            .And.DoesNotContain("override get $runtimeType");
+        await Assert
+            .That(midFiles["mid/unasked-mid.ts"])
+            .DoesNotContain("get $runtimeType")
+            .And.DoesNotContain("registerRuntimeType");
+        await Assert.That(midFiles["mid/mw.ts"]).Contains("registerRuntimeType(");
+        await Assert.That(midFiles["mid/mw2.ts"]).Contains("registerRuntimeType(");
+        await Assert.That(midFiles["mid/mx.ts"]).Contains("registerRuntimeType(");
+
+        var (midExitCode, midOutput) = await Support.StrictTypeCheck.Run(
+            midFiles,
+            ("acme-lib", libFiles)
+        );
+
+        await Assert.That(midOutput).IsEmpty();
+        await Assert.That(midExitCode).IsEqualTo(0);
+
+        var app1Files = TranspileHelper.TranspileConsumer(
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                public static class Wiring
+                {
+                    public static string Run()
+                    {
+                        Mid.MidReg.Setup();
+
+                        return string.Join(
+                            ":",
+                            new[]
+                            {
+                                Mid.MidReg.CW(),
+                                Lib.TypeMap.Code(new Mid.MW()),
+                                Lib.TypeMap.Code(new Mid.MX("x")),
+                                Lib.TypeMap.Code(new Mid.MW2()),
+                                Lib.TypeMap.Code(new Mid.AskedSub()),
+                                Lib.TypeMap.Code(new Mid.MP()),
+                                Lib.TypeMap.Code(new Mid.ME("e")),
+                            }
+                        );
+                    }
+                }
+            }
+            """,
+            libComp,
+            midComp
+        );
+
+        var app2Files = TranspileHelper.TranspileConsumer(
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                public static class AppProbe
+                {
+                    public static string NameOf(object o) => o.GetType().FullName!;
+                }
+
+                public static class Wiring
+                {
+                    public static string Run()
+                    {
+                        Mid.MidReg.Setup();
+                        var mwCode = Lib.TypeMap.Code(new Mid.MW());
+                        var mpCode = Lib.TypeMap.Code(new Mid.MP());
+                        var mwName = AppProbe.NameOf(new Mid.MW());
+
+                        return $"{mwCode}:{mpCode}:{mwName}";
+                    }
+                }
+            }
+            """,
+            libComp,
+            midComp
+        );
+
+        foreach (var appFiles in new[] { app1Files, app2Files })
+        {
+            var (exitCode, output) = await Support.StrictTypeCheck.Run(
+                appFiles,
+                ("acme-lib", libFiles),
+                ("mid-lib", midFiles)
+            );
+
+            await Assert.That(output).IsEmpty();
+            await Assert.That(exitCode).IsEqualTo(0);
+        }
+
+        const string driver = """
+            import { Wiring } from './app/wiring.ts';
+
+            console.log(Wiring.run());
+            """;
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    app1Files,
+                    driver,
+                    ("acme-lib", libFiles),
+                    ("mid-lib", midFiles)
+                )
+            )
+            .IsEqualTo("11:11:12:13:14:16:17");
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    app2Files,
+                    driver,
+                    ("acme-lib", libFiles),
+                    ("mid-lib", midFiles)
+                )
+            )
+            .IsEqualTo("11:16:Mid.MW");
+    }
+
+    [Test]
+    public async Task IsolatedTdzTriggers_EmitGuardForReifiedBaseArgsCollectionTestsAndLinkedLibraryCallbacks()
+    {
+        var reifiedFiles = TranspileHelper.Transpile(
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace ReifiedTdz;
 
             public class Box<T>
             {
@@ -1935,57 +2232,123 @@ public class RuntimeTypeLinkingTests
 
                 public Widget() : base(new object()) { }
             }
-            """;
-
-        var files = TranspileHelper.Transpile(source);
-
-        foreach (
-            var file in new[]
-            {
-                "tdz-cases/acc.ts",
-                "tdz-cases/d-explicit.ts",
-                "tdz-cases/d-implicit.ts",
-                "tdz-cases/field-init.ts",
-                "tdz-cases/self-is.ts",
-                "tdz-cases/widget.ts",
-            }
-        )
-        {
-            await Assert.That(files[file]).Contains("$class");
-        }
-
-        var (exitCode, output) = await Support.StrictTypeCheck.Run(
-            new Dictionary<string, string>(),
-            files
+            """
         );
 
-        await Assert.That(output).IsEmpty();
-        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(reifiedFiles["reified-tdz/widget.ts"]).Contains("$class = this;");
 
-        const string driver = """
-            import { Acc } from './tdz-cases/acc.ts';
-            import { DExplicit } from './tdz-cases/d-explicit.ts';
-            import { DImplicit } from './tdz-cases/d-implicit.ts';
-            import { FieldInit } from './tdz-cases/field-init.ts';
-            import { SelfIs } from './tdz-cases/self-is.ts';
-            import { Widget } from './tdz-cases/widget.ts';
+        var (reifiedExit, reifiedOut) = await Support.StrictTypeCheck.Run(
+            new Dictionary<string, string>(),
+            reifiedFiles
+        );
 
-            console.log(
-              [
-                Acc.inst.ok,
-                DExplicit.inst.seenExplicit,
-                DImplicit.inst.seenImplicit,
-                FieldInit.inst.ok,
-                SelfIs.inst.ok,
-                Widget.instance instanceof Widget,
-                Widget.instance.matches,
-              ].join(':'),
-            );
-            """;
+        await Assert.That(reifiedOut).IsEmpty();
+        await Assert.That(reifiedExit).IsEqualTo(0);
 
         await Assert
-            .That(await Support.BunTestRunner.Run(files, driver))
-            .IsEqualTo("true:true:true:true:true:true:false");
+            .That(
+                await Support.BunTestRunner.Run(
+                    reifiedFiles,
+                    """
+                    import { Widget } from './reified-tdz/widget.ts';
+
+                    console.log(`${Widget.instance instanceof Widget}:${Widget.instance.matches}`);
+                    """
+                )
+            )
+            .IsEqualTo("true:false");
+
+        var collectionFiles = TranspileHelper.Transpile(
+            """
+            using System.Collections.Generic;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace CollectionTdz;
+
+            public class Foo
+            {
+                public static readonly bool Ok = ((object)new List<Foo>()) is List<Foo>;
+            }
+            """
+        );
+
+        await Assert.That(collectionFiles["collection-tdz/foo.ts"]).Contains("$class = this;");
+
+        var (collExit, collOut) = await Support.StrictTypeCheck.Run(
+            new Dictionary<string, string>(),
+            collectionFiles
+        );
+
+        await Assert.That(collOut).IsEmpty();
+        await Assert.That(collExit).IsEqualTo(0);
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    collectionFiles,
+                    """
+                    import { Foo } from './collection-tdz/foo.ts';
+
+                    console.log(String(Foo.ok));
+                    """
+                )
+            )
+            .IsEqualTo("true");
+
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib;
+
+            public static class Inspector
+            {
+                public static bool SelfMatches(object o) => o.GetType().IsInstanceOfType(o);
+            }
+            """;
+
+        const string program = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            [EmitRuntimeType]
+            public class Service
+            {
+                public static readonly bool Ok = Lib.Inspector.SelfMatches(new Service());
+            }
+            """;
+
+        var libFiles = TranspileHelper.Transpile(library);
+        var progFiles = TranspileHelper.TranspileWithLibrary(library, program);
+
+        await Assert.That(progFiles["app/service.ts"]).Contains("$class = this;");
+
+        var (cbExit, cbOut) = await Support.StrictTypeCheck.Run(libFiles, progFiles);
+
+        await Assert.That(cbOut).IsEmpty();
+        await Assert.That(cbExit).IsEqualTo(0);
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    progFiles,
+                    """
+                    import { Service } from './app/service.ts';
+
+                    console.log(String(Service.ok));
+                    """,
+                    "acme-lib",
+                    libFiles
+                )
+            )
+            .IsEqualTo("true");
     }
 
     [Test]

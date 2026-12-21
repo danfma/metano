@@ -41,13 +41,11 @@ namespace Metano.Compiler.TypeScript.Transformation;
 /// finds it by (the runtime tags its prototype on the first test), and
 /// <c>static readonly $typeName</c>, the CLR name an <c>InvalidCastException</c>
 /// reports. Reached classes link to their descriptors with
-/// <c>static get $runtimeType()</c> when the compilation asks <c>GetType()</c>
-/// of a value (and in a program for reached non-exceptions and explicitly
-/// questioned or <c>[EmitRuntimeType]</c> exceptions); concrete unlinked classes
-/// of this compilation (those deriving from referenced library classes)
-/// self-register once at the start of their constructors via
-/// <c>registerRuntimeType</c>, and referenced library classes are registered on
-/// demand via <c>$registerRuntimeTypes</c>.
+/// <c>static get $runtimeType()</c> (or self-register once at the start of their constructors via
+/// <c>registerRuntimeType</c> when concrete and unlinked) when the compilation asks
+/// <c>GetType()</c> of a value, for any class explicitly reached by a runtime question or
+/// <c>[EmitRuntimeType]</c>, and in a program for every reached non-exception class; referenced
+/// library classes are registered on demand via <c>$registerRuntimeTypes</c>.
 /// </summary>
 internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
 {
@@ -186,34 +184,44 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
 
         var exportName = DescriptorExportName(target.Type);
         var reached = IsReached(target.Type);
-        var checkFileNames = target.NamespacePath.Count == 0;
         var clashScope = ClashScopeOf(decoration, container, target);
 
         var clashes =
-            reached && ReportsExportClash(target.Type, exportName, clashScope, checkFileNames);
+            reached
+            && ReportsExportClash(
+                target.Type,
+                exportName,
+                clashScope,
+                target.NamespacePath.Count == 0
+            );
 
         var describes = reached && !clashes;
-
-        var classRefName = describes
-            ? ResolveClassRefName(decoration, container, target, declaration)
-            : null;
-
         var needsSelfRegistration = NeedsSelfRegistration(target.Type, describes);
 
+        var exposesDescriptor =
+            describes
+            && (RuntimeTypes.ReadsClassDescriptors || Links(target.Type) || needsSelfRegistration);
+
+        var classRefName = exposesDescriptor
+            ? ResolveClassRefName(target, declaration, decoration.FileStatements, clashScope)
+            : null;
+
         var registeredFlagName = needsSelfRegistration
-            ? ResolveRegisteredFlagName(decoration, container, target, declaration)
+            ? ResolveRegisteredFlagName(target, declaration, decoration.FileStatements, clashScope)
             : null;
 
         RewriteClassAndInsertDescriptor(
             container,
             index,
-            target.Type,
             declaration,
-            exportName,
-            describes,
-            classRefName,
-            needsSelfRegistration,
-            registeredFlagName
+            new ClassDecorationPlan(
+                target.Type,
+                exportName,
+                describes,
+                classRefName,
+                needsSelfRegistration,
+                registeredFlagName
+            )
         );
 
         if (classRefName is not null)
@@ -235,27 +243,20 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     private void RewriteClassAndInsertDescriptor(
         List<TsTopLevel> container,
         int index,
-        INamedTypeSymbol type,
         TsClass declaration,
-        string exportName,
-        bool describes,
-        string? classRefName,
-        bool needsSelfRegistration,
-        string? registeredFlagName
+        ClassDecorationPlan plan
     )
     {
-        var statics = ClassStatics(type, declaration, exportName, describes);
+        var statics = ClassStatics(plan.Type, declaration, plan.ExportName, plan.Describes);
 
         var updatedConstructor = UpdatedConstructor(
             declaration,
-            exportName,
-            needsSelfRegistration,
-            registeredFlagName
+            plan.ExportName,
+            plan.NeedsSelfRegistration,
+            plan.RegisteredFlagName
         );
 
-        List<TsClassMember> leading = classRefName is not null
-            ? [StaticClassRefBlock(classRefName), .. statics]
-            : statics;
+        var leading = LeadingMembers(plan.ClassRefName, statics);
 
         if (leading.Count > 0 || !ReferenceEquals(updatedConstructor, declaration.Constructor))
         {
@@ -266,17 +267,17 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             };
         }
 
-        if (describes)
+        if (plan.Describes)
         {
-            var isModuleLocal = _context.NestedTypes.IsModuleLevel(type);
+            var isModuleLocal = _context.NestedTypes.IsModuleLevel(plan.Type);
 
             container.Insert(
                 index,
                 ClassDescriptor(
-                    type,
+                    plan.Type,
                     declaration,
-                    exportName,
-                    selfName: classRefName ?? declaration.Name,
+                    plan.ExportName,
+                    selfName: plan.ClassRefName ?? declaration.Name,
                     exported: !isModuleLocal
                 )
             );
@@ -284,15 +285,14 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     }
 
     private string? ResolveClassRefName(
-        GroupDecorationContext decoration,
-        List<TsTopLevel> container,
         PendingClassDecoration target,
-        TsClass declaration
+        TsClass declaration,
+        List<TsTopLevel> fileStatements,
+        List<TsTopLevel> clashScope
     )
     {
         if (
-            !RuntimeTypes.ReadsClassDescriptors
-            || SymbolHelper.IsJsonSerializerContext(target.Type)
+            SymbolHelper.IsJsonSerializerContext(target.Type)
             || !HasStaticCodeInitializer(declaration)
         )
         {
@@ -300,37 +300,955 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         }
 
         var candidate = $"{PrefixOf(target, declaration)}$class";
-        var clashScope = ClashScopeOf(decoration, container, target);
 
-        if (!HasHelperClash(candidate, decoration.FileStatements, clashScope))
+        if (!HasHelperClash(candidate, fileStatements, clashScope))
         {
             return candidate;
         }
 
-        ReportHelperClash(target.Type, candidate, "the descriptor's TDZ guard");
+        ReportHelperClash(target.Type, candidate, "descriptor TDZ guard");
 
         return null;
     }
 
     private string? ResolveRegisteredFlagName(
-        GroupDecorationContext decoration,
-        List<TsTopLevel> container,
         PendingClassDecoration target,
-        TsClass declaration
+        TsClass declaration,
+        List<TsTopLevel> fileStatements,
+        List<TsTopLevel> clashScope
     )
     {
         var candidate = $"{PrefixOf(target, declaration)}$registered";
-        var clashScope = ClashScopeOf(decoration, container, target);
 
-        if (!HasHelperClash(candidate, decoration.FileStatements, clashScope))
+        if (!HasHelperClash(candidate, fileStatements, clashScope))
         {
             return candidate;
         }
 
-        ReportHelperClash(target.Type, candidate, "the registration guard");
+        ReportHelperClash(target.Type, candidate, "registration guard");
 
         return null;
     }
+
+    /// <summary>
+    /// The static members the compiler adds to the class: <c>$typeName</c>,
+    /// <c>$interfaces</c> and the descriptor link. A static member of the class that the output
+    /// names the same is <c>MS0001</c>, and the compiler's member is left out.
+    /// </summary>
+    private List<TsClassMember> ClassStatics(
+        INamedTypeSymbol type,
+        TsClass declaration,
+        string exportName,
+        bool describes
+    )
+    {
+        List<TsClassMember> members = [];
+
+        TsClassMember[] candidates =
+        [
+            .. TypeNameMembers(type, declaration),
+            .. InterfacesMembers(type),
+            .. describes ? LinkMembers(type, declaration, exportName) : [],
+        ];
+
+        foreach (var candidate in candidates)
+        {
+            var candidateName = StaticMemberNameOf(candidate);
+
+            if (candidateName is null)
+            {
+                continue;
+            }
+
+            if (declaration.Members.Any(member => StaticMemberNameOf(member) == candidateName))
+            {
+                ReportStaticClash(type, candidateName);
+            }
+            else
+            {
+                members.Add(candidate);
+            }
+        }
+
+        return members;
+    }
+
+    private string DescriptorExportName(INamedTypeSymbol type) =>
+        $"{_context.ResolveTsName(type)}{IrToTsRuntimeTypeReferences.ExportSuffix}";
+
+    private TsTopLevel ClassDescriptor(
+        INamedTypeSymbol type,
+        TsClass declaration,
+        string exportName,
+        string selfName,
+        bool exported = true
+    ) =>
+        ExportedDescriptor(
+            exportName,
+            "ClassType",
+            SelfType(type, declaration.Name, ArgumentOf(type)),
+            ClassLiteral(type, declaration, selfName),
+            exported
+        );
+
+    /// <summary>
+    /// <c>static readonly $typeName = "Zoo.Dog"</c> on a class whose CLR full name is not its
+    /// TypeScript name, in a compilation that casts or is a library (and on any reached class):
+    /// the name a failed cast reports without a descriptor.
+    /// </summary>
+    private IEnumerable<TsClassMember> TypeNameMembers(INamedTypeSymbol type, TsClass declaration)
+    {
+        if (!EmitsTypeName(type, declaration.Name))
+            return [];
+
+        return
+        [
+            new TsFieldMember(
+                TypeNameField,
+                new TsStringType(),
+                new TsStringLiteral(FullNameOf(type)),
+                Readonly: true,
+                Static: true,
+                Override: BaseEmitsTypeName(type)
+            ),
+        ];
+    }
+
+    private bool EmitsTypeName(INamedTypeSymbol type, string tsName) =>
+        FullNameOf(type) != tsName && (RuntimeTypes.ListsTypeNames || IsReached(type));
+
+    /// <summary>
+    /// Whether any base class in the chain states <c>$typeName</c> too, so the class's own is an
+    /// <c>override</c>: a class of this compilation, or of a referenced library (compiled by
+    /// the same rule), whose CLR full name differs from its emitted TypeScript name (which a
+    /// <c>[Name]</c> or a closed family changes).
+    /// </summary>
+    private bool BaseEmitsTypeName(INamedTypeSymbol type)
+    {
+        for (
+            var current = NonObjectBaseDefinitionOf(type);
+            current is not null;
+            current = NonObjectBaseDefinitionOf(current)
+        )
+        {
+            if (ClassEmitsTypeName(current))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool ClassEmitsTypeName(INamedTypeSymbol definition)
+    {
+        if (IsOfThisCompilation(definition))
+        {
+            return RuntimeTypeReachability.IsDescribableClass(definition)
+                && EmitsTypeName(definition, RuntimeClassNameOf(definition));
+        }
+
+        // A library lists every type name (see RuntimeTypeReachabilityResult.ListsTypeNames).
+        return RuntimeTypeReachability.IsLibraryClassWithDescriptor(definition)
+            && FullNameOf(definition) != RuntimeClassNameOf(definition);
+    }
+
+    /// <summary>
+    /// <c>static readonly $interfaces = ["Zoo.IPet", "Zoo.INamed"]</c>: the full names of the
+    /// interfaces a test of the class finds it by, the inherited ones included. Plain data: no
+    /// import, no computed key, so a bundle that keeps the class keeps nothing it does not read.
+    /// </summary>
+    private IEnumerable<TsClassMember> InterfacesMembers(INamedTypeSymbol type)
+    {
+        var names = ListedInterfaceNamesOf(type);
+
+        if (names.Count == 0)
+            return [];
+
+        return
+        [
+            new TsFieldMember(
+                InterfacesField,
+                new TsArrayType(new TsStringType(), IsReadonly: true),
+                new TsArrayLiteral([
+                    .. names.Select(name => (TsExpression)new TsStringLiteral(name)),
+                ]),
+                Readonly: true,
+                Static: true,
+                Override: BaseListsInterfaces(type)
+            ),
+        ];
+    }
+
+    /// <summary>
+    /// The interfaces of <paramref name="type"/> a class lists: the reached ones of this
+    /// compilation (every describable one when the compilation lists them all: a library's
+    /// consumers test its classes against interfaces it never reaches), and every one of a
+    /// referenced library or the runtime that has a descriptor.
+    /// </summary>
+    private IReadOnlyList<string> ListedInterfaceNamesOf(INamedTypeSymbol type) =>
+        [
+            .. type
+                .AllInterfaces.Select(iface => iface.OriginalDefinition)
+                .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
+                .Where(iface => IsListedBy(iface, type))
+                .Select(FullNameOf),
+        ];
+
+    private bool IsListedBy(INamedTypeSymbol iface, INamedTypeSymbol type) =>
+        IsOfThisCompilation(iface)
+            ? IsReached(iface)
+                || (
+                    ListsEveryInterface(type)
+                    && RuntimeTypeReachability.IsDescribableInterface(iface)
+                )
+            : IsListedExternalInterface(iface);
+
+    private bool ListsEveryInterface(INamedTypeSymbol type) =>
+        RuntimeTypes.ListsAllInterfaces || RuntimeTypeReachability.HasEmitRuntimeType(type);
+
+    /// <summary>
+    /// An interface of a referenced library, or declared by the runtime, that has a descriptor
+    /// is listed on every class that implements it, tested here or not: a library that receives
+    /// the instance tests it against interfaces this compilation never names.
+    /// </summary>
+    private bool IsListedExternalInterface(INamedTypeSymbol iface) => HasDescriptor(iface);
+
+    /// <summary>
+    /// Whether any base class in the chain declares <c>$interfaces</c> too, so the class's own is an
+    /// <c>override</c>: a class of this compilation lists some, or a class of a referenced
+    /// library implements an interface that library lists. A library lists every describable
+    /// interface of its own, and every external one that has a descriptor, on each class.
+    /// </summary>
+    private bool BaseListsInterfaces(INamedTypeSymbol type)
+    {
+        for (
+            var current = NonObjectBaseDefinitionOf(type);
+            current is not null;
+            current = NonObjectBaseDefinitionOf(current)
+        )
+        {
+            if (ClassListsInterfaces(current))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool ClassListsInterfaces(INamedTypeSymbol definition)
+    {
+        if (IsOfThisCompilation(definition))
+        {
+            return RuntimeTypeReachability.IsDescribableClass(definition)
+                && ListedInterfaceNamesOf(definition).Count > 0;
+        }
+
+        return RuntimeTypeReachability.IsLibraryClassWithDescriptor(definition)
+            && definition
+                .AllInterfaces.Select(iface => iface.OriginalDefinition)
+                .Any(iface => ListedByLibrary(iface, definition));
+    }
+
+    private bool ListedByLibrary(INamedTypeSymbol iface, INamedTypeSymbol libraryClass) =>
+        SymbolEqualityComparer.Default.Equals(
+            iface.ContainingAssembly,
+            libraryClass.ContainingAssembly
+        )
+            ? RuntimeTypeReachability.IsDescribableInterface(iface)
+            : IsListedExternalInterface(iface);
+
+    /// <summary>
+    /// <c>static get $runtimeType(): ClassType&lt;C&gt; { return C$runtimeType; }</c> on a
+    /// reached class that <see cref="Links"/>: the runtime finds the descriptor through it (a
+    /// derived class without one never answers its base's: the runtime reads the own property).
+    /// </summary>
+    private IEnumerable<TsClassMember> LinkMembers(
+        INamedTypeSymbol type,
+        TsClass declaration,
+        string exportName
+    )
+    {
+        if (!Links(type) || LinkOverrideOf(type) is not { } overrides)
+            return [];
+
+        return
+        [
+            new TsGetterMember(
+                IrToTsRuntimeTypeReferences.GetterName,
+                ClassTypeOf(type, declaration.Name, ArgumentOf(type)),
+                [new TsReturnStatement(new TsIdentifier(exportName))],
+                Static: true,
+                Override: overrides
+            ),
+        ];
+    }
+
+    /// <summary>
+    /// Whether a reached class is linked to its descriptor, which the compilation decides
+    /// (see <see cref="LinkOverrideOf"/> for the class itself): true when the compilation asks
+    /// <c>GetType()</c> of a value, when this class was explicitly reached by a runtime question
+    /// or <c>[EmitRuntimeType]</c>, or in a program (not a library) for any reached non-exception
+    /// class. An unasked <c>[EmitPackage]</c> library class or unasked program exception stays
+    /// unlinked.
+    /// </summary>
+    public bool Links(INamedTypeSymbol type) =>
+        LinkOverrideOf(type) is not null && LinksOrRegistersInCompilation(type);
+
+    private bool LinksOrRegistersInCompilation(INamedTypeSymbol type) =>
+        RuntimeTypes.AsksRuntimeTypeOfValues
+        || RuntimeTypes.Questioned.Contains(RuntimeTypeReachability.KeyOf(type))
+        || (!RuntimeTypes.IsLibrary && !RuntimeTypeReachability.IsException(type));
+
+    /// <summary>
+    /// Whether the descriptor link of <paramref name="type"/> overrides a base class's link, when
+    /// it can carry one: <c>null</c> when it cannot (it is not reached, or a class of a
+    /// referenced library is in its base chain, whose link the compilation cannot know),
+    /// <c>true</c> when any describable ancestor of this compilation will link (or any base is a
+    /// runtime exception or collection), <c>false</c> otherwise.
+    /// </summary>
+    private bool? LinkOverrideOf(INamedTypeSymbol type)
+    {
+        var key = type.OriginalDefinition;
+
+        if (_linkOverrides.TryGetValue(key, out var cached))
+            return cached;
+
+        var computed = ComputeLinkOverride(key);
+        _linkOverrides[key] = computed;
+
+        return computed;
+    }
+
+    private bool? ComputeLinkOverride(INamedTypeSymbol type)
+    {
+        if (!IsReached(type))
+            return null;
+
+        var ancestorDeclaresLink = false;
+
+        for (
+            var current = NonObjectBaseDefinitionOf(type);
+            current is not null;
+            current = NonObjectBaseDefinitionOf(current)
+        )
+        {
+            if (IsOfThisCompilation(current))
+            {
+                if (!RuntimeTypeReachability.IsDescribableClass(current))
+                    continue;
+
+                if (!IsReached(current))
+                    return null;
+
+                if (LinksOrRegistersInCompilation(current))
+                    ancestorDeclaresLink = true;
+
+                continue;
+            }
+
+            if (RuntimeTypeReachability.IsLibraryClassWithDescriptor(current))
+                return null;
+
+            if (RuntimeTypeReachability.IsRuntimeClassWithDescriptor(current))
+                ancestorDeclaresLink = true;
+        }
+
+        return ancestorDeclaresLink;
+    }
+
+    /// <summary>
+    /// <c>function $registerRuntimeTypes() { return [[LibCat, () =&gt; LibCat$runtimeType], …] as const; }</c>:
+    /// the referenced library classes a call of <c>GetType()</c> may meet. Consumer classes
+    /// derived from library classes register themselves in their own constructors, so this list
+    /// never creates an import cycle across app files. A function declaration, so a static
+    /// initializer that asks <c>GetType()</c> can call it before the rest of the module has run,
+    /// and the one function per file is what the runtime guards.
+    /// </summary>
+    public TsFunction RegistrationsFunction()
+    {
+        var entries = RuntimeTypes
+            .LibraryClasses.Select(RegistrationOf)
+            .OfType<TsExpression>()
+            .ToList();
+
+        return new TsFunction(
+            RegistrationsFunctionName,
+            [],
+            ReturnType: null,
+            [
+                new TsReturnStatement(
+                    new TsCastExpression(new TsArrayLiteral(entries), new TsNamedType("const"))
+                ),
+            ],
+            Exported: false
+        );
+    }
+
+    private TsExpression? RegistrationOf(INamedTypeSymbol type)
+    {
+        if (ReferenceTo(type) is not IrNamedTypeRef named)
+            return null;
+
+        var rawCtor = IrToTsRuntimeTypeReferences.ClassReference(named);
+
+        var ctorExpr = TsConstructorModifier.DeclaredModifierOf(type).IsNonPublic()
+            ? new TsCastExpression(rawCtor, new TsNamedType("never"))
+            : rawCtor;
+
+        return new TsArrayLiteral([
+            ctorExpr,
+            Thunk(IrToTsRuntimeTypeReferences.ClassDescriptorOf(named)),
+        ]);
+    }
+
+    private bool IsOfThisCompilation(INamedTypeSymbol type) =>
+        SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _context.CurrentAssembly);
+
+    /// <summary>The TypeScript name of the runtime class of <paramref name="type"/>.</summary>
+    private string RuntimeClassNameOf(INamedTypeSymbol type) =>
+        _context.ResolveTsName(type)
+        + (_context.ClosedFamilies.IsLowered(type) ? ClosedFamilyLowering.RuntimeClassSuffix : "");
+
+    /// <summary>The interface's exported descriptor literal; <c>null</c> when it is not reached.</summary>
+    public TsTopLevel? InterfaceDescriptor(INamedTypeSymbol type, string tsName)
+    {
+        if (!IsReached(type))
+            return null;
+
+        var exportName = $"{tsName}{IrToTsRuntimeTypeReferences.ExportSuffix}";
+
+        var literal = new TsObjectLiteral([
+            .. Identity("interface", type),
+            new TsObjectProperty(
+                "baseInterfaces",
+                Thunks(type.AllInterfaces, "a base interface thunk")
+            ),
+            new TsObjectProperty("plainImplementers", PlainImplementerThunks(type)),
+            new TsObjectProperty(
+                "test",
+                Predicate(
+                    SelfType(type, tsName),
+                    new TsCallExpression(
+                        new TsRuntimeHelperReference("implementsInterface"),
+                        [new TsIdentifier(ValueParameter), new TsIdentifier(exportName)]
+                    )
+                )
+            ),
+        ]);
+
+        return ExportedDescriptor(exportName, "InterfaceType", SelfType(type, tsName), literal);
+    }
+
+    /// <summary>
+    /// <summary>
+    /// The <c>[PlainObject]</c> implementers' descriptors, as thunks, in the
+    /// deterministic order of the reachability phase (OD-8).
+    /// </summary>
+    private TsArrayLiteral PlainImplementerThunks(INamedTypeSymbol iface) =>
+        new([
+            .. (
+                RuntimeTypes.PlainImplementers.TryGetValue(
+                    RuntimeTypeReachability.KeyOf(iface),
+                    out var implementers
+                )
+                    ? implementers
+                    : []
+            ).Select(key => Thunk(IrToTsRuntimeTypeReferences.LocalExportReference(key))),
+        ]);
+
+    /// <summary>
+    /// A reached <c>[PlainObject]</c>'s exported descriptor literal (FR-020):
+    /// its structural guard is both its <c>guard</c> and its <c>test</c>;
+    /// <c>null</c> when it is not reached.
+    /// </summary>
+    public TsTopLevel? PlainObjectDescriptor(INamedTypeSymbol type, string tsName)
+    {
+        if (!IsReached(type))
+            return null;
+
+        var guard = new TsIdentifier($"is{tsName}");
+
+        var literal = new TsObjectLiteral([
+            .. Identity("plainObject", type),
+            new TsObjectProperty("guard", guard),
+            new TsObjectProperty("test", guard),
+        ]);
+
+        return ExportedDescriptor(
+            $"{tsName}{IrToTsRuntimeTypeReferences.ExportSuffix}",
+            "PlainObjectType",
+            SelfType(type, tsName),
+            literal
+        );
+    }
+
+    /// <summary>The enum's exported descriptor literal; <c>null</c> when it is not reached.</summary>
+    public TsTopLevel? EnumDescriptor(
+        INamedTypeSymbol type,
+        IrEnumDeclaration ir,
+        IReadOnlyList<TsConstObjectEntry> entries,
+        string tsName
+    )
+    {
+        if (!IsReached(type))
+            return null;
+
+        var values = entries.Select(entry => entry.Value).ToList();
+        var enumType = new TsNamedType(tsName);
+
+        var literal = new TsObjectLiteral([
+            .. Identity(ir.Style is IrEnumStyle.String ? "stringEnum" : "enum", type),
+            new TsObjectProperty("values", new TsArrayLiteral(values)),
+            new TsObjectProperty(
+                "names",
+                new TsArrayLiteral([
+                    .. ir.Members.Select(member => new TsStringLiteral(member.Name)),
+                ])
+            ),
+            new TsObjectProperty("isFlags", BooleanLiteral(ir.IsFlags)),
+            .. UnderlyingProperty(type),
+            .. OrdinalsProperty(type, ir),
+            new TsObjectProperty("default", Thunk(EnumDefaultValue(type, ir, entries, enumType))),
+            new TsObjectProperty(
+                "test",
+                Predicate(
+                    enumType,
+                    IrToTsEnumValueTest.Of(new TsIdentifier(ValueParameter), EnumRef(type))
+                )
+            ),
+        ]);
+
+        return ExportedDescriptor(
+            $"{tsName}{IrToTsRuntimeTypeReferences.ExportSuffix}",
+            "EnumType",
+            enumType,
+            literal
+        );
+    }
+
+    private bool IsReached(INamedTypeSymbol type) =>
+        RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(type));
+
+    /// <summary>
+    /// A declaration of the file named like the descriptor's export would collide with it,
+    /// whatever order the file declares them in: <c>MS0001</c>, and the class keeps no
+    /// descriptor (its other statics stay).
+    /// </summary>
+    private bool ReportsExportClash(
+        INamedTypeSymbol type,
+        string exportName,
+        IReadOnlyList<TsTopLevel> sink,
+        bool checkFileDeclaredNames = true
+    )
+    {
+        if (!HasExportClash(exportName, sink, checkFileDeclaredNames))
+            return false;
+
+        Report(
+            type,
+            $"a module declaration is named '{exportName}', the name the descriptor uses "
+                + "(spec 011 FR-018). Rename it with [Name(\"...\")]."
+        );
+
+        return true;
+    }
+
+    private void ReportHelperClash(INamedTypeSymbol type, string helperName, string guardKind) =>
+        _context.ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Error,
+                DiagnosticCodes.UnsupportedFeature,
+                $"The synthetic {guardKind} variable '{helperName}' of '{type.ToDisplayString()}' cannot be "
+                    + "emitted: a module declaration is named the same (spec 011 FR-018). Rename it "
+                    + "with [Name(\"...\")].",
+                type.Locations.FirstOrDefault()
+            )
+        );
+
+    private void ReportStaticClash(INamedTypeSymbol type, string name) =>
+        Report(
+            type,
+            $"a static member of '{type.Name}' is emitted as '{name}', the name the compiler "
+                + "gives a static of the class (spec 011 FR-018). Rename it with [Name(\"...\")]."
+        );
+
+    private void Report(INamedTypeSymbol type, string reason) =>
+        _context.ReportDiagnostic(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Error,
+                DiagnosticCodes.UnsupportedFeature,
+                $"The runtime type descriptor of '{type.ToDisplayString()}' cannot be emitted: {reason}",
+                type.Locations.FirstOrDefault()
+            )
+        );
+
+    private TsObjectLiteral ClassLiteral(
+        INamedTypeSymbol type,
+        TsClass declaration,
+        string selfName
+    )
+    {
+        var self = new TsIdentifier(selfName);
+        var selfType = SelfType(type, declaration.Name, ArgumentOf(type));
+        var slot = _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type);
+
+        return new TsObjectLiteral([
+            .. Identity("class", type),
+            new TsObjectProperty("ctor", ConstructorReference(self, declaration), Getter: true),
+            .. BaseThunk(type),
+            new TsObjectProperty("interfaces", Thunks(type.AllInterfaces, "an interface thunk")),
+            new TsObjectProperty(
+                "typeParameters",
+                new TsArrayLiteral([
+                    .. GenericContainers
+                        .DeclaredTypeParametersOf(type)
+                        .Select(parameter => new TsStringLiteral(parameter.Name)),
+                ])
+            ),
+            .. ContainerArityProperty(type),
+            .. (
+                slot is not null
+                    ? [new TsObjectProperty("slot", new TsStringLiteral(slot))]
+                    : Array.Empty<TsObjectProperty>()
+            ),
+            new TsObjectProperty("isAbstract", BooleanLiteral(type.IsAbstract)),
+            new TsObjectProperty("isValueType", BooleanLiteral(type.IsValueType)),
+            .. Default(type, self),
+            .. Create(type, self, slot),
+            new TsObjectProperty(
+                "test",
+                Predicate(
+                    selfType,
+                    IrToTsRuntimeTestBridge.InstanceofTest(new TsIdentifier(ValueParameter), self)
+                )
+            ),
+        ]);
+    }
+
+    /// <summary>
+    /// <c>base: () =&gt; Base$runtimeType</c> when the base has a descriptor: the class extends
+    /// a reached class of this compilation, a public class of a library or a runtime exception
+    /// (whose descriptor is its own static getter).
+    /// </summary>
+    private IEnumerable<TsObjectProperty> BaseThunk(INamedTypeSymbol type)
+    {
+        if (BaseDescriptorOf(type) is not { } descriptor)
+            return [];
+
+        return [new TsObjectProperty("base", Thunk(descriptor))];
+    }
+
+    private TsExpression? BaseDescriptorOf(INamedTypeSymbol type)
+    {
+        if (
+            type.BaseType is not { SpecialType: not SpecialType.System_Object } baseType
+            || HasCollectionBase(type)
+            || ReferenceTo(baseType) is not IrNamedTypeRef named
+        )
+            return null;
+
+        if (BclExceptionClasses.IsBclException(named))
+            return IrToTsRuntimeTypeReferences.Of(named, "a base class thunk", RuntimeTypes);
+
+        var hasDescriptor = IsOfThisCompilation(baseType)
+            ? IsReached(baseType)
+            : RuntimeTypeReachability.IsLibraryClassWithDescriptor(baseType.OriginalDefinition);
+
+        return hasDescriptor ? IrToTsRuntimeTypeReferences.ClassDescriptorOf(named) : null;
+    }
+
+    private IEnumerable<TsObjectProperty> Default(INamedTypeSymbol type, TsExpression self) =>
+        type.IsValueType ? [StructZeroValueProperty("default", type, self)] : [];
+
+    /// <summary>
+    /// The descriptor's <paramref name="name"/> property for a struct: its
+    /// <c>$default</c> factory, which takes the descriptor's type arguments when the
+    /// struct's zero value reads them or the struct is slot-reified (#851).
+    /// </summary>
+    private TsObjectProperty StructZeroValueProperty(
+        string name,
+        INamedTypeSymbol type,
+        TsExpression self
+    ) =>
+        _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type)
+            ? new TsObjectProperty(name, StructZeroValueFactoryLambda(type, self))
+            : new TsObjectProperty(
+                name,
+                Thunk(new TsCallExpression(new TsPropertyAccess(self, "$default"), []))
+            );
+
+    /// <summary>
+    /// <c>create: () =&gt; new X()</c> (or <c>(typeArguments) =&gt; new X(typeArguments as ...)</c>
+    /// when <paramref name="slot"/> is present) for a concrete class with a public
+    /// parameterless constructor (declared or implicit), and the zero-value factory for
+    /// a struct (<see cref="StructZeroValueProperty"/>).
+    /// </summary>
+    private IEnumerable<TsObjectProperty> Create(
+        INamedTypeSymbol type,
+        TsExpression self,
+        string? slot
+    )
+    {
+        var hasExplicitPublicParameterlessCtor = type.InstanceConstructors.Any(constructor =>
+            constructor
+                is {
+                    IsImplicitlyDeclared: false,
+                    Parameters.Length: 0,
+                    DeclaredAccessibility: Accessibility.Public,
+                }
+        );
+
+        if (type.IsValueType && !hasExplicitPublicParameterlessCtor)
+            return [StructZeroValueProperty("create", type, self)];
+
+        var creatable =
+            type.TypeParameters.Length > 0
+                ? _context.ReifiedTypeAnalysis.HasParameterlessCtor(type)
+                : !type.IsAbstract
+                    && type.InstanceConstructors.Any(constructor =>
+                        constructor
+                            is { Parameters.Length: 0, DeclaredAccessibility: Accessibility.Public }
+                    );
+
+        if (!creatable)
+            return [];
+
+        if (slot is null)
+            return [new TsObjectProperty("create", Thunk(new TsNewExpression(self, [])))];
+
+        var forwarded = ConstructorTypeArgsExpression(type);
+        var args = new List<TsExpression>();
+
+        if (DispatchedParameterlessSelector(type) is { } selector)
+            args.Add(new TsPropertyAccess(self, selector));
+
+        args.Add(forwarded);
+
+        return
+        [
+            new TsObjectProperty(
+                "create",
+                new TsArrowFunction(
+                    [new TsParameter(DescriptorTypeArgumentsName, null)],
+                    [new TsReturnStatement(new TsNewExpression(self, args))]
+                )
+            ),
+        ];
+    }
+
+    private TsArrowFunction StructZeroValueFactoryLambda(
+        INamedTypeSymbol type,
+        TsExpression self
+    ) =>
+        new(
+            [new TsParameter(DescriptorTypeArgumentsName, null)],
+            [
+                new TsReturnStatement(
+                    new TsCallExpression(
+                        new TsPropertyAccess(self, "$default"),
+                        [ZeroValueTypeArgsExpression(type)]
+                    )
+                ),
+            ]
+        );
+
+    /// <summary>
+    /// The descriptor's type arguments as the struct's <c>$default</c> takes them: a
+    /// struct nested in generic types takes its containers' ahead of its own (#911),
+    /// and so does its descriptor (#915).
+    /// </summary>
+    private TsCastExpression ZeroValueTypeArgsExpression(INamedTypeSymbol type) =>
+        TypeArgsCastExpression(
+            type,
+            new TsIdentifier(DescriptorTypeArgumentsName),
+            GenericContainers.DeclaredTypeParametersOf(type)
+        );
+
+    /// <summary>
+    /// The descriptor's type arguments as the class's constructor takes them: its own,
+    /// past those of the generic types it is nested in (#915), which its slot does not
+    /// hold.
+    /// </summary>
+    private TsCastExpression ConstructorTypeArgsExpression(INamedTypeSymbol type) =>
+        TypeArgsCastExpression(
+            type,
+            IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
+                new TsIdentifier(DescriptorTypeArgumentsName),
+                GenericContainers.ContainerArityOf(type)
+            ),
+            type.TypeParameters
+        );
+
+    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type) =>
+        TypeArgsCastExpression(
+            type,
+            new TsIdentifier(DescriptorTypeArgumentsName),
+            type.TypeParameters
+        );
+
+    private TsCastExpression TypeArgsCastExpression(
+        INamedTypeSymbol type,
+        TsExpression typeArguments,
+        IReadOnlyList<ITypeParameterSymbol> typeParameters
+    )
+    {
+        var runtimeTypeTuple = new TsTupleType(
+            [
+                .. typeParameters.Select(parameter =>
+                    (TsType)
+                        new TsNamedType(
+                            "RuntimeType",
+                            [OpenTypeArgument(parameter, ArgumentOf(type))],
+                            RuntimeHelperBinding: "RuntimeType"
+                        )
+                ),
+            ],
+            IsReadonly: true
+        );
+
+        return new TsCastExpression(
+            typeArguments,
+            new TsUnionType([runtimeTypeTuple, new TsNamedType("undefined")])
+        );
+    }
+
+    /// <summary>
+    /// The descriptors of <paramref name="interfaces"/> that exist: the reached
+    /// interfaces of this compilation, those of referenced libraries and those
+    /// the runtime declares, as thunks, deduplicated, in declaration order.
+    /// </summary>
+    private TsArrayLiteral Thunks(IEnumerable<INamedTypeSymbol> interfaces, string site) =>
+        new([
+            .. interfaces
+                .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
+                .Where(HasDescriptor)
+                .Select(iface => InterfaceListEntryOf(iface, site))
+                .OfType<TsExpression>()
+                .Select(Thunk),
+        ]);
+
+    private bool HasDescriptor(INamedTypeSymbol iface) =>
+        SymbolEqualityComparer.Default.Equals(iface.ContainingAssembly, _context.CurrentAssembly)
+            ? IsReached(iface)
+            : (
+                iface.ContainingAssembly.HasTranspileAssembly()
+                && RuntimeTypeReachability.IsPublic(iface)
+            ) || IsRuntimeDeclared(iface);
+
+    /// <summary>An interface the runtime declares with its descriptor (FR-111).</summary>
+    private bool IsRuntimeDeclared(INamedTypeSymbol iface) =>
+        ReferenceTo(iface) is IrNamedTypeRef { Semantics.IsRuntimeDeclared: true };
+
+    private TsExpression? InterfaceListEntryOf(INamedTypeSymbol type, string site) =>
+        IrToTsRuntimeTypeReferences.Of(ReferenceTo(type), site, RuntimeTypes) is { } descriptor
+            ? IrToTsRuntimeTypeReferences.WithoutClosedTypes(descriptor)
+            : null;
+
+    private IrTypeRef ReferenceTo(INamedTypeSymbol type) =>
+        IrTypeRefMapper.Map(
+            type.OriginalDefinition,
+            _context.OriginResolver,
+            TargetLanguage.TypeScript
+        );
+
+    /// <summary>The reference to an enum the value test of its literal reads.</summary>
+    private IrNamedTypeRef EnumRef(INamedTypeSymbol type) =>
+        ReferenceTo(type) as IrNamedTypeRef
+        ?? throw new InvalidOperationException($"Enum '{type}' maps to no named type.");
+
+    private TsType ClassTypeOf(
+        INamedTypeSymbol type,
+        string tsName,
+        string typeArgument = "unknown"
+    ) => RuntimeTypeNamed("ClassType", SelfType(type, tsName, typeArgument));
+
+    /// <summary>
+    /// The fallback for a class descriptor's open type arguments: unconstrained
+    /// parameters use <c>unknown</c>; mapped constraints otherwise take precedence.
+    /// The runtime class of a closed family always uses <c>any</c> when lowered
+    /// to a union (spec 010 FR-C5). Its <c>with</c> names the union, and
+    /// <c>Tree&lt;unknown&gt;</c> drops a fixed-instantiation case
+    /// (<c>[unknown] extends [number] ? IntLeaf : never</c>), so the case's static
+    /// side would no longer extend the root's (TS2417); <c>[any]</c> keeps it.
+    /// </summary>
+    private string ArgumentOf(INamedTypeSymbol type) =>
+        _context.ClosedFamilies.IsLowered(type) ? "any" : "unknown";
+
+    /// <summary>
+    /// The described type, with each parameter's mapped TypeScript constraint,
+    /// or <c>unknown</c> when unconstrained — generic containers' parameters
+    /// included, which a nested type declares too (#436): a
+    /// static getter cannot name the class's own type parameters (TS2302), and the
+    /// descriptor describes the open definition. Closed-family parameters and
+    /// parameters bounded over type parameters use <c>any</c> instead:
+    /// <c>unknown</c> does not satisfy that
+    /// bound (TS2344 on <c>Component&lt;unknown&gt;</c> for
+    /// <c>Component&lt;TSelf extends Component&lt;TSelf&gt;&gt;</c>).
+    /// </summary>
+    private TsNamedType SelfType(
+        INamedTypeSymbol type,
+        string tsName,
+        string typeArgument = "unknown"
+    )
+    {
+        var typeParameters = GenericContainers
+            .TypeParametersOf(type)
+            .Concat(type.TypeParameters)
+            .ToList();
+
+        return typeParameters.Count == 0
+            ? new TsNamedType(tsName)
+            : new TsNamedType(
+                tsName,
+                [.. typeParameters.Select(parameter => OpenTypeArgument(parameter, typeArgument))]
+            );
+    }
+
+    /// <summary>
+    /// The descriptor's erased argument, using the declaration's context-aware
+    /// constraint mapper for both its self type and forwarded descriptor tuple (#842).
+    /// </summary>
+    private TsType OpenTypeArgument(ITypeParameterSymbol parameter, string fallback)
+    {
+        if (fallback == "any" || HasTypeParameterBound(parameter))
+            return new TsNamedType("any");
+
+        var declaration = IrTypeParameterExtractor.Extract(
+            parameter,
+            _context.OriginResolver,
+            TargetLanguage.TypeScript
+        );
+
+        var constraint = IrToTsTypeParameterMapper.ConstraintOf(declaration, _context.BclOverrides);
+
+        return constraint ?? new TsNamedType(fallback);
+    }
+
+    /// <summary>Whether a constraint names a type parameter, so no fixed argument satisfies it.</summary>
+    private static bool HasTypeParameterBound(ITypeParameterSymbol parameter) =>
+        parameter.ConstraintTypes.Any(MentionsTypeParameter);
+
+    private static bool MentionsTypeParameter(ITypeSymbol type) =>
+        type switch
+        {
+            ITypeParameterSymbol => true,
+            IArrayTypeSymbol array => MentionsTypeParameter(array.ElementType),
+            INamedTypeSymbol named => named.TypeArguments.Any(MentionsTypeParameter),
+            _ => false,
+        };
+
+    /// <summary><c>(v: unknown): v is X =&gt; test</c>.</summary>
+    private static TsArrowFunction Predicate(TsType described, TsExpression test) =>
+        new(
+            [new TsParameter(ValueParameter, new TsNamedType("unknown"))],
+            [new TsReturnStatement(test)]
+        )
+        {
+            ReturnType = new TsTypePredicateType(ValueParameter, described),
+        };
+
+    private static TsArrowFunction Thunk(TsExpression value) =>
+        new([], [new TsReturnStatement(value)]);
+
+    private static TsLiteral BooleanLiteral(bool value) => new(value ? "true" : "false");
 
     private static List<TsTopLevel> ClashScopeOf(
         GroupDecorationContext decoration,
@@ -342,6 +1260,11 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         target.NamespacePath.Count == 0
             ? declaration.Name
             : string.Join(ModuleLocalNaming.Separator, [.. target.NamespacePath, declaration.Name]);
+
+    private static List<TsClassMember> LeadingMembers(
+        string? classRefName,
+        List<TsClassMember> statics
+    ) => classRefName is not null ? [StaticClassRefBlock(classRefName), .. statics] : statics;
 
     private static TsTopLevelStatement RegisteredFlagDeclaration(string registeredFlagName) =>
         new(new TsVariableDeclaration(registeredFlagName, new TsLiteral("false"), Const: false));
@@ -553,408 +1476,10 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             );
     }
 
-    /// <summary>
-    /// The static members the compiler adds to the class: <c>$typeName</c>,
-    /// <c>$interfaces</c> and the descriptor link. A static member of the class that the output
-    /// names the same is <c>MS0001</c>, and the compiler's member is left out.
-    /// </summary>
-    private List<TsClassMember> ClassStatics(
-        INamedTypeSymbol type,
-        TsClass declaration,
-        string exportName,
-        bool describes
-    )
-    {
-        List<TsClassMember> members = [];
-
-        TsClassMember[] candidates =
-        [
-            .. TypeNameMembers(type, declaration),
-            .. InterfacesMembers(type),
-            .. describes ? LinkMembers(type, declaration, exportName) : [],
-        ];
-
-        foreach (var candidate in candidates)
-        {
-            var candidateName = StaticMemberNameOf(candidate);
-
-            if (candidateName is null)
-            {
-                continue;
-            }
-
-            if (declaration.Members.Any(member => StaticMemberNameOf(member) == candidateName))
-            {
-                ReportStaticClash(type, candidateName);
-            }
-            else
-            {
-                members.Add(candidate);
-            }
-        }
-
-        return members;
-    }
-
-    private string DescriptorExportName(INamedTypeSymbol type) =>
-        $"{_context.ResolveTsName(type)}{IrToTsRuntimeTypeReferences.ExportSuffix}";
-
-    private TsTopLevel ClassDescriptor(
-        INamedTypeSymbol type,
-        TsClass declaration,
-        string exportName,
-        string selfName,
-        bool exported = true
-    ) =>
-        ExportedDescriptor(
-            exportName,
-            "ClassType",
-            SelfType(type, declaration.Name, ArgumentOf(type)),
-            ClassLiteral(type, declaration, selfName),
-            exported
-        );
-
-    /// <summary>
-    /// <c>static readonly $typeName = "Zoo.Dog"</c> on a class whose CLR full name is not its
-    /// TypeScript name, in a compilation that casts or is a library (and on any reached class):
-    /// the name a failed cast reports without a descriptor.
-    /// </summary>
-    private IEnumerable<TsClassMember> TypeNameMembers(INamedTypeSymbol type, TsClass declaration)
-    {
-        if (!EmitsTypeName(type, declaration.Name))
-            return [];
-
-        return
-        [
-            new TsFieldMember(
-                TypeNameField,
-                new TsStringType(),
-                new TsStringLiteral(FullNameOf(type)),
-                Readonly: true,
-                Static: true,
-                Override: BaseEmitsTypeName(type)
-            ),
-        ];
-    }
-
-    private bool EmitsTypeName(INamedTypeSymbol type, string tsName) =>
-        FullNameOf(type) != tsName && (RuntimeTypes.ListsTypeNames || IsReached(type));
-
-    /// <summary>
-    /// Whether any base class in the chain states <c>$typeName</c> too, so the class's own is an
-    /// <c>override</c>: a class of this compilation, or of a referenced library (compiled by
-    /// the same rule), whose CLR full name differs from its emitted TypeScript name (which a
-    /// <c>[Name]</c> or a closed family changes).
-    /// </summary>
-    private bool BaseEmitsTypeName(INamedTypeSymbol type)
-    {
-        for (
-            var current = NonObjectBaseDefinitionOf(type);
-            current is not null;
-            current = NonObjectBaseDefinitionOf(current)
-        )
-        {
-            if (ClassEmitsTypeName(current))
-                return true;
-        }
-
-        return false;
-    }
-
-    private bool ClassEmitsTypeName(INamedTypeSymbol definition)
-    {
-        if (IsOfThisCompilation(definition))
-        {
-            return RuntimeTypeReachability.IsDescribableClass(definition)
-                && EmitsTypeName(definition, RuntimeClassNameOf(definition));
-        }
-
-        // A library lists every type name (see RuntimeTypeReachabilityResult.ListsTypeNames).
-        return RuntimeTypeReachability.IsLibraryClassWithDescriptor(definition)
-            && FullNameOf(definition) != RuntimeClassNameOf(definition);
-    }
-
     private static INamedTypeSymbol? NonObjectBaseDefinitionOf(INamedTypeSymbol type) =>
         type.BaseType is { SpecialType: not SpecialType.System_Object } baseType
             ? baseType.OriginalDefinition
             : null;
-
-    /// <summary>
-    /// <c>static readonly $interfaces = ["Zoo.IPet", "Zoo.INamed"]</c>: the full names of the
-    /// interfaces a test of the class finds it by, the inherited ones included. Plain data: no
-    /// import, no computed key, so a bundle that keeps the class keeps nothing it does not read.
-    /// </summary>
-    private IEnumerable<TsClassMember> InterfacesMembers(INamedTypeSymbol type)
-    {
-        var names = ListedInterfaceNamesOf(type);
-
-        if (names.Count == 0)
-            return [];
-
-        return
-        [
-            new TsFieldMember(
-                InterfacesField,
-                new TsArrayType(new TsStringType(), IsReadonly: true),
-                new TsArrayLiteral([
-                    .. names.Select(name => (TsExpression)new TsStringLiteral(name)),
-                ]),
-                Readonly: true,
-                Static: true,
-                Override: BaseListsInterfaces(type)
-            ),
-        ];
-    }
-
-    /// <summary>
-    /// The interfaces of <paramref name="type"/> a class lists: the reached ones of this
-    /// compilation (every describable one when the compilation lists them all: a library's
-    /// consumers test its classes against interfaces it never reaches), and every one of a
-    /// referenced library or the runtime that has a descriptor.
-    /// </summary>
-    private IReadOnlyList<string> ListedInterfaceNamesOf(INamedTypeSymbol type) =>
-        [
-            .. type
-                .AllInterfaces.Select(iface => iface.OriginalDefinition)
-                .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
-                .Where(iface => IsListedBy(iface, type))
-                .Select(FullNameOf),
-        ];
-
-    private bool IsListedBy(INamedTypeSymbol iface, INamedTypeSymbol type) =>
-        IsOfThisCompilation(iface)
-            ? IsReached(iface)
-                || (
-                    ListsEveryInterface(type)
-                    && RuntimeTypeReachability.IsDescribableInterface(iface)
-                )
-            : IsListedExternalInterface(iface);
-
-    private bool ListsEveryInterface(INamedTypeSymbol type) =>
-        RuntimeTypes.ListsAllInterfaces || RuntimeTypeReachability.HasEmitRuntimeType(type);
-
-    /// <summary>
-    /// An interface of a referenced library, or declared by the runtime, that has a descriptor
-    /// is listed on every class that implements it, tested here or not: a library that receives
-    /// the instance tests it against interfaces this compilation never names.
-    /// </summary>
-    private bool IsListedExternalInterface(INamedTypeSymbol iface) => HasDescriptor(iface);
-
-    /// <summary>
-    /// Whether any base class in the chain declares <c>$interfaces</c> too, so the class's own is an
-    /// <c>override</c>: a class of this compilation lists some, or a class of a referenced
-    /// library implements an interface that library lists. A library lists every describable
-    /// interface of its own, and every external one that has a descriptor, on each class.
-    /// </summary>
-    private bool BaseListsInterfaces(INamedTypeSymbol type)
-    {
-        for (
-            var current = NonObjectBaseDefinitionOf(type);
-            current is not null;
-            current = NonObjectBaseDefinitionOf(current)
-        )
-        {
-            if (ClassListsInterfaces(current))
-                return true;
-        }
-
-        return false;
-    }
-
-    private bool ClassListsInterfaces(INamedTypeSymbol definition)
-    {
-        if (IsOfThisCompilation(definition))
-        {
-            return RuntimeTypeReachability.IsDescribableClass(definition)
-                && ListedInterfaceNamesOf(definition).Count > 0;
-        }
-
-        return RuntimeTypeReachability.IsLibraryClassWithDescriptor(definition)
-            && definition
-                .AllInterfaces.Select(iface => iface.OriginalDefinition)
-                .Any(iface => ListedByLibrary(iface, definition));
-    }
-
-    private bool ListedByLibrary(INamedTypeSymbol iface, INamedTypeSymbol libraryClass) =>
-        SymbolEqualityComparer.Default.Equals(
-            iface.ContainingAssembly,
-            libraryClass.ContainingAssembly
-        )
-            ? RuntimeTypeReachability.IsDescribableInterface(iface)
-            : IsListedExternalInterface(iface);
-
-    /// <summary>
-    /// <c>static get $runtimeType(): ClassType&lt;C&gt; { return C$runtimeType; }</c> on a
-    /// reached class that <see cref="Links"/>: the runtime finds the descriptor through it (a
-    /// derived class without one never answers its base's: the runtime reads the own property).
-    /// </summary>
-    private IEnumerable<TsClassMember> LinkMembers(
-        INamedTypeSymbol type,
-        TsClass declaration,
-        string exportName
-    )
-    {
-        if (!Links(type) || LinkOverrideOf(type) is not { } overrides)
-            return [];
-
-        return
-        [
-            new TsGetterMember(
-                IrToTsRuntimeTypeReferences.GetterName,
-                ClassTypeOf(type, declaration.Name, ArgumentOf(type)),
-                [new TsReturnStatement(new TsIdentifier(exportName))],
-                Static: true,
-                Override: overrides
-            ),
-        ];
-    }
-
-    /// <summary>
-    /// Whether a reached class is linked to its descriptor, which the compilation decides
-    /// (see <see cref="LinkOverrideOf"/> for the class itself): in a compilation that asks
-    /// <c>GetType()</c> of a value every reached class is, and in a program (not a library)
-    /// every reached class but an unasked exception is, since its descriptor is already part
-    /// of the program and a library that receives the instance asks <c>GetType()</c> of it. A
-    /// reached exception of a program that never asks stays unlinked unless it was reached
-    /// directly by a runtime question or <c>[EmitRuntimeType]</c>.
-    /// </summary>
-    public bool Links(INamedTypeSymbol type) =>
-        LinkOverrideOf(type) is not null && LinksOrRegistersInCompilation(type);
-
-    private bool LinksOrRegistersInCompilation(INamedTypeSymbol type) =>
-        RuntimeTypes.AsksRuntimeTypeOfValues
-        || (
-            !RuntimeTypes.IsLibrary
-            && (
-                !RuntimeTypeReachability.IsException(type)
-                || RuntimeTypes.Questioned.Contains(RuntimeTypeReachability.KeyOf(type))
-            )
-        );
-
-    /// <summary>
-    /// Whether the descriptor link of <paramref name="type"/> overrides its base's, when it
-    /// can carry one: <c>null</c> when it cannot (it is not reached, or a class of a referenced
-    /// library is in its base chain, whose link the compilation cannot know), <c>true</c> when
-    /// the base declares one (a class of this compilation, or a runtime exception or
-    /// collection), <c>false</c> otherwise.
-    /// </summary>
-    private bool? LinkOverrideOf(INamedTypeSymbol type)
-    {
-        var key = type.OriginalDefinition;
-
-        if (_linkOverrides.TryGetValue(key, out var cached))
-            return cached;
-
-        var computed = ComputeLinkOverride(key);
-        _linkOverrides[key] = computed;
-
-        return computed;
-    }
-
-    private bool? ComputeLinkOverride(INamedTypeSymbol type)
-    {
-        if (!IsReached(type))
-            return null;
-
-        if (NonObjectBaseDefinitionOf(type) is not { } definition)
-            return false;
-
-        if (IsOfThisCompilation(definition))
-        {
-            if (!RuntimeTypeReachability.IsDescribableClass(definition))
-                return false;
-
-            return LinkOverrideOf(definition) is null ? null : true;
-        }
-
-        if (RuntimeTypeReachability.IsLibraryClassWithDescriptor(definition))
-            return null;
-
-        return RuntimeTypeReachability.IsRuntimeClassWithDescriptor(definition);
-    }
-
-    /// <summary>
-    /// <c>function $registerRuntimeTypes() { return [[LibCat, () =&gt; LibCat$runtimeType], …] as const; }</c>:
-    /// the referenced library classes a call of <c>GetType()</c> may meet. Consumer classes
-    /// derived from library classes register themselves in their own constructors, so this list
-    /// never creates an import cycle across app files. A function declaration, so a static
-    /// initializer that asks <c>GetType()</c> can call it before the rest of the module has run,
-    /// and the one function per file is what the runtime guards.
-    /// </summary>
-    public TsFunction RegistrationsFunction()
-    {
-        var entries = RuntimeTypes
-            .LibraryClasses.Select(RegistrationOf)
-            .OfType<TsExpression>()
-            .ToList();
-
-        return new TsFunction(
-            RegistrationsFunctionName,
-            [],
-            ReturnType: null,
-            [
-                new TsReturnStatement(
-                    new TsCastExpression(new TsArrayLiteral(entries), new TsNamedType("const"))
-                ),
-            ],
-            Exported: false
-        );
-    }
-
-    private TsExpression? RegistrationOf(INamedTypeSymbol type)
-    {
-        if (ReferenceTo(type) is not IrNamedTypeRef named)
-            return null;
-
-        var rawCtor = IrToTsRuntimeTypeReferences.ClassReference(named);
-
-        var ctorExpr = TsConstructorModifier.DeclaredModifierOf(type).IsNonPublic()
-            ? new TsCastExpression(rawCtor, new TsNamedType("never"))
-            : rawCtor;
-
-        return new TsArrayLiteral([
-            ctorExpr,
-            Thunk(IrToTsRuntimeTypeReferences.ClassDescriptorOf(named)),
-        ]);
-    }
-
-    private bool IsOfThisCompilation(INamedTypeSymbol type) =>
-        SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _context.CurrentAssembly);
-
-    /// <summary>The TypeScript name of the runtime class of <paramref name="type"/>.</summary>
-    private string RuntimeClassNameOf(INamedTypeSymbol type) =>
-        _context.ResolveTsName(type)
-        + (_context.ClosedFamilies.IsLowered(type) ? ClosedFamilyLowering.RuntimeClassSuffix : "");
-
-    /// <summary>The interface's exported descriptor literal; <c>null</c> when it is not reached.</summary>
-    public TsTopLevel? InterfaceDescriptor(INamedTypeSymbol type, string tsName)
-    {
-        if (!IsReached(type))
-            return null;
-
-        var exportName = $"{tsName}{IrToTsRuntimeTypeReferences.ExportSuffix}";
-
-        var literal = new TsObjectLiteral([
-            .. Identity("interface", type),
-            new TsObjectProperty(
-                "baseInterfaces",
-                Thunks(type.AllInterfaces, "a base interface thunk")
-            ),
-            new TsObjectProperty("plainImplementers", PlainImplementerThunks(type)),
-            new TsObjectProperty(
-                "test",
-                Predicate(
-                    SelfType(type, tsName),
-                    new TsCallExpression(
-                        new TsRuntimeHelperReference("implementsInterface"),
-                        [new TsIdentifier(ValueParameter), new TsIdentifier(exportName)]
-                    )
-                )
-            ),
-        ]);
-
-        return ExportedDescriptor(exportName, "InterfaceType", SelfType(type, tsName), literal);
-    }
 
     /// <summary>
     /// <c>underlying: "Byte"</c>: the C# underlying type <c>Enum.Parse</c> /
@@ -1009,131 +1534,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         ];
     }
 
-    /// <summary>
-    /// The <c>[PlainObject]</c> implementers' descriptors, as thunks, in the
-    /// deterministic order of the reachability phase (OD-8).
-    /// </summary>
-    private TsArrayLiteral PlainImplementerThunks(INamedTypeSymbol iface) =>
-        new([
-            .. (
-                RuntimeTypes.PlainImplementers.TryGetValue(
-                    RuntimeTypeReachability.KeyOf(iface),
-                    out var implementers
-                )
-                    ? implementers
-                    : []
-            ).Select(key => Thunk(IrToTsRuntimeTypeReferences.LocalExportReference(key))),
-        ]);
-
-    /// <summary>
-    /// A reached <c>[PlainObject]</c>'s exported descriptor literal (FR-020):
-    /// its structural guard is both its <c>guard</c> and its <c>test</c>;
-    /// <c>null</c> when it is not reached.
-    /// </summary>
-    public TsTopLevel? PlainObjectDescriptor(INamedTypeSymbol type, string tsName)
-    {
-        if (!IsReached(type))
-            return null;
-
-        var guard = new TsIdentifier($"is{tsName}");
-
-        var literal = new TsObjectLiteral([
-            .. Identity("plainObject", type),
-            new TsObjectProperty("guard", guard),
-            new TsObjectProperty("test", guard),
-        ]);
-
-        return ExportedDescriptor(
-            $"{tsName}{IrToTsRuntimeTypeReferences.ExportSuffix}",
-            "PlainObjectType",
-            SelfType(type, tsName),
-            literal
-        );
-    }
-
-    /// <summary>The enum's exported descriptor literal; <c>null</c> when it is not reached.</summary>
-    public TsTopLevel? EnumDescriptor(
-        INamedTypeSymbol type,
-        IrEnumDeclaration ir,
-        IReadOnlyList<TsConstObjectEntry> entries,
-        string tsName
-    )
-    {
-        if (!IsReached(type))
-            return null;
-
-        var values = entries.Select(entry => entry.Value).ToList();
-        var enumType = new TsNamedType(tsName);
-
-        var literal = new TsObjectLiteral([
-            .. Identity(ir.Style is IrEnumStyle.String ? "stringEnum" : "enum", type),
-            new TsObjectProperty("values", new TsArrayLiteral(values)),
-            new TsObjectProperty(
-                "names",
-                new TsArrayLiteral([
-                    .. ir.Members.Select(member => new TsStringLiteral(member.Name)),
-                ])
-            ),
-            new TsObjectProperty("isFlags", BooleanLiteral(ir.IsFlags)),
-            .. UnderlyingProperty(type),
-            .. OrdinalsProperty(type, ir),
-            new TsObjectProperty("default", Thunk(EnumDefaultValue(type, ir, entries, enumType))),
-            new TsObjectProperty(
-                "test",
-                Predicate(
-                    enumType,
-                    IrToTsEnumValueTest.Of(new TsIdentifier(ValueParameter), EnumRef(type))
-                )
-            ),
-        ]);
-
-        return ExportedDescriptor(
-            $"{tsName}{IrToTsRuntimeTypeReferences.ExportSuffix}",
-            "EnumType",
-            enumType,
-            literal
-        );
-    }
-
-    private bool IsReached(INamedTypeSymbol type) =>
-        RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(type));
-
-    /// <summary>
-    /// A declaration of the file named like the descriptor's export would collide with it,
-    /// whatever order the file declares them in: <c>MS0001</c>, and the class keeps no
-    /// descriptor (its other statics stay).
-    /// </summary>
-    private bool ReportsExportClash(
-        INamedTypeSymbol type,
-        string exportName,
-        IReadOnlyList<TsTopLevel> sink,
-        bool checkFileDeclaredNames = true
-    )
-    {
-        if (!HasExportClash(exportName, sink, checkFileDeclaredNames))
-            return false;
-
-        Report(
-            type,
-            $"a module declaration is named '{exportName}', the name the descriptor uses "
-                + "(spec 011 FR-018). Rename it with [Name(\"...\")]."
-        );
-
-        return true;
-    }
-
-    private void ReportHelperClash(INamedTypeSymbol type, string helperName, string guardKind) =>
-        _context.ReportDiagnostic(
-            new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Error,
-                DiagnosticCodes.UnsupportedFeature,
-                $"The synthetic {guardKind} variable '{helperName}' of '{type.ToDisplayString()}' cannot be "
-                    + "emitted: a module declaration is named the same (spec 011 FR-018). Rename it "
-                    + "with [Name(\"...\")].",
-                type.Locations.FirstOrDefault()
-            )
-        );
-
     private static bool HasExportClash(
         string exportName,
         IReadOnlyList<TsTopLevel> sink,
@@ -1150,23 +1550,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         FileDeclaredNames?.Contains(helperName) is true
         || fileStatements.Any(statement => DeclaredNameOf(statement) == helperName)
         || clashScope.Any(statement => DeclaredNameOf(statement) == helperName);
-
-    private void ReportStaticClash(INamedTypeSymbol type, string name) =>
-        Report(
-            type,
-            $"a static member of '{type.Name}' is emitted as '{name}', the name the compiler "
-                + "gives a static of the class (spec 011 FR-018). Rename it with [Name(\"...\")]."
-        );
-
-    private void Report(INamedTypeSymbol type, string reason) =>
-        _context.ReportDiagnostic(
-            new MetanoDiagnostic(
-                MetanoDiagnosticSeverity.Error,
-                DiagnosticCodes.UnsupportedFeature,
-                $"The runtime type descriptor of '{type.ToDisplayString()}' cannot be emitted: {reason}",
-                type.Locations.FirstOrDefault()
-            )
-        );
 
     /// <summary>The name of a static member (an instance member of the same name never clashes).</summary>
     private static string? StaticMemberNameOf(TsClassMember member) =>
@@ -1201,49 +1584,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ? new TsCastExpression(self, new TsNamedType("never"))
             : self;
 
-    private TsObjectLiteral ClassLiteral(
-        INamedTypeSymbol type,
-        TsClass declaration,
-        string selfName
-    )
-    {
-        var self = new TsIdentifier(selfName);
-        var selfType = SelfType(type, declaration.Name, ArgumentOf(type));
-        var slot = _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type);
-
-        return new TsObjectLiteral([
-            .. Identity("class", type),
-            new TsObjectProperty("ctor", ConstructorReference(self, declaration), Getter: true),
-            .. BaseThunk(type),
-            new TsObjectProperty("interfaces", Thunks(type.AllInterfaces, "an interface thunk")),
-            new TsObjectProperty(
-                "typeParameters",
-                new TsArrayLiteral([
-                    .. GenericContainers
-                        .DeclaredTypeParametersOf(type)
-                        .Select(parameter => new TsStringLiteral(parameter.Name)),
-                ])
-            ),
-            .. ContainerArityProperty(type),
-            .. (
-                slot is not null
-                    ? [new TsObjectProperty("slot", new TsStringLiteral(slot))]
-                    : Array.Empty<TsObjectProperty>()
-            ),
-            new TsObjectProperty("isAbstract", BooleanLiteral(type.IsAbstract)),
-            new TsObjectProperty("isValueType", BooleanLiteral(type.IsValueType)),
-            .. Default(type, self),
-            .. Create(type, self, slot),
-            new TsObjectProperty(
-                "test",
-                Predicate(
-                    selfType,
-                    IrToTsRuntimeTestBridge.InstanceofTest(new TsIdentifier(ValueParameter), self)
-                )
-            ),
-        ]);
-    }
-
     /// <summary>
     /// <c>containerArity</c> for a class nested in generic types: the count of their
     /// type parameters, which its descriptor takes ahead of its own (#915).
@@ -1257,38 +1597,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
                 "containerArity",
                 new TsLiteral(containerArity.ToString(CultureInfo.InvariantCulture))
             );
-    }
-
-    /// <summary>
-    /// <c>base: () =&gt; Base$runtimeType</c> when the base has a descriptor: the class extends
-    /// a reached class of this compilation, a public class of a library or a runtime exception
-    /// (whose descriptor is its own static getter).
-    /// </summary>
-    private IEnumerable<TsObjectProperty> BaseThunk(INamedTypeSymbol type)
-    {
-        if (BaseDescriptorOf(type) is not { } descriptor)
-            return [];
-
-        return [new TsObjectProperty("base", Thunk(descriptor))];
-    }
-
-    private TsExpression? BaseDescriptorOf(INamedTypeSymbol type)
-    {
-        if (
-            type.BaseType is not { SpecialType: not SpecialType.System_Object } baseType
-            || HasCollectionBase(type)
-            || ReferenceTo(baseType) is not IrNamedTypeRef named
-        )
-            return null;
-
-        if (BclExceptionClasses.IsBclException(named))
-            return IrToTsRuntimeTypeReferences.Of(named, "a base class thunk", RuntimeTypes);
-
-        var hasDescriptor = IsOfThisCompilation(baseType)
-            ? IsReached(baseType)
-            : RuntimeTypeReachability.IsLibraryClassWithDescriptor(baseType.OriginalDefinition);
-
-        return hasDescriptor ? IrToTsRuntimeTypeReferences.ClassDescriptorOf(named) : null;
     }
 
     private static bool HasCollectionBase(INamedTypeSymbol type) =>
@@ -1329,85 +1637,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         return hasZeroMember ? zero : new TsCastExpression(zero, enumType);
     }
 
-    private IEnumerable<TsObjectProperty> Default(INamedTypeSymbol type, TsExpression self) =>
-        type.IsValueType ? [StructZeroValueProperty("default", type, self)] : [];
-
-    /// <summary>
-    /// The descriptor's <paramref name="name"/> property for a struct: its
-    /// <c>$default</c> factory, which takes the descriptor's type arguments when the
-    /// struct's zero value reads them or the struct is slot-reified (#851).
-    /// </summary>
-    private TsObjectProperty StructZeroValueProperty(
-        string name,
-        INamedTypeSymbol type,
-        TsExpression self
-    ) =>
-        _context.ReifiedTypeAnalysis.ZeroValueTakesTypeArguments(type)
-            ? new TsObjectProperty(name, StructZeroValueFactoryLambda(type, self))
-            : new TsObjectProperty(
-                name,
-                Thunk(new TsCallExpression(new TsPropertyAccess(self, "$default"), []))
-            );
-
-    /// <summary>
-    /// <c>create: () =&gt; new X()</c> (or <c>(typeArguments) =&gt; new X(typeArguments as ...)</c>
-    /// when <paramref name="slot"/> is present) for a concrete class with a public
-    /// parameterless constructor (declared or implicit), and the zero-value factory for
-    /// a struct (<see cref="StructZeroValueProperty"/>).
-    /// </summary>
-    private IEnumerable<TsObjectProperty> Create(
-        INamedTypeSymbol type,
-        TsExpression self,
-        string? slot
-    )
-    {
-        var hasExplicitPublicParameterlessCtor = type.InstanceConstructors.Any(constructor =>
-            constructor
-                is {
-                    IsImplicitlyDeclared: false,
-                    Parameters.Length: 0,
-                    DeclaredAccessibility: Accessibility.Public,
-                }
-        );
-
-        if (type.IsValueType && !hasExplicitPublicParameterlessCtor)
-            return [StructZeroValueProperty("create", type, self)];
-
-        var creatable =
-            type.TypeParameters.Length > 0
-                ? _context.ReifiedTypeAnalysis.HasParameterlessCtor(type)
-                : !type.IsAbstract
-                    && type.InstanceConstructors.Any(constructor =>
-                        constructor
-                            is { Parameters.Length: 0, DeclaredAccessibility: Accessibility.Public }
-                    );
-
-        if (!creatable)
-            return [];
-
-        if (slot is null)
-            return [new TsObjectProperty("create", Thunk(new TsNewExpression(self, [])))];
-
-        var forwarded = ConstructorTypeArgsExpression(type);
-        var args = new List<TsExpression>();
-
-        if (DispatchedParameterlessSelector(type) is { } selector)
-            args.Add(new TsPropertyAccess(self, selector));
-
-        args.Add(forwarded);
-
-        return
-        [
-            new TsObjectProperty(
-                "create",
-                new TsArrowFunction(
-                    [new TsParameter(DescriptorTypeArgumentsName, null)],
-                    [new TsReturnStatement(new TsNewExpression(self, args))]
-                )
-            ),
-        ];
-    }
-
     private static string? DispatchedParameterlessSelector(INamedTypeSymbol type)
     {
         if (!IrConstructorExtractor.IsDispatchedSet(type))
@@ -1428,126 +1657,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
 
         return null;
     }
-
-    private TsArrowFunction StructZeroValueFactoryLambda(
-        INamedTypeSymbol type,
-        TsExpression self
-    ) =>
-        new(
-            [new TsParameter(DescriptorTypeArgumentsName, null)],
-            [
-                new TsReturnStatement(
-                    new TsCallExpression(
-                        new TsPropertyAccess(self, "$default"),
-                        [ZeroValueTypeArgsExpression(type)]
-                    )
-                ),
-            ]
-        );
-
-    /// <summary>
-    /// The descriptor's type arguments as the struct's <c>$default</c> takes them: a
-    /// struct nested in generic types takes its containers' ahead of its own (#911),
-    /// and so does its descriptor (#915).
-    /// </summary>
-    private TsCastExpression ZeroValueTypeArgsExpression(INamedTypeSymbol type) =>
-        TypeArgsCastExpression(
-            type,
-            new TsIdentifier(DescriptorTypeArgumentsName),
-            GenericContainers.DeclaredTypeParametersOf(type)
-        );
-
-    /// <summary>
-    /// The descriptor's type arguments as the class's constructor takes them: its own,
-    /// past those of the generic types it is nested in (#915), which its slot does not
-    /// hold.
-    /// </summary>
-    private TsCastExpression ConstructorTypeArgsExpression(INamedTypeSymbol type) =>
-        TypeArgsCastExpression(
-            type,
-            IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
-                new TsIdentifier(DescriptorTypeArgumentsName),
-                GenericContainers.ContainerArityOf(type)
-            ),
-            type.TypeParameters
-        );
-
-    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type) =>
-        TypeArgsCastExpression(
-            type,
-            new TsIdentifier(DescriptorTypeArgumentsName),
-            type.TypeParameters
-        );
-
-    private TsCastExpression TypeArgsCastExpression(
-        INamedTypeSymbol type,
-        TsExpression typeArguments,
-        IReadOnlyList<ITypeParameterSymbol> typeParameters
-    )
-    {
-        var runtimeTypeTuple = new TsTupleType(
-            [
-                .. typeParameters.Select(parameter =>
-                    (TsType)
-                        new TsNamedType(
-                            "RuntimeType",
-                            [OpenTypeArgument(parameter, ArgumentOf(type))],
-                            RuntimeHelperBinding: "RuntimeType"
-                        )
-                ),
-            ],
-            IsReadonly: true
-        );
-
-        return new TsCastExpression(
-            typeArguments,
-            new TsUnionType([runtimeTypeTuple, new TsNamedType("undefined")])
-        );
-    }
-
-    /// <summary>
-    /// The descriptors of <paramref name="interfaces"/> that exist: the reached
-    /// interfaces of this compilation, those of referenced libraries and those
-    /// the runtime declares, as thunks, deduplicated, in declaration order.
-    /// </summary>
-    private TsArrayLiteral Thunks(IEnumerable<INamedTypeSymbol> interfaces, string site) =>
-        new([
-            .. interfaces
-                .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
-                .Where(HasDescriptor)
-                .Select(iface => InterfaceListEntryOf(iface, site))
-                .OfType<TsExpression>()
-                .Select(Thunk),
-        ]);
-
-    private bool HasDescriptor(INamedTypeSymbol iface) =>
-        SymbolEqualityComparer.Default.Equals(iface.ContainingAssembly, _context.CurrentAssembly)
-            ? IsReached(iface)
-            : (
-                iface.ContainingAssembly.HasTranspileAssembly()
-                && RuntimeTypeReachability.IsPublic(iface)
-            ) || IsRuntimeDeclared(iface);
-
-    /// <summary>An interface the runtime declares with its descriptor (FR-111).</summary>
-    private bool IsRuntimeDeclared(INamedTypeSymbol iface) =>
-        ReferenceTo(iface) is IrNamedTypeRef { Semantics.IsRuntimeDeclared: true };
-
-    private TsExpression? InterfaceListEntryOf(INamedTypeSymbol type, string site) =>
-        IrToTsRuntimeTypeReferences.Of(ReferenceTo(type), site, RuntimeTypes) is { } descriptor
-            ? IrToTsRuntimeTypeReferences.WithoutClosedTypes(descriptor)
-            : null;
-
-    private IrTypeRef ReferenceTo(INamedTypeSymbol type) =>
-        IrTypeRefMapper.Map(
-            type.OriginalDefinition,
-            _context.OriginResolver,
-            TargetLanguage.TypeScript
-        );
-
-    /// <summary>The reference to an enum the value test of its literal reads.</summary>
-    private IrNamedTypeRef EnumRef(INamedTypeSymbol type) =>
-        ReferenceTo(type) as IrNamedTypeRef
-        ?? throw new InvalidOperationException($"Enum '{type}' maps to no named type.");
 
     private static IEnumerable<TsObjectProperty> Identity(string kind, INamedTypeSymbol type) =>
         [
@@ -1589,104 +1698,17 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             )
         );
 
-    private TsType ClassTypeOf(
-        INamedTypeSymbol type,
-        string tsName,
-        string typeArgument = "unknown"
-    ) => RuntimeTypeNamed("ClassType", SelfType(type, tsName, typeArgument));
-
-    /// <summary>
-    /// The fallback for a class descriptor's open type arguments: unconstrained
-    /// parameters use <c>unknown</c>; mapped constraints otherwise take precedence.
-    /// The runtime class of a closed family always uses <c>any</c> when lowered
-    /// to a union (spec 010 FR-C5). Its <c>with</c> names the union, and
-    /// <c>Tree&lt;unknown&gt;</c> drops a fixed-instantiation case
-    /// (<c>[unknown] extends [number] ? IntLeaf : never</c>), so the case's static
-    /// side would no longer extend the root's (TS2417); <c>[any]</c> keeps it.
-    /// </summary>
-    private string ArgumentOf(INamedTypeSymbol type) =>
-        _context.ClosedFamilies.IsLowered(type) ? "any" : "unknown";
-
     private static TsNamedType RuntimeTypeNamed(string name, TsType describedType) =>
         new(name, [describedType], RuntimeHelperBinding: name);
 
-    /// <summary>
-    /// The described type, with each parameter's mapped TypeScript constraint,
-    /// or <c>unknown</c> when unconstrained — generic containers' parameters
-    /// included, which a nested type declares too (#436): a
-    /// static getter cannot name the class's own type parameters (TS2302), and the
-    /// descriptor describes the open definition. Closed-family parameters and
-    /// parameters bounded over type parameters use <c>any</c> instead:
-    /// <c>unknown</c> does not satisfy that
-    /// bound (TS2344 on <c>Component&lt;unknown&gt;</c> for
-    /// <c>Component&lt;TSelf extends Component&lt;TSelf&gt;&gt;</c>).
-    /// </summary>
-    private TsNamedType SelfType(
-        INamedTypeSymbol type,
-        string tsName,
-        string typeArgument = "unknown"
-    )
-    {
-        var typeParameters = GenericContainers
-            .TypeParametersOf(type)
-            .Concat(type.TypeParameters)
-            .ToList();
-
-        return typeParameters.Count == 0
-            ? new TsNamedType(tsName)
-            : new TsNamedType(
-                tsName,
-                [.. typeParameters.Select(parameter => OpenTypeArgument(parameter, typeArgument))]
-            );
-    }
-
-    /// <summary>
-    /// The descriptor's erased argument, using the declaration's context-aware
-    /// constraint mapper for both its self type and forwarded descriptor tuple (#842).
-    /// </summary>
-    private TsType OpenTypeArgument(ITypeParameterSymbol parameter, string fallback)
-    {
-        if (fallback == "any" || HasTypeParameterBound(parameter))
-            return new TsNamedType("any");
-
-        var declaration = IrTypeParameterExtractor.Extract(
-            parameter,
-            _context.OriginResolver,
-            TargetLanguage.TypeScript
-        );
-
-        var constraint = IrToTsTypeParameterMapper.ConstraintOf(declaration, _context.BclOverrides);
-
-        return constraint ?? new TsNamedType(fallback);
-    }
-
-    /// <summary>Whether a constraint names a type parameter, so no fixed argument satisfies it.</summary>
-    private static bool HasTypeParameterBound(ITypeParameterSymbol parameter) =>
-        parameter.ConstraintTypes.Any(MentionsTypeParameter);
-
-    private static bool MentionsTypeParameter(ITypeSymbol type) =>
-        type switch
-        {
-            ITypeParameterSymbol => true,
-            IArrayTypeSymbol array => MentionsTypeParameter(array.ElementType),
-            INamedTypeSymbol named => named.TypeArguments.Any(MentionsTypeParameter),
-            _ => false,
-        };
-
-    /// <summary><c>(v: unknown): v is X =&gt; test</c>.</summary>
-    private static TsArrowFunction Predicate(TsType described, TsExpression test) =>
-        new(
-            [new TsParameter(ValueParameter, new TsNamedType("unknown"))],
-            [new TsReturnStatement(test)]
-        )
-        {
-            ReturnType = new TsTypePredicateType(ValueParameter, described),
-        };
-
-    private static TsArrowFunction Thunk(TsExpression value) =>
-        new([], [new TsReturnStatement(value)]);
-
-    private static TsLiteral BooleanLiteral(bool value) => new(value ? "true" : "false");
+    private sealed record ClassDecorationPlan(
+        INamedTypeSymbol Type,
+        string ExportName,
+        bool Describes,
+        string? ClassRefName,
+        bool NeedsSelfRegistration,
+        string? RegisteredFlagName
+    );
 }
 
 internal sealed record GroupDecorationContext(

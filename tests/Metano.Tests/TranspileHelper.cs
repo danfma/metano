@@ -816,6 +816,34 @@ public static class TranspileHelper
         CompileAssembly(librarySource, assemblyName, OutputKind.DynamicallyLinkedLibrary);
 
     /// <summary>
+    /// Compiles and transpiles a library compilation that references existing libraries,
+    /// returning both its <see cref="CSharpCompilation"/> and generated TypeScript files.
+    /// </summary>
+    public static (
+        CSharpCompilation Compilation,
+        Dictionary<string, string> Files
+    ) CompileAndTranspileLibrary(
+        string librarySource,
+        string assemblyName,
+        params CSharpCompilation[] extraReferences
+    )
+    {
+        var compilation = CompileAssembly(
+            librarySource,
+            assemblyName,
+            OutputKind.DynamicallyLinkedLibrary,
+            extraReferences: extraReferences.Select(c => c.ToMetadataReference())
+        );
+
+        return (compilation, TranspileCore(compilation).Files);
+    }
+
+    public static Dictionary<string, string> TranspileConsumer(
+        string consumerSource,
+        params CSharpCompilation[] libraryCompilations
+    ) => TranspileCore(CompileConsumer(consumerSource, libraryCompilations)).Files;
+
+    /// <summary>
     /// <see cref="CompileLibrary(string)"/> for a library whose consumer sees it
     /// retargeted, never as its own source symbols: the form Roslyn hands out at random
     /// when compilations bind at once (#947), and for projects of different target
