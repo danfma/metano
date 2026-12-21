@@ -189,15 +189,22 @@ public class RuntimeTypeLinkingTests
         await Assert.That(libraryFiles["lib/cat.ts"]).Contains("export const Cat$runtimeType");
         await Assert.That(libraryFiles["lib/cat.ts"]).DoesNotContain("get $runtimeType");
 
-        await Assert.That(consumerFiles["app/house.ts"]).DoesNotContain("get $runtimeType");
-        await Assert.That(consumerFiles["app/house.ts"]).Contains("export const House$runtimeType");
+        await Assert
+            .That(consumerFiles["app/house.ts"])
+            .DoesNotContain("get $runtimeType")
+            .And.Contains("export const House$runtimeType")
+            .And.Contains("registerRuntimeType(House");
 
         await Assert
             .That(probe)
             .Contains("getRuntimeTypeRegistering(o, $registerRuntimeTypes)")
             .And.Contains("function $registerRuntimeTypes()")
-            .And.Contains("Cat$runtimeType")
-            .And.Contains("House$runtimeType");
+            .And.Contains("Cat$runtimeType");
+
+        var registrationsSection = probe[
+            probe.IndexOf("function $registerRuntimeTypes()", StringComparison.Ordinal)..
+        ];
+        await Assert.That(registrationsSection).DoesNotContain("House");
 
         var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, consumerFiles);
 
@@ -431,10 +438,7 @@ public class RuntimeTypeLinkingTests
             consumerWithoutGetTypeInOuter
         );
 
-        await Assert
-            .That(filesWith["app/outer.ts"])
-            .Contains("$registerRuntimeTypes")
-            .And.Contains("Outer$Secret");
+        await Assert.That(filesWith["app/outer.ts"]).Contains("registerRuntimeType(Outer$Secret");
         await Assert.That(filesWith["app/probe.ts"]).DoesNotContain("Secret");
 
         await Assert
@@ -723,7 +727,13 @@ public class RuntimeTypeLinkingTests
         );
 
         await Assert
-            .That(diagnostics.Any(d => d.Message.Contains("'Widget$runtimeType'")))
+            .That(
+                diagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Severity == MetanoDiagnosticSeverity.Error
+                    && d.Message.Contains("'Widget$runtimeType'")
+                )
+            )
             .IsTrue();
     }
 
@@ -1172,6 +1182,8 @@ public class RuntimeTypeLinkingTests
                 {
                     public interface IPub { }
                 }
+
+                public class Base : Hidden.IPub { }
             }
             """;
 
@@ -1182,7 +1194,7 @@ public class RuntimeTypeLinkingTests
 
             namespace App
             {
-                public class Impl : Lib.Hidden.IPub { }
+                public class Impl : Lib.Base { }
 
                 public static class Probe
                 {
@@ -1197,7 +1209,13 @@ public class RuntimeTypeLinkingTests
         await Assert
             .That(files["app/impl.ts"])
             .Contains("interfaces: [],")
-            .And.DoesNotContain("IPub$runtimeType");
+            .And.DoesNotContain("IPub$runtimeType")
+            .And.DoesNotContain("Lib.Hidden+IPub");
+
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, files);
+
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     [Test]
@@ -1225,7 +1243,13 @@ public class RuntimeTypeLinkingTests
         );
 
         await Assert
-            .That(diagnostics.Any(d => d.Message.Contains("'Widget$runtimeType'")))
+            .That(
+                diagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Severity == MetanoDiagnosticSeverity.Error
+                    && d.Message.Contains("'Widget$runtimeType'")
+                )
+            )
             .IsTrue();
     }
 
@@ -1323,5 +1347,330 @@ public class RuntimeTypeLinkingTests
         await Assert
             .That(await Support.BunTestRunner.Run(files, driver, "acme-lib", libraryFiles))
             .IsEqualTo("true:true:true");
+    }
+
+    [Test]
+    public async Task CrossFileAppHierarchy_BarrelImportsAndPreSuperGetType_RunWithoutCycles()
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib
+            {
+                public class Base
+                {
+                    public string CtorType { get; }
+
+                    public Base()
+                    {
+                        CtorType = this.GetType().FullName!;
+                    }
+                }
+            }
+            """;
+
+        const string hierarchyConsumer = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                public class Alpha : Lib.Base
+                {
+                    public string Me() => GetType().FullName!;
+
+                    public static System.Type EarlyType() => typeof(EarlyRet);
+                }
+
+                public class Zed : Alpha { }
+
+                public class EarlyRet : Lib.Base
+                {
+                    public EarlyRet(bool early)
+                    {
+                        if (early)
+                            return;
+                    }
+                }
+            }
+            """;
+
+        const string staticConsumer = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                public class Alpha
+                {
+                    public static string Of(object o) => o.GetType().FullName!;
+                }
+
+                public class Zed : Lib.Base
+                {
+                    public static readonly string N = new Zed().GetType().FullName!;
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(library);
+        var hierarchyFiles = TranspileHelper.TranspileWithLibrary(library, hierarchyConsumer);
+        var staticFiles = TranspileHelper.TranspileWithLibrary(library, staticConsumer);
+
+        var (hierarchyExit, hierarchyOut) = await Support.StrictTypeCheck.Run(
+            libraryFiles,
+            hierarchyFiles
+        );
+        await Assert.That(hierarchyOut).IsEmpty();
+        await Assert.That(hierarchyExit).IsEqualTo(0);
+
+        var (staticExit, staticOut) = await Support.StrictTypeCheck.Run(libraryFiles, staticFiles);
+        await Assert.That(staticOut).IsEmpty();
+        await Assert.That(staticExit).IsEqualTo(0);
+
+        const string hierarchyDriver = """
+            import { Alpha, EarlyRet, Zed } from './app/index.ts';
+
+            const z = new Zed();
+            const e = new EarlyRet(true);
+            console.log(`${z.me()}:${z.ctorType}:${new Alpha().me()}:${e.ctorType}`);
+            """;
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    hierarchyFiles,
+                    hierarchyDriver,
+                    "acme-lib",
+                    libraryFiles
+                )
+            )
+            .IsEqualTo("App.Zed:App.Zed:App.Alpha:App.EarlyRet");
+
+        const string staticDriver = """
+            import { Alpha, Zed } from './app/index.ts';
+
+            console.log(`${Zed.n}:${Alpha.of(new Zed())}`);
+            """;
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(staticFiles, staticDriver, "acme-lib", libraryFiles)
+            )
+            .IsEqualTo("App.Zed:App.Zed");
+    }
+
+    [Test]
+    public async Task StructSelfGetTypeAndDefaultStructGetType_WorkInLibraryAndConsumer()
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib
+            {
+                public struct Pt
+                {
+                    public int X;
+
+                    public bool SelfSame() => GetType() == typeof(Pt);
+                }
+
+                public static class StructProbes
+                {
+                    public static bool DefaultMatches() => default(Pt).GetType() == typeof(Pt);
+                }
+            }
+            """;
+
+        const string consumer = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                public static class Probe
+                {
+                    public static bool DefaultMatches() => default(Lib.Pt).GetType() == typeof(Lib.Pt);
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(library);
+        var files = TranspileHelper.TranspileWithLibrary(library, consumer);
+
+        await Assert.That(libraryFiles["lib/pt.ts"]).DoesNotContain("getRuntimeType");
+
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, files);
+
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        const string driver = """
+            import { Pt, StructProbes } from 'acme-lib/lib';
+            import { Probe } from './app/probe.ts';
+
+            console.log(`${new Pt().selfSame()}:${StructProbes.defaultMatches()}:${Probe.defaultMatches()}`);
+            """;
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver, "acme-lib", libraryFiles))
+            .IsEqualTo("true:true:true");
+    }
+
+    [Test]
+    public async Task ProgramExceptionReachedOnlyByTypeof_LinksWithoutConsumerGetType()
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib
+            {
+                public static class ExProbe
+                {
+                    public static System.Type Describe(System.Exception e) => e.GetType();
+                }
+            }
+            """;
+
+        const string consumer = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                public class MyEx : System.Exception
+                {
+                    public MyEx(string message) : base(message) { }
+                }
+
+                public static class AppProbe
+                {
+                    public static System.Type MyExType() => typeof(MyEx);
+
+                    public static System.Type LibDescribe() => Lib.ExProbe.Describe(new MyEx("hi"));
+                }
+            }
+            """;
+
+        var libraryFiles = TranspileHelper.Transpile(library);
+        var files = TranspileHelper.TranspileWithLibrary(library, consumer);
+
+        await Assert.That(files["app/my-ex.ts"]).Contains("static override get $runtimeType()");
+
+        var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, files);
+
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
+
+        const string driver = """
+            import { AppProbe } from './app/app-probe.ts';
+            import { MyEx$runtimeType } from './app/my-ex.ts';
+
+            console.log(`${AppProbe.libDescribe() === MyEx$runtimeType}:${AppProbe.myExType() === MyEx$runtimeType}`);
+            """;
+
+        await Assert
+            .That(await Support.BunTestRunner.Run(files, driver, "acme-lib", libraryFiles))
+            .IsEqualTo("true:true");
+    }
+
+    [Test]
+    public async Task ExportedAsModuleFunctionNamedLikeSyntheticGuardHelper_ReportsMs0001WithoutDuplicate()
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib
+            {
+                public class Base { }
+            }
+            """;
+
+        var (classClashFiles, classClashDiagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitRuntimeType]
+
+            namespace Clash;
+
+            [EmitInFile("widget")]
+            public class Widget
+            {
+                public static readonly System.Type Self = typeof(Widget);
+            }
+
+            [EmitInFile("widget"), ExportedAsModule]
+            public static class WidgetFns
+            {
+                [Name("Widget$class")]
+                public static int Collide() => 1;
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                classClashDiagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Severity == MetanoDiagnosticSeverity.Error
+                    && d.Message.Contains("'Widget$class'")
+                )
+            )
+            .IsTrue();
+        await Assert.That(classClashFiles["clash/widget.ts"]).DoesNotContain("let Widget$class");
+
+        var (regClashFiles, regClashDiagnostics) =
+            TranspileHelper.TranspileWithLibraryAndDiagnostics(
+                library,
+                """
+                using Metano.Annotations;
+
+                [assembly: TranspileAssembly]
+                [assembly: EmitRuntimeType]
+
+                namespace Clash;
+
+                [EmitInFile("widget")]
+                public class Widget : Lib.Base { }
+
+                [EmitInFile("widget"), ExportedAsModule]
+                public static class WidgetFns
+                {
+                    [Name("Widget$registered")]
+                    public static int Collide() => 1;
+
+                    public static string Of(object o) => o.GetType().FullName!;
+                }
+                """
+            );
+
+        await Assert
+            .That(
+                regClashDiagnostics.Any(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Severity == MetanoDiagnosticSeverity.Error
+                    && d.Message.Contains("'Widget$registered'")
+                )
+            )
+            .IsTrue();
+        await Assert.That(regClashFiles["clash/widget.ts"]).DoesNotContain("let Widget$registered");
     }
 }

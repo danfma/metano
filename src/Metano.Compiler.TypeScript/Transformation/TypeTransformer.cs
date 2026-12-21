@@ -1643,7 +1643,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 Context.DeclarativeMappings,
                 casts,
                 Context.RuntimeTypes,
-                new RuntimeTypeEmitter(Context).HasRegistrationsFor(group.Types)
+                new RuntimeTypeEmitter(Context).HasRegistrations
                     ? new RuntimeTypeRegistrationSite()
                     : null
             )
@@ -1748,20 +1748,13 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 return null;
 
             var emitter = new RuntimeTypeEmitter(Context);
-            var hasStaticInitializers = HasStaticFieldInitializer(statements);
-            var declaredClassRefs = emitter.DecorateGroup(
-                statements,
-                classTargets,
-                group.Types,
-                hasStaticInitializers,
-                lowering.RuntimeTypeRegistrations is { Used: true }
-            );
+            emitter.DecorateGroup(statements, classTargets);
 
-            // The function the file's GetType() calls register their classes through, declared
+            // The function the file's GetType() calls register library classes through, declared
             // once, after the types, inside the group's naming scope (a hoisted declaration:
             // a static initializer may call it before the module has run).
             if (lowering.RuntimeTypeRegistrations is { Used: true })
-                statements.Add(emitter.RegistrationsFunction(group.Types, declaredClassRefs));
+                statements.Add(emitter.RegistrationsFunction());
 
             // Import collection runs inside the same alias scope: body-side
             // identifiers like `new ColumnWidget(...)` carry the alias text
@@ -1871,32 +1864,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             _ => false,
         };
 
-    private static bool HasStaticFieldInitializer(IReadOnlyList<TsTopLevel> statements)
-    {
-        foreach (var statement in statements)
-        {
-            switch (statement)
-            {
-                case TsClass cls
-                    when cls.Members.Any(member =>
-                        member
-                            is TsFieldMember
-                            {
-                                Static: true,
-                                Initializer: not null,
-                                Type: not TsUniqueSymbolType,
-                            }
-                    ):
-                    return true;
-                case TsNamespaceDeclaration { Members: { } members }
-                    when HasStaticFieldInitializer(members):
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
     private IReadOnlySet<string> FileDeclaredNamesOf(
         IReadOnlyList<INamedTypeSymbol> types,
         IReadOnlySet<string> fileScope
@@ -1913,30 +1880,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
             if (IsModuleShapedStaticClass(type))
             {
-                foreach (var fn in IrModuleFunctionExtractor.Extract(type, Context.Extraction))
-                {
-                    if (
-                        fn.OverloadRef is { } overload
-                        && Context.ModuleFunctionClaims.ClaimOf(overload) is { } claim
-                    )
-                    {
-                        names.Add(claim.FastPath);
-                        names.Add(claim.Dispatcher);
-                    }
-                    else
-                    {
-                        names.Add(IrToTsNamingPolicy.ToFunctionName(fn));
-                    }
-                }
-
-                if (type.DeclaresModuleVariables(TargetLanguage.TypeScript))
-                {
-                    foreach (
-                        var variable in IrModuleVariableExtractor.Extract(type, Context.Extraction)
-                    )
-                        names.Add(IrToTsNamingPolicy.ToDeclaredModuleVariableName(variable));
-                }
-
+                AddModuleDeclaredNames(type, names);
                 continue;
             }
 
@@ -1946,10 +1890,38 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         return names;
     }
 
+    private void AddModuleDeclaredNames(INamedTypeSymbol type, HashSet<string> names)
+    {
+        foreach (var fn in IrModuleFunctionExtractor.Extract(type, Context.Extraction))
+        {
+            if (
+                fn.OverloadRef is { } overload
+                && Context.ModuleFunctionClaims.ClaimOf(overload) is { } claim
+            )
+            {
+                names.Add(claim.FastPath);
+                names.Add(claim.Dispatcher);
+            }
+            else
+            {
+                names.Add(IrToTsNamingPolicy.ToFunctionName(fn));
+            }
+        }
+
+        if (!type.DeclaresModuleVariables(TargetLanguage.TypeScript))
+            return;
+
+        foreach (var variable in IrModuleVariableExtractor.Extract(type, Context.Extraction))
+        {
+            names.Add(IrToTsNamingPolicy.ToDeclaredModuleVariableName(variable));
+        }
+    }
+
     private static bool IsEmittedTopLevelType(INamedTypeSymbol type) =>
         !SymbolHelper.HasImport(type)
         && !SymbolHelper.HasIgnore(type, TargetLanguage.TypeScript)
         && !SymbolHelper.HasJsCallable(type)
+        && !SymbolHelper.HasAttribute(type, "NoEmit")
         && !type.IsAmbient();
 
     private static bool ContainsJsxInStatements(IReadOnlyList<TsStatement> statements)

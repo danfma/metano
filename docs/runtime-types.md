@@ -137,15 +137,16 @@ export class Circle extends Shape implements IHasArea {
   reached non-exception class plus every `Exception` subclass explicitly questioned or marked
   `[EmitRuntimeType]`: its descriptor is already part of the program, and a library that receives
   the instance asks `GetType()` of it.
-- The classes of a referenced `[TranspileAssembly]` library that the program mentions (plus public
-  custom `Exception` subclasses of referenced libraries), and the ones derived from them, carry no
-  link. A file whose `GetType()` can meet one declares `function $registerRuntimeTypes()` and the
-  call renders `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers them
-  (`registerRuntimeType`) once, the first time it meets a class with no descriptor. A program that
-  never asks `GetType()` keeps no class descriptor beyond the ones it reads. An escaping `private`
-  nested or `file`-local class deriving from a library class registers itself inside its own
-  constructor (`registerRuntimeType(...)`, zero module-load side effects), so its instances keep
-  their full descriptor even when the declaring file has no `GetType()` calls.
+- Concrete classes whose base chain leaves the compilation for a referenced
+  `[TranspileAssembly]` library class carry no link and instead self-register once at the start of
+  their constructor before `super()` (`if (!C$registered) { C$registered = true; registerRuntimeType(C, () => C$runtimeType); }`,
+  zero module-load side effects), so instances keep their full descriptor across files without
+  creating cross-file import cycles. The classes of referenced libraries that the compilation
+  mentions (plus public custom `Exception` subclasses of referenced libraries) carry no link either:
+  a file whose `GetType()` can meet one declares `function $registerRuntimeTypes()` and the call
+  renders `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers those library
+  classes (`registerRuntimeType`) once, the first time it meets a class with no descriptor. A
+  program that never asks `GetType()` keeps no class descriptor beyond the ones it reads.
 - A failed cast reads `$typeName`, so `InvalidCastException` reports
   `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()` or `typeof`:
   a compilation that contains a cast states it on every class whose CLR name differs from its

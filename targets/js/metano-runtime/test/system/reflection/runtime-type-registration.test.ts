@@ -5,7 +5,7 @@ import Decimal from "decimal.js";
 import { InvalidCastException } from "#/system/exceptions/invalid-cast-exception.ts";
 import { box } from "#/system/reflection/box.ts";
 import { castTo } from "#/system/reflection/cast-to.ts";
-import { registerRuntimeType } from "#/system/reflection/constructor-descriptor.ts";
+import { ownTypeName, registerRuntimeType } from "#/system/reflection/constructor-descriptor.ts";
 import { getRuntimeType, getRuntimeTypeRegistering } from "#/system/reflection/get-runtime-type.ts";
 import { getRuntimeTypeFromType } from "#/system/reflection/get-runtime-type-from-type.ts";
 import { implementsInterface } from "#/system/reflection/implements-interface.ts";
@@ -367,6 +367,10 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
       static readonly $typeName = "Zoo.Outer+Inner";
     }
 
+    class DeepNestedInNs {
+      static readonly $typeName = "A.B.Outer+Inner";
+    }
+
     class NestedGlobal {
       static readonly $typeName = "Outer+Inner";
     }
@@ -389,6 +393,12 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     expect(nestedInNs.name).toBe("Inner");
     expect(nestedInNs.namespace).toBe("Zoo");
 
+    const deepNested = getRuntimeType(new DeepNestedInNs());
+
+    expect(deepNested.fullName).toBe("A.B.Outer+Inner");
+    expect(deepNested.name).toBe("Inner");
+    expect(deepNested.namespace).toBe("A.B");
+
     const nestedGlobal = getRuntimeType(new NestedGlobal());
 
     expect(nestedGlobal.fullName).toBe("Outer+Inner");
@@ -402,6 +412,9 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     expect(globalDog.namespace).toBe("");
 
     // Object.hasOwn check: a derived class without its own $typeName does not inherit its base's.
+    expect(ownTypeName(RenamedDog)).toBe("Zoo.Dog");
+    expect(ownTypeName(Kitten)).toBeUndefined();
+
     const kitten = getRuntimeType(new Kitten());
 
     expect(kitten.fullName).toBe("Kitten");
@@ -430,35 +443,6 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     expect(attempts).toBe(2);
   });
 
-  test("an undefined ctor entry skips poisoning executedRegistrations until all classes initialize", () => {
-    class First {}
-    class Second {}
-
-    const firstDescriptor = classOf(First, "App.First");
-    const secondDescriptor = classOf(Second, "App.Second");
-    let secondReady = false;
-    let calls = 0;
-
-    const classes = () => {
-      calls += 1;
-
-      return [
-        [First, () => firstDescriptor],
-        [secondReady ? Second : undefined, () => secondDescriptor],
-      ] as const;
-    };
-
-    expect(getRuntimeTypeRegistering(new First(), classes)).toBe(firstDescriptor);
-    expect(calls).toBe(1);
-
-    secondReady = true;
-
-    expect(getRuntimeTypeRegistering(new Second(), classes)).toBe(secondDescriptor);
-    expect(calls).toBe(2);
-    expect(getRuntimeTypeRegistering(new Second(), classes)).toBe(secondDescriptor);
-    expect(calls).toBe(2);
-  });
-
   test("two cross-file thunks register their own library classes independently", () => {
     class ClassA {}
     class ClassB {}
@@ -470,8 +454,36 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     const classesB = () => [[ClassB, () => descB]] as const;
 
     expect(getRuntimeTypeRegistering(new ClassB(), classesA).fullName).toBe("ClassB");
+    expect(getRuntimeTypeRegistering(new ClassA(), classesA)).toBe(descA);
+    expect(getRuntimeType(new ClassA())).toBe(descA);
     expect(getRuntimeTypeRegistering(new ClassB(), classesB)).toBe(descB);
     expect(getRuntimeType(new ClassB())).toBe(descB);
+  });
+
+  test("a descriptor-only class without $interfaces caches its prototype interface tag", () => {
+    const IPet = interfaceOf("Zoo.IPet");
+    const IWild = interfaceOf("Zoo.IWild");
+
+    class DescriptorOnlyPet {}
+
+    const petDescriptor: ClassType<unknown> = {
+      ...classOf(DescriptorOnlyPet, "Zoo.DescriptorOnlyPet"),
+      interfaces: [() => IPet],
+    };
+
+    registerRuntimeType(DescriptorOnlyPet, () => petDescriptor);
+
+    const tag = Symbol.for("metano:iface:Zoo.IPet");
+
+    expect(Object.hasOwn(DescriptorOnlyPet.prototype, tag)).toBe(false);
+    expect(implementsInterface(new DescriptorOnlyPet(), IPet)).toBe(true);
+    expect(implementsInterface(new DescriptorOnlyPet(), IWild)).toBe(false);
+    expect(Object.hasOwn(DescriptorOnlyPet.prototype, tag)).toBe(true);
+
+    // Clearing the descriptor's interfaces list after tagging proves the tag cache is hit.
+    (petDescriptor as { interfaces: readonly (() => InterfaceType<unknown>)[] }).interfaces = [];
+
+    expect(implementsInterface(new DescriptorOnlyPet(), IPet)).toBe(true);
   });
 
   test("registering a constructor again replaces the earlier descriptor", () => {

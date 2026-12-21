@@ -1,7 +1,5 @@
 import { checkedNarrowNumber, intDiv, type ClassType } from "metano-runtime";
 
-let NarrowCells$class!: typeof NarrowCells;
-
 export function sByteAdd(a: number, b: number): number {
   a = ((a + b) << 24) >> 24;
 
@@ -796,19 +794,15 @@ export const NarrowCells$runtimeType: ClassType<NarrowCells> = {
   name: "NarrowCells",
   fullName: "SampleInt64Conformance.NarrowCells",
   namespace: "SampleInt64Conformance",
-  get ctor() { return NarrowCells$class; },
+  get ctor() { return NarrowCells; },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  test: (v: unknown): v is NarrowCells => v instanceof NarrowCells$class,
+  test: (v: unknown): v is NarrowCells => v instanceof NarrowCells,
 };
 
 export class NarrowCells {
-  static {
-    NarrowCells$class = this;
-  }
-
   static readonly $typeName: string = "SampleInt64Conformance.NarrowCells";
   private static readonly notReadOnce: number = 65535;
   declare private readonly _cells: number[];

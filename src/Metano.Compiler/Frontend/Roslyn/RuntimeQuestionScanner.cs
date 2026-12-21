@@ -756,8 +756,8 @@ internal sealed class RuntimeQuestionScanner
 
         var staticType = StaticTypeOf(receiver);
         var isFolded =
-            IsGuaranteedSideEffectFree(UnwrapGetTypeReceiver(receiver))
-            && IsGuaranteedFoldedValueType(staticType);
+            IsGuaranteedFoldedValueType(staticType)
+            && IsGuaranteedSideEffectFree(UnwrapGetTypeReceiver(receiver), staticType);
 
         _questions.Add(
             Question(
@@ -790,33 +790,51 @@ internal sealed class RuntimeQuestionScanner
         }
     }
 
-    private static bool IsGuaranteedSideEffectFree(IOperation? operation) =>
+    private static bool IsGuaranteedSideEffectFree(
+        IOperation? operation,
+        ITypeSymbol? staticType
+    ) =>
         operation switch
         {
             ILocalReferenceOperation => true,
             IParameterReferenceOperation => true,
             IInstanceReferenceOperation => true,
-            IDefaultValueOperation => true,
+            // default(S) for a struct lowers to S.$default() (a call, not folded in extraction),
+            // whereas default(primitive) and default(enum) fold to constants.
+            IDefaultValueOperation => staticType is INamedTypeSymbol named
+                && (RuntimeQuestionFacts.IsPrimitiveLike(named) || named.TypeKind is TypeKind.Enum),
             IFieldReferenceOperation field => field.Instance is null
-                || IsGuaranteedSideEffectFree(field.Instance),
+                || IsGuaranteedSideEffectFree(field.Instance, field.Instance.Type),
             _ => false,
         };
 
     private bool IsGuaranteedFoldedValueType(ITypeSymbol? type)
     {
-        if (
-            type is not INamedTypeSymbol { IsValueType: true, IsTupleType: false } named
-            || named.SpecialType == SpecialType.System_Void
+        if (type is not INamedTypeSymbol { IsValueType: true, IsTupleType: false } named)
+        {
+            return false;
+        }
+
+        var isSpecialOrOpen =
+            named.SpecialType == SpecialType.System_Void
             || named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
-            || RuntimeQuestionFacts.MentionsTypeParameter(named)
-            || SymbolHelper.HasInlineWrapper(named)
+            || RuntimeQuestionFacts.MentionsTypeParameter(named);
+
+        if (isSpecialOrOpen)
+        {
+            return false;
+        }
+
+        var isUnfoldedWrapper =
+            SymbolHelper.IsPrimitiveBackedBranded(named)
             || SymbolHelper.HasJsTuple(named)
             || SymbolHelper.HasPlainObject(named)
             || SymbolHelper.HasImport(named)
             || SymbolHelper.HasIgnore(named, _target)
             || named.IsAmbient()
-            || SymbolHelper.HasAttribute(named, "NoEmit")
-        )
+            || SymbolHelper.HasAttribute(named, "NoEmit");
+
+        if (isUnfoldedWrapper)
         {
             return false;
         }
@@ -826,13 +844,16 @@ internal sealed class RuntimeQuestionScanner
             return true;
         }
 
-        return named.TypeKind is TypeKind.Enum or TypeKind.Struct
+        var isDescribableUserValueType =
+            named.TypeKind is TypeKind.Enum or TypeKind.Struct
             && (
                 SymbolEqualityComparer.Default.Equals(
                     named.ContainingAssembly,
                     _compilation.Assembly
                 ) || (named.ContainingAssembly.HasTranspileAssembly() && IsPublicType(named))
             );
+
+        return isDescribableUserValueType;
     }
 
     private static bool IsPublicType(INamedTypeSymbol type)

@@ -92,8 +92,9 @@ internal sealed record RuntimeTypeReachabilityResult
     /// <summary>
     /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. Only
     /// such a compilation links its reached classes to their descriptors
-    /// (<c>static get $runtimeType()</c>) and registers the classes of referenced libraries
-    /// before it asks, so a program that never asks keeps no descriptor of its classes.
+    /// (<c>static get $runtimeType()</c>), self-registers concrete unlinked classes in their
+    /// constructors, and registers the classes of referenced libraries before it asks, so a
+    /// program that never asks keeps no descriptor of its classes.
     /// </summary>
     public bool AsksRuntimeTypeOfValues { get; init; }
 
@@ -106,14 +107,15 @@ internal sealed record RuntimeTypeReachabilityResult
 
     /// <summary>
     /// The reached classes of this compilation, in reached order: the ones a compilation that
-    /// asks <c>GetType()</c> links to their descriptors or registers.
+    /// asks <c>GetType()</c> links to their descriptors (or self-registers in their constructors
+    /// when derived from a library class).
     /// </summary>
     public IReadOnlyList<INamedTypeSymbol> ReachedClasses { get; init; } = [];
 
     /// <summary>
     /// The public classes of the referenced <c>[TranspileAssembly]</c> libraries that have a
     /// descriptor, when the compilation asks <c>GetType()</c> of a value: it registers them
-    /// where it asks, as the library classes carry no link of their own.
+    /// in <c>$registerRuntimeTypes</c> where it asks, as library classes carry no link of their own.
     /// </summary>
     public IReadOnlyList<INamedTypeSymbol> LibraryClasses { get; init; } = [];
 

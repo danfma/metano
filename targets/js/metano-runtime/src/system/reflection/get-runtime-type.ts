@@ -28,7 +28,7 @@ import {
 import { ArrayType, DelegateType, ObjectType } from "./well-known-types.ts";
 import { isDecimal, isInt64, isUInt64 } from "../../type-checking/index.ts";
 
-type Registrations = () => ReadonlyArray<readonly [Constructor | undefined, () => RuntimeType]>;
+type Registrations = () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>;
 
 let anonymousTypes: WeakMap<Constructor, ClassType<unknown>> | undefined;
 let executedRegistrations: WeakSet<Registrations> | undefined;
@@ -60,14 +60,14 @@ export function getRuntimeType(value: unknown): RuntimeType {
 }
 
 /**
- * C# `value.GetType()` in a program whose classes carry no descriptor link of their own (those
- * of a referenced library, and the ones derived from them). A value that is a box, a number, a
- * decimal, a Temporal value, an array, a plain object or an instance of a class with a
- * descriptor answers as {@link getRuntimeType} does and asks nothing. Only a value whose class
- * would be described anonymously asks `classes` for the (constructor, descriptor thunk) pairs
- * the program knows, once per `classes` for the life of the program, and registers each
- * ({@link registerRuntimeType}). A program that never asks `GetType()` never reaches this
- * function, so it keeps none of those descriptors.
+ * C# `value.GetType()` in a program that can meet classes of a referenced library: a value that is
+ * a box, a number, a decimal, a Temporal value, an array, a plain object, a constructor-registered
+ * class or an instance of a linked class answers as {@link getRuntimeType} does and asks nothing.
+ * Only a value whose class would be described anonymously asks `classes` for the referenced
+ * library `(constructor, descriptor thunk)` pairs the compilation mentions and registers each
+ * ({@link registerRuntimeType}), marking `classes` executed after every entry is registered so a
+ * throwing registrar thunk still retries on a later call. A file whose `GetType()` never meets an
+ * anonymous class keeps none of those descriptors.
  */
 export function getRuntimeTypeRegistering(value: unknown, classes: Registrations): RuntimeType {
   const type = getRuntimeType(value);
@@ -82,21 +82,11 @@ export function getRuntimeTypeRegistering(value: unknown, classes: Registrations
     return type;
   }
 
-  let allDefined = true;
-
   for (const [ctor, descriptor] of classes()) {
-    if (ctor === undefined) {
-      allDefined = false;
-
-      continue;
-    }
-
     registerRuntimeType(ctor, descriptor);
   }
 
-  if (allDefined) {
-    executedRegistrations.add(classes);
-  }
+  executedRegistrations.add(classes);
 
   return getRuntimeType(value);
 }
@@ -108,7 +98,7 @@ function isAnonymousType(value: unknown, type: RuntimeType): boolean {
 
   const ctor = (value as { readonly constructor?: unknown }).constructor;
 
-  return typeof ctor === "function" && anonymousTypes?.get(ctor as Constructor) === type;
+  return anonymousTypes?.get(ctor as Constructor) === type;
 }
 
 function getBigIntType(value: bigint): RuntimeType {
@@ -189,12 +179,12 @@ function getAnonymousType(found: unknown): RuntimeType {
   const typeName = Object.hasOwn(ctor, "$typeName")
     ? (ctor as unknown as { readonly $typeName: string }).$typeName
     : undefined;
-  const dot = typeName === undefined ? -1 : typeName.lastIndexOf(".");
-  const name =
-    typeName === undefined
-      ? ctor.name
-      : typeName.slice(Math.max(dot, typeName.lastIndexOf("+")) + 1);
-  const namespace = typeName !== undefined && dot > 0 ? typeName.slice(0, dot) : "";
+
+  const dot = typeName?.lastIndexOf(".") ?? -1;
+
+  const name = typeName?.slice(Math.max(dot, typeName.lastIndexOf("+")) + 1) ?? ctor.name;
+
+  const namespace = typeName?.slice(0, Math.max(dot, 0)) ?? "";
 
   const created: ClassType<unknown> = {
     kind: "class",

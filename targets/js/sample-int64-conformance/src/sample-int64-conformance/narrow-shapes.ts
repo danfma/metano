@@ -1,7 +1,5 @@
 import { checkedInt32, checkedNarrowNumber, checkedUInt32, int32FromDouble, intDiv, type ClassType } from "metano-runtime";
 
-let NarrowSource$class!: typeof NarrowSource;
-let ShiftCells$class!: typeof ShiftCells;
 const LowByte: number = 255;
 const runtimeLowByte: number = 255;
 
@@ -472,19 +470,15 @@ export const NarrowSource$runtimeType: ClassType<NarrowSource> = {
   name: "NarrowSource",
   fullName: "SampleInt64Conformance.NarrowSource",
   namespace: "SampleInt64Conformance",
-  get ctor() { return NarrowSource$class; },
+  get ctor() { return NarrowSource; },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  test: (v: unknown): v is NarrowSource => v instanceof NarrowSource$class,
+  test: (v: unknown): v is NarrowSource => v instanceof NarrowSource,
 };
 
 export class NarrowSource {
-  static {
-    NarrowSource$class = this;
-  }
-
   static readonly $typeName: string = "SampleInt64Conformance.NarrowSource";
   declare value: number;
   declare signed: number;
@@ -509,19 +503,15 @@ export const ShiftCells$runtimeType: ClassType<ShiftCells> = {
   name: "ShiftCells",
   fullName: "SampleInt64Conformance.ShiftCells",
   namespace: "SampleInt64Conformance",
-  get ctor() { return ShiftCells$class; },
+  get ctor() { return ShiftCells; },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  test: (v: unknown): v is ShiftCells => v instanceof ShiftCells$class,
+  test: (v: unknown): v is ShiftCells => v instanceof ShiftCells,
 };
 
 export class ShiftCells {
-  static {
-    ShiftCells$class = this;
-  }
-
   static readonly $typeName: string = "SampleInt64Conformance.ShiftCells";
   declare signed: number;
   declare unsigned: number;
