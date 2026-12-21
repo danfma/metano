@@ -27,12 +27,17 @@ let empty: ImmutableList<unknown> | undefined;
  * returns `empty()`.
  */
 export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
-  declare readonly $typeArguments$ImmutableList: readonly RuntimeType[] | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Internal: the factories and mutators build every instance (C# has no public constructor). */
   constructor(items: T[], count: number, typeArguments: readonly RuntimeType[] | undefined) {
     super(items, count);
-    Object.defineProperty(this, "$typeArguments$ImmutableList", { value: typeArguments });
+    this.#typeArguments = typeArguments;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableList(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `ImmutableList<T>.Empty`, `Create()`: one instance, built on first read. */
@@ -106,7 +111,7 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
 
   /** The indexer: `ArgumentOutOfRangeException` (`index`) with .NET's default text, unlike `List`'s. */
   get(index: number): T {
-    if (index >>> 0 >= this._count) {
+    if (index >>> 0 >= this.count) {
       throwArgumentOutOfRange("index");
     }
 
@@ -116,7 +121,7 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
   indexOf(
     item: T,
     index = 0,
-    count: number = this._count - index,
+    count: number = this.count - index,
     comparer?: IEqualityComparer<T> | null,
   ): number {
     return this.search(item, index, count, comparer, "index");
@@ -135,22 +140,22 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
     count?: number,
     comparer?: IEqualityComparer<T> | null,
   ): number {
-    if (count === undefined && this._count === 0) {
+    if (count === undefined && this.count === 0) {
       return -1;
     }
 
-    const start = index ?? this._count - 1;
+    const start = index ?? this.count - 1;
     const length = count ?? start + 1;
 
     if (start < 0) {
       throwArgumentOutOfRange("index");
     }
 
-    if (length < 0 || length > this._count) {
+    if (length < 0 || length > this.count) {
       throwArgumentOutOfRange("count");
     }
 
-    if (start >= this._count) {
+    if (start >= this.count) {
       return -1;
     }
 
@@ -163,7 +168,7 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
 
   /** A new list even for an empty source, as .NET's. */
   insertRange(index: number, items: Iterable<T>): ImmutableList<T> {
-    if (index < 0 || index > this._count) {
+    if (index < 0 || index > this.count) {
       throwArgumentOutOfRange("index");
     }
 
@@ -175,7 +180,7 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
   }
 
   removeAt(index: number): ImmutableList<T> {
-    if (index >>> 0 >= this._count) {
+    if (index >>> 0 >= this.count) {
       throwArgumentOutOfRange("index");
     }
 
@@ -213,7 +218,7 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
   }
 
   clear(): ImmutableList<T> {
-    return ImmutableList.empty(this.$typeArguments$ImmutableList);
+    return ImmutableList.empty(this.#typeArguments);
   }
 
   /** Stable, `Comparer<T>.Default` without an argument; a comparer failure throws `InvalidOperationException`, as .NET. */
@@ -229,7 +234,7 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
       throwArgumentNull("array");
     }
 
-    if (arrayIndex < 0 || array.length - arrayIndex < this._count) {
+    if (arrayIndex < 0 || array.length - arrayIndex < this.count) {
       throwArgumentOutOfRange("arrayIndex");
     }
 
@@ -241,14 +246,12 @@ export class ImmutableList<T> extends ImmutableListCore<T, ImmutableList<T>> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableList`1",
       ["T"],
-      this.$typeArguments$ImmutableList,
+      this.#typeArguments,
     );
   }
 
   protected derive(items: T[], count: number): ImmutableList<T> {
-    return count === 0
-      ? this.clear()
-      : new ImmutableList(items, count, this.$typeArguments$ImmutableList);
+    return count === 0 ? this.clear() : new ImmutableList(items, count, this.#typeArguments);
   }
 
   protected self(): ImmutableList<T> {

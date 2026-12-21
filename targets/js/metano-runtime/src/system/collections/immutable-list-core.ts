@@ -22,7 +22,7 @@ import {
  * tip-append sharing (`immutable-storage.ts`). `add` / `addRange` on the newest
  * version of an array append in place (amortized O(1)); every other mutator
  * copies the version's elements (O(n)). A version reads only its first
- * `_count` elements, so it never sees what a later version appended. Every
+ * `#count` elements, so it never sees what a later version appended. Every
  * result is built by the subclass's `derive`, so the two classes stay siblings:
  * an `ImmutableArray` never answers `instanceof ImmutableList`. The members
  * whose .NET behaviour differs between the two are abstract here. Internal.
@@ -30,25 +30,30 @@ import {
 export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Self>>
   implements IImmutableList<T>, IReadOnlyList<T>
 {
-  declare readonly _items: T[];
-  declare readonly _count: number;
+  readonly #items: T[];
+  readonly #count: number;
 
-  /** Defines `_items` and `_count`; each subclass then defines its own `$typeArguments$<Class>` slot. */
+  /** Holds `#items` and `#count`; each subclass then holds its own `#typeArguments` (read through its `$typeArguments$<Class>` accessor). */
   constructor(items: T[], count: number) {
-    Object.defineProperty(this, "_items", { value: items });
-    Object.defineProperty(this, "_count", { value: count });
+    this.#items = items;
+    this.#count = count;
+  }
+
+  /** Read by the other runtime collection classes (`_items`). */
+  get _items(): T[] {
+    return this.#items;
   }
 
   get count(): number {
-    return this._count;
+    return this.#count;
   }
 
   get length(): number {
-    return this._count;
+    return this.#count;
   }
 
   get isEmpty(): boolean {
-    return this._count === 0;
+    return this.#count === 0;
   }
 
   /** The indexer, with the subclass's .NET exception. */
@@ -96,11 +101,11 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
 
   /** `list[^n]`. */
   fromEnd(n: number): T {
-    return this.get(this._count - n);
+    return this.get(this.#count - n);
   }
 
   /** `array[a..b]` on an `ImmutableArray<T>`. */
-  slice(start: number, end: number = this._count): Self {
+  slice(start: number, end: number = this.#count): Self {
     return this.getRange(start, end - start);
   }
 
@@ -112,14 +117,14 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
   find(match: (item: T) => boolean, defaultValue: T): T {
     const index = this.findIndex(match);
 
-    return index < 0 ? defaultValue : at(this._items, index);
+    return index < 0 ? defaultValue : at(this.#items, index);
   }
 
   findIndex(match: (item: T) => boolean): number {
     checkMatch(match);
 
-    for (let index = 0; index < this._count; index++) {
-      if (match(at(this._items, index))) {
+    for (let index = 0; index < this.#count; index++) {
+      if (match(at(this.#items, index))) {
         return index;
       }
     }
@@ -131,14 +136,14 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
   findLast(match: (item: T) => boolean, defaultValue: T): T {
     const index = this.findLastIndex(match);
 
-    return index < 0 ? defaultValue : at(this._items, index);
+    return index < 0 ? defaultValue : at(this.#items, index);
   }
 
   findLastIndex(match: (item: T) => boolean): number {
     checkMatch(match);
 
-    for (let index = this._count - 1; index >= 0; index--) {
-      if (match(at(this._items, index))) {
+    for (let index = this.#count - 1; index >= 0; index--) {
+      if (match(at(this.#items, index))) {
         return index;
       }
     }
@@ -167,8 +172,8 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
       throwArgumentNull("action");
     }
 
-    for (let index = 0; index < this._count; index++) {
-      action(at(this._items, index));
+    for (let index = 0; index < this.#count; index++) {
+      action(at(this.#items, index));
     }
   }
 
@@ -181,7 +186,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
   }
 
   remove(item: T, comparer?: IEqualityComparer<T> | null): Self {
-    const index = this.indexOf(item, 0, this._count, comparer);
+    const index = this.indexOf(item, 0, this.#count, comparer);
 
     return index < 0 ? this.self() : this.removeAt(index);
   }
@@ -191,7 +196,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
 
     const kept = this.visible().filter((item) => !match(item));
 
-    return kept.length === this._count ? this.self() : this.copied(kept);
+    return kept.length === this.#count ? this.self() : this.copied(kept);
   }
 
   /** `RemoveRange(IEnumerable<T>[, comparer])`: one occurrence per item; the receiver when nothing is removed. */
@@ -218,7 +223,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
 
   /** `Replace`: `ArgumentException` (`Cannot find the old value`, `oldValue`) when absent. */
   replace(oldValue: T, newValue: T, comparer?: IEqualityComparer<T> | null): Self {
-    const index = this.indexOf(oldValue, 0, this._count, comparer);
+    const index = this.indexOf(oldValue, 0, this.#count, comparer);
 
     if (index < 0) {
       throwOldValueNotFound();
@@ -228,7 +233,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
   }
 
   setItem(index: number, value: T): Self {
-    if (index >>> 0 >= this._count) {
+    if (index >>> 0 >= this.#count) {
       throwArgumentOutOfRange("index");
     }
 
@@ -240,7 +245,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
   }
 
   reverse(): Self {
-    return this._count <= 1 ? this.self() : this.copied(this.visible().reverse());
+    return this.#count <= 1 ? this.self() : this.copied(this.visible().reverse());
   }
 
   /** A detached copy. */
@@ -255,15 +260,15 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
    * store (values are immutable, though array identity is not stable across calls).
    */
   asReadOnlyJsArray(): readonly T[] {
-    if (this._items.length !== this._count) {
+    if (this.#items.length !== this.#count) {
       return this.visible();
     }
 
-    if (this._count > 0) {
-      detachTip(this._items);
+    if (this.#count > 0) {
+      detachTip(this.#items);
     }
 
-    return this._items;
+    return this.#items;
   }
 
   toJSON(): T[] {
@@ -271,7 +276,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
   }
 
   [Symbol.iterator](): Iterator<T> {
-    return new ImmutableListIterator(this._items, this._count);
+    return new ImmutableListIterator(this.#items, this.#count);
   }
 
   /** The first `count` elements from `index` that equal `item`, `index` checked under `indexName`. */
@@ -287,7 +292,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
     const equals = equalityOf(comparer);
 
     for (let position = index; position < index + count; position++) {
-      if (equals(at(this._items, position), item)) {
+      if (equals(at(this.#items, position), item)) {
         return position;
       }
     }
@@ -297,7 +302,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
 
   /** The `count` elements from `index`, after the caller's checks. */
   protected range(index: number, count: number): Self {
-    return this.copied(this._items.slice(index, index + count));
+    return this.copied(this.#items.slice(index, index + count));
   }
 
   /** The last of `count` elements ending at `index` that equals `item`, after the caller's checks. */
@@ -310,7 +315,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
     const equals = equalityOf(comparer);
 
     for (let position = index; position > index - count; position--) {
-      if (equals(at(this._items, position), item)) {
+      if (equals(at(this.#items, position), item)) {
         return position;
       }
     }
@@ -342,7 +347,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
 
   /** .NET's `Array.BinarySearch` order over the version's elements. */
   protected searchSorted(item: T, comparison: ComparisonArgument<T> | undefined): number {
-    return binarySearch(this._items, 0, this._count, item, comparisonOf(comparison));
+    return binarySearch(this.#items, 0, this.#count, item, comparisonOf(comparison));
   }
 
   /** The version's elements sorted into a new array; a comparer failure throws `InvalidOperationException`, as `Array.Sort`. */
@@ -361,25 +366,25 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
 
   /** A copy of the version's visible elements into `array` from `arrayIndex`, after the caller's checks. */
   protected copyInto(array: T[], arrayIndex: number): void {
-    for (let index = 0; index < this._count; index++) {
-      array[arrayIndex + index] = at(this._items, index);
+    for (let index = 0; index < this.#count; index++) {
+      array[arrayIndex + index] = at(this.#items, index);
     }
   }
 
   /** The version's elements as a fresh array. */
   protected visible(): T[] {
-    return this._items.slice(0, this._count);
+    return this.#items.slice(0, this.#count);
   }
 
   /** W4-11: append in place when this version owns the array's tip, else copy first. */
   protected append(items: readonly T[]): Self {
-    const store = ownsTip(this._items, this._count) ? this._items : this.visible();
+    const store = ownsTip(this.#items, this.#count) ? this.#items : this.visible();
 
     for (const item of items) {
       store.push(item);
     }
 
-    return this.derive(store, this._count + items.length);
+    return this.derive(store, this.#count + items.length);
   }
 
   /** `index` / `count` inside `0..count`, with .NET's parameter names. */
@@ -388,7 +393,7 @@ export abstract class ImmutableListCore<T, Self extends ImmutableListCore<T, Sel
       throwArgumentOutOfRange(indexName);
     }
 
-    if (count < 0 || index + count > this._count) {
+    if (count < 0 || index + count > this.#count) {
       throwArgumentOutOfRange("count");
     }
   }

@@ -16,7 +16,7 @@ let ImmutableArrayBuilder$rt: CollectionType<ImmutableArrayBuilder<unknown>> | u
  * `ArgumentOutOfRangeException`. `toImmutableArray` copies (W4-11).
  */
 export class ImmutableArrayBuilder<T> extends ImmutableListBuilderCore<T> {
-  declare readonly $typeArguments$ImmutableArrayBuilder: readonly RuntimeType[] | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** `ToBuilder()` / `CreateBuilder<T>()`: a copy of `source`, whose type arguments it keeps when `source` is an `ImmutableArray`. */
   constructor(source?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null) {
@@ -25,9 +25,12 @@ export class ImmutableArrayBuilder<T> extends ImmutableListBuilderCore<T> {
     const inherited =
       source instanceof ImmutableArray ? source.$typeArguments$ImmutableArray : undefined;
 
-    Object.defineProperty(this, "$typeArguments$ImmutableArrayBuilder", {
-      value: typeArguments ?? inherited,
-    });
+    this.#typeArguments = typeArguments ?? inherited;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableArrayBuilder(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   static get $runtimeType(): CollectionType<ImmutableArrayBuilder<unknown>> {
@@ -59,7 +62,7 @@ export class ImmutableArrayBuilder<T> extends ImmutableListBuilderCore<T> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableArray`1+Builder",
       ["T"],
-      this.$typeArguments$ImmutableArrayBuilder,
+      this.#typeArguments,
     );
   }
 

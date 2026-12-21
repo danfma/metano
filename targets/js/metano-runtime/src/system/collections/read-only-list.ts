@@ -41,8 +41,8 @@ function openDescriptor(): CollectionType<ReadOnlyList<unknown>> {
  * `NotSupportedException` (`Collection is read-only.`).
  */
 export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
-  declare readonly _source: IList<T> | readonly T[];
-  declare readonly $typeArguments$ReadOnlyList: readonly RuntimeType[] | undefined;
+  readonly #source: IList<T> | readonly T[];
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** `new ReadOnlyCollection<T>(list)`: `ArgumentNullException` (`list`) for `null`. */
   constructor(source: IList<T> | readonly T[], typeArguments?: readonly RuntimeType[] | null) {
@@ -50,10 +50,13 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
       throwArgumentNull("list");
     }
 
-    Object.defineProperty(this, "_source", { value: source });
-    Object.defineProperty(this, "$typeArguments$ReadOnlyList", {
-      value: typeArguments ?? undefined,
-    });
+    this.#source = source;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ReadOnlyList(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `Array.AsReadOnly(array)`: `ArgumentNullException` (`array`) for `null`. */
@@ -89,7 +92,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   get count(): number {
-    const source = this._source;
+    const source = this.#source;
 
     return isArraySource(source) ? source.length : source.count;
   }
@@ -104,7 +107,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
 
   /** The source's element; an array source is bounds-checked as .NET's array `IList<T>` indexer. */
   get(index: number): T {
-    const source = this._source;
+    const source = this.#source;
 
     if (!isArraySource(source)) {
       return source.get(index);
@@ -124,7 +127,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   indexOf(item: T): number {
-    const source = this._source;
+    const source = this.#source;
 
     if (!isArraySource(source)) {
       return source.indexOf(item);
@@ -134,13 +137,13 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   contains(item: T): boolean {
-    const source = this._source;
+    const source = this.#source;
 
     return isArraySource(source) ? this.indexOf(item) >= 0 : source.contains(item);
   }
 
   copyTo(array: T[], arrayIndex = 0): void {
-    const source = this._source;
+    const source = this.#source;
 
     if (isArraySource(source)) {
       copyInto(source, array, arrayIndex);
@@ -183,7 +186,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
 
   /** Detached shallow copy of the source's elements (FR-055). */
   toArray(): T[] {
-    const source = this._source;
+    const source = this.#source;
 
     return isArraySource(source) ? source.slice() : Array.from(source);
   }
@@ -196,7 +199,7 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
    * (not live; allocates a new array on each call).
    */
   asReadOnlyJsArray(): readonly T[] {
-    const source = this._source;
+    const source = this.#source;
 
     if (isArraySource(source)) {
       return source;
@@ -214,12 +217,12 @@ export class ReadOnlyList<T> implements IList<T>, IReadOnlyList<T> {
     return collectionTypeName(
       "System.Collections.ObjectModel.ReadOnlyCollection`1",
       ["T"],
-      this.$typeArguments$ReadOnlyList,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<T> {
-    return this._source[Symbol.iterator]();
+    return this.#source[Symbol.iterator]();
   }
 }
 

@@ -4,9 +4,10 @@
  *
  * - from `dist-unchecked/` (the `metano-unchecked` condition) with `__METANO_CHECKS__`
  *   defined `false`, under bun, esbuild, Rollup (+ @rollup/plugin-replace) and Vite,
- *   reads and stores `_version` nowhere (the constructor's `defineProperty` keeps the
- *   field's name only as a string), names no flag, and an out-of-range `get` no longer
- *   throws (`removeAt` keeps its check and the out-of-range helper, FR-058);
+ *   reads and stores `_version` nowhere (only the class's `get _version()` accessor keeps
+ *   the name, as a member definition, never as a `._version` access), names no flag, and
+ *   an out-of-range `get` no longer throws (`removeAt` keeps its check and the
+ *   out-of-range helper, FR-058);
  * - from `dist/` with nothing defined, keeps both checks.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -30,6 +31,31 @@ import {
 const BUNDLE_TIMEOUT_MS = 60_000;
 
 const ENTRY = readFileSync(join(import.meta.dir, "entries/list-checks.js"), "utf8");
+
+/*
+ * `List` keeps its version in a `#private` field, which no bundle can name with `._version`
+ * (the minifiers also rename it, `#n`): a bundle that still tracks it increments the field
+ * (`this.#n++`), reassigns it from itself, or compares it. Only the field's declaration and
+ * its initialization in the constructor (`this.#n=0`) and the `get _version()` accessor may
+ * remain. `PRIVATE_FIELD_CHANGE_OR_COMPARISON` matches, whatever spacing the minifier
+ * prints, a `#name` that is incremented, decremented, compound-assigned, compared with `==`
+ * or `===` (either operand side), or reassigned from itself plus or minus something.
+ * Vite's default build target lowers `#private` to WeakMap helpers, whose version access
+ * reads `)._` (`)._++`), so the same operators are matched after `)._`.
+ */
+const PRIVATE_FIELD_INCREMENT = /#\w+\s*\+\+|\)\._\s*\+\+/;
+
+const PRIVATE_FIELD_CHANGE_OR_COMPARISON = new RegExp(
+  [
+    /#\w+\s*(\+\+|--|[+-]=|[!=]==?)/,
+    /(\+\+|--)\s*(this\s*\.\s*)?#\w+/,
+    /\)\._\s*(\+\+|--|[+-]=|[!=]==?)/,
+    /[!=]==?\s*(?:this\s*\.\s*)?#\w+/,
+    /#\w+\s*=\s*(?:this\s*\.\s*)?#\w+\s*[+-]/,
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+);
 
 const CHECKS_OFF = { __METANO_CHECKS__: "false" } as const;
 
@@ -134,6 +160,7 @@ describe.each([
       const code = await bundleEntry(bundler, unchecked, CHECKS_OFF);
 
       expect(code).not.toContain("._version");
+      expect(code).not.toMatch(PRIVATE_FIELD_CHANGE_OR_COMPARISON);
       expect(code).not.toContain("__METANO_CHECKS__");
       expect(await runBundle(code)).toEqual([16, undefined]);
     },
@@ -146,6 +173,7 @@ describe.each([
       const code = await bundleEntry(bundler, checked);
 
       expect(code).toContain("._version");
+      expect(code).toMatch(PRIVATE_FIELD_INCREMENT);
       expect(await runBundle(code)).toEqual([16, "ArgumentOutOfRangeException"]);
     },
     BUNDLE_TIMEOUT_MS,

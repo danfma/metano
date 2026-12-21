@@ -74,14 +74,14 @@ let SortedListView$rt: CollectionType<SortedListView<unknown>> | undefined;
  * .NET does.
  */
 export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
-  declare readonly _keys: K[];
-  declare readonly _values: V[];
-  declare _version: number;
-  declare readonly _comparer: IComparer<K> | null;
-  declare readonly _compare: Comparison<K>;
-  declare _keyList: SortedListView<K> | undefined;
-  declare _valueList: SortedListView<V> | undefined;
-  declare readonly $typeArguments$SortedList: readonly RuntimeType[] | undefined;
+  readonly #keys: K[];
+  readonly #values: V[];
+  #version: number;
+  readonly #comparer: IComparer<K> | null;
+  readonly #compare: Comparison<K>;
+  #keyList: SortedListView<K> | undefined;
+  #valueList: SortedListView<V> | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(
     source?: Iterable<readonly [K, V]> | null,
@@ -90,18 +90,36 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   ) {
     const ownComparer = comparer ?? null;
 
-    Object.defineProperty(this, "_keys", { value: [] });
-    Object.defineProperty(this, "_values", { value: [] });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "_comparer", { value: ownComparer });
-    Object.defineProperty(this, "_compare", { value: comparisonOf(ownComparer) });
-    Object.defineProperty(this, "_keyList", { value: undefined, writable: true });
-    Object.defineProperty(this, "_valueList", { value: undefined, writable: true });
-    Object.defineProperty(this, "$typeArguments$SortedList", { value: typeArguments ?? undefined });
+    this.#keys = [];
+    this.#values = [];
+    this.#version = 0;
+    this.#comparer = ownComparer;
+    this.#compare = comparisonOf(ownComparer);
+    this.#typeArguments = typeArguments ?? undefined;
 
     if (source !== null && source !== undefined) {
       this.copyFrom(source);
     }
+  }
+
+  /** Read by the other runtime collection classes (`_keys`). */
+  get _keys(): K[] {
+    return this.#keys;
+  }
+
+  /** Read by the other runtime collection classes (`_values`). */
+  get _values(): V[] {
+    return this.#values;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$SortedList(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `new SortedList<K, V>(dictionary[, comparer])`: a copy; `ArgumentNullException` (`dictionary`) for `null`. */
@@ -167,7 +185,7 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   get count(): number {
-    return this._keys.length;
+    return this.#keys.length;
   }
 
   get isReadOnly(): false {
@@ -176,17 +194,17 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   /** The argument comparer, or `defaultComparer` (`Comparer<K>.Default`). */
   get comparer(): IComparer<K> {
-    return this._comparer ?? defaultComparerFor<K>();
+    return this.#comparer ?? defaultComparerFor<K>();
   }
 
   /** `Keys`: a live read-only list of the keys, in order. */
   get keys(): SortedListView<K> {
-    return (this._keyList ??= new SortedListView<K>(this, true, this.viewTypeArguments(0)));
+    return (this.#keyList ??= new SortedListView<K>(this, true, this.viewTypeArguments(0)));
   }
 
   /** `Values`: a live read-only list of the values, in key order. */
   get values(): SortedListView<V> {
-    return (this._valueList ??= new SortedListView<V>(this, false, this.viewTypeArguments(1)));
+    return (this.#valueList ??= new SortedListView<V>(this, false, this.viewTypeArguments(1)));
   }
 
   get(key: K): V {
@@ -196,14 +214,14 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
       throwKeyNotFound(key);
     }
 
-    return at(this._values, index);
+    return at(this.#values, index);
   }
 
   set(key: K, value: V): void {
     const index = this.search(requireKey(key));
 
     if (index >= 0) {
-      this._values[index] = value;
+      this.#values[index] = value;
       this.bumpVersion();
 
       return;
@@ -254,14 +272,14 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   removeAt(index: number): void {
     this.checkIndex(index);
-    this._keys.splice(index, 1);
-    this._values.splice(index, 1);
+    this.#keys.splice(index, 1);
+    this.#values.splice(index, 1);
     this.bumpVersion();
   }
 
   clear(): void {
-    this._keys.length = 0;
-    this._values.length = 0;
+    this.#keys.length = 0;
+    this.#values.length = 0;
     this.bumpVersion();
   }
 
@@ -282,24 +300,24 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   /** The first index holding `value` (by `EqualityComparer<V>.Default`), or `-1`. */
   indexOfValue(value: V): number {
-    return this._values.findIndex((candidate) => elementEquals(candidate, value));
+    return this.#values.findIndex((candidate) => elementEquals(candidate, value));
   }
 
   getKeyAtIndex(index: number): K {
     this.checkIndex(index);
 
-    return at(this._keys, index);
+    return at(this.#keys, index);
   }
 
   getValueAtIndex(index: number): V {
     this.checkIndex(index);
 
-    return at(this._values, index);
+    return at(this.#values, index);
   }
 
   setValueAtIndex(index: number, value: V): void {
     this.checkIndex(index);
-    this._values[index] = value;
+    this.#values[index] = value;
     this.bumpVersion();
   }
 
@@ -310,14 +328,14 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
     const index = this.indexOfKey(key);
 
-    return index < 0 ? [false, missingValue] : [true, at(this._values, index)];
+    return index < 0 ? [false, missingValue] : [true, at(this.#values, index)];
   }
 
   /** `GetValueOrDefault`: the value, or the caller's default on a miss (D30). */
   getValueOrDefault<D>(key: K, defaultValue: D): V | D {
     const index = this.indexOfKey(key);
 
-    return index < 0 ? defaultValue : at(this._values, index);
+    return index < 0 ? defaultValue : at(this.#values, index);
   }
 
   copyTo(array: (readonly [K, V])[], arrayIndex = 0): void {
@@ -329,7 +347,7 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
     return collectionTypeName(
       "System.Collections.Generic.SortedList`2",
       ["TKey", "TValue"],
-      this.$typeArguments$SortedList,
+      this.#typeArguments,
     );
   }
 
@@ -337,8 +355,8 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   toJSON(): Record<string, V> {
     const json: Record<string, V> = {};
 
-    for (const [index, key] of this._keys.entries()) {
-      json[String(key)] = at(this._values, index);
+    for (const [index, key] of this.#keys.entries()) {
+      json[String(key)] = at(this.#values, index);
     }
 
     return json;
@@ -346,14 +364,14 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   [Symbol.iterator](): Iterator<readonly [K, V]> {
     return new SortedListIterator(this, (index) => [
-      at(this._keys, index),
-      at(this._values, index),
+      at(this.#keys, index),
+      at(this.#values, index),
     ]);
   }
 
   /** @internal Validates an index of the sorted arrays (`ArgumentOutOfRangeException` with the actual value). */
   checkIndex(index: number): void {
-    if (index >>> 0 >= this._keys.length) {
+    if (index >>> 0 >= this.#keys.length) {
       throwOOR(index);
     }
   }
@@ -365,15 +383,15 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
    */
   private search(key: K): number {
     try {
-      return binarySearch(this._keys, 0, this._keys.length, key, this._compare);
+      return binarySearch(this.#keys, 0, this.#keys.length, key, this.#compare);
     } catch (error) {
       return throwCompareFailed(error);
     }
   }
 
   private insertAt(index: number, key: K, value: V): void {
-    this._keys.splice(index, 0, key);
-    this._values.splice(index, 0, value);
+    this.#keys.splice(index, 0, key);
+    this.#values.splice(index, 0, value);
     this.bumpVersion();
   }
 
@@ -383,7 +401,7 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
     // .NET sorts the copy with `Array.Sort`, which wraps a comparer failure.
     try {
-      entries.sort(([x], [y]) => this._compare(x, y));
+      entries.sort(([x], [y]) => this.#compare(x, y));
     } catch (error) {
       throwCompareFailed(error);
     }
@@ -395,25 +413,25 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
       const previous = entries[index - 1];
 
-      if (previous !== undefined && this._compare(previous[0], key) === 0) {
+      if (previous !== undefined && this.#compare(previous[0], key) === 0) {
         throwDuplicateKey(key);
       }
 
-      this._keys.push(key);
-      this._values.push(value);
+      this.#keys.push(key);
+      this.#values.push(value);
     }
   }
 
   /** A view's `$typeArguments$SortedListView`: the list's key (0) or value (1) argument, when it carries them. */
   private viewTypeArguments(position: 0 | 1): readonly RuntimeType[] | undefined {
-    const argument = this.$typeArguments$SortedList?.[position];
+    const argument = this.#typeArguments?.[position];
 
     return argument === undefined ? undefined : [argument];
   }
 
   private bumpVersion(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }
@@ -424,9 +442,9 @@ export class SortedList<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
  * against the list's version.
  */
 export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
-  declare readonly _list: SortedListSource;
-  declare readonly _isKeys: boolean;
-  declare readonly $typeArguments$SortedListView: readonly RuntimeType[] | undefined;
+  readonly #list: SortedListSource;
+  readonly #isKeys: boolean;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Internal: built by `SortedList.keys` / `.values` only. */
   constructor(
@@ -434,12 +452,14 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
     isKeys: boolean,
     typeArguments?: readonly RuntimeType[] | null,
   ) {
-    Object.defineProperty(this, "_list", { value: list });
-    Object.defineProperty(this, "_isKeys", { value: isKeys });
+    this.#list = list;
+    this.#isKeys = isKeys;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
 
-    Object.defineProperty(this, "$typeArguments$SortedListView", {
-      value: typeArguments ?? undefined,
-    });
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$SortedListView(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** .NET's `KeyList` / `ValueList`: `IList<T>` and `ICollection<T>`, no read-only interface. */
@@ -463,11 +483,11 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   get count(): number {
-    return this._list.count;
+    return this.#list.count;
   }
 
   get length(): number {
-    return this._list.count;
+    return this.#list.count;
   }
 
   get isReadOnly(): true {
@@ -475,7 +495,7 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   get(index: number): T {
-    this._list.checkIndex(index);
+    this.#list.checkIndex(index);
 
     return at(this.items(), index);
   }
@@ -487,7 +507,7 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
 
   /** Keys: the binary search (`ArgumentNullException` for `null`); values: `EqualityComparer<V>.Default`. */
   indexOf(item: T): number {
-    return this._isKeys ? this._list.indexOfKey(item) : this._list.indexOfValue(item);
+    return this.#isKeys ? this.#list.indexOfKey(item) : this.#list.indexOfValue(item);
   }
 
   contains(item: T): boolean {
@@ -500,7 +520,7 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   set(_index: number, _value: T): never {
-    return this._isKeys ? throwKeyListWrite() : throwSortedListNested();
+    return this.#isKeys ? throwKeyListWrite() : throwSortedListNested();
   }
 
   add(_item: T): never {
@@ -538,12 +558,12 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   [Symbol.iterator](): Iterator<T> {
-    return new SortedListIterator(this._list, (index) => at(this.items(), index));
+    return new SortedListIterator(this.#list, (index) => at(this.items(), index));
   }
 
   private items(): readonly T[] {
     // A keys view's `T` is the list's `K`, a values view's its `V`: the one cast of the view.
-    return (this._isKeys ? this._list._keys : this._list._values) as readonly T[];
+    return (this.#isKeys ? this.#list._keys : this.#list._values) as readonly T[];
   }
 }
 

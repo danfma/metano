@@ -70,10 +70,10 @@ function noEntries<K, V>(): DictionaryReads<K, V> {
 }
 
 export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
-  declare readonly _source: DictionaryReads<K, V>;
-  declare _keys: KeyCollection<K> | undefined;
-  declare _values: ValueCollection<V> | undefined;
-  declare readonly $typeArguments$ReadOnlyDictionary: readonly RuntimeType[] | undefined;
+  readonly #source: DictionaryReads<K, V>;
+  #keys: KeyCollection<K> | undefined;
+  #values: ValueCollection<V> | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** `new ReadOnlyDictionary<K, V>(dictionary)`: `ArgumentNullException` (`dictionary`) for `null`. */
   constructor(dictionary: DictionaryReads<K, V>, typeArguments?: readonly RuntimeType[] | null) {
@@ -81,13 +81,13 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
       throwArgumentNull("dictionary");
     }
 
-    Object.defineProperty(this, "_source", { value: dictionary });
-    Object.defineProperty(this, "_keys", { value: undefined, writable: true });
-    Object.defineProperty(this, "_values", { value: undefined, writable: true });
+    this.#source = dictionary;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
 
-    Object.defineProperty(this, "$typeArguments$ReadOnlyDictionary", {
-      value: typeArguments ?? undefined,
-    });
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ReadOnlyDictionary(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `ReadOnlyDictionary<K, V>.Empty`: one instance per construction, built on first read. */
@@ -113,11 +113,11 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
   /** `protected IDictionary<K, V> Dictionary`: the wrapped source, for a subclass. */
   protected get dictionary(): IDictionary<K, V> {
     // C# only constructs the view over an `IDictionary`, so a subclass reads one.
-    return this._source as IDictionary<K, V>;
+    return this.#source as IDictionary<K, V>;
   }
 
   get count(): number {
-    return this._source.count;
+    return this.#source.count;
   }
 
   get isReadOnly(): boolean {
@@ -125,26 +125,26 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
   }
 
   get keys(): KeyCollection<K> {
-    return (this._keys ??= new KeyCollection<K>(this));
+    return (this.#keys ??= new KeyCollection<K>(this));
   }
 
   get values(): ValueCollection<V> {
-    return (this._values ??= new ValueCollection<V>(this));
+    return (this.#values ??= new ValueCollection<V>(this));
   }
 
   get(key: K): V {
-    return this._source.get(key);
+    return this.#source.get(key);
   }
 
   containsKey(key: K): boolean {
-    return this._source.containsKey(key);
+    return this.#source.containsKey(key);
   }
 
   tryGetValue<D>(
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    return this._source.tryGetValue(key, missingValue);
+    return this.#source.tryGetValue(key, missingValue);
   }
 
   getValueOrDefault(key: K): V | null;
@@ -201,7 +201,7 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
     return collectionTypeName(
       `System.Collections.ObjectModel.ReadOnlyDictionary\`2+${view}`,
       ["TKey", "TValue"],
-      this.$typeArguments$ReadOnlyDictionary,
+      this.#typeArguments,
     );
   }
 
@@ -210,11 +210,11 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
     return collectionTypeName(
       "System.Collections.ObjectModel.ReadOnlyDictionary`2",
       ["TKey", "TValue"],
-      this.$typeArguments$ReadOnlyDictionary,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<readonly [K, V]> {
-    return this._source[Symbol.iterator]();
+    return this.#source[Symbol.iterator]();
   }
 }

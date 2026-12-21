@@ -15,11 +15,16 @@ import { throwArgumentOutOfRange } from "./throw-helpers.ts";
  * Internal.
  */
 export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnlyList<T> {
-  declare readonly _list: List<T>;
+  readonly #list: List<T>;
 
-  /** Defines `_list`, a copy of `source`; each subclass then defines its own fields. */
+  /** Holds `#list`, a copy of `source` (subclasses read it through `get _list()`); each subclass then holds its own fields. */
   constructor(source: Iterable<T> | null | undefined) {
-    Object.defineProperty(this, "_list", { value: List.from(source ?? []) });
+    this.#list = List.from(source ?? []);
+  }
+
+  /** Read by the other runtime collection classes (`_list`). */
+  get _list(): List<T> {
+    return this.#list;
   }
 
   abstract toString(): string;
@@ -48,11 +53,11 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
   ): readonly [start: number, length: number] | null;
 
   get count(): number {
-    return this._list.count;
+    return this.#list.count;
   }
 
   get length(): number {
-    return this._list.count;
+    return this.#list.count;
   }
 
   get isReadOnly(): boolean {
@@ -62,12 +67,12 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
   get(index: number): T {
     this.checkItemIndex(index);
 
-    return this._list.get(index);
+    return this.#list.get(index);
   }
 
   set(index: number, value: T): void {
     this.checkItemIndex(index);
-    this._list.set(index, value);
+    this.#list.set(index, value);
     this.modified();
   }
 
@@ -92,30 +97,30 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
   }
 
   add(item: T): void {
-    this._list.add(item);
+    this.#list.add(item);
     this.modified();
   }
 
   addRange(items: Iterable<T>): void {
-    this._list.addRange(items);
+    this.#list.addRange(items);
     this.modified();
   }
 
   insert(index: number, item: T): void {
     this.checkInsertIndex(index);
-    this._list.insert(index, item);
+    this.#list.insert(index, item);
     this.modified();
   }
 
   insertRange(index: number, items: Iterable<T>): void {
     this.checkInsertIndex(index);
-    this._list.insertRange(index, items);
+    this.#list.insertRange(index, items);
     this.modified();
   }
 
   /** The one mutating call that records nothing when it changes nothing (.NET 10). */
   remove(item: T): boolean {
-    const removed = this._list.remove(item);
+    const removed = this.#list.remove(item);
 
     if (removed) {
       this.modified();
@@ -129,12 +134,12 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
       throwArgumentOutOfRange("index");
     }
 
-    this._list.removeAt(index);
+    this.#list.removeAt(index);
     this.modified();
   }
 
   removeAll(match: (item: T) => boolean): number {
-    const removed = this._list.removeAll(match);
+    const removed = this.#list.removeAll(match);
 
     this.modified();
 
@@ -142,12 +147,12 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
   }
 
   clear(): void {
-    this._list.clear();
+    this.#list.clear();
     this.modified();
   }
 
   contains(item: T): boolean {
-    return this._list.contains(item);
+    return this.#list.contains(item);
   }
 
   /** `IndexOf(item[, startIndex[, count]])`: the first match in `[startIndex, startIndex + count)`. */
@@ -155,7 +160,7 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
     const [start, length] = this.forwardRange(startIndex, count);
 
     for (let position = start; position < start + length; position++) {
-      if (elementEquals(this._list.get(position), item)) {
+      if (elementEquals(this.#list.get(position), item)) {
         return position;
       }
     }
@@ -174,7 +179,7 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
     const [start, length] = range;
 
     for (let position = start; position > start - length; position--) {
-      if (elementEquals(this._list.get(position), item)) {
+      if (elementEquals(this.#list.get(position), item)) {
         return position;
       }
     }
@@ -183,31 +188,31 @@ export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnly
   }
 
   sort(comparison?: ComparisonArgument<T>): void {
-    this._list.sort(comparison);
+    this.#list.sort(comparison);
     this.modified();
   }
 
   reverse(): void {
-    this._list.reverse();
+    this.#list.reverse();
     this.modified();
   }
 
   copyTo(array: T[], arrayIndex = 0): void {
-    this._list.copyTo(array, arrayIndex);
+    this.#list.copyTo(array, arrayIndex);
   }
 
   /** Detached shallow copy (FR-055). */
   toArray(): T[] {
-    return this._list.toArray();
+    return this.#list.toArray();
   }
 
   /** Zero-copy live read-only view over the builder's backing array (FR-056). */
   asReadOnlyJsArray(): readonly T[] {
-    return this._list.asReadOnlyJsArray();
+    return this.#list.asReadOnlyJsArray();
   }
 
   toJSON(): T[] {
-    return this._list.toArray();
+    return this.#list.toArray();
   }
 
   private checkInsertIndex(index: number): void {

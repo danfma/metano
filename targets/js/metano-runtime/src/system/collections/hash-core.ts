@@ -32,24 +32,30 @@ function isMissing<K>(stored: K | Missing): stored is Missing {
 }
 
 export class HashCore<K, V> {
+  readonly #comparer: IEqualityComparer<K> | null;
+  readonly #entries: Map<K, V>;
+  #index: Map<number, K[]> | undefined;
+
+  constructor(comparer?: IEqualityComparer<K> | null) {
+    this.#comparer = comparer === defaultEqualityComparer ? null : (comparer ?? null);
+    this.#entries = new Map<K, V>();
+  }
+
   /**
    * `null`: `elementEquals` / `elementHashCode` with the native `Map` fast path. An explicit
    * `EqualityComparer<T>.Default` is stored as `null`, so identity keys keep that path.
    */
-  declare readonly comparer: IEqualityComparer<K> | null;
-  declare readonly _entries: Map<K, V>;
-  declare _index: Map<number, K[]> | undefined;
+  get comparer(): IEqualityComparer<K> | null {
+    return this.#comparer;
+  }
 
-  constructor(comparer?: IEqualityComparer<K> | null) {
-    Object.defineProperty(this, "comparer", {
-      value: comparer === defaultEqualityComparer ? null : (comparer ?? null),
-    });
-    Object.defineProperty(this, "_entries", { value: new Map<K, V>() });
-    Object.defineProperty(this, "_index", { value: undefined, writable: true });
+  /** The backing `Map`, read by `groupBy`'s default-comparison bucketing loop. */
+  get _entries(): Map<K, V> {
+    return this.#entries;
   }
 
   get size(): number {
-    return this._entries.size;
+    return this.#entries.size;
   }
 
   /*
@@ -60,24 +66,24 @@ export class HashCore<K, V> {
    */
 
   has(key: K): boolean {
-    return this._direct(key) ? this._entries.has(key) : !isMissing(this._find(key));
+    return this._direct(key) ? this.#entries.has(key) : !isMissing(this._find(key));
   }
 
   /** The value stored under `key`; `undefined` only on a miss (or a stored `undefined`). */
   get(key: K): V | undefined {
     if (this._direct(key)) {
-      return this._entries.get(key);
+      return this.#entries.get(key);
     }
 
     const stored = this._find(key);
 
-    return isMissing(stored) ? undefined : this._entries.get(stored);
+    return isMissing(stored) ? undefined : this.#entries.get(stored);
   }
 
   /** The stored key equal to `key` (`HashSet.TryGetValue`), `undefined` on a miss. */
   findKey(key: K): K | undefined {
     if (this._direct(key)) {
-      return this._entries.has(key) ? key : undefined;
+      return this.#entries.has(key) ? key : undefined;
     }
 
     const stored = this._find(key);
@@ -87,7 +93,7 @@ export class HashCore<K, V> {
 
   /** Stores `value` under `key`: `true` when inserted; an overwrite keeps the entry's position. */
   set(key: K, value: V): boolean {
-    const entries = this._entries;
+    const entries = this.#entries;
 
     if (this._direct(key)) {
       const size = entries.size;
@@ -116,7 +122,7 @@ export class HashCore<K, V> {
    * a `get` and a `set` in one lookup, for the groupings of `groupBy`, `toLookup` and `join`.
    */
   append<E>(this: HashCore<K, E[]>, key: K, element: E): void {
-    const entries = this._entries;
+    const entries = this.#entries;
 
     if (this._direct(key)) {
       const bucket = entries.get(key);
@@ -144,7 +150,7 @@ export class HashCore<K, V> {
 
   delete(key: K): boolean {
     if (this._direct(key)) {
-      return this._entries.delete(key);
+      return this.#entries.delete(key);
     }
 
     const stored = this._find(key);
@@ -153,27 +159,27 @@ export class HashCore<K, V> {
       return false;
     }
 
-    this._entries.delete(stored);
+    this.#entries.delete(stored);
     this._unindex(stored);
 
     return true;
   }
 
   clear(): void {
-    this._entries.clear();
-    this._index = undefined;
+    this.#entries.clear();
+    this.#index = undefined;
   }
 
   /** An O(n) copy: same comparer, same enumeration order. */
   clone(): HashCore<K, V> {
-    const copy = new HashCore<K, V>(this.comparer);
+    const copy = new HashCore<K, V>(this.#comparer);
 
-    for (const [key, value] of this._entries) {
-      copy._entries.set(key, value);
+    for (const [key, value] of this.#entries) {
+      copy.#entries.set(key, value);
     }
 
-    if (this._index !== undefined) {
-      copy._index = new Map(Array.from(this._index, ([hash, keys]) => [hash, keys.slice()]));
+    if (this.#index !== undefined) {
+      copy.#index = new Map(Array.from(this.#index, ([hash, keys]) => [hash, keys.slice()]));
     }
 
     return copy;
@@ -181,27 +187,27 @@ export class HashCore<K, V> {
 
   /** `[key, value]` in insertion order; never throws while the core changes. */
   [Symbol.iterator](): Iterator<[K, V]> {
-    return this._entries.entries();
+    return this.#entries.entries();
   }
 
   /** The stored keys, in insertion order. */
   keys(): IterableIterator<K> {
-    return this._entries.keys();
+    return this.#entries.keys();
   }
 
   /** The stored values, in insertion order. */
   values(): IterableIterator<V> {
-    return this._entries.values();
+    return this.#entries.values();
   }
 
   /** Whether `key` is its own `Map` key: no user comparer, and identity is its equality. */
   private _direct(key: K): boolean {
-    return this.comparer === null && !equalsByValue(key);
+    return this.#comparer === null && !equalsByValue(key);
   }
 
   /** The stored key the index holds for `key`, or `MISSING`. */
   private _find(key: K): K | Missing {
-    const bucket = this._index?.get(this._hash(key));
+    const bucket = this.#index?.get(this._hash(key));
 
     if (bucket === undefined) {
       return MISSING;
@@ -217,17 +223,19 @@ export class HashCore<K, V> {
   }
 
   private _hash(key: K): number {
-    return this.comparer === null ? elementHashCode(key) : this.comparer.getHashCode(key);
+    return this.#comparer === null ? elementHashCode(key) : this.#comparer.getHashCode(key);
   }
 
   private _equals(stored: K, key: K): boolean {
-    return this.comparer === null ? elementEquals(stored, key) : this.comparer.equals(stored, key);
+    return this.#comparer === null
+      ? elementEquals(stored, key)
+      : this.#comparer.equals(stored, key);
   }
 
   private _bucketOf(hash: number): K[] {
-    this._index ??= new Map();
+    this.#index ??= new Map();
 
-    const known = this._index.get(hash);
+    const known = this.#index.get(hash);
 
     if (known !== undefined) {
       return known;
@@ -235,14 +243,14 @@ export class HashCore<K, V> {
 
     const created: K[] = [];
 
-    this._index.set(hash, created);
+    this.#index.set(hash, created);
 
     return created;
   }
 
   private _unindex(stored: K): void {
     const hash = this._hash(stored);
-    const bucket = this._index?.get(hash);
+    const bucket = this.#index?.get(hash);
 
     if (bucket === undefined) {
       return;
@@ -255,7 +263,7 @@ export class HashCore<K, V> {
     }
 
     if (bucket.length === 0) {
-      this._index?.delete(hash);
+      this.#index?.delete(hash);
     }
   }
 }

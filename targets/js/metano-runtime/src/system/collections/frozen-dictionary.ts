@@ -58,20 +58,20 @@ function openDescriptor(): CollectionType<FrozenDictionary<unknown, unknown>> {
 }
 
 export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
-  declare readonly _store: HashCore<K, V>;
-  declare _keys: ImmutableArray<K> | undefined;
-  declare _values: ImmutableArray<V> | undefined;
-  declare readonly $typeArguments$FrozenDictionary: readonly RuntimeType[] | undefined;
+  readonly #store: HashCore<K, V>;
+  #keys: ImmutableArray<K> | undefined;
+  #values: ImmutableArray<V> | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Internal: the factories fill `store` and hand it over; nothing writes to it afterwards. */
   constructor(store: HashCore<K, V>, typeArguments: readonly RuntimeType[] | null | undefined) {
-    Object.defineProperty(this, "_store", { value: store });
-    Object.defineProperty(this, "_keys", { value: undefined, writable: true });
-    Object.defineProperty(this, "_values", { value: undefined, writable: true });
+    this.#store = store;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
 
-    Object.defineProperty(this, "$typeArguments$FrozenDictionary", {
-      value: typeArguments ?? undefined,
-    });
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$FrozenDictionary(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `FrozenDictionary<K, V>.Empty`: one instance per construction, built on first read. */
@@ -107,8 +107,8 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 
     if (
       frozen !== undefined &&
-      canReuseCollectionTypeArguments(frozen.$typeArguments$FrozenDictionary, typeArguments) &&
-      frozen._store.comparer === normalizedComparer(comparer)
+      canReuseCollectionTypeArguments(frozen.#typeArguments, typeArguments) &&
+      frozen.#store.comparer === normalizedComparer(comparer)
     ) {
       // `instanceof` cannot narrow the type arguments: a frozen source of pairs holds `[K, V]`s.
       return frozen as FrozenDictionary<K, V>;
@@ -122,7 +122,10 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 
     return FrozenDictionary.sealed(
       store,
-      collectionCopyTypeArguments(frozen?.$typeArguments$FrozenDictionary, typeArguments),
+      collectionCopyTypeArguments(
+        frozen === undefined ? undefined : frozen.#typeArguments,
+        typeArguments,
+      ),
     );
   }
 
@@ -152,7 +155,7 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   }
 
   get count(): number {
-    return this._store.size;
+    return this.#store.size;
   }
 
   get isReadOnly(): boolean {
@@ -160,27 +163,27 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   }
 
   get comparer(): IEqualityComparer<K> {
-    return this._store.comparer ?? defaultEqualityComparerFor<K>();
+    return this.#store.comparer ?? defaultEqualityComparerFor<K>();
   }
 
   get keys(): ImmutableArray<K> {
-    return (this._keys ??= ImmutableArray.of(
-      Array.from(this._store.keys()),
-      this.$typeArguments$FrozenDictionary?.slice(0, 1),
+    return (this.#keys ??= ImmutableArray.of(
+      Array.from(this.#store.keys()),
+      this.#typeArguments?.slice(0, 1),
     ));
   }
 
   get values(): ImmutableArray<V> {
-    return (this._values ??= ImmutableArray.of(
-      Array.from(this._store.values()),
-      this.$typeArguments$FrozenDictionary?.slice(1, 2),
+    return (this.#values ??= ImmutableArray.of(
+      Array.from(this.#store.values()),
+      this.#typeArguments?.slice(1, 2),
     ));
   }
 
   get(key: K): V {
-    const value = this._store.get(requireKey(key));
+    const value = this.#store.get(requireKey(key));
 
-    if (value === undefined && !this._store.has(key)) {
+    if (value === undefined && !this.#store.has(key)) {
       throwKeyNotFound(key);
     }
 
@@ -189,16 +192,16 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   }
 
   containsKey(key: K): boolean {
-    return this._store.has(requireKey(key));
+    return this.#store.has(requireKey(key));
   }
 
   tryGetValue<D>(
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    const value = this._store.get(requireKey(key));
+    const value = this.#store.get(requireKey(key));
 
-    return value !== undefined || this._store.has(key) ? [true, value as V] : [false, missingValue];
+    return value !== undefined || this.#store.has(key) ? [true, value as V] : [false, missingValue];
   }
 
   getValueOrDefault(key: K): V | null;
@@ -276,12 +279,12 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     return collectionTypeName(
       "System.Collections.Frozen.FrozenDictionary`2",
       ["TKey", "TValue"],
-      this.$typeArguments$FrozenDictionary,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<readonly [K, V]> {
-    return this._store[Symbol.iterator]();
+    return this.#store[Symbol.iterator]();
   }
 
   /** The selector factories, checking `source`, then each selector, as .NET does. */

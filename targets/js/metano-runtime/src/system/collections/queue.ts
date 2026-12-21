@@ -19,8 +19,8 @@ import {
 } from "./throw-helpers.ts";
 
 /*
- * Element reads cast `items[i] as T`: every read is of a slot from `_head` to the end of
- * the array, which hold the queued elements (the consumed slots before `_head` hold
+ * Element reads cast `items[i] as T`: every read is of a slot from `#head` to the end of
+ * the array, which hold the queued elements (the consumed slots before `#head` hold
  * `undefined` and are never read).
  */
 
@@ -46,19 +46,29 @@ function openDescriptor(): CollectionType<Queue<unknown>> {
 }
 
 export class Queue<T> implements IReadOnlyCollection<T> {
-  /** The queued elements are `_items[_head..]`; the slots before `_head` are consumed. */
-  declare readonly _items: (T | undefined)[];
-  declare _head: number;
-  declare _version: number;
-  declare readonly $typeArguments$Queue: readonly RuntimeType[] | undefined;
+  /** The queued elements are `#items[#head..]`; the slots before `#head` are consumed. */
+  readonly #items: (T | undefined)[];
+  #head: number;
+  #version: number;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(items?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null) {
     const initial = items === null || items === undefined ? [] : Array.from(items);
 
-    Object.defineProperty(this, "_items", { value: initial });
-    Object.defineProperty(this, "_head", { value: 0, writable: true });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "$typeArguments$Queue", { value: typeArguments ?? undefined });
+    this.#items = initial;
+    this.#head = 0;
+    this.#version = 0;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$Queue(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `new Queue<T>(collection)`: enqueues in order. */
@@ -87,43 +97,49 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   }
 
   get count(): number {
-    return this._items.length - this._head;
+    return this.#items.length - this.#head;
   }
 
   enqueue(item: T): void {
-    this._items.push(item);
+    this.#items.push(item);
     this._bump();
   }
 
   dequeue(): T {
-    if (this._head === this._items.length) {
+    const items = this.#items;
+    const head = this.#head;
+
+    if (head === items.length) {
       throwEmptyQueue();
     }
 
-    return this._take();
+    return this._take(items, head);
   }
 
   peek(): T {
-    if (this._head === this._items.length) {
+    if (this.#head === this.#items.length) {
       throwEmptyQueue();
     }
 
-    return this._items[this._head] as T;
+    return this.#items[this.#head] as T;
   }
 
   /** `TryDequeue(out item)`: `missingValue` is what C# stores when the queue is empty. */
   tryDequeue<D>(
     missingValue: D,
   ): readonly [found: true, value: T] | readonly [found: false, value: D] {
-    return this._head === this._items.length ? [false, missingValue] : [true, this._take()];
+    const items = this.#items;
+    const head = this.#head;
+
+    return head === items.length ? [false, missingValue] : [true, this._take(items, head)];
   }
 
   tryPeek<D>(
     missingValue: D,
   ): readonly [found: true, value: T] | readonly [found: false, value: D] {
-    return this._head === this._items.length
+    return this.#head === this.#items.length
       ? [false, missingValue]
-      : [true, this._items[this._head] as T];
+      : [true, this.#items[this.#head] as T];
   }
 
   contains(item: T): boolean {
@@ -137,8 +153,8 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   }
 
   clear(): void {
-    this._items.length = 0;
-    this._head = 0;
+    this.#items.length = 0;
+    this.#head = 0;
     this._bump();
   }
 
@@ -148,7 +164,7 @@ export class Queue<T> implements IReadOnlyCollection<T> {
 
   /** A detached copy, front to back (FR-055). */
   toArray(): T[] {
-    return this._items.slice(this._head) as T[];
+    return this.#items.slice(this.#head) as T[];
   }
 
   toJSON(): T[] {
@@ -156,11 +172,7 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   }
 
   toString(): string {
-    return collectionTypeName(
-      "System.Collections.Generic.Queue`1",
-      ["T"],
-      this.$typeArguments$Queue,
-    );
+    return collectionTypeName("System.Collections.Generic.Queue`1", ["T"], this.#typeArguments);
   }
 
   /** Front to back. */
@@ -170,39 +182,36 @@ export class Queue<T> implements IReadOnlyCollection<T> {
 
   /** The element `offset` places behind the head. Internal. */
   _at(offset: number): T {
-    return this._items[this._head + offset] as T;
+    return this.#items[this.#head + offset] as T;
   }
 
-  private _take(): T {
-    const items = this._items;
-    const head = this._head;
+  /** Removes the element at `head` of `items` (the caller's one read of `#items` and `#head`). */
+  private _take(items: (T | undefined)[], head: number): T {
     const item = items[head] as T;
+    const next = head + 1;
 
     items[head] = undefined;
-    this._head = head + 1;
-    this._compact();
+    this.#head = next;
+    this._compact(items, next);
     this._bump();
 
     return item;
   }
 
   /** Drops the consumed prefix once it is at least half of the array (amortized O(1)). */
-  private _compact(): void {
-    const items = this._items;
-    const head = this._head;
-
+  private _compact(items: (T | undefined)[], head: number): void {
     if (head === items.length) {
       items.length = 0;
-      this._head = 0;
+      this.#head = 0;
     } else if (head >= MINIMUM_COMPACTION && head * 2 >= items.length) {
       items.splice(0, head);
-      this._head = 0;
+      this.#head = 0;
     }
   }
 
   private _bump(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

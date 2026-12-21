@@ -55,12 +55,12 @@ function openDescriptor(): CollectionType<SortedDictionary<unknown, unknown>> {
  * `Dictionary`, `remove` and `clear` invalidate a running enumeration.
  */
 export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
-  declare readonly _tree: RedBlackTree<K, V>;
-  declare _version: number;
-  declare readonly _comparer: IComparer<K> | null;
-  declare _keys: KeyCollection<K> | undefined;
-  declare _values: ValueCollection<V> | undefined;
-  declare readonly $typeArguments$SortedDictionary: readonly RuntimeType[] | undefined;
+  readonly #tree: RedBlackTree<K, V>;
+  #version: number;
+  readonly #comparer: IComparer<K> | null;
+  #keys: KeyCollection<K> | undefined;
+  #values: ValueCollection<V> | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(
     entries?: Iterable<readonly [K, V]> | null,
@@ -69,22 +69,31 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   ) {
     const ownComparer = comparer ?? null;
 
-    Object.defineProperty(this, "_tree", {
-      value: new RedBlackTree<K, V>(comparisonOf(ownComparer)),
-    });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "_comparer", { value: ownComparer });
-    Object.defineProperty(this, "_keys", { value: undefined, writable: true });
-    Object.defineProperty(this, "_values", { value: undefined, writable: true });
-    Object.defineProperty(this, "$typeArguments$SortedDictionary", {
-      value: typeArguments ?? undefined,
-    });
+    this.#tree = new RedBlackTree<K, V>(comparisonOf(ownComparer));
+    this.#version = 0;
+    this.#comparer = ownComparer;
+    this.#typeArguments = typeArguments ?? undefined;
 
     if (entries !== null && entries !== undefined) {
       for (const [key, value] of entries) {
         this.add(key, value);
       }
     }
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** Read by the other runtime collection classes (`_tree`). */
+  get _tree(): RedBlackTree<K, V> {
+    return this.#tree;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$SortedDictionary(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `new SortedDictionary<K, V>(dictionary[, comparer])`: a copy; `ArgumentNullException` (`dictionary`) for `null`. */
@@ -131,7 +140,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   }
 
   get count(): number {
-    return this._tree.count;
+    return this.#tree.count;
   }
 
   get isReadOnly(): false {
@@ -140,21 +149,21 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 
   /** The argument comparer, or `defaultComparer` (`Comparer<K>.Default`). */
   get comparer(): IComparer<K> {
-    return this._comparer ?? defaultComparerFor<K>();
+    return this.#comparer ?? defaultComparerFor<K>();
   }
 
   /** A live view of the keys, in key order. */
   get keys(): KeyCollection<K> {
-    return (this._keys ??= new KeyCollection<K>(this));
+    return (this.#keys ??= new KeyCollection<K>(this));
   }
 
   /** A live view of the values, in key order. */
   get values(): ValueCollection<V> {
-    return (this._values ??= new ValueCollection<V>(this));
+    return (this.#values ??= new ValueCollection<V>(this));
   }
 
   get(key: K): V {
-    const node = this._tree.find(requireKey(key));
+    const node = this.#tree.find(requireKey(key));
 
     if (node === null) {
       throwKeyNotFound(key);
@@ -164,7 +173,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   }
 
   set(key: K, value: V): void {
-    const { node, inserted } = this._tree.insert(requireKey(key), value);
+    const { node, inserted } = this.#tree.insert(requireKey(key), value);
 
     if (!inserted) {
       node.value = value;
@@ -196,7 +205,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 
     this.bumpVersion();
 
-    if (!this._tree.insert(checked, value).inserted) {
+    if (!this.#tree.insert(checked, value).inserted) {
       throwDuplicateKey(`[${messageValue(key)}, ${messageValue(value)}]`);
     }
   }
@@ -205,26 +214,26 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   remove(key: K): boolean {
     const checked = requireKey(key);
 
-    if (this._tree.count === 0) {
+    if (this.#tree.count === 0) {
       return false;
     }
 
     this.bumpVersion();
 
-    return this._tree.delete(checked);
+    return this.#tree.delete(checked);
   }
 
   clear(): void {
     this.bumpVersion();
-    this._tree.clear();
+    this.#tree.clear();
   }
 
   containsKey(key: K): boolean {
-    return this._tree.find(requireKey(key)) !== null;
+    return this.#tree.find(requireKey(key)) !== null;
   }
 
   containsValue(value: V): boolean {
-    for (let node = this._tree.first(); node !== null; node = successor(node)) {
+    for (let node = this.#tree.first(); node !== null; node = successor(node)) {
       if (elementEquals(node.value, value)) {
         return true;
       }
@@ -238,14 +247,14 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    const node = this._tree.find(requireKey(key));
+    const node = this.#tree.find(requireKey(key));
 
     return node === null ? [false, missingValue] : [true, node.value];
   }
 
   /** `GetValueOrDefault`: the value, or the caller's default on a miss (D30). */
   getValueOrDefault<D>(key: K, defaultValue: D): V | D {
-    const node = this._tree.find(requireKey(key));
+    const node = this.#tree.find(requireKey(key));
 
     return node === null ? defaultValue : node.value;
   }
@@ -258,7 +267,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   toJSON(): Record<string, V> {
     const json: Record<string, V> = {};
 
-    for (let node = this._tree.first(); node !== null; node = successor(node)) {
+    for (let node = this.#tree.first(); node !== null; node = successor(node)) {
       json[String(node.key)] = node.value;
     }
 
@@ -270,7 +279,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     return collectionTypeName(
       "System.Collections.Generic.SortedDictionary`2",
       ["TKey", "TValue"],
-      this.$typeArguments$SortedDictionary,
+      this.#typeArguments,
     );
   }
 
@@ -279,7 +288,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
     return collectionTypeName(
       `System.Collections.Generic.SortedDictionary\`2+${view}`,
       ["TKey", "TValue"],
-      this.$typeArguments$SortedDictionary,
+      this.#typeArguments,
     );
   }
 
@@ -289,7 +298,7 @@ export class SortedDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
 
   private bumpVersion(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

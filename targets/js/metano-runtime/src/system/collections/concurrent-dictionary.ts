@@ -49,8 +49,8 @@ function openDescriptor(): CollectionType<ConcurrentDictionary<unknown, unknown>
  * snapshots.
  */
 export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
-  declare readonly _store: HashCore<K, V>;
-  declare readonly $typeArguments$ConcurrentDictionary: readonly RuntimeType[] | undefined;
+  readonly #store: HashCore<K, V>;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Hand-written TS: `entries` must not repeat a key (`ArgumentException`, as .NET's copy constructor). */
   constructor(
@@ -58,10 +58,8 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     comparer?: IEqualityComparer<K> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ) {
-    Object.defineProperty(this, "_store", { value: new HashCore<K, V>(comparer) });
-    Object.defineProperty(this, "$typeArguments$ConcurrentDictionary", {
-      value: typeArguments ?? undefined,
-    });
+    this.#store = new HashCore<K, V>(comparer);
+    this.#typeArguments = typeArguments ?? undefined;
 
     if (entries !== null && entries !== undefined) {
       for (const [key, value] of entries) {
@@ -70,6 +68,11 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
         }
       }
     }
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ConcurrentDictionary(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `new ConcurrentDictionary<K, V>(collection[, comparer])`: `ArgumentNullException` (`collection`) for `null`. */
@@ -123,11 +126,11 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
   }
 
   get count(): number {
-    return this._store.size;
+    return this.#store.size;
   }
 
   get isEmpty(): boolean {
-    return this._store.size === 0;
+    return this.#store.size === 0;
   }
 
   get isReadOnly(): boolean {
@@ -136,16 +139,16 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
   /** `Keys`: a snapshot (.NET returns a new `ReadOnlyCollection<TKey>`). */
   get keys(): ReadOnlyList<K> {
-    return new ReadOnlyList([...this._store.keys()]);
+    return new ReadOnlyList([...this.#store.keys()]);
   }
 
   /** `Values`: a snapshot (.NET returns a new `ReadOnlyCollection<TValue>`). */
   get values(): ReadOnlyList<V> {
-    return new ReadOnlyList([...this._store.values()]);
+    return new ReadOnlyList([...this.#store.values()]);
   }
 
   get(key: K): V {
-    const store = this._store;
+    const store = this.#store;
 
     if (!store.has(requireKey(key))) {
       throwKeyNotFound(key);
@@ -155,7 +158,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
   }
 
   set(key: K, value: V): void {
-    this._store.set(requireKey(key), value);
+    this.#store.set(requireKey(key), value);
   }
 
   /** `dict[k] op= …`: read (`KeyNotFoundException` on a miss), apply, write; returns the new value. */
@@ -184,15 +187,15 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
   }
 
   remove(key: K): boolean {
-    return this._store.delete(requireKey(key));
+    return this.#store.delete(requireKey(key));
   }
 
   clear(): void {
-    this._store.clear();
+    this.#store.clear();
   }
 
   containsKey(key: K): boolean {
-    return this._store.has(requireKey(key));
+    return this.#store.has(requireKey(key));
   }
 
   /** `TryGetValue`: the value, or the caller's `default(V)` on a miss (D30). */
@@ -200,7 +203,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    const store = this._store;
+    const store = this.#store;
 
     return store.has(requireKey(key)) ? [true, storedValue(store, key)] : [false, missingValue];
   }
@@ -212,7 +215,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
   /** `true` when `key` was absent and is now stored. */
   tryAdd(key: K, value: V): boolean {
-    const store = this._store;
+    const store = this.#store;
 
     if (store.has(requireKey(key))) {
       return false;
@@ -225,7 +228,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
   /** Stores `newValue` when the current value equals `comparisonValue` (`EqualityComparer<V>.Default`). */
   tryUpdate(key: K, newValue: V, comparisonValue: V): boolean {
-    const store = this._store;
+    const store = this.#store;
 
     if (!store.has(requireKey(key)) || !elementEquals(store.get(key), comparisonValue)) {
       return false;
@@ -241,7 +244,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    const store = this._store;
+    const store = this.#store;
 
     if (!store.has(requireKey(key))) {
       return [false, missingValue];
@@ -256,7 +259,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
   /** `GetOrAdd(key, value)`: the stored value, inserting `value` first when the key is absent. */
   getOrAdd(key: K, value: V): V {
-    const store = this._store;
+    const store = this.#store;
 
     if (store.has(requireKey(key))) {
       return storedValue(store, key);
@@ -276,7 +279,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     valueFactory: (key: K, factoryArgument: A) => V,
     factoryArgument?: A,
   ): V {
-    const store = this._store;
+    const store = this.#store;
 
     requireKey(key);
 
@@ -335,14 +338,14 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
 
   /** A `[K, V]` snapshot. */
   toArray(): [K, V][] {
-    return [...this._store];
+    return [...this.#store];
   }
 
   /** `String(key)` → value. */
   toJSON(): Record<string, V> {
     const json: Record<string, V> = {};
 
-    for (const [key, value] of this._store) {
+    for (const [key, value] of this.#store) {
       json[String(key)] = value;
     }
 
@@ -354,13 +357,13 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
     return collectionTypeName(
       "System.Collections.Concurrent.ConcurrentDictionary`2",
       ["TKey", "TValue"],
-      this.$typeArguments$ConcurrentDictionary,
+      this.#typeArguments,
     );
   }
 
   /** The live store in insertion order; never throws while the dictionary changes. */
   [Symbol.iterator](): Iterator<readonly [K, V]> {
-    return this._store[Symbol.iterator]();
+    return this.#store[Symbol.iterator]();
   }
 
   /**
@@ -369,7 +372,7 @@ export class ConcurrentDictionary<K, V> implements IDictionary<K, V>, IReadOnlyD
    * factory that changes the same key makes the call run again.
    */
   private addOrUpdateLoop(key: K, add: () => V, update: (current: V) => V): V {
-    const store = this._store;
+    const store = this.#store;
 
     for (;;) {
       if (store.has(key)) {

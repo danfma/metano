@@ -48,14 +48,19 @@ function sourceTypeArgument(
 }
 
 export class KeyCollection<K> implements IReadOnlyCollection<K> {
-  declare readonly _source: KeyValueSource<K, unknown>;
+  readonly #source: KeyValueSource<K, unknown>;
 
   constructor(source: KeyValueSource<K, unknown>) {
     if (source === null || source === undefined) {
       throwArgumentNull("dictionary");
     }
 
-    Object.defineProperty(this, "_source", { value: source });
+    this.#source = source;
+  }
+
+  /** Read by the other runtime collection classes (`_source`). */
+  get _source(): KeyValueSource<K, unknown> {
+    return this.#source;
   }
 
   static get $runtimeType(): CollectionType<KeyCollection<unknown>> {
@@ -89,11 +94,11 @@ export class KeyCollection<K> implements IReadOnlyCollection<K> {
   }
 
   get count(): number {
-    return this._source.count;
+    return this.#source.count;
   }
 
   contains(key: K): boolean {
-    return this._source.containsKey(key);
+    return this.#source.containsKey(key);
   }
 
   copyTo(array: K[], arrayIndex?: number): void {
@@ -110,29 +115,34 @@ export class KeyCollection<K> implements IReadOnlyCollection<K> {
 
   toString(): string {
     return (
-      this._source.viewTypeName?.("KeyCollection") ??
+      this.#source.viewTypeName?.("KeyCollection") ??
       collectionTypeName(
         "System.Collections.Generic.Dictionary`2+KeyCollection",
         ["TKey", "TValue"],
-        this._source.$typeArguments$Dictionary,
+        this.#source.$typeArguments$Dictionary,
       )
     );
   }
 
   [Symbol.iterator](): IterableIterator<K> {
-    return new ProjectionIterator(this._source[Symbol.iterator](), 0);
+    return new ProjectionIterator(this.#source[Symbol.iterator](), 0);
   }
 }
 
 export class ValueCollection<V> implements IReadOnlyCollection<V> {
-  declare readonly _source: KeyValueSource<unknown, V>;
+  readonly #source: KeyValueSource<unknown, V>;
 
   constructor(source: KeyValueSource<unknown, V>) {
     if (source === null || source === undefined) {
       throwArgumentNull("dictionary");
     }
 
-    Object.defineProperty(this, "_source", { value: source });
+    this.#source = source;
+  }
+
+  /** Read by the other runtime collection classes (`_source`). */
+  get _source(): KeyValueSource<unknown, V> {
+    return this.#source;
   }
 
   static get $runtimeType(): CollectionType<ValueCollection<unknown>> {
@@ -166,7 +176,7 @@ export class ValueCollection<V> implements IReadOnlyCollection<V> {
   }
 
   get count(): number {
-    return this._source.count;
+    return this.#source.count;
   }
 
   contains(value: V): boolean {
@@ -193,17 +203,17 @@ export class ValueCollection<V> implements IReadOnlyCollection<V> {
 
   toString(): string {
     return (
-      this._source.viewTypeName?.("ValueCollection") ??
+      this.#source.viewTypeName?.("ValueCollection") ??
       collectionTypeName(
         "System.Collections.Generic.Dictionary`2+ValueCollection",
         ["TKey", "TValue"],
-        this._source.$typeArguments$Dictionary,
+        this.#source.$typeArguments$Dictionary,
       )
     );
   }
 
   [Symbol.iterator](): IterableIterator<V> {
-    return new ProjectionIterator(this._source[Symbol.iterator](), 1);
+    return new ProjectionIterator(this.#source[Symbol.iterator](), 1);
   }
 }
 
