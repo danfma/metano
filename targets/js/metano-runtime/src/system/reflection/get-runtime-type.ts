@@ -1,5 +1,9 @@
 import { NullReferenceException } from "../exceptions/null-reference-exception.ts";
-import { hasPlainPrototype, ownRuntimeTypeOf } from "./constructor-descriptor.ts";
+import {
+  hasPlainPrototype,
+  ownRuntimeTypeOf,
+  registerRuntimeType,
+} from "./constructor-descriptor.ts";
 import { isBoxed } from "./is-boxed.ts";
 import { getNumberType } from "./get-number-type.ts";
 import {
@@ -51,6 +55,31 @@ export function getRuntimeType(value: unknown): RuntimeType {
     default:
       return getObjectType(value);
   }
+}
+
+/**
+ * C# `value.GetType()` in a program whose classes carry no descriptor link of their own (those
+ * of a referenced library, and the ones derived from them): the first time the value's class
+ * answers none, `classes` is asked for the (constructor, descriptor thunk) pairs the program
+ * knows, and each is registered ({@link registerRuntimeType}). A program that never asks
+ * `GetType()` never reaches this function, so it keeps none of those descriptors.
+ */
+export function getRuntimeTypeRegistering(
+  value: unknown,
+  classes: () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>,
+): RuntimeType {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    !hasPlainPrototype(value) &&
+    ownRuntimeTypeOf(value) === undefined
+  ) {
+    for (const [ctor, descriptor] of classes()) {
+      registerRuntimeType(ctor, descriptor);
+    }
+  }
+
+  return getRuntimeType(value);
 }
 
 function getBigIntType(value: bigint): RuntimeType {

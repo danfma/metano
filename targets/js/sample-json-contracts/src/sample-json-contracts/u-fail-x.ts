@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { UFail } from "./u-fail.js";
-
-let UFailX$rt: ClassType<UFailX> | undefined;
+import { UFail, UFail$runtimeType } from "./u-fail.js";
 
 export class UFailX extends UFail {
+  static override readonly $typeName: string = "SampleJsonContracts.UFailX";
   declare readonly a: number;
 
   constructor(a: number) {
     super();
     this.a = a;
-  }
-
-  static override get $runtimeType(): ClassType<UFailX> {
-    return (UFailX$rt ??= {
-      kind: "class",
-      name: "UFailX",
-      fullName: "SampleJsonContracts.UFailX",
-      namespace: "SampleJsonContracts",
-      ctor: UFailX,
-      base: () => UFail.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is UFailX => v instanceof UFailX,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class UFailX extends UFail {
     return `UFailX { ${this.$printMembers()} }`;
   }
 }
+
+export const UFailX$runtimeType: ClassType<UFailX> = {
+  kind: "class",
+  name: "UFailX",
+  fullName: "SampleJsonContracts.UFailX",
+  namespace: "SampleJsonContracts",
+  ctor: UFailX,
+  base: () => UFail$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UFailX => v instanceof UFailX,
+};

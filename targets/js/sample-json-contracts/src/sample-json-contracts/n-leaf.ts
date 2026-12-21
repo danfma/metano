@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { NMid } from "./n-mid.js";
-
-let NLeaf$rt: ClassType<NLeaf> | undefined;
+import { NMid, NMid$runtimeType } from "./n-mid.js";
 
 export class NLeaf extends NMid {
+  static override readonly $typeName: string = "SampleJsonContracts.NLeaf";
   declare readonly c: number;
 
   constructor(a: number, b: number, c: number) {
     super(a, b);
     this.c = c;
-  }
-
-  static override get $runtimeType(): ClassType<NLeaf> {
-    return (NLeaf$rt ??= {
-      kind: "class",
-      name: "NLeaf",
-      fullName: "SampleJsonContracts.NLeaf",
-      namespace: "SampleJsonContracts",
-      ctor: NLeaf,
-      base: () => NMid.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is NLeaf => v instanceof NLeaf,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class NLeaf extends NMid {
     return `NLeaf { ${this.$printMembers()} }`;
   }
 }
+
+export const NLeaf$runtimeType: ClassType<NLeaf> = {
+  kind: "class",
+  name: "NLeaf",
+  fullName: "SampleJsonContracts.NLeaf",
+  namespace: "SampleJsonContracts",
+  ctor: NLeaf,
+  base: () => NMid$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NLeaf => v instanceof NLeaf,
+};

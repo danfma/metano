@@ -6,32 +6,15 @@ import {
   valueEquals,
   type ClassType,
 } from "metano-runtime";
-import { JobFinished } from "./job-finished.js";
-
-let JobCompleted$rt: ClassType<JobCompleted> | undefined;
+import { JobFinished, JobFinished$runtimeType } from "./job-finished.js";
 
 export class JobCompleted extends JobFinished {
+  static override readonly $typeName: string = "SampleJsonContracts.JobCompleted";
   declare readonly seconds: number;
 
   constructor(seconds: number) {
     super();
     this.seconds = seconds;
-  }
-
-  static override get $runtimeType(): ClassType<JobCompleted> {
-    return (JobCompleted$rt ??= {
-      kind: "class",
-      name: "JobCompleted",
-      fullName: "SampleJsonContracts.JobCompleted",
-      namespace: "SampleJsonContracts",
-      ctor: JobCompleted,
-      base: () => JobFinished.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is JobCompleted => v instanceof JobCompleted,
-    });
   }
 
   override get kind(): "JobCompleted" {
@@ -64,3 +47,17 @@ export class JobCompleted extends JobFinished {
     return `JobCompleted { ${this.$printMembers()} }`;
   }
 }
+
+export const JobCompleted$runtimeType: ClassType<JobCompleted> = {
+  kind: "class",
+  name: "JobCompleted",
+  fullName: "SampleJsonContracts.JobCompleted",
+  namespace: "SampleJsonContracts",
+  ctor: JobCompleted,
+  base: () => JobFinished$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is JobCompleted => v instanceof JobCompleted,
+};

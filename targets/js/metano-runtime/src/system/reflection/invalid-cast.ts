@@ -1,5 +1,5 @@
 import { InvalidCastException } from "../exceptions/invalid-cast-exception.ts";
-import { ownRuntimeTypeOf } from "./constructor-descriptor.ts";
+import { ownTypeNameOf } from "./constructor-descriptor.ts";
 import { getRuntimeType } from "./get-runtime-type.ts";
 import { isBoxed } from "./is-boxed.ts";
 
@@ -20,8 +20,8 @@ export function invalidCast(
 }
 
 /**
- * The name .NET's cast message gives the value's type: the full name of a described class,
- * else the constructor's name, else `typeof`. A descriptor target also names a primitive by
+ * The name .NET's cast message gives the value's type: the full name of a class that states it
+ * (its `$typeName` or its descriptor), else the constructor's name, else `typeof`. A descriptor target also names a primitive by
  * its descriptor (`System.Int32`).
  */
 function describeValue(value: unknown, describePrimitives: boolean): string {
@@ -29,10 +29,10 @@ function describeValue(value: unknown, describePrimitives: boolean): string {
     return value.type.fullName;
   }
 
-  const described = ownRuntimeTypeOf(value);
+  const described = ownTypeNameOf(value);
 
   if (described !== undefined) {
-    return described.fullName;
+    return described;
   }
 
   if (describePrimitives && (typeof value !== "object" || value === null)) {

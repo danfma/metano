@@ -12,9 +12,8 @@ import type { Dictionary, List } from "metano-runtime/system/collections";
 import type { Decimal } from "metano-runtime/system/decimal";
 import { Color$runtimeType, type Color } from "./color.js";
 
-let Nums$rt: ClassType<Nums> | undefined;
-
 export class Nums {
+  static readonly $typeName: string = "SampleJsonContracts.Nums";
   declare readonly n: number;
   declare readonly m: number | null;
   declare readonly d: Decimal;
@@ -39,21 +38,6 @@ export class Nums {
     this.l = l;
     this.map = map;
     this.c = c;
-  }
-
-  static get $runtimeType(): ClassType<Nums> {
-    return (Nums$rt ??= {
-      kind: "class",
-      name: "Nums",
-      fullName: "SampleJsonContracts.Nums",
-      namespace: "SampleJsonContracts",
-      ctor: Nums,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Nums => v instanceof Nums,
-    });
   }
 
   equals(other: any): boolean {
@@ -91,3 +75,16 @@ export class Nums {
     return `Nums { N = ${this.n}, M = ${this.m ?? ""}, D = ${formatText(this.d)}, X = ${formatDouble(this.x)}, L = ${this.l}, Map = ${this.map}, C = ${enumText(this.c, Color$runtimeType)} }`;
   }
 }
+
+export const Nums$runtimeType: ClassType<Nums> = {
+  kind: "class",
+  name: "Nums",
+  fullName: "SampleJsonContracts.Nums",
+  namespace: "SampleJsonContracts",
+  ctor: Nums,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Nums => v instanceof Nums,
+};

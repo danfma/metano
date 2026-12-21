@@ -1,32 +1,12 @@
 // casts/circle.ts
-import type { ClassType } from "metano-runtime";
-import { IHasArea$runtimeType, type IHasArea } from "./i-has-area.js";
+import type { IHasArea } from "./i-has-area.js";
 import { Shape } from "./shape.js";
 
-let Circle$rt: ClassType<Circle> | undefined;
-
 export class Circle extends Shape implements IHasArea {
+  static readonly $interfaces: readonly string[] = ["Casts.IHasArea"];
+
   constructor() {
     super();
-  }
-
-  static override get $runtimeType(): ClassType<Circle> {
-    return (Circle$rt ??= {
-      kind: "class",
-      name: "Circle",
-      fullName: "Casts.Circle",
-      namespace: "Casts",
-      ctor: Circle,
-      base: () => Shape.$runtimeType,
-      interfaces: [
-        () => IHasArea$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Circle(),
-      test: (v: unknown): v is Circle => v instanceof Circle,
-    });
   }
 
   get area(): number {
@@ -203,24 +183,5 @@ export const Perms$runtimeType: EnumType<Perms> = {
 };
 
 // casts/shape.ts
-import type { ClassType } from "metano-runtime";
-
-let Shape$rt: ClassType<Shape> | undefined;
-
 export class Shape {
-  static get $runtimeType(): ClassType<Shape> {
-    return (Shape$rt ??= {
-      kind: "class",
-      name: "Shape",
-      fullName: "Casts.Shape",
-      namespace: "Casts",
-      ctor: Shape,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Shape(),
-      test: (v: unknown): v is Shape => v instanceof Shape,
-    });
-  }
 }

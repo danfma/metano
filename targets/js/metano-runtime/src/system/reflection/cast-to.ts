@@ -1,4 +1,4 @@
-import { ownRuntimeType } from "./constructor-descriptor.ts";
+import { ownTypeName } from "./constructor-descriptor.ts";
 import { invalidCast } from "./invalid-cast.ts";
 import type { RuntimeType } from "./runtime-type.ts";
 import { unboxForCast } from "./unbox-for-cast.ts";
@@ -39,5 +39,5 @@ function castToClass<T>(value: unknown, type: RuntimeClass): T {
     return value as T;
   }
 
-  throw invalidCast(value, ownRuntimeType(type)?.fullName ?? type.name, false);
+  throw invalidCast(value, ownTypeName(type) ?? type.name, false);
 }

@@ -1,11 +1,11 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import type { ClassType } from "metano-runtime";
 import { IHasArea$runtimeType, type IHasArea } from "./i-has-area.js";
-import { Shape } from "./shape.js";
-
-let Circle$rt: ClassType<Circle> | undefined;
+import { Shape, Shape$runtimeType } from "./shape.js";
 
 export class Circle extends Shape implements IHasArea {
+  static override readonly $typeName: string = "SampleRuntimeTypes.Shapes.Circle";
+  static readonly $interfaces: readonly string[] = ["SampleRuntimeTypes.Shapes.IHasArea"];
   declare readonly radius: number;
 
   constructor() {
@@ -14,23 +14,25 @@ export class Circle extends Shape implements IHasArea {
   }
 
   static override get $runtimeType(): ClassType<Circle> {
-    return (Circle$rt ??= {
-      kind: "class",
-      name: "Circle",
-      fullName: "SampleRuntimeTypes.Shapes.Circle",
-      namespace: "SampleRuntimeTypes.Shapes",
-      ctor: Circle,
-      base: () => Shape.$runtimeType,
-      interfaces: [() => IHasArea$runtimeType],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Circle(),
-      test: (v: unknown): v is Circle => v instanceof Circle,
-    });
+    return Circle$runtimeType;
   }
 
   get area(): number {
     return 3 * this.radius * this.radius;
   }
 }
+
+export const Circle$runtimeType: ClassType<Circle> = {
+  kind: "class",
+  name: "Circle",
+  fullName: "SampleRuntimeTypes.Shapes.Circle",
+  namespace: "SampleRuntimeTypes.Shapes",
+  ctor: Circle,
+  base: () => Shape$runtimeType,
+  interfaces: [() => IHasArea$runtimeType],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Circle(),
+  test: (v: unknown): v is Circle => v instanceof Circle,
+};

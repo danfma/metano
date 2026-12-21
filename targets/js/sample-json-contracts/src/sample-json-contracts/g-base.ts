@@ -7,28 +7,12 @@ import {
   type ClassType,
 } from "metano-runtime";
 
-let GBase$rt: ClassType<GBase<unknown>> | undefined;
-
 export abstract class GBase<T> {
+  static readonly $typeName: string = "SampleJsonContracts.GBase`1";
   declare readonly value: T;
 
   constructor(value: T) {
     this.value = value;
-  }
-
-  static get $runtimeType(): ClassType<GBase<unknown>> {
-    return (GBase$rt ??= {
-      kind: "class",
-      name: "GBase`1",
-      fullName: "SampleJsonContracts.GBase`1",
-      namespace: "SampleJsonContracts",
-      ctor: GBase,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is GBase<unknown> => v instanceof GBase,
-    });
   }
 
   equals(other: any): boolean {
@@ -58,3 +42,16 @@ export abstract class GBase<T> {
     return `GBase { ${this.$printMembers()} }`;
   }
 }
+
+export const GBase$runtimeType: ClassType<GBase<unknown>> = {
+  kind: "class",
+  name: "GBase`1",
+  fullName: "SampleJsonContracts.GBase`1",
+  namespace: "SampleJsonContracts",
+  ctor: GBase,
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is GBase<unknown> => v instanceof GBase,
+};

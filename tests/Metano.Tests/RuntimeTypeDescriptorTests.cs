@@ -406,7 +406,8 @@ public class RuntimeTypeDescriptorTests
 
         await Assert.That(files["zoo/i-unasked.ts"]).DoesNotContain("$runtimeType");
         await Assert.That(files["zoo/rock.ts"]).DoesNotContain("$runtimeType");
-        await Assert.That(files["zoo/puppy.ts"]).Contains("static override get $runtimeType()");
+        await Assert.That(files["zoo/puppy.ts"]).Contains("static override readonly $interfaces");
+        await Assert.That(files["zoo/puppy.ts"]).DoesNotContain("get $runtimeType()");
     }
 
     [Test]
@@ -500,7 +501,7 @@ public class RuntimeTypeDescriptorTests
 
         await Assert.That(files["forced/i-foo.ts"]).Contains("export const IFoo$runtimeType");
         await Assert.That(files["forced/level.ts"]).Contains("export const Level$runtimeType");
-        await Assert.That(files["forced/widget.ts"]).Contains("static get $runtimeType()");
+        await Assert.That(files["forced/widget.ts"]).Contains("export const Widget$runtimeType");
     }
 
     [Test]
@@ -514,7 +515,7 @@ public class RuntimeTypeDescriptorTests
     }
 
     [Test]
-    public async Task NestedClass_KeepsItsMemoAtModuleScope()
+    public async Task NestedClass_ExportsItsDescriptorFromTheContainersNamespace()
     {
         var files = TranspileHelper.Transpile(
             """
@@ -538,16 +539,17 @@ public class RuntimeTypeDescriptorTests
 
         var outer = files["nesting/outer.ts"];
 
-        await Assert
-            .That(outer)
-            .StartsWith("import type { ClassType } from \"metano-runtime\";\n\nlet Outer$Inner$rt");
+        await Assert.That(outer).Contains("export class Outer");
+        await Assert.That(outer).DoesNotContain("$rt");
+        await Assert.That(outer).DoesNotContain("get $runtimeType()");
+        await Assert.That(outer).Contains("Inner$runtimeType");
 
         await Assert.That(outer).Contains("fullName: \"Nesting.Outer+Inner\",");
-        await Assert.That(files["nesting/use.ts"]).Contains("return Outer.Inner.$runtimeType;");
+        await Assert.That(files["nesting/use.ts"]).Contains("return Outer.Inner$runtimeType;");
     }
 
     [Test]
-    public async Task UserStaticNamedLikeTheGetter_ReportsMs0001()
+    public async Task ModuleDeclarationNamedLikeTheDescriptor_ReportsMs0001()
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -558,11 +560,11 @@ public class RuntimeTypeDescriptorTests
 
             namespace Clash;
 
-            public class Widget
-            {
-                [Name("$runtimeType")]
-                public static int Descriptor => 1;
-            }
+            [EmitInFile("widget"), Name("Widget$runtimeType")]
+            public class Other { }
+
+            [EmitInFile("widget")]
+            public class Widget { }
             """
         );
 
@@ -593,7 +595,9 @@ public class RuntimeTypeDescriptorTests
 
         var gadget = files["bases/gadget.ts"];
 
-        await Assert.That(gadget).Contains("  static get $runtimeType(): ClassType<Gadget> {");
+        await Assert
+            .That(gadget)
+            .Contains("export const Gadget$runtimeType: ClassType<Gadget> = {");
         await Assert.That(gadget).DoesNotContain("override get $runtimeType");
         await Assert.That(gadget).DoesNotContain("base: () =>");
     }

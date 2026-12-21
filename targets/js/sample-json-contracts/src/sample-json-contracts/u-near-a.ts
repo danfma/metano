@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { UNear } from "./u-near.js";
-
-let UNearA$rt: ClassType<UNearA> | undefined;
+import { UNear, UNear$runtimeType } from "./u-near.js";
 
 export class UNearA extends UNear {
+  static override readonly $typeName: string = "SampleJsonContracts.UNearA";
   declare readonly b: number;
 
   constructor(a: number, b: number) {
     super(a);
     this.b = b;
-  }
-
-  static override get $runtimeType(): ClassType<UNearA> {
-    return (UNearA$rt ??= {
-      kind: "class",
-      name: "UNearA",
-      fullName: "SampleJsonContracts.UNearA",
-      namespace: "SampleJsonContracts",
-      ctor: UNearA,
-      base: () => UNear.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is UNearA => v instanceof UNearA,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class UNearA extends UNear {
     return `UNearA { ${this.$printMembers()} }`;
   }
 }
+
+export const UNearA$runtimeType: ClassType<UNearA> = {
+  kind: "class",
+  name: "UNearA",
+  fullName: "SampleJsonContracts.UNearA",
+  namespace: "SampleJsonContracts",
+  ctor: UNearA,
+  base: () => UNear$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UNearA => v instanceof UNearA,
+};

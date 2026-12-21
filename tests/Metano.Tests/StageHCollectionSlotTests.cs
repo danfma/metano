@@ -52,12 +52,12 @@ public class StageHCollectionSlotTests
     }
 
     [Test]
-    [Arguments("ImmutableList<Item>", "ImmutableList.empty<Item>([Item.$runtimeType])")]
-    [Arguments("ImmutableArray<Item>", "ImmutableArray.empty<Item>([Item.$runtimeType])")]
-    [Arguments("ImmutableHashSet<Item>", "ImmutableHashSet.empty<Item>([Item.$runtimeType])")]
+    [Arguments("ImmutableList<Item>", "ImmutableList.empty<Item>([Item$runtimeType])")]
+    [Arguments("ImmutableArray<Item>", "ImmutableArray.empty<Item>([Item$runtimeType])")]
+    [Arguments("ImmutableHashSet<Item>", "ImmutableHashSet.empty<Item>([Item$runtimeType])")]
     [Arguments(
         "ImmutableDictionary<int, Item>",
-        "ImmutableDictionary.empty<number, Item>([Int32Type, Item.$runtimeType])"
+        "ImmutableDictionary.empty<number, Item>([Int32Type, Item$runtimeType])"
     )]
     public async Task LocalStaticEmpty_ReachesElementDescriptor(string collection, string expected)
     {
@@ -77,7 +77,7 @@ public class StageHCollectionSlotTests
         );
 
         await Assert.That(files["probe.ts"]).Contains(expected);
-        await Assert.That(files["item.ts"]).Contains("static get $runtimeType()");
+        await Assert.That(files["item.ts"]).Contains("export const Item$runtimeType");
     }
 
     [Test]
@@ -96,7 +96,7 @@ public class StageHCollectionSlotTests
         );
 
         await Assert.That(files["probe.ts"]).Contains("return pair[1]");
-        await Assert.That(files["probe.ts"]).DoesNotContain("pair[1], [Item.$runtimeType]");
+        await Assert.That(files["probe.ts"]).DoesNotContain("pair[1], [Item$runtimeType]");
     }
 
     [Test]
@@ -254,8 +254,8 @@ public class StageHCollectionSlotTests
             """
         );
 
-        await Assert.That(files["probe.ts"]).Contains("[Item.$runtimeType]");
-        await Assert.That(files["item.ts"]).Contains("static get $runtimeType()");
+        await Assert.That(files["probe.ts"]).Contains("[Item$runtimeType]");
+        await Assert.That(files["item.ts"]).Contains("export const Item$runtimeType");
     }
 
     [Test]

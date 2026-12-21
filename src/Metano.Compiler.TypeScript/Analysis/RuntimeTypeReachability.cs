@@ -59,6 +59,9 @@ internal sealed partial class RuntimeTypeReachability
     private readonly IReadOnlyList<INamedTypeSymbol> _boxableValueTypes;
     private readonly Metano.Compiler.Analysis.ReifiedTypeAnalysisResult _reifiedTypeAnalysis;
     private bool _hasBoxingConversion;
+    private bool _listsAllInterfaces;
+    private bool _asksRuntimeTypeOfValues;
+    private readonly HashSet<SupertypeKey> _testedExternalInterfaces = [];
 
     private readonly Dictionary<
         SupertypeKey,
@@ -116,7 +119,6 @@ internal sealed partial class RuntimeTypeReachability
 
         analysis.MarkUnimportableDescriptors();
         analysis.ReachRoots(ir);
-        analysis.ReachJsonRoots(json?.ConstructedClasses ?? []);
         analysis.ReachCollectionConstructions(ir, json?.CollectionTypes ?? []);
         analysis.ReportUnanswerableInterfaceTests(ir);
         analysis.Close();
@@ -171,6 +173,8 @@ internal sealed partial class RuntimeTypeReachability
         var questioned = _reached.ToHashSet();
         var assemblyForcesAll = HasEmitRuntimeType(_compilation.Assembly);
         var isLibrary = ir.PackageName is not null;
+
+        _listsAllInterfaces = assemblyForcesAll || isLibrary;
 
         foreach (var type in _types)
         {
@@ -236,6 +240,8 @@ internal sealed partial class RuntimeTypeReachability
                 break;
             case IrRuntimeQuestionKind.GetType:
                 ReachReceiver(question);
+
+                _asksRuntimeTypeOfValues |= AsksTypeOfValue(question.Type);
                 break;
             case IrRuntimeQuestionKind.Box when _boxingEnabled:
                 AnswerBox(question);
@@ -402,8 +408,7 @@ internal sealed partial class RuntimeTypeReachability
         if (LibraryInterfaceOf(question.Type) is not { } iface)
             return;
 
-        foreach (var implementer in ImplementersOf(iface))
-            Reach(implementer);
+        _testedExternalInterfaces.Add(KeyOf(iface));
 
         var plainImplementers = PlainImplementersOf(iface).ToList();
 
@@ -413,6 +418,17 @@ internal sealed partial class RuntimeTypeReachability
         if (plainImplementers.Count > 0)
             _libraryPlainImplementers[KeyOf(iface)] = [.. plainImplementers.Select(p => p.Key)];
     }
+
+    /// <summary>
+    /// Whether <c>GetType()</c> on a receiver of static type <paramref name="receiver"/> can
+    /// reach <c>getRuntimeType</c>: a primitive or an enum receiver folds to its descriptor.
+    /// </summary>
+    private bool AsksTypeOfValue(IrQuestionedType receiver) =>
+        receiver.Shape is not IrQuestionedTypeShape.Primitive
+        && !(
+            receiver is { Shape: IrQuestionedTypeShape.Named, Key: { } key }
+            && IrTypeKeys.Find(key, _compilation) is { TypeKind: TypeKind.Enum }
+        );
 
     private void ReachTested(DescribableType type, IrRuntimeQuestion question, DescriptorRead read)
     {
@@ -596,7 +612,7 @@ internal sealed partial class RuntimeTypeReachability
                 Reach(type);
                 break;
             case DescriptorKind.Interface:
-                foreach (var implementer in ImplementersOf(type))
+                foreach (var implementer in ImplementersOf(type.Symbol))
                     Reach(implementer);
 
                 break;
@@ -788,7 +804,6 @@ internal sealed partial class RuntimeTypeReachability
         {
             DescriptorKind.Class => BasesOf(type),
             DescriptorKind.Interface => BaseInterfacesOf(type)
-                .Concat(ImplementersOf(type))
                 .Concat(PlainImplementersOf(type.Symbol)),
             _ => [],
         };
@@ -804,9 +819,6 @@ internal sealed partial class RuntimeTypeReachability
 
     private IEnumerable<DescribableType> BaseInterfacesOf(DescribableType type) =>
         type.Symbol.AllInterfaces.Select(DescribableOf).OfType<DescribableType>();
-
-    private IEnumerable<DescribableType> ImplementersOf(DescribableType iface) =>
-        ImplementersOf(iface.Symbol);
 
     /// <summary>
     /// The classes of this compilation whose <c>AllInterfaces</c> contain
@@ -846,11 +858,65 @@ internal sealed partial class RuntimeTypeReachability
             QuestionedCollectionTypes = ir.QuestionedCollectionTypes,
             QuestionedCollectionClasses = QuestionedCollectionClassesOf(ir),
             UnanswerableCollectionTests = _unanswerableCollectionTests,
-            OverridingGetters = OverridingGetters(),
+            TestedExternalInterfaces = _testedExternalInterfaces,
+            ListsAllInterfaces = _listsAllInterfaces,
+            AsksRuntimeTypeOfValues = _asksRuntimeTypeOfValues,
+            ReachedClasses = _asksRuntimeTypeOfValues ? ReachedClassSymbols() : [],
+            LibraryClasses = _asksRuntimeTypeOfValues ? LibraryClassSymbols() : [],
             Undescribable = _undescribable,
             BoxingEnabled = _boxingEnabled,
             HasBoxingConversion = _hasBoxingConversion,
         };
+
+    private IReadOnlyList<INamedTypeSymbol> ReachedClassSymbols() =>
+        [
+            .. _reachedOrder
+                .Select(key => _typesByKey[key])
+                .Where(type => type.Kind is DescriptorKind.Class)
+                .Select(type => type.Symbol),
+        ];
+
+    /// <summary>
+    /// The public classes with a descriptor of every referenced <c>[TranspileAssembly]</c>
+    /// library, in a stable order.
+    /// </summary>
+    private IReadOnlyList<INamedTypeSymbol> LibraryClassSymbols()
+    {
+        var classes = new List<INamedTypeSymbol>();
+
+        foreach (
+            var assembly in _compilation
+                .SourceModule.ReferencedAssemblySymbols.Where(assembly =>
+                    assembly.HasTranspileAssembly()
+                )
+                .OrderBy(assembly => assembly.Name, StringComparer.Ordinal)
+        )
+            CollectLibraryClasses(assembly.GlobalNamespace, classes);
+
+        return classes;
+    }
+
+    private static void CollectLibraryClasses(
+        INamespaceOrTypeSymbol container,
+        List<INamedTypeSymbol> classes
+    )
+    {
+        foreach (var member in container.GetMembers().OrderBy(m => m.Name, StringComparer.Ordinal))
+        {
+            switch (member)
+            {
+                case INamespaceSymbol ns:
+                    CollectLibraryClasses(ns, classes);
+                    break;
+                case INamedTypeSymbol type:
+                    if (IsLibraryClassWithDescriptor(type))
+                        classes.Add(type);
+
+                    CollectLibraryClasses(type, classes);
+                    break;
+            }
+        }
+    }
 
     private Dictionary<
         SupertypeKey,
@@ -866,33 +932,6 @@ internal sealed partial class RuntimeTypeReachability
                         PlainImplementersOf(type.Symbol).Select(plain => plain.Key).ToList()
             );
 
-    /// <summary>
-    /// A reached class overrides its base's getter only when the base actually
-    /// emits one: a describable base of this compilation (reached with the
-    /// whole chain), or a type of another assembly with a descriptor
-    /// (<see cref="HasRuntimeDescriptor"/>). An <c>[Import]</c>,
-    /// <c>[External]</c> or ignored base has none.
-    /// </summary>
-    private HashSet<SupertypeKey> OverridingGetters() =>
-        _reachedOrder
-            .Select(key => _typesByKey[key])
-            .Where(OverridesDescriptorGetter)
-            .Select(type => type.Key)
-            .ToHashSet();
-
-    private bool OverridesDescriptorGetter(DescribableType type) =>
-        type.Kind is DescriptorKind.Class
-        && type.Symbol.BaseType is { SpecialType: not SpecialType.System_Object } baseType
-        && (
-            DescribableOf(baseType) is not null
-            || HasRuntimeDescriptor(baseType)
-            || IsRuntimeCollectionClass(baseType)
-        );
-
-    private static bool IsRuntimeCollectionClass(INamedTypeSymbol type) =>
-        RuntimeCollections.KindOfClrName(ClrNameOf(type.OriginalDefinition)) is { } kind
-        && !RuntimeCollections.IsInterface(kind);
-
     private DescribableType? DescribableOf(IrQuestionedType questioned) =>
         questioned is { Shape: IrQuestionedTypeShape.Named, Key: { } key }
         && IrTypeKeys.Find(key, _compilation) is { } symbol
@@ -905,7 +944,39 @@ internal sealed partial class RuntimeTypeReachability
             ? type
             : null;
 
-    private static bool HasEmitRuntimeType(ISymbol symbol) =>
+    /// <summary>
+    /// Whether <paramref name="type"/> is an interface of this compilation a runtime test can
+    /// name: a class lists it in its <c>$interfaces</c> when its compilation lists every
+    /// describable interface (<see cref="RuntimeTypeReachabilityResult.ListsAllInterfaces"/>).
+    /// </summary>
+    internal static bool IsDescribableInterface(INamedTypeSymbol type) =>
+        DescribableType.Of(type) is { Kind: DescriptorKind.Interface };
+
+    /// <summary>Whether <paramref name="type"/> is a public class of a referenced <c>[TranspileAssembly]</c> library.</summary>
+    internal static bool IsLibraryClassWithDescriptor(INamedTypeSymbol type) =>
+        type.ContainingAssembly.HasTranspileAssembly()
+        && IsPublic(type)
+        && DescribableType.Of(type) is { Kind: DescriptorKind.Class };
+
+    /// <summary>
+    /// Whether <paramref name="type"/> is a class of the runtime that declares a descriptor
+    /// getter of its own: an exception or a collection class.
+    /// </summary>
+    internal static bool IsRuntimeClassWithDescriptor(INamedTypeSymbol type) =>
+        !type.ContainingAssembly.HasTranspileAssembly()
+        && (
+            IsException(type)
+            || (
+                RuntimeCollections.KindOfClrName(ClrNameOf(type.OriginalDefinition)) is { } kind
+                && !RuntimeCollections.IsInterface(kind)
+            )
+        );
+
+    /// <summary>Whether <paramref name="type"/> is a class this compilation emits as a TypeScript class.</summary>
+    internal static bool IsDescribableClass(INamedTypeSymbol type) =>
+        DescribableType.Of(type) is { Kind: DescriptorKind.Class };
+
+    internal static bool HasEmitRuntimeType(ISymbol symbol) =>
         symbol.HasAttribute(nameof(EmitRuntimeTypeAttribute));
 
     private static Location? LocationOf(IrRuntimeQuestion question) =>

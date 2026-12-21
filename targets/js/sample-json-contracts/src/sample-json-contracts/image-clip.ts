@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { Clip } from "./clip.js";
-
-let ImageClip$rt: ClassType<ImageClip> | undefined;
+import { Clip, Clip$runtimeType } from "./clip.js";
 
 export class ImageClip extends Clip {
+  static override readonly $typeName: string = "SampleJsonContracts.ImageClip";
   declare readonly path: string;
 
   constructor(path: string, seconds: number) {
     super(seconds);
     this.path = path;
-  }
-
-  static override get $runtimeType(): ClassType<ImageClip> {
-    return (ImageClip$rt ??= {
-      kind: "class",
-      name: "ImageClip",
-      fullName: "SampleJsonContracts.ImageClip",
-      namespace: "SampleJsonContracts",
-      ctor: ImageClip,
-      base: () => Clip.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is ImageClip => v instanceof ImageClip,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class ImageClip extends Clip {
     return `ImageClip { ${this.$printMembers()} }`;
   }
 }
+
+export const ImageClip$runtimeType: ClassType<ImageClip> = {
+  kind: "class",
+  name: "ImageClip",
+  fullName: "SampleJsonContracts.ImageClip",
+  namespace: "SampleJsonContracts",
+  ctor: ImageClip,
+  base: () => Clip$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is ImageClip => v instanceof ImageClip,
+};

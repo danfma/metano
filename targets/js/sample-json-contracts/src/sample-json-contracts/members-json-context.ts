@@ -8,31 +8,14 @@ import { InitRec } from "./init-rec.js";
 import { OrdBase } from "./ord-base.js";
 import { SetClass } from "./set-class.js";
 
-let MembersJsonContext$rt: ClassType<MembersJsonContext> | undefined;
-
 export class MembersJsonContext extends SerializerContext {
+  static readonly $typeName: string = "SampleJsonContracts.MembersJsonContext";
   private static readonly _default = /* @__PURE__ */ new MembersJsonContext() as MembersJsonContext;
   private _blob?: TypeSpec<Blob>;
   private _account?: TypeSpec<Account>;
   private _ordBase?: TypeSpec<OrdBase>;
   private _initRec?: TypeSpec<InitRec>;
   private _setClass?: TypeSpec<SetClass>;
-
-  static get $runtimeType(): ClassType<MembersJsonContext> {
-    return (MembersJsonContext$rt ??= {
-      kind: "class",
-      name: "MembersJsonContext",
-      fullName: "SampleJsonContracts.MembersJsonContext",
-      namespace: "SampleJsonContracts",
-      ctor: MembersJsonContext,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new MembersJsonContext(),
-      test: (v: unknown): v is MembersJsonContext => v instanceof MembersJsonContext,
-    });
-  }
 
   static get default(): MembersJsonContext {
     return MembersJsonContext._default;
@@ -41,7 +24,6 @@ export class MembersJsonContext extends SerializerContext {
   get blob(): TypeSpec<Blob> {
     return (this._blob ??= this.createSpec({
       type: Blob,
-      runtimeType: () => Blob.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new Blob(p.data as number[], p.maybe as number[] | null, p.numbers as List<number>),
       properties: [
@@ -75,7 +57,6 @@ export class MembersJsonContext extends SerializerContext {
   get account(): TypeSpec<Account> {
     return (this._account ??= this.createSpec({
       type: Account,
-      runtimeType: () => Account.$runtimeType,
       factory: () => new Account(),
       properties: [
         {
@@ -107,7 +88,6 @@ export class MembersJsonContext extends SerializerContext {
   get ordBase(): TypeSpec<OrdBase> {
     return (this._ordBase ??= this.createSpec({
       type: OrdBase,
-      runtimeType: () => OrdBase.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new OrdBase(p.second as number, p.first as number, p.third as number),
       properties: [
@@ -135,7 +115,6 @@ export class MembersJsonContext extends SerializerContext {
   get initRec(): TypeSpec<InitRec> {
     return (this._initRec ??= this.createSpec({
       type: InitRec,
-      runtimeType: () => InitRec.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         Object.assign(new InitRec(p.a as number), { note: p.note as string | null }),
       properties: [
@@ -160,7 +139,6 @@ export class MembersJsonContext extends SerializerContext {
   get setClass(): TypeSpec<SetClass> {
     return (this._setClass ??= this.createSpec({
       type: SetClass,
-      runtimeType: () => SetClass.$runtimeType,
       factory: (p: Record<string, unknown>) => Object.assign(new SetClass(), { n: p.n as number }),
       properties: [
         {
@@ -178,3 +156,17 @@ export class MembersJsonContext extends SerializerContext {
     }));
   }
 }
+
+export const MembersJsonContext$runtimeType: ClassType<MembersJsonContext> = {
+  kind: "class",
+  name: "MembersJsonContext",
+  fullName: "SampleJsonContracts.MembersJsonContext",
+  namespace: "SampleJsonContracts",
+  ctor: MembersJsonContext,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new MembersJsonContext(),
+  test: (v: unknown): v is MembersJsonContext => v instanceof MembersJsonContext,
+};

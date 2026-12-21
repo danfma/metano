@@ -466,7 +466,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             yield return name;
 
         var hasDescriptor =
-            nested.TypeKind is TypeKind.Enum or TypeKind.Interface
+            nested.TypeKind
+                is TypeKind.Enum
+                    or TypeKind.Interface
+                    or TypeKind.Class
+                    or TypeKind.Struct
             && Context.RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(nested));
 
         if (hasDescriptor)
@@ -816,12 +820,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             compilation,
             emittedTypes,
             ReportDiagnostic,
-            new JsonReachabilityInputs(
-                JsonConstructedTypesByContext(emittedTypes)
-                    .Values.SelectMany(types => types)
-                    .ToList(),
-                JsonCollectionTypes(emittedTypes)
-            )
+            new JsonReachabilityInputs(JsonCollectionTypes(emittedTypes))
         );
 
         // A tested [PlainObject] is recognized by its synthesized guard
@@ -1271,7 +1270,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             return false;
 
         if (type.TypeKind is TypeKind.Class or TypeKind.Struct)
-            new RuntimeTypeEmitter(Context).DecorateClass(type, sink, startCount, moduleLocal);
+            new RuntimeTypeEmitter(Context).DecorateClass(type, sink, startCount);
 
         EmitGuards(type, sink);
 
@@ -1604,7 +1603,12 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         var produced = TransformGroup(
             group,
-            IrToTsBridgeContext.ForGroup(Context.DeclarativeMappings, casts, Context.RuntimeTypes)
+            IrToTsBridgeContext.ForGroup(
+                Context.DeclarativeMappings,
+                casts,
+                Context.RuntimeTypes,
+                new RuntimeTypeEmitter(Context).RegistrationsThunk()
+            )
         );
 
         var reportedDiagnostics = t_groupDiagnosticCount > 0;

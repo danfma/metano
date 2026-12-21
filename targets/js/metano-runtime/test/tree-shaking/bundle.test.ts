@@ -150,6 +150,44 @@ test(
   BUNDLE_TIMEOUT_MS,
 );
 
+const DESCRIBED_CLASS = "described-class.js";
+
+test.each([...BUNDLERS])(
+  "an exported class that implements an interface keeps no descriptor when none is read (%s) (#960)",
+  async (bundler) => {
+    copyFileSync(join(import.meta.dir, "fixtures", DESCRIBED_CLASS), join(directory.root, DESCRIBED_CLASS));
+
+    const source = readFileSync(join(import.meta.dir, "entries/class-without-descriptor.js"), "utf8");
+    const code = await bundle(bundler, directory, source);
+
+    expect(code).toContain("widget");
+    expect(code).not.toContain("Widget$runtimeType");
+    expect(code).not.toContain("IFoo$runtimeType");
+    expect(code).not.toContain("typeParameters");
+    expect(code).not.toContain("plainImplementers");
+    expect(code).not.toContain("implementsInterface");
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test(
+  "an interface test of a class reads the interface descriptor, not the class's own (#960)",
+  async () => {
+    copyFileSync(join(import.meta.dir, "fixtures", DESCRIBED_CLASS), join(directory.root, DESCRIBED_CLASS));
+
+    const source = readFileSync(join(import.meta.dir, "entries/interface-test-by-tag.js"), "utf8");
+    const code = await readableBundle(directory, source);
+    const modules = await bundledModules(directory, source);
+
+    expect(code).toContain("IFoo$runtimeType");
+    expect(code).toContain("implementsInterface");
+    expect(code).not.toContain("Widget$runtimeType");
+    expect(code).not.toContain('kind: "class"');
+    expect(modules).toContain("system/reflection/implements-interface.js");
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
 test(
   "the 64-bit type checks read the bounds from int64-limits, loading neither int64 nor an exception (#958)",
   async () => {

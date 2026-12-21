@@ -1,28 +1,12 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { Clip } from "./clip.js";
-
-let SilenceClip$rt: ClassType<SilenceClip> | undefined;
+import { Clip, Clip$runtimeType } from "./clip.js";
 
 export class SilenceClip extends Clip {
+  static override readonly $typeName: string = "SampleJsonContracts.SilenceClip";
+
   constructor(seconds: number) {
     super(seconds);
-  }
-
-  static override get $runtimeType(): ClassType<SilenceClip> {
-    return (SilenceClip$rt ??= {
-      kind: "class",
-      name: "SilenceClip",
-      fullName: "SampleJsonContracts.SilenceClip",
-      namespace: "SampleJsonContracts",
-      ctor: SilenceClip,
-      base: () => Clip.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is SilenceClip => v instanceof SilenceClip,
-    });
   }
 
   override equals(other: any): boolean {
@@ -50,3 +34,17 @@ export class SilenceClip extends Clip {
     return members ? `SilenceClip { ${members} }` : "SilenceClip { }";
   }
 }
+
+export const SilenceClip$runtimeType: ClassType<SilenceClip> = {
+  kind: "class",
+  name: "SilenceClip",
+  fullName: "SampleJsonContracts.SilenceClip",
+  namespace: "SampleJsonContracts",
+  ctor: SilenceClip,
+  base: () => Clip$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is SilenceClip => v instanceof SilenceClip,
+};

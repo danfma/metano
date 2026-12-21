@@ -1,28 +1,12 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let UBaseH$rt: ClassType<UBaseH> | undefined;
-
 export abstract class UBaseH {
+  static readonly $typeName: string = "SampleJsonContracts.UBaseH";
   declare readonly a: number;
 
   constructor(a: number) {
     this.a = a;
-  }
-
-  static get $runtimeType(): ClassType<UBaseH> {
-    return (UBaseH$rt ??= {
-      kind: "class",
-      name: "UBaseH",
-      fullName: "SampleJsonContracts.UBaseH",
-      namespace: "SampleJsonContracts",
-      ctor: UBaseH,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is UBaseH => v instanceof UBaseH,
-    });
   }
 
   equals(other: any): boolean {
@@ -52,3 +36,16 @@ export abstract class UBaseH {
     return `UBaseH { ${this.$printMembers()} }`;
   }
 }
+
+export const UBaseH$runtimeType: ClassType<UBaseH> = {
+  kind: "class",
+  name: "UBaseH",
+  fullName: "SampleJsonContracts.UBaseH",
+  namespace: "SampleJsonContracts",
+  ctor: UBaseH,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is UBaseH => v instanceof UBaseH,
+};

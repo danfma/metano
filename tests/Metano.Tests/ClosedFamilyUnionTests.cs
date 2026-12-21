@@ -509,7 +509,7 @@ public class ClosedFamilyUnionTests
 
         await Assert
             .That(libraryFiles["acme/tree.ts"])
-            .Contains("static get $runtimeType(): ClassType<Tree$Base<any>> {");
+            .Contains("export const Tree$runtimeType: ClassType<Tree$Base<any>> = {");
 
         var (exitCode, output) = await Support.StrictTypeCheck.Run(libraryFiles, consumerFiles);
 

@@ -1,5 +1,6 @@
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.Caching;
+using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Analysis;
 
@@ -66,8 +67,41 @@ internal sealed record RuntimeTypeReachabilityResult
         IReadOnlyList<SupertypeKey>
     > LibraryPlainImplementers { get; init; }
 
-    /// <summary>The reached classes whose getter overrides one their base declares.</summary>
-    public required IReadOnlySet<SupertypeKey> OverridingGetters { get; init; }
+    /// <summary>
+    /// The interfaces of a referenced library, or declared by the runtime, that a test of
+    /// this compilation names: the classes of this compilation that implement them list them
+    /// in their <c>$interfaces</c>, which is how a test finds them (spec 011 FR-019).
+    /// </summary>
+    public IReadOnlySet<SupertypeKey> TestedExternalInterfaces { get; init; } =
+        new HashSet<SupertypeKey>();
+
+    /// <summary>
+    /// Whether every class lists every describable interface it implements, not only the
+    /// reached ones: a library's classes (its consumers test them against interfaces this
+    /// compilation never reaches) and an assembly that forces every descriptor.
+    /// </summary>
+    public bool ListsAllInterfaces { get; init; }
+
+    /// <summary>
+    /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. Only
+    /// such a compilation links its reached classes to their descriptors
+    /// (<c>static get $runtimeType()</c>) and registers the classes of referenced libraries
+    /// before it asks, so a program that never asks keeps no descriptor of its classes.
+    /// </summary>
+    public bool AsksRuntimeTypeOfValues { get; init; }
+
+    /// <summary>
+    /// The reached classes of this compilation, in reached order: the ones a compilation that
+    /// asks <c>GetType()</c> links to their descriptors or registers.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> ReachedClasses { get; init; } = [];
+
+    /// <summary>
+    /// The public classes of the referenced <c>[TranspileAssembly]</c> libraries that have a
+    /// descriptor, when the compilation asks <c>GetType()</c> of a value: it registers them
+    /// where it asks, as the library classes carry no link of their own.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> LibraryClasses { get; init; } = [];
 
     /// <summary>
     /// The named types a <c>typeof</c> names that have no descriptor in
@@ -102,7 +136,6 @@ internal sealed record RuntimeTypeReachabilityResult
             LibraryPlainImplementers = new Dictionary<SupertypeKey, IReadOnlyList<SupertypeKey>>(),
             PlainImplementers = new Dictionary<SupertypeKey, IReadOnlyList<SupertypeKey>>(),
             QuestionedCollectionTypes = new HashSet<string>(StringComparer.Ordinal),
-            OverridingGetters = new HashSet<SupertypeKey>(),
             Undescribable = new HashSet<SupertypeKey>(),
         };
 
@@ -147,8 +180,8 @@ internal sealed record RuntimeTypeReachabilityResult
 
     /// <summary>
     /// The hash of the whole result, which every group-cache key folds in: a
-    /// change anywhere (a type newly reached, an implementer order, a getter
-    /// override) re-transforms every group.
+    /// change anywhere (a type newly reached, an implementer order, an interface a
+    /// test names) re-transforms every group.
     /// </summary>
     public string Fingerprint() =>
         FileMetadataExtractor.Sha256(
@@ -183,12 +216,14 @@ internal sealed record RuntimeTypeReachabilityResult
                     .. UnanswerableCollectionTests
                         .Select(key => $"unanswerable:{key}")
                         .Order(StringComparer.Ordinal),
-                    .. OverridingGetters
-                        .Select(key => $"override:{Display(key)}")
+                    .. TestedExternalInterfaces
+                        .Select(key => $"tested:{Display(key)}")
                         .Order(StringComparer.Ordinal),
                     .. Undescribable
                         .Select(key => $"undescribable:{Display(key)}")
                         .Order(StringComparer.Ordinal),
+                    $"lists-all:{ListsAllInterfaces}",
+                    $"asks-values:{AsksRuntimeTypeOfValues}",
                     $"boxing:{BoxingEnabled}",
                     $"boxes:{HasBoxingConversion}",
                 ]

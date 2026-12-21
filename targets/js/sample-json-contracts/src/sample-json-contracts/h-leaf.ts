@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { HMid } from "./h-mid.js";
-
-let HLeaf$rt: ClassType<HLeaf> | undefined;
+import { HMid, HMid$runtimeType } from "./h-mid.js";
 
 export class HLeaf extends HMid {
+  static override readonly $typeName: string = "SampleJsonContracts.HLeaf";
   declare readonly c: number;
 
   constructor(a: number, b: number, c: number) {
     super(a, b);
     this.c = c;
-  }
-
-  static override get $runtimeType(): ClassType<HLeaf> {
-    return (HLeaf$rt ??= {
-      kind: "class",
-      name: "HLeaf",
-      fullName: "SampleJsonContracts.HLeaf",
-      namespace: "SampleJsonContracts",
-      ctor: HLeaf,
-      base: () => HMid.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is HLeaf => v instanceof HLeaf,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class HLeaf extends HMid {
     return `HLeaf { ${this.$printMembers()} }`;
   }
 }
+
+export const HLeaf$runtimeType: ClassType<HLeaf> = {
+  kind: "class",
+  name: "HLeaf",
+  fullName: "SampleJsonContracts.HLeaf",
+  namespace: "SampleJsonContracts",
+  ctor: HLeaf,
+  base: () => HMid$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is HLeaf => v instanceof HLeaf,
+};

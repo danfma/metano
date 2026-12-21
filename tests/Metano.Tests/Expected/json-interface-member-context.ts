@@ -15,7 +15,6 @@ export class JsonContext extends SerializerContext {
   get hub(): TypeSpec<Hub> {
     return this._hub ??= this.createSpec({
       type: Hub,
-      runtimeType: () => Hub.$runtimeType,
       factory: (p: Record<string, unknown>) => new Hub(p.title as string, p.sensor as ISensor | null, p.sensors as List<ISensor>),
       properties: [
         {

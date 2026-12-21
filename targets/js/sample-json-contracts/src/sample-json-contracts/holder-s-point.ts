@@ -2,28 +2,12 @@
 import { HashCode, copyRecordWith, valueEquals, type ClassType } from "metano-runtime";
 import type { SPoint } from "./s-point.js";
 
-let HolderSPoint$rt: ClassType<HolderSPoint> | undefined;
-
 export class HolderSPoint {
+  static readonly $typeName: string = "SampleJsonContracts.HolderSPoint";
   declare readonly s: SPoint;
 
   constructor(s: SPoint) {
     this.s = s;
-  }
-
-  static get $runtimeType(): ClassType<HolderSPoint> {
-    return (HolderSPoint$rt ??= {
-      kind: "class",
-      name: "HolderSPoint",
-      fullName: "SampleJsonContracts.HolderSPoint",
-      namespace: "SampleJsonContracts",
-      ctor: HolderSPoint,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is HolderSPoint => v instanceof HolderSPoint,
-    });
   }
 
   equals(other: any): boolean {
@@ -53,3 +37,16 @@ export class HolderSPoint {
     return `HolderSPoint { ${this.$printMembers()} }`;
   }
 }
+
+export const HolderSPoint$runtimeType: ClassType<HolderSPoint> = {
+  kind: "class",
+  name: "HolderSPoint",
+  fullName: "SampleJsonContracts.HolderSPoint",
+  namespace: "SampleJsonContracts",
+  ctor: HolderSPoint,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is HolderSPoint => v instanceof HolderSPoint,
+};

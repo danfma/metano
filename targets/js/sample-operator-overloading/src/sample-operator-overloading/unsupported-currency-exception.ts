@@ -1,10 +1,13 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import type { ClassType } from "metano-runtime";
-import { InvalidCurrencyCodeException } from "./invalid-currency-code-exception.js";
-
-let UnsupportedCurrencyException$rt: ClassType<UnsupportedCurrencyException> | undefined;
+import {
+  InvalidCurrencyCodeException,
+  InvalidCurrencyCodeException$runtimeType,
+} from "./invalid-currency-code-exception.js";
 
 export class UnsupportedCurrencyException extends InvalidCurrencyCodeException {
+  static override readonly $typeName: string =
+    "SampleOperatorOverloading.UnsupportedCurrencyException";
   override readonly name: string = "UnsupportedCurrencyException";
   readonly #baseMessage: string;
 
@@ -12,23 +15,6 @@ export class UnsupportedCurrencyException extends InvalidCurrencyCodeException {
     super(code);
     this.#baseMessage = Object.hasOwn(this, "message") ? this.message : super.message;
     Reflect.deleteProperty(this, "message");
-  }
-
-  static override get $runtimeType(): ClassType<UnsupportedCurrencyException> {
-    return (UnsupportedCurrencyException$rt ??= {
-      kind: "class",
-      name: "UnsupportedCurrencyException",
-      fullName: "SampleOperatorOverloading.UnsupportedCurrencyException",
-      namespace: "SampleOperatorOverloading",
-      ctor: UnsupportedCurrencyException,
-      base: () => InvalidCurrencyCodeException.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is UnsupportedCurrencyException =>
-        v instanceof UnsupportedCurrencyException,
-    });
   }
 
   protected override get $typeName(): string {
@@ -43,3 +29,18 @@ export class UnsupportedCurrencyException extends InvalidCurrencyCodeException {
     return `Unsupported currency. ${this.#baseMessage}`;
   }
 }
+
+export const UnsupportedCurrencyException$runtimeType: ClassType<UnsupportedCurrencyException> = {
+  kind: "class",
+  name: "UnsupportedCurrencyException",
+  fullName: "SampleOperatorOverloading.UnsupportedCurrencyException",
+  namespace: "SampleOperatorOverloading",
+  ctor: UnsupportedCurrencyException,
+  base: () => InvalidCurrencyCodeException$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UnsupportedCurrencyException =>
+    v instanceof UnsupportedCurrencyException,
+};

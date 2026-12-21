@@ -19,28 +19,6 @@ internal sealed partial class RuntimeTypeReachability
     private IReadOnlyList<INamedTypeSymbol>? _implementerTypes;
 
     /// <summary>
-    /// Reaches the transpiled JSON contract classes of every serializer context
-    /// (FR-028): their specs link the descriptor.
-    /// </summary>
-    private void ReachJsonRoots(IReadOnlyList<INamedTypeSymbol> roots)
-    {
-        foreach (var root in roots)
-        {
-            if (DescribableType.Of(root) is { } described && IsEmittedJsonClass(described))
-                Reach(described);
-        }
-    }
-
-    private bool IsEmittedJsonClass(DescribableType type) =>
-        type.Kind is DescriptorKind.Class && _typesByKey.ContainsKey(type.Key);
-
-    /// <summary>Whether <paramref name="type"/> is a public class of a referenced <c>[TranspileAssembly]</c> library.</summary>
-    internal static bool IsLibraryClassWithDescriptor(INamedTypeSymbol type) =>
-        type.ContainingAssembly.HasTranspileAssembly()
-        && IsPublic(type)
-        && DescribableType.Of(type) is { Kind: DescriptorKind.Class };
-
-    /// <summary>
     /// A construction of a questioned collection class passes descriptors for its
     /// type arguments, so every described class among them is reached (D31).
     /// </summary>

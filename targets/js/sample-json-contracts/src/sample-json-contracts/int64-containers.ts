@@ -2,9 +2,8 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { Dictionary } from "metano-runtime/system/collections";
 
-let Int64Containers$rt: ClassType<Int64Containers> | undefined;
-
 export class Int64Containers {
+  static readonly $typeName: string = "SampleJsonContracts.Int64Containers";
   declare readonly values: bigint[];
   declare readonly byName: Dictionary<bigint, string>;
   declare readonly byMask: Dictionary<bigint, string>;
@@ -17,21 +16,6 @@ export class Int64Containers {
     this.values = values;
     this.byName = byName;
     this.byMask = byMask;
-  }
-
-  static get $runtimeType(): ClassType<Int64Containers> {
-    return (Int64Containers$rt ??= {
-      kind: "class",
-      name: "Int64Containers",
-      fullName: "SampleJsonContracts.Int64Containers",
-      namespace: "SampleJsonContracts",
-      ctor: Int64Containers,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Int64Containers => v instanceof Int64Containers,
-    });
   }
 
   equals(other: any): boolean {
@@ -61,3 +45,16 @@ export class Int64Containers {
     return `Int64Containers { Values = ${this.values}, ByName = ${this.byName}, ByMask = ${this.byMask} }`;
   }
 }
+
+export const Int64Containers$runtimeType: ClassType<Int64Containers> = {
+  kind: "class",
+  name: "Int64Containers",
+  fullName: "SampleJsonContracts.Int64Containers",
+  namespace: "SampleJsonContracts",
+  ctor: Int64Containers,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Int64Containers => v instanceof Int64Containers,
+};

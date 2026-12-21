@@ -115,11 +115,23 @@ public static partial class IrToTsExpressionBridge
         if (FoldedPlainObjectOf(getType, context) is { } plain)
             return FoldedPlainObjectRead(getType.Receiver, plain, context);
 
-        return new TsCallExpression(
-            new TsRuntimeHelperReference("getRuntimeType"),
-            [Map(getType.Receiver, context)]
-        );
+        return DynamicGetType(Map(getType.Receiver, context), context);
     }
+
+    /// <summary>
+    /// <c>getRuntimeType(x)</c>, or <c>getRuntimeTypeRegistering(x, classes)</c> when the
+    /// program has classes it registers where it asks (those of referenced libraries).
+    /// </summary>
+    private static TsCallExpression DynamicGetType(
+        TsExpression receiver,
+        IrToTsBridgeContext context
+    ) =>
+        context.RuntimeTypeRegistrations is { } registrations
+            ? new TsCallExpression(
+                new TsRuntimeHelperReference("getRuntimeTypeRegistering"),
+                [receiver, registrations]
+            )
+            : new TsCallExpression(new TsRuntimeHelperReference("getRuntimeType"), [receiver]);
 
     /// <summary>
     /// A mapped template that reads its type arguments' descriptors

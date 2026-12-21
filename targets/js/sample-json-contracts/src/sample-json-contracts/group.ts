@@ -1,11 +1,10 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { IReadOnlyList } from "metano-runtime/system/collections";
-import { Clip } from "./clip.js";
-
-let Group$rt: ClassType<Group> | undefined;
+import { Clip, Clip$runtimeType } from "./clip.js";
 
 export class Group extends Clip {
+  static override readonly $typeName: string = "SampleJsonContracts.Group";
   declare readonly name: string;
   declare readonly members: IReadOnlyList<Clip>;
 
@@ -13,22 +12,6 @@ export class Group extends Clip {
     super(0);
     this.name = name;
     this.members = members;
-  }
-
-  static override get $runtimeType(): ClassType<Group> {
-    return (Group$rt ??= {
-      kind: "class",
-      name: "Group",
-      fullName: "SampleJsonContracts.Group",
-      namespace: "SampleJsonContracts",
-      ctor: Group,
-      base: () => Clip.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Group => v instanceof Group,
-    });
   }
 
   override equals(other: any): boolean {
@@ -58,3 +41,17 @@ export class Group extends Clip {
     return `Group { ${this.$printMembers()} }`;
   }
 }
+
+export const Group$runtimeType: ClassType<Group> = {
+  kind: "class",
+  name: "Group",
+  fullName: "SampleJsonContracts.Group",
+  namespace: "SampleJsonContracts",
+  ctor: Group,
+  base: () => Clip$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Group => v instanceof Group,
+};

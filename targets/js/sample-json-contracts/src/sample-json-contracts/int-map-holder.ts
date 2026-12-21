@@ -2,28 +2,12 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { Dictionary } from "metano-runtime/system/collections";
 
-let IntMapHolder$rt: ClassType<IntMapHolder> | undefined;
-
 export class IntMapHolder {
+  static readonly $typeName: string = "SampleJsonContracts.IntMapHolder";
   declare readonly byKey: Dictionary<number, string>;
 
   constructor(byKey: Dictionary<number, string>) {
     this.byKey = byKey;
-  }
-
-  static get $runtimeType(): ClassType<IntMapHolder> {
-    return (IntMapHolder$rt ??= {
-      kind: "class",
-      name: "IntMapHolder",
-      fullName: "SampleJsonContracts.IntMapHolder",
-      namespace: "SampleJsonContracts",
-      ctor: IntMapHolder,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is IntMapHolder => v instanceof IntMapHolder,
-    });
   }
 
   equals(other: any): boolean {
@@ -49,3 +33,16 @@ export class IntMapHolder {
     return `IntMapHolder { ByKey = ${this.byKey} }`;
   }
 }
+
+export const IntMapHolder$runtimeType: ClassType<IntMapHolder> = {
+  kind: "class",
+  name: "IntMapHolder",
+  fullName: "SampleJsonContracts.IntMapHolder",
+  namespace: "SampleJsonContracts",
+  ctor: IntMapHolder,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IntMapHolder => v instanceof IntMapHolder,
+};

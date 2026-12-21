@@ -8,9 +8,8 @@ import {
   type ClassType,
 } from "metano-runtime";
 
-let Schedule$rt: ClassType<Schedule> | undefined;
-
 export class Schedule {
+  static readonly $typeName: string = "SampleJsonContracts.Schedule";
   declare readonly at: Temporal.PlainDateTime;
   declare readonly starts: Temporal.PlainTime;
   declare readonly day: Temporal.PlainDate;
@@ -29,21 +28,6 @@ export class Schedule {
     this.day = day;
     this.duration = duration;
     this.moment = moment;
-  }
-
-  static get $runtimeType(): ClassType<Schedule> {
-    return (Schedule$rt ??= {
-      kind: "class",
-      name: "Schedule",
-      fullName: "SampleJsonContracts.Schedule",
-      namespace: "SampleJsonContracts",
-      ctor: Schedule,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Schedule => v instanceof Schedule,
-    });
   }
 
   equals(other: any): boolean {
@@ -81,3 +65,16 @@ export class Schedule {
     return `Schedule { ${this.$printMembers()} }`;
   }
 }
+
+export const Schedule$runtimeType: ClassType<Schedule> = {
+  kind: "class",
+  name: "Schedule",
+  fullName: "SampleJsonContracts.Schedule",
+  namespace: "SampleJsonContracts",
+  ctor: Schedule,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Schedule => v instanceof Schedule,
+};

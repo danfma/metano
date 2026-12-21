@@ -3,28 +3,12 @@ import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { Dictionary } from "metano-runtime/system/collections";
 import type { Level } from "./level.js";
 
-let LevelMapHolder$rt: ClassType<LevelMapHolder> | undefined;
-
 export class LevelMapHolder {
+  static readonly $typeName: string = "SampleJsonContracts.LevelMapHolder";
   declare readonly byLevel: Dictionary<Level, string>;
 
   constructor(byLevel: Dictionary<Level, string>) {
     this.byLevel = byLevel;
-  }
-
-  static get $runtimeType(): ClassType<LevelMapHolder> {
-    return (LevelMapHolder$rt ??= {
-      kind: "class",
-      name: "LevelMapHolder",
-      fullName: "SampleJsonContracts.LevelMapHolder",
-      namespace: "SampleJsonContracts",
-      ctor: LevelMapHolder,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is LevelMapHolder => v instanceof LevelMapHolder,
-    });
   }
 
   equals(other: any): boolean {
@@ -50,3 +34,16 @@ export class LevelMapHolder {
     return `LevelMapHolder { ByLevel = ${this.byLevel} }`;
   }
 }
+
+export const LevelMapHolder$runtimeType: ClassType<LevelMapHolder> = {
+  kind: "class",
+  name: "LevelMapHolder",
+  fullName: "SampleJsonContracts.LevelMapHolder",
+  namespace: "SampleJsonContracts",
+  ctor: LevelMapHolder,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is LevelMapHolder => v instanceof LevelMapHolder,
+};

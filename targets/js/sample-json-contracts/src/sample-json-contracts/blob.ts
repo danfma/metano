@@ -2,9 +2,8 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { List } from "metano-runtime/system/collections";
 
-let Blob$rt: ClassType<Blob> | undefined;
-
 export class Blob {
+  static readonly $typeName: string = "SampleJsonContracts.Blob";
   declare readonly data: number[];
   declare readonly maybe: number[] | null;
   declare readonly numbers: List<number>;
@@ -13,21 +12,6 @@ export class Blob {
     this.data = data;
     this.maybe = maybe;
     this.numbers = numbers;
-  }
-
-  static get $runtimeType(): ClassType<Blob> {
-    return (Blob$rt ??= {
-      kind: "class",
-      name: "Blob",
-      fullName: "SampleJsonContracts.Blob",
-      namespace: "SampleJsonContracts",
-      ctor: Blob,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Blob => v instanceof Blob,
-    });
   }
 
   equals(other: any): boolean {
@@ -57,3 +41,16 @@ export class Blob {
     return `Blob { Data = ${this.data}, Maybe = ${this.maybe ?? ""}, Numbers = ${this.numbers} }`;
   }
 }
+
+export const Blob$runtimeType: ClassType<Blob> = {
+  kind: "class",
+  name: "Blob",
+  fullName: "SampleJsonContracts.Blob",
+  namespace: "SampleJsonContracts",
+  ctor: Blob,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Blob => v instanceof Blob,
+};

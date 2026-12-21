@@ -107,6 +107,41 @@ Differences from .NET, documented and not diagnosed (OD-11, OD-12):
   (`c + d` concatenates), where .NET adds the code.
 - Until stage 011b, a cast to an interface (`(IShape)d`) is not checked.
 
+## Where a class keeps its descriptor
+
+A class the compilation reaches (a `typeof`, an `is`, a cast, `GetType()` on a value of that
+class) exports its descriptor as a plain constant next to it, like an interface or an enum
+does (spec 011 D32):
+
+```ts
+export class Circle extends Shape implements IHasArea {
+  static readonly $typeName = "Geometry.Circle";            // when the CLR full name is not the TS name
+  static override readonly $interfaces = ["Geometry.IHasArea"];
+}
+
+export const Circle$runtimeType: ClassType<Circle> = { kind: "class", name: "Circle", … };
+```
+
+- `typeof(Circle)` is `Circle$runtimeType`. Nothing in the class names it, so a bundle that keeps
+  `Circle` but never asks for its descriptor carries none of it.
+- `$interfaces` lists the full names of the interfaces a test finds the class by. The first
+  `x is IHasArea` on an instance tags the class's prototype with a symbol, and every later test
+  of that class is one property read. A program lists only the interfaces it tests; an
+  `[EmitPackage]` library (and `[EmitRuntimeType]`) lists every describable interface, because its
+  consumers test its classes. Nothing runs when a module loads.
+- `GetType()` on a value the compiler cannot fold (an `object`, an interface, a base class) is the
+  one question that links classes to their descriptors: a compilation that asks it also emits
+  `static get $runtimeType() { return Circle$runtimeType; }` on every reached class. The classes of a
+  referenced `[TranspileAssembly]` library, and the ones derived from them, carry no link; the call
+  renders `getRuntimeTypeRegistering(x, () => [[LibCircle, () => LibCircle$runtimeType], …])`, which
+  registers them (`registerRuntimeType`) the first time it meets one. A program that never asks
+  `GetType()` keeps no class descriptor.
+- A failed cast reads `$typeName`, so `InvalidCastException` still reports
+  `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()`.
+- `getRuntimeTypeFromType` accepts a descriptor (`Circle$runtimeType`), a class registered with
+  `registerRuntimeType`, and a class whose own `$runtimeType` is a descriptor (the runtime's
+  collections and exceptions).
+
 ## Public type of `$runtimeType` on the collection classes
 
 The static `$runtimeType` getter of `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary` and `SortedList` is typed plain `RuntimeType` (`RuntimeType<unknown>`), so that a generated closed subclass can declare its own getter under `strict`, even when collection members make its type arguments invariant. The value is the same collection descriptor, but code that reads `.collection` or `.interfaces` from it no longer type-checks until it narrows on `kind`:

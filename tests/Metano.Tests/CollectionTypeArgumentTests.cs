@@ -122,9 +122,9 @@ public class CollectionTypeArgumentTests
 
         await Assert
             .That(files["slots/probe.ts"])
-            .Contains("new List<Point>(null, [Point.$runtimeType])");
+            .Contains("new List<Point>(null, [Point$runtimeType])");
 
-        await Assert.That(files["slots/point.ts"]).Contains("static get $runtimeType()");
+        await Assert.That(files["slots/point.ts"]).Contains("export const Point$runtimeType");
     }
 
     [Test]
@@ -417,8 +417,8 @@ public class CollectionTypeArgumentTests
                 """
         );
 
-        await Assert.That(files["slots/probe.ts"]).Contains("[Point.$runtimeType]");
-        await Assert.That(files["slots/point.ts"]).Contains("static get $runtimeType()");
+        await Assert.That(files["slots/probe.ts"]).Contains("[Point$runtimeType]");
+        await Assert.That(files["slots/point.ts"]).Contains("export const Point$runtimeType");
     }
 
     [Test]
@@ -463,7 +463,7 @@ public class CollectionTypeArgumentTests
                 """
         );
 
-        await Assert.That(files["slots/probe.ts"]).Contains("[DerivedOnlyInCast.$runtimeType]");
+        await Assert.That(files["slots/probe.ts"]).Contains("[DerivedOnlyInCast$runtimeType]");
         await Assert.That(files["slots/probe.ts"]).DoesNotContain("UnknownType");
     }
 
@@ -538,13 +538,13 @@ public class CollectionTypeArgumentTests
         );
 
         await Assert.That(files["slots/probe.ts"]).Contains("[StringType]");
-        await Assert.That(files["slots/probe.ts"]).Contains("[Point.$runtimeType]");
+        await Assert.That(files["slots/probe.ts"]).Contains("[Point$runtimeType]");
         await Assert.That(files["slots/probe.ts"]).Contains("[nullableType(Int32Type)]");
         await Assert.That(files["slots/probe.ts"]).DoesNotContain("nullableType(StringType)");
     }
 
     [Test]
-    public async Task ASubclassReachedOnlyThroughACollectionArgument_OverridesTheRuntimeGetter()
+    public async Task ASubclassReachedOnlyThroughACollectionArgument_ExportsItsDescriptor()
     {
         var files = TranspileHelper.Transpile(
             Header
@@ -558,12 +558,12 @@ public class CollectionTypeArgumentTests
                 """
         );
 
-        await Assert.That(files["slots/bag.ts"]).Contains("static override get $runtimeType()");
+        await Assert.That(files["slots/bag.ts"]).DoesNotContain("get $runtimeType");
         await Assert.That(files["slots/bag.ts"]).DoesNotContain("base: () => List.$runtimeType");
     }
 
     [Test]
-    public async Task ASubclassReachedOnlyThroughAJsonMember_OverridesTheRuntimeGetter()
+    public async Task ASubclassReachedOnlyThroughAJsonMember_ExportsItsDescriptor()
     {
         var files = TranspileHelper.Transpile(
             Header
@@ -580,7 +580,7 @@ public class CollectionTypeArgumentTests
                 """
         );
 
-        await Assert.That(files["slots/bag.ts"]).Contains("static override get $runtimeType()");
+        await Assert.That(files["slots/bag.ts"]).DoesNotContain("get $runtimeType");
     }
 
     [Test]

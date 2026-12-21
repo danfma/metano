@@ -1,27 +1,8 @@
-import type { ClassType } from "metano-runtime";
 import type { IBox } from "./i-box.js";
-import { IPlain$runtimeType, type IPlain } from "./i-plain.js";
-
-let Person$rt: ClassType<Person> | undefined;
+import type { IPlain } from "./i-plain.js";
 
 export class Person implements IPlain, IBox<string> {
-  static get $runtimeType(): ClassType<Person> {
-    return (Person$rt ??= {
-      kind: "class",
-      name: "Person",
-      fullName: "Person",
-      namespace: "",
-      ctor: Person,
-      interfaces: [
-        () => IPlain$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Person(),
-      test: (v: unknown): v is Person => v instanceof Person,
-    });
-  }
+  static readonly $interfaces: readonly string[] = ["IPlain"];
 
   get name(): string {
     return "x";

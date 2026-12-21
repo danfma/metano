@@ -1,32 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let SPoint$rt: ClassType<SPoint> | undefined;
-
 export class SPoint {
+  static readonly $typeName: string = "SampleJsonContracts.SPoint";
   declare readonly x: number;
   declare readonly y: number;
 
   constructor(x: number, y: number) {
     this.x = x;
     this.y = y;
-  }
-
-  static get $runtimeType(): ClassType<SPoint> {
-    return (SPoint$rt ??= {
-      kind: "class",
-      name: "SPoint",
-      fullName: "SampleJsonContracts.SPoint",
-      namespace: "SampleJsonContracts",
-      ctor: SPoint,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: true,
-      default: () => SPoint.$default(),
-      create: () => SPoint.$default(),
-      test: (v: unknown): v is SPoint => v instanceof SPoint,
-    });
   }
 
   equals(other: any): boolean {
@@ -58,3 +40,18 @@ export class SPoint {
     return Object.assign(Object.create(SPoint.prototype), { x: 0, y: 0 });
   }
 }
+
+export const SPoint$runtimeType: ClassType<SPoint> = {
+  kind: "class",
+  name: "SPoint",
+  fullName: "SampleJsonContracts.SPoint",
+  namespace: "SampleJsonContracts",
+  ctor: SPoint,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: true,
+  default: () => SPoint.$default(),
+  create: () => SPoint.$default(),
+  test: (v: unknown): v is SPoint => v instanceof SPoint,
+};

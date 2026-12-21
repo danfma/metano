@@ -3,9 +3,8 @@ import { isString, type ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 import { InvalidOperationException } from "metano-runtime/system/exceptions/invalid-operation-exception";
 
-let CurrencyConversionException$rt: ClassType<CurrencyConversionException> | undefined;
-
 export class CurrencyConversionException extends Exception {
+  static readonly $typeName: string = "SampleOperatorOverloading.CurrencyConversionException";
   protected static readonly byCurrencyConversionExceptionFromCodeToCode = /* @__PURE__ */ Symbol(
     "CurrencyConversionException(string fromCode, string toCode)",
   );
@@ -99,23 +98,6 @@ export class CurrencyConversionException extends Exception {
     throw new Error("No matching constructor");
   }
 
-  static override get $runtimeType(): ClassType<CurrencyConversionException> {
-    return (CurrencyConversionException$rt ??= {
-      kind: "class",
-      name: "CurrencyConversionException",
-      fullName: "SampleOperatorOverloading.CurrencyConversionException",
-      namespace: "SampleOperatorOverloading",
-      ctor: CurrencyConversionException,
-      base: () => Exception.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is CurrencyConversionException =>
-        v instanceof CurrencyConversionException,
-    });
-  }
-
   protected override get $typeName(): string {
     return "CurrencyConversionException";
   }
@@ -149,3 +131,17 @@ export class CurrencyConversionException extends Exception {
     );
   }
 }
+
+export const CurrencyConversionException$runtimeType: ClassType<CurrencyConversionException> = {
+  kind: "class",
+  name: "CurrencyConversionException",
+  fullName: "SampleOperatorOverloading.CurrencyConversionException",
+  namespace: "SampleOperatorOverloading",
+  ctor: CurrencyConversionException,
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is CurrencyConversionException => v instanceof CurrencyConversionException,
+};

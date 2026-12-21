@@ -464,9 +464,8 @@ export class NarrowStatics {
   private constructor() { }
 }
 
-let NarrowSource$rt: ClassType<NarrowSource> | undefined;
-
 export class NarrowSource {
+  static readonly $typeName: string = "SampleInt64Conformance.NarrowSource";
   declare value: number;
   declare signed: number;
   declare evaluations: number;
@@ -478,21 +477,6 @@ export class NarrowSource {
     this.value = value;
   }
 
-  static get $runtimeType(): ClassType<NarrowSource> {
-    return (NarrowSource$rt ??= {
-      kind: "class",
-      name: "NarrowSource",
-      fullName: "SampleInt64Conformance.NarrowSource",
-      namespace: "SampleInt64Conformance",
-      ctor: NarrowSource,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is NarrowSource => v instanceof NarrowSource,
-    });
-  }
-
   next(): NarrowSource {
     this.evaluations = (this.evaluations + 1) | 0;
 
@@ -500,9 +484,21 @@ export class NarrowSource {
   }
 }
 
-let ShiftCells$rt: ClassType<ShiftCells> | undefined;
+export const NarrowSource$runtimeType: ClassType<NarrowSource> = {
+  kind: "class",
+  name: "NarrowSource",
+  fullName: "SampleInt64Conformance.NarrowSource",
+  namespace: "SampleInt64Conformance",
+  ctor: NarrowSource,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NarrowSource => v instanceof NarrowSource,
+};
 
 export class ShiftCells {
+  static readonly $typeName: string = "SampleInt64Conformance.ShiftCells";
   declare signed: number;
   declare unsigned: number;
   declare small: number;
@@ -527,21 +523,6 @@ export class ShiftCells {
     this.writes = 0;
     this.signed = seed;
     this.slots = [seed, seed];
-  }
-
-  static get $runtimeType(): ClassType<ShiftCells> {
-    return (ShiftCells$rt ??= {
-      kind: "class",
-      name: "ShiftCells",
-      fullName: "SampleInt64Conformance.ShiftCells",
-      namespace: "SampleInt64Conformance",
-      ctor: ShiftCells,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is ShiftCells => v instanceof ShiftCells,
-    });
   }
 
   get tracked(): number {
@@ -584,3 +565,16 @@ export class ShiftCells {
     return count;
   }
 }
+
+export const ShiftCells$runtimeType: ClassType<ShiftCells> = {
+  kind: "class",
+  name: "ShiftCells",
+  fullName: "SampleInt64Conformance.ShiftCells",
+  namespace: "SampleInt64Conformance",
+  ctor: ShiftCells,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is ShiftCells => v instanceof ShiftCells,
+};

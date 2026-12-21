@@ -33,7 +33,7 @@ public class Wave16ConstructorReviewTests
         await Assert.That(exitCode).IsEqualTo(0).Because(output);
         await Assert.That(files["probes.ts"]).Contains("RuntimeType<T>");
         await Assert.That(files["probes.ts"]).Contains("new Outer.Inner<T>()");
-        await Assert.That(files["probes.ts"]).Contains("Outer.Inner.$runtimeType.name");
+        await Assert.That(files["probes.ts"]).Contains("Outer.Inner$runtimeType.name");
         await Assert.That(files["probes.ts"]).Contains("Probes.nested<number>(Int32Type)");
         await Assert.That(files["probes.ts"]).Contains("Probes.nested<string>(StringType)");
     }

@@ -1,28 +1,12 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { UBaseH } from "./u-base-h.js";
-
-let UBaseA$rt: ClassType<UBaseA> | undefined;
+import { UBaseH, UBaseH$runtimeType } from "./u-base-h.js";
 
 export class UBaseA extends UBaseH {
+  static override readonly $typeName: string = "SampleJsonContracts.UBaseA";
+
   constructor(a: number) {
     super(a);
-  }
-
-  static override get $runtimeType(): ClassType<UBaseA> {
-    return (UBaseA$rt ??= {
-      kind: "class",
-      name: "UBaseA",
-      fullName: "SampleJsonContracts.UBaseA",
-      namespace: "SampleJsonContracts",
-      ctor: UBaseA,
-      base: () => UBaseH.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is UBaseA => v instanceof UBaseA,
-    });
   }
 
   override equals(other: any): boolean {
@@ -50,3 +34,17 @@ export class UBaseA extends UBaseH {
     return members ? `UBaseA { ${members} }` : "UBaseA { }";
   }
 }
+
+export const UBaseA$runtimeType: ClassType<UBaseA> = {
+  kind: "class",
+  name: "UBaseA",
+  fullName: "SampleJsonContracts.UBaseA",
+  namespace: "SampleJsonContracts",
+  ctor: UBaseA,
+  base: () => UBaseH$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UBaseA => v instanceof UBaseA,
+};

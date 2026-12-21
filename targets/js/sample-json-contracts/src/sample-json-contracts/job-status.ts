@@ -4,25 +4,9 @@ import type { JobFinished } from "./job-finished.js";
 import type { JobQueued } from "./job-queued.js";
 import type { JobRunning } from "./job-running.js";
 
-let JobStatus$rt: ClassType<JobStatus$Base> | undefined;
-
 abstract class JobStatus$Base {
+  static readonly $typeName: string = "SampleJsonContracts.JobStatus";
   abstract readonly kind: "JobQueued" | "JobRunning" | "JobCompleted" | "JobError";
-
-  static get $runtimeType(): ClassType<JobStatus$Base> {
-    return (JobStatus$rt ??= {
-      kind: "class",
-      name: "JobStatus",
-      fullName: "SampleJsonContracts.JobStatus",
-      namespace: "SampleJsonContracts",
-      ctor: JobStatus$Base,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is JobStatus$Base => v instanceof JobStatus$Base,
-    });
-  }
 
   static get family(): string {
     return "jobs";
@@ -56,6 +40,19 @@ abstract class JobStatus$Base {
     return members ? `JobStatus { ${members} }` : "JobStatus { }";
   }
 }
+
+export const JobStatus$runtimeType: ClassType<JobStatus$Base> = {
+  kind: "class",
+  name: "JobStatus",
+  fullName: "SampleJsonContracts.JobStatus",
+  namespace: "SampleJsonContracts",
+  ctor: JobStatus$Base,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is JobStatus$Base => v instanceof JobStatus$Base,
+};
 
 export type JobStatus = JobQueued | JobRunning | JobFinished;
 

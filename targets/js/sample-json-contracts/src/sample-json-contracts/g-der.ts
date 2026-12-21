@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { GBase } from "./g-base.js";
-
-let GDer$rt: ClassType<GDer> | undefined;
+import { GBase, GBase$runtimeType } from "./g-base.js";
 
 export class GDer extends GBase<number> {
+  static override readonly $typeName: string = "SampleJsonContracts.GDer";
   declare readonly extra: number;
 
   constructor(extra: number) {
     super(1);
     this.extra = extra;
-  }
-
-  static override get $runtimeType(): ClassType<GDer> {
-    return (GDer$rt ??= {
-      kind: "class",
-      name: "GDer",
-      fullName: "SampleJsonContracts.GDer",
-      namespace: "SampleJsonContracts",
-      ctor: GDer,
-      base: () => GBase.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is GDer => v instanceof GDer,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class GDer extends GBase<number> {
     return `GDer { ${this.$printMembers()} }`;
   }
 }
+
+export const GDer$runtimeType: ClassType<GDer> = {
+  kind: "class",
+  name: "GDer",
+  fullName: "SampleJsonContracts.GDer",
+  namespace: "SampleJsonContracts",
+  ctor: GDer,
+  base: () => GBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is GDer => v instanceof GDer,
+};

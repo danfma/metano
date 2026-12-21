@@ -2,9 +2,8 @@
 /** biome-ignore-all lint/suspicious/noShadowRestrictedNames: the branded companions keep the C# member names, and a long-branded type synthesizes toString over a bigint */
 import { isInt32, isString, type ClassType } from "metano-runtime";
 
-let Estimate$rt: ClassType<Estimate> | undefined;
-
 export class Estimate {
+  static readonly $typeName: string = "SampleIssueTracker.Planning.Domain.Estimate";
   protected static readonly byEstimatePoints = /* @__PURE__ */ Symbol("Estimate(int points)");
   protected static readonly byEstimatePointsNote = /* @__PURE__ */ Symbol(
     "Estimate(int points, string note)",
@@ -118,21 +117,6 @@ export class Estimate {
     throw new Error("No matching constructor");
   }
 
-  static get $runtimeType(): ClassType<Estimate> {
-    return (Estimate$rt ??= {
-      kind: "class",
-      name: "Estimate",
-      fullName: "SampleIssueTracker.Planning.Domain.Estimate",
-      namespace: "SampleIssueTracker.Planning.Domain",
-      ctor: Estimate,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Estimate => v instanceof Estimate,
-    });
-  }
-
   static fromPoints(points: number): Estimate {
     return new Estimate(Estimate.byEstimatePoints, points);
   }
@@ -171,3 +155,16 @@ export class Estimate {
     return this.note.length === 0 ? `${this.points} pt` : `${this.points} pt (${this.note ?? ""})`;
   }
 }
+
+export const Estimate$runtimeType: ClassType<Estimate> = {
+  kind: "class",
+  name: "Estimate",
+  fullName: "SampleIssueTracker.Planning.Domain.Estimate",
+  namespace: "SampleIssueTracker.Planning.Domain",
+  ctor: Estimate,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Estimate => v instanceof Estimate,
+};

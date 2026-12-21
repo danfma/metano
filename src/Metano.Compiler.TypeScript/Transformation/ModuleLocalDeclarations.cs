@@ -30,9 +30,6 @@ internal sealed class ModuleLocalDeclarations(
     /// <summary>Declared after the owner: their load-time code reads the owner block.</summary>
     private readonly List<INamedTypeSymbol> _trailing = [];
 
-    /// <summary>Module-scope companions of nested types, declared first (<see cref="Hoist"/>).</summary>
-    private readonly List<TsTopLevel> _hoistedStatements = [];
-
     private readonly Dictionary<INamedTypeSymbol, List<HoistedNestedType>> _exposed = new(
         SymbolEqualityComparer.Default
     );
@@ -66,19 +63,12 @@ internal sealed class ModuleLocalDeclarations(
         _exposed.TryGetValue(container, out var members) ? members : [];
 
     /// <summary>
-    /// Places <paramref name="statement"/> before the module-level owner's
-    /// declarations: a nested type's module-scope companion (the memo of its
-    /// runtime type descriptor, spec 011 FR-018).
-    /// </summary>
-    public void Hoist(TsTopLevel statement) => _hoistedStatements.Add(statement);
-
-    /// <summary>
     /// Inserts the hoisted declarations before the owner's own, which start at
     /// <paramref name="ownerStart"/>, and appends the trailing ones after them.
     /// </summary>
     public void PlaceAround(List<TsTopLevel> statements, int ownerStart)
     {
-        statements.InsertRange(ownerStart, [.. _hoistedStatements, .. DeclarationsOf(_hoisted)]);
+        statements.InsertRange(ownerStart, DeclarationsOf(_hoisted));
         statements.AddRange(DeclarationsOf(_trailing));
     }
 
@@ -89,7 +79,8 @@ internal sealed class ModuleLocalDeclarations(
 /// <summary>
 /// How a hoisted nested type is reached through its container: the getter
 /// <c>static get Name()</c> when it has a value (a class, an enum object), the getter
-/// <c>static get Name$runtimeType()</c> when it has a descriptor literal, and the
+/// <c>static get Name$runtimeType()</c> when it has a descriptor literal (a class's, an
+/// enum's or an interface's), and the
 /// alias <c>type Name&lt;T&gt; = Declared&lt;T&gt;</c> of the container's
 /// <c>declare namespace</c>.
 /// </summary>
@@ -97,7 +88,7 @@ internal sealed class ModuleLocalDeclarations(
 /// <param name="DeclaredName">Its module-local identifier (<c>Owner$Name</c>).</param>
 /// <param name="Symbol">The nested type, whose own exposed types nest under it.</param>
 /// <param name="DescriptorName">Its module-level runtime type descriptor literal
-/// (<c>Owner$Name$runtimeType</c>, an enum's or an interface's), if any.</param>
+/// (<c>Owner$Name$runtimeType</c>), if any.</param>
 internal sealed record HoistedNestedType(
     string Name,
     string DeclaredName,

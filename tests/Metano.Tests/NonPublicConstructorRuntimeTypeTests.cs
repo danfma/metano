@@ -94,7 +94,7 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["prop.ts"])
             .Contains("private constructor(value: T)")
-            .And.Contains("static get $runtimeType(): ClassType<Prop<unknown>>")
+            .And.Contains("export const Prop$runtimeType: ClassType<Prop<unknown>>")
             .And.Contains("ctor: Prop as never,")
             .And.DoesNotContain("as unknown");
     }
@@ -107,7 +107,7 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["protected-only.ts"])
             .Contains("protected constructor()")
-            .And.Contains("static get $runtimeType(): ClassType<ProtectedOnly>")
+            .And.Contains("export const ProtectedOnly$runtimeType: ClassType<ProtectedOnly>")
             .And.Contains("ctor: ProtectedOnly as never,")
             .And.DoesNotContain("as unknown");
     }
@@ -120,7 +120,9 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["abstract-protected.ts"])
             .Contains("protected constructor()")
-            .And.Contains("static get $runtimeType(): ClassType<AbstractProtected>")
+            .And.Contains(
+                "export const AbstractProtected$runtimeType: ClassType<AbstractProtected>"
+            )
             .And.Contains("ctor: AbstractProtected as never,")
             .And.Contains("isAbstract: true,")
             .And.DoesNotContain("as unknown");

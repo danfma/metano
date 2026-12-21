@@ -326,7 +326,7 @@ public class CrtpStaticConstructionTests
 
         await Assert.That(files["app/component.ts"]).Contains("createInstance(TSelf$type)");
         await Assert.That(files["app/program.ts"]).Contains("Component.use((c: CardH) => {");
-        await Assert.That(files["app/program.ts"]).Contains("}, CardH.$runtimeType);");
+        await Assert.That(files["app/program.ts"]).Contains("}, CardH$runtimeType);");
     }
 
     [Test]

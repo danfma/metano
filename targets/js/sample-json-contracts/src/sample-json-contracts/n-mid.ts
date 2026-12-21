@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { NBase } from "./n-base.js";
-
-let NMid$rt: ClassType<NMid> | undefined;
+import { NBase, NBase$runtimeType } from "./n-base.js";
 
 export class NMid extends NBase {
+  static override readonly $typeName: string = "SampleJsonContracts.NMid";
   declare readonly b: number;
 
   constructor(a: number, b: number) {
     super(a);
     this.b = b;
-  }
-
-  static override get $runtimeType(): ClassType<NMid> {
-    return (NMid$rt ??= {
-      kind: "class",
-      name: "NMid",
-      fullName: "SampleJsonContracts.NMid",
-      namespace: "SampleJsonContracts",
-      ctor: NMid,
-      base: () => NBase.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is NMid => v instanceof NMid,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class NMid extends NBase {
     return `NMid { ${this.$printMembers()} }`;
   }
 }
+
+export const NMid$runtimeType: ClassType<NMid> = {
+  kind: "class",
+  name: "NMid",
+  fullName: "SampleJsonContracts.NMid",
+  namespace: "SampleJsonContracts",
+  ctor: NMid,
+  base: () => NBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NMid => v instanceof NMid,
+};

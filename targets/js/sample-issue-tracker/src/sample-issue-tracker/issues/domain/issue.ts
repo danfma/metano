@@ -12,9 +12,8 @@ import { IssueStatus } from "./issue-status.js";
 import type { IssueType } from "./issue-type.js";
 import { IssueWorkflow } from "./issue-workflow.js";
 
-let Issue$rt: ClassType<Issue> | undefined;
-
 export class Issue {
+  static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.Issue";
   declare readonly id: IssueId;
   declare title: string;
   declare description: string;
@@ -45,21 +44,6 @@ export class Issue {
     this.createdAt = Temporal.Now.zonedDateTimeISO("UTC");
     this.updatedAt = Temporal.Now.zonedDateTimeISO("UTC");
     this._comments = List.of<Comment>([]);
-  }
-
-  static get $runtimeType(): ClassType<Issue> {
-    return (Issue$rt ??= {
-      kind: "class",
-      name: "Issue",
-      fullName: "SampleIssueTracker.Issues.Domain.Issue",
-      namespace: "SampleIssueTracker.Issues.Domain",
-      ctor: Issue,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Issue => v instanceof Issue,
-    });
   }
 
   get comments(): IReadOnlyList<Comment> {
@@ -233,3 +217,16 @@ export class Issue {
     this.updatedAt = updatedAt;
   }
 }
+
+export const Issue$runtimeType: ClassType<Issue> = {
+  kind: "class",
+  name: "Issue",
+  fullName: "SampleIssueTracker.Issues.Domain.Issue",
+  namespace: "SampleIssueTracker.Issues.Domain",
+  ctor: Issue,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Issue => v instanceof Issue,
+};

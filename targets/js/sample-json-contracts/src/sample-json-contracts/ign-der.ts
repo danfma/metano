@@ -1,31 +1,14 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { IgnBase } from "./ign-base.js";
-
-let IgnDer$rt: ClassType<IgnDer> | undefined;
+import { IgnBase, IgnBase$runtimeType } from "./ign-base.js";
 
 export class IgnDer extends IgnBase {
+  static override readonly $typeName: string = "SampleJsonContracts.IgnDer";
   declare readonly w: number;
 
   constructor(v: number, w: number) {
     super(v);
     this.w = w;
-  }
-
-  static override get $runtimeType(): ClassType<IgnDer> {
-    return (IgnDer$rt ??= {
-      kind: "class",
-      name: "IgnDer",
-      fullName: "SampleJsonContracts.IgnDer",
-      namespace: "SampleJsonContracts",
-      ctor: IgnDer,
-      base: () => IgnBase.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is IgnDer => v instanceof IgnDer,
-    });
   }
 
   override equals(other: any): boolean {
@@ -54,3 +37,17 @@ export class IgnDer extends IgnBase {
     return `IgnDer { ${this.$printMembers()} }`;
   }
 }
+
+export const IgnDer$runtimeType: ClassType<IgnDer> = {
+  kind: "class",
+  name: "IgnDer",
+  fullName: "SampleJsonContracts.IgnDer",
+  namespace: "SampleJsonContracts",
+  ctor: IgnDer,
+  base: () => IgnBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IgnDer => v instanceof IgnDer,
+};

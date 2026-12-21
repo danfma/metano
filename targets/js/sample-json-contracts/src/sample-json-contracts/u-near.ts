@@ -1,28 +1,12 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let UNear$rt: ClassType<UNear> | undefined;
-
 export abstract class UNear {
+  static readonly $typeName: string = "SampleJsonContracts.UNear";
   declare readonly a: number;
 
   constructor(a: number) {
     this.a = a;
-  }
-
-  static get $runtimeType(): ClassType<UNear> {
-    return (UNear$rt ??= {
-      kind: "class",
-      name: "UNear",
-      fullName: "SampleJsonContracts.UNear",
-      namespace: "SampleJsonContracts",
-      ctor: UNear,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is UNear => v instanceof UNear,
-    });
   }
 
   equals(other: any): boolean {
@@ -52,3 +36,16 @@ export abstract class UNear {
     return `UNear { ${this.$printMembers()} }`;
   }
 }
+
+export const UNear$runtimeType: ClassType<UNear> = {
+  kind: "class",
+  name: "UNear",
+  fullName: "SampleJsonContracts.UNear",
+  namespace: "SampleJsonContracts",
+  ctor: UNear,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is UNear => v instanceof UNear,
+};

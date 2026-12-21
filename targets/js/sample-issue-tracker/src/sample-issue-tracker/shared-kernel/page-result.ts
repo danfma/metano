@@ -11,9 +11,8 @@ import {
 import type { IReadOnlyList } from "metano-runtime/system/collections";
 import type { PageRequest } from "./page-request.js";
 
-let PageResult$rt: ClassType<PageResult<unknown>> | undefined;
-
 export class PageResult<T> {
+  static readonly $typeName: string = "SampleIssueTracker.SharedKernel.PageResult`1";
   declare readonly items: IReadOnlyList<T>;
   declare readonly totalCount: number;
   declare readonly page: PageRequest;
@@ -22,21 +21,6 @@ export class PageResult<T> {
     this.items = items;
     this.totalCount = totalCount;
     this.page = page;
-  }
-
-  static get $runtimeType(): ClassType<PageResult<unknown>> {
-    return (PageResult$rt ??= {
-      kind: "class",
-      name: "PageResult`1",
-      fullName: "SampleIssueTracker.SharedKernel.PageResult`1",
-      namespace: "SampleIssueTracker.SharedKernel",
-      ctor: PageResult,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is PageResult<unknown> => v instanceof PageResult,
-    });
   }
 
   get totalPages(): number {
@@ -80,3 +64,16 @@ export class PageResult<T> {
     return `PageResult { ${this.$printMembers()} }`;
   }
 }
+
+export const PageResult$runtimeType: ClassType<PageResult<unknown>> = {
+  kind: "class",
+  name: "PageResult`1",
+  fullName: "SampleIssueTracker.SharedKernel.PageResult`1",
+  namespace: "SampleIssueTracker.SharedKernel",
+  ctor: PageResult,
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is PageResult<unknown> => v instanceof PageResult,
+};
