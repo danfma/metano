@@ -29,7 +29,7 @@
 import { ArgumentException } from "./exceptions/argument-exception.ts";
 import { NullReferenceException } from "./exceptions/null-reference-exception.ts";
 import { ordinalUppercaseOf } from "./json/ordinal-ignore-case.ts";
-import { StringComparison } from "./string-members.ts";
+import { StringComparison } from "./string/options.ts";
 
 const UNSUPPORTED_COMPARISON_MESSAGE =
   "The string comparison type passed in is currently not supported.";

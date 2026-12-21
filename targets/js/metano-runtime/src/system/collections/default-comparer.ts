@@ -4,8 +4,11 @@
  * and comparison).
  */
 import type { DelegateEquatable } from "../delegate-equality.ts";
-import { defaultEquals } from "../equality.ts";
+// `throw-helpers.ts` first: bun then emits the exception classes ahead of the equality code, as
+// it did while `equality.ts` reached them through `int64.ts`, which keeps the gzipped size of
+// the ImmutableList and ImmutableHashSet bundles inside their budgets (#958).
 import { throwNotComparable } from "./throw-helpers.ts";
+import { defaultEquals } from "../equality.ts";
 
 /** C#'s `Comparison<T>`: negative, zero or positive as `a` sorts before, with or after `b`. */
 export type Comparison<T> = (a: T, b: T) => number;

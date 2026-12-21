@@ -13,7 +13,7 @@
  */
 import type { DelegateEquatable } from "./delegate-equality.ts";
 import { HashCode } from "./hash-code.ts";
-import { hashInt64 } from "./int64.ts";
+import { hashInt64 } from "./int64-hash.ts";
 
 /**
  * Returns true when `a` and `b` are deeply equal. Comparison rules, in order:
