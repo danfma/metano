@@ -298,6 +298,27 @@
       "entry": "entries/time-span-text.js",
       "maxGzip": 448,
       "$comment": "#694: measured bun 377 B / esbuild 377 B."
+    },
+    {
+      "name": "value equality (equals, defaultEquals, objectEquals, hashCode; #958)",
+      "entry": "entries/value-equality.js",
+      "maxGzip": 2020,
+      "mustNotContain": [
+        "Value was either too large or too small for an Int64.",
+        "Value was either too large or too small for a UInt64.",
+        "Arithmetic operation resulted in an overflow."
+      ],
+      "$comment": "#958: measured bun 1791 B / esbuild 1835 B + ~10% (1799 B / 1839 B before). hashInt64 lives in system/int64-hash.ts, so the bigint hash no longer loads int64.ts: its overflow messages and conversion code stay out of the bundle."
+    },
+    {
+      "name": "string Split + Substring from the package root (#958)",
+      "entry": "entries/string-split-substring.js",
+      "maxGzip": 1850,
+      "mustNotContain": [
+        "The value cannot be an empty string.",
+        "totalWidth"
+      ],
+      "$comment": "#958: measured bun 1678 B / esbuild 1651 B + ~10%. string-members.ts is a barrel over system/string/*; Replace (its empty-string message) and PadLeft/PadRight (the totalWidth check) stay out. The bundle test also asserts no stringReplace, stringPadLeft or stringTrim name survives an unminified bundle."
     }
   ],
   "modules": [
@@ -397,6 +418,8 @@
     "system/index",
     "system/int64-convert",
     "system/int64-format",
+    "system/int64-hash",
+    "system/int64-limits",
     "system/int64-math",
     "system/int64-parsing",
     "system/int64",
@@ -493,6 +516,16 @@
     "system/string-convert",
     "system/string-hash-code",
     "system/string-members",
+    "system/string/argument-checks",
+    "system/string/case-folding",
+    "system/string/join",
+    "system/string/options",
+    "system/string/pad",
+    "system/string/replace",
+    "system/string/search",
+    "system/string/slice",
+    "system/string/split",
+    "system/string/trim",
     "system/strings",
     "system/task-completion-source",
     "system/task-delay",

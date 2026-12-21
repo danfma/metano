@@ -207,6 +207,32 @@ export async function bundledModules(
   }
 }
 
+/**
+ * `source` (an entry module written into the directory) bundled by esbuild without
+ * minifying, so a kept function still carries its source name: the check that a runtime
+ * function stayed out of a bundle, whatever the minifier would have renamed it to.
+ */
+export async function readableBundle(directory: BundleDirectory, source: string): Promise<string> {
+  const entry = join(directory.root, `__entry_${randomUUID()}.js`);
+
+  writeFileSync(entry, source);
+
+  try {
+    const result = await esbuild.build({
+      entryPoints: [entry],
+      bundle: true,
+      format: "esm",
+      write: false,
+      logLevel: "silent",
+      external: [...THIRD_PARTY],
+    });
+
+    return result.outputFiles[0]?.text ?? "";
+  } finally {
+    rmSync(entry, { force: true });
+  }
+}
+
 /** Gzipped size of `code` in bytes. */
 export function gzipSize(code: string): number {
   return Bun.gzipSync(code).byteLength;

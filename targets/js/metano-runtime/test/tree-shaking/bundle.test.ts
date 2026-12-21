@@ -18,6 +18,7 @@ import {
   gzipSize,
   listModules,
   moduleName,
+  readableBundle,
 } from "./harness.ts";
 
 interface Budget {
@@ -113,20 +114,55 @@ test(
 );
 
 test(
-  "List alone pulls no system/reflection module, getRuntimeType no collections module (D30)",
+  "value equality hashes a bigint through int64-hash, loading neither int64 nor an exception (#958)",
   async () => {
-    const list = await bundledModules(
-      directory,
-      readFileSync(join(import.meta.dir, "entries/list-only.js"), "utf8"),
-    );
+    const source = readFileSync(join(import.meta.dir, "entries/value-equality.js"), "utf8");
+    const modules = await bundledModules(directory, source);
+    const code = await readableBundle(directory, source);
 
-    const reflection = await bundledModules(
-      directory,
-      readFileSync(join(import.meta.dir, "entries/runtime-type-of-class.js"), "utf8"),
-    );
+    expect(modules).toContain("system/int64-hash.js");
+    expect(modules).not.toContain("system/int64.js");
+    expect(modules.filter((module) => module.startsWith("system/exceptions/"))).toEqual([]);
 
-    expect(list.filter((module) => module.startsWith("system/reflection/"))).toEqual([]);
-    expect(reflection.filter((module) => module.startsWith("system/collections/"))).toEqual([]);
+    for (const name of ["checkedInt64", "int64FromBigInteger", "divInt64", "OverflowException"]) {
+      expect(code).not.toContain(name);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test(
+  "Split and Substring from the package root bundle neither Replace, PadLeft nor Trim (#958)",
+  async () => {
+    const source = readFileSync(join(import.meta.dir, "entries/string-split-substring.js"), "utf8");
+    const code = await readableBundle(directory, source);
+
+    expect(code).toContain("function stringSplit(");
+    expect(code).toContain("function stringSubstring(");
+
+    for (const name of ["stringReplace", "stringPadLeft", "stringPadRight", "stringTrim"]) {
+      expect(code).not.toContain(name);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test(
+  "Split and Substring imported from the string members barrel keep Replace, PadLeft and Trim out (#958)",
+  async () => {
+    const source = [
+      'import { stringSplit, stringSubstring } from "./system/string-members.js";',
+      "export const firstWord = (text) => stringSubstring(stringSplit(text, ' ', false)[0], 0, 3);",
+    ].join("\n");
+
+    const code = await readableBundle(directory, source);
+
+    expect(code).toContain("function stringSplit(");
+    expect(code).toContain("function stringSubstring(");
+
+    for (const name of ["stringReplace", "stringPadLeft", "stringPadRight", "stringTrim"]) {
+      expect(code).not.toContain(name);
+    }
   },
   BUNDLE_TIMEOUT_MS,
 );

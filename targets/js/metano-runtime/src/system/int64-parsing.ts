@@ -13,7 +13,7 @@ import {
   NotSupportedException,
   OverflowException,
 } from "./exceptions/index.ts";
-import { INT64_MAX, INT64_MIN, UINT64_MAX } from "./int64.ts";
+import { INT64_MAX, INT64_MIN, UINT64_MAX } from "./int64-limits.ts";
 import { lazyValue } from "./lazy-value.ts";
 
 /** The result of a `TryParse` call: whether it succeeded and the parsed value (`0n` on failure). */

@@ -5,7 +5,7 @@
  * Reference: https://github.com/dotnet/corert/blob/master/src/System.Private.CoreLib/shared/System/HashCode.cs
  * Algorithm: xxHash32 by Yann Collet (BSD 2-Clause)
  */
-import { hashInt64 } from "./int64.ts";
+import { hashInt64 } from "./int64-hash.ts";
 
 const Prime1 = 0x9e3779b1;
 const Prime2 = 0x85ebca77;

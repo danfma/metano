@@ -10,7 +10,7 @@ import { StringComparer } from "./collections/string-comparer.ts";
 import { ArgumentException } from "./exceptions/argument-exception.ts";
 import { NotSupportedException } from "./exceptions/not-supported-exception.ts";
 import { NullReferenceException } from "./exceptions/null-reference-exception.ts";
-import { StringComparison } from "./string-members.ts";
+import { StringComparison } from "./string/options.ts";
 
 const UNSUPPORTED_COMPARISON_MESSAGE =
   "The string comparison type passed in is currently not supported.";

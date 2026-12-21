@@ -12,7 +12,7 @@ import {
   InvalidCastException,
   OverflowException,
 } from "./exceptions/index.ts";
-import { INT64_MAX, INT64_MIN, UINT64_MAX } from "./int64.ts";
+import { INT64_MAX, INT64_MIN, UINT64_MAX } from "./int64-limits.ts";
 import { parseInt64, parseUInt64 } from "./int64-parsing.ts";
 import { lazyValue } from "./lazy-value.ts";
 

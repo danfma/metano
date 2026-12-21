@@ -5,7 +5,7 @@
  */
 import type { Decimal } from "../system/decimal.ts";
 import type { UUID } from "../system/uuid.ts";
-import { INT64_MAX, INT64_MIN, UINT64_MAX } from "../system/int64.ts";
+import { INT64_MAX, INT64_MIN, UINT64_MAX } from "../system/int64-limits.ts";
 
 // ─── String types ───────────────────────────────────────
 

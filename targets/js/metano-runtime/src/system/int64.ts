@@ -8,16 +8,11 @@
  * function or a constant, so generated code imports only what it calls.
  */
 import { DivideByZeroException, OverflowException } from "./exceptions/index.ts";
+import { INT64_MAX, INT64_MIN, UINT64_MAX } from "./int64-limits.ts";
 
-/** `long.MinValue`. */
-// BigInt("-…"), not a negative literal: bun keeps `-…n` in every bundle (spec 011 FR-043).
-export const INT64_MIN = /* @__PURE__ */ BigInt("-9223372036854775808");
-
-/** `long.MaxValue`. */
-export const INT64_MAX = 9223372036854775807n;
-
-/** `ulong.MaxValue`. */
-export const UINT64_MAX = 18446744073709551615n;
+// The bounds and the hash live in leaf modules; this barrel keeps them on the public API.
+export { hashInt64 } from "./int64-hash.ts";
+export { INT64_MAX, INT64_MIN, UINT64_MAX } from "./int64-limits.ts";
 
 /** .NET's message for a `decimal` or `BigInteger` that does not fit `long`. */
 const INT64_RANGE_MESSAGE = "Value was either too large or too small for an Int64.";
@@ -263,17 +258,6 @@ export function uint64FromBigInteger(value: bigint): bigint {
   }
 
   return requireRange(value, 0n, UINT64_MAX, UINT64_RANGE_MESSAGE);
-}
-
-/**
- * `long.GetHashCode()` / `ulong.GetHashCode()`: the low and high 32-bit words,
- * each read as a signed int, folded with xor. Spreading the high word keeps ids
- * and ticks that differ only there from colliding, as .NET does (`(int)v ^
- * (int)(v >> 32)`); the old low-word-only formula sent `1L << 32` and `0L` to
- * the same bucket. `system/hash-code.ts` routes every `bigint` through here.
- */
-export function hashInt64(value: bigint): number {
-  return Number(BigInt.asIntN(32, value)) ^ Number(BigInt.asIntN(32, value >> 32n));
 }
 
 /**

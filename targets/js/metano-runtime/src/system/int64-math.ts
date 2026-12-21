@@ -7,7 +7,8 @@
  */
 import { OverflowException } from "./exceptions/index.ts";
 import { throwMinGreaterThanMax } from "./min-max.ts";
-import { divInt64, divUInt64, INT64_MIN, remInt64, remUInt64 } from "./int64.ts";
+import { divInt64, divUInt64, remInt64, remUInt64 } from "./int64.ts";
+import { INT64_MIN } from "./int64-limits.ts";
 
 /** .NET's message for `Math.Abs(long.MinValue)`. */
 const NEGATE_MIN_VALUE_MESSAGE =
