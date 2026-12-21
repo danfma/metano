@@ -75,10 +75,10 @@ internal sealed record RuntimeTypeReachabilityResult
     public bool ListsAllInterfaces { get; init; }
 
     /// <summary>
-    /// Whether any runtime question in the compilation reads a class descriptor
-    /// (<c>typeof</c>, <c>GetType</c>, or <c>default(T)</c> on a value type): when
-    /// false, no code reads <c>Class$runtimeType.ctor</c>, so static-initializer TDZ
-    /// <c>$class</c> guards can be omitted to preserve tree-shaking.
+    /// Whether the compilation may read a class descriptor (<c>typeof</c>, <c>GetType()</c>,
+    /// <c>default(T)</c> on a value type, reified type/base arguments, or collection type
+    /// descriptors): when false, no code reads <c>Class$runtimeType.ctor</c>, so
+    /// static-initializer TDZ <c>$class</c> guards can be omitted to preserve tree-shaking.
     /// </summary>
     public bool ReadsClassDescriptors { get; init; }
 

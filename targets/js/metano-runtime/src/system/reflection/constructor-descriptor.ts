@@ -7,9 +7,9 @@ const registered = new WeakMap<Constructor, () => RuntimeType>();
 
 /**
  * Declares the descriptor of `ctor`, so `GetType()` on its instances answers it. Idempotent: the
- * latest registration wins. A transpiled program calls it lazily, only where it asks `GetType()`
- * about a class that has no link of its own (a class of a referenced library), so a module that
- * never asks keeps no descriptor of its classes.
+ * latest registration wins. Transpiled code uses it in two places: lazily at `GetType()` sites for
+ * referenced library classes, and once in the constructor of a concrete library-derived class on
+ * first `new`, so a module that never asks keeps no descriptor of its classes.
  */
 export function registerRuntimeType(ctor: Constructor, getDescriptor: () => RuntimeType): void {
   registered.set(ctor, getDescriptor);

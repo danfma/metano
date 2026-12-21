@@ -117,12 +117,13 @@ internal sealed class RuntimeQuestionScanner
 
     private void ScanType(INamedTypeSymbol type)
     {
-        if (type.BaseType is not null)
+        if (
+            type.BaseType is { IsGenericType: true } baseType
+            && type.Locations.FirstOrDefault() is { } location
+        )
         {
-            var location = type.Locations.FirstOrDefault();
-
-            if (location is not null && type.BaseType.IsGenericType)
-                RecordCollectionBase(type.BaseType, location);
+            RecordCollectionBase(baseType, location);
+            RecordReifiedBaseArguments(baseType, location);
         }
 
         ScanMembers(type);
@@ -675,6 +676,27 @@ internal sealed class RuntimeQuestionScanner
 
         foreach (var arg in named.TypeArguments)
             Record(IrRuntimeQuestionKind.TypeOf, arg, syntax);
+    }
+
+    private void RecordReifiedBaseArguments(INamedTypeSymbol baseType, Location location)
+    {
+        if (!_reifiedTypeAnalysis.IsEnabled || !baseType.IsGenericType)
+            return;
+
+        var reified = _reifiedTypeAnalysis.ReifiedParametersOf(baseType);
+
+        if (reified.Count == 0)
+            return;
+
+        foreach (var parameter in reified)
+        {
+            if (parameter.Position >= 0 && parameter.Position < baseType.TypeArguments.Length)
+                AddQuestion(
+                    IrRuntimeQuestionKind.TypeOf,
+                    baseType.TypeArguments[parameter.Position],
+                    location
+                );
+        }
     }
 
     /// <summary>

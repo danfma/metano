@@ -893,13 +893,7 @@ internal sealed partial class RuntimeTypeReachability
             QuestionedCollectionClasses = QuestionedCollectionClassesOf(ir),
             UnanswerableCollectionTests = _unanswerableCollectionTests,
             IsLibrary = ir.PackageName is not null,
-            ReadsClassDescriptors = ir.RuntimeQuestions.Any(question =>
-                !question.IsStaticallySatisfied
-                && question.Kind
-                    is IrRuntimeQuestionKind.TypeOf
-                        or IrRuntimeQuestionKind.GetType
-                        or IrRuntimeQuestionKind.StructDefault
-            ),
+            ReadsClassDescriptors = ReadsClassDescriptorsIn(ir),
             ListsAllInterfaces = _listsAllInterfaces,
             ListsTypeNames = _listsTypeNames,
             AsksRuntimeTypeOfValues = _asksRuntimeTypeOfValues,
@@ -909,6 +903,16 @@ internal sealed partial class RuntimeTypeReachability
             BoxingEnabled = _boxingEnabled,
             HasBoxingConversion = _hasBoxingConversion,
         };
+
+    private static bool ReadsClassDescriptorsIn(IrCompilation ir) =>
+        ir.QuestionedCollectionTypes.Count > 0
+        || ir.RuntimeQuestions.Any(question =>
+            !question.IsStaticallySatisfied
+            && question.Kind
+                is IrRuntimeQuestionKind.TypeOf
+                    or IrRuntimeQuestionKind.GetType
+                    or IrRuntimeQuestionKind.StructDefault
+        );
 
     private IReadOnlyList<INamedTypeSymbol> ReachedClassSymbols() =>
         [
