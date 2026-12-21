@@ -1,31 +1,30 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { DBase } from "./d-base.js";
+import { DBase, DBase$runtimeType } from "./d-base.js";
 
-let DBer$rt: ClassType<DBer> | undefined;
+export const DBer$runtimeType: ClassType<DBer> = {
+  kind: "class",
+  name: "DBer",
+  fullName: "SampleJsonContracts.DBer",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return DBer;
+  },
+  base: () => DBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is DBer => v instanceof DBer,
+};
 
 export class DBer extends DBase {
+  static override readonly $typeName: string = "SampleJsonContracts.DBer";
   declare readonly w: number;
 
   constructor(w: number) {
     super();
     this.w = w;
-  }
-
-  static override get $runtimeType(): ClassType<DBer> {
-    return (DBer$rt ??= {
-      kind: "class",
-      name: "DBer",
-      fullName: "SampleJsonContracts.DBer",
-      namespace: "SampleJsonContracts",
-      ctor: DBer,
-      base: () => DBase.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is DBer => v instanceof DBer,
-    });
   }
 
   override equals(other: any): boolean {

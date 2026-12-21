@@ -2,30 +2,29 @@
 /** biome-ignore-all lint/suspicious/noShadowRestrictedNames: the branded companions keep the C# member names, and a long-branded type synthesizes toString over a bigint */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let PageRequest$rt: ClassType<PageRequest> | undefined;
+export const PageRequest$runtimeType: ClassType<PageRequest> = {
+  kind: "class",
+  name: "PageRequest",
+  fullName: "SampleIssueTracker.SharedKernel.PageRequest",
+  namespace: "SampleIssueTracker.SharedKernel",
+  get ctor() {
+    return PageRequest;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is PageRequest => v instanceof PageRequest,
+};
 
 export class PageRequest {
+  static readonly $typeName: string = "SampleIssueTracker.SharedKernel.PageRequest";
   declare readonly number: number;
   declare readonly size: number;
 
   constructor(number: number = 1, size: number = 20) {
     this.number = number;
     this.size = size;
-  }
-
-  static get $runtimeType(): ClassType<PageRequest> {
-    return (PageRequest$rt ??= {
-      kind: "class",
-      name: "PageRequest",
-      fullName: "SampleIssueTracker.SharedKernel.PageRequest",
-      namespace: "SampleIssueTracker.SharedKernel",
-      ctor: PageRequest,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is PageRequest => v instanceof PageRequest,
-    });
   }
 
   get safeNumber(): number {

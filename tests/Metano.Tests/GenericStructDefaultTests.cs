@@ -84,9 +84,7 @@ public class GenericStructDefaultTests
 
         await Assert.That(probes).Contains("const number = Prop.$default<number>([Int32Type]);");
 
-        await Assert
-            .That(probes)
-            .Contains("const pair = Prop.$default<Pair>([Pair.$runtimeType]);");
+        await Assert.That(probes).Contains("const pair = Prop.$default<Pair>([Pair$runtimeType]);");
 
         await Assert.That(probes).Contains("const wide = Prop.$default<bigint>([Int64Type]);");
         await Assert.That(probes).Contains("return Prop.$default<T>([T$type]);");
@@ -290,7 +288,7 @@ public class GenericStructDefaultTests
         await Assert.That(shapes).Contains("${Prop.$default<number>([Int32Type]).value}");
         await Assert.That(shapes).Contains("p: Prop<number> = Prop.$default<number>([Int32Type])");
         await Assert.That(shapes).Contains("Outer.$default<string>().inner.value");
-        await Assert.That(shapes).Contains("Prop.$default<Pair>([Pair.$runtimeType])");
+        await Assert.That(shapes).Contains("Prop.$default<Pair>([Pair$runtimeType])");
         await Assert.That(shapes).Contains("Prop.$default<number[]>().value");
 
         await Assert
@@ -1102,13 +1100,13 @@ public class GenericStructDefaultTests
         await Assert
             .That(reached)
             .Contains(
-                "specialize<Outer$Inner<A, string>>(Outer$Inner.$runtimeType, [A$type, StringType])"
+                "specialize<Outer$Inner<A, string>>(Outer$Inner$runtimeType, [A$type, StringType])"
             );
 
         await Assert
             .That(reached)
             .Contains(
-                "specialize<Deep$Mid$Leaf<number, bigint, number>>(Deep$Mid$Leaf.$runtimeType, [Int32Type, Int64Type, DoubleType])"
+                "specialize<Deep$Mid$Leaf<number, bigint, number>>(Deep$Mid$Leaf$runtimeType, [Int32Type, Int64Type, DoubleType])"
             );
 
         await Assert.That(reached).Contains("typeParameters: [\"T\", \"M\", \"U\"],");
@@ -1120,7 +1118,7 @@ public class GenericStructDefaultTests
                 "create: (typeArguments) => new Outer$Cls(typeArguments?.slice(1) as readonly [RuntimeType<unknown>] | undefined)"
             );
 
-        await Assert.That(reached).Contains("${Outer$Plain.$runtimeType.name}");
+        await Assert.That(reached).Contains("${Outer$Plain$runtimeType.name}");
 
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))

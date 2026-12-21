@@ -10,29 +10,26 @@ import { InvalidOperationException } from "metano-runtime/system/exceptions/inva
 import { KeyNotFoundException } from "metano-runtime/system/exceptions/key-not-found-exception";
 import { ObjectDisposedException } from "metano-runtime/system/exceptions/object-disposed-exception";
 
-let InvalidAmountException$rt: ClassType<InvalidAmountException> | undefined;
+export const InvalidAmountException$runtimeType: ClassType<InvalidAmountException> = {
+  kind: "class",
+  name: "InvalidAmountException",
+  fullName: "Billing.InvalidAmountException",
+  namespace: "Billing",
+  get ctor() { return InvalidAmountException; },
+  base: () => ArgumentOutOfRangeException.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is InvalidAmountException => v instanceof InvalidAmountException,
+};
 
 export class InvalidAmountException extends ArgumentOutOfRangeException {
+  static readonly $typeName: string = "Billing.InvalidAmountException";
   override readonly name: string = "InvalidAmountException";
 
   constructor(amount: Decimal) {
     super("amount", amount, "The amount must be positive.");
-  }
-
-  static override get $runtimeType(): ClassType<InvalidAmountException> {
-    return (InvalidAmountException$rt ??= {
-      kind: "class",
-      name: "InvalidAmountException",
-      fullName: "Billing.InvalidAmountException",
-      namespace: "Billing",
-      ctor: InvalidAmountException,
-      base: () => ArgumentOutOfRangeException.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is InvalidAmountException => v instanceof InvalidAmountException,
-    });
   }
 
   protected override get $typeName(): string {
@@ -44,9 +41,23 @@ export class InvalidAmountException extends ArgumentOutOfRangeException {
   }
 }
 
-let LedgerException$rt: ClassType<LedgerException> | undefined;
+export const LedgerException$runtimeType: ClassType<LedgerException> = {
+  kind: "class",
+  name: "LedgerException",
+  fullName: "Billing.LedgerException",
+  namespace: "Billing",
+  get ctor() { return LedgerException; },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new LedgerException(),
+  test: (v: unknown): v is LedgerException => v instanceof LedgerException,
+};
 
 export class LedgerException extends Exception {
+  static readonly $typeName: string = "Billing.LedgerException";
   protected static readonly byLedgerExceptionDefault = /* @__PURE__ */ Symbol("LedgerException()");
   protected static readonly byLedgerExceptionMessageInner = /* @__PURE__ */ Symbol("LedgerException(string message, Exception inner)");
   override readonly name: string = "LedgerException";
@@ -87,23 +98,6 @@ export class LedgerException extends Exception {
     throw new Error("No matching constructor");
   }
 
-  static override get $runtimeType(): ClassType<LedgerException> {
-    return (LedgerException$rt ??= {
-      kind: "class",
-      name: "LedgerException",
-      fullName: "Billing.LedgerException",
-      namespace: "Billing",
-      ctor: LedgerException,
-      base: () => Exception.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new LedgerException(),
-      test: (v: unknown): v is LedgerException => v instanceof LedgerException,
-    });
-  }
-
   protected override get $typeName(): string {
     return "LedgerException";
   }
@@ -121,30 +115,27 @@ export class LedgerException extends Exception {
   }
 }
 
-let StaleLedgerException$rt: ClassType<StaleLedgerException> | undefined;
+export const StaleLedgerException$runtimeType: ClassType<StaleLedgerException> = {
+  kind: "class",
+  name: "StaleLedgerException",
+  fullName: "Billing.StaleLedgerException",
+  namespace: "Billing",
+  get ctor() { return StaleLedgerException; },
+  base: () => InvalidOperationException.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new StaleLedgerException(),
+  test: (v: unknown): v is StaleLedgerException => v instanceof StaleLedgerException,
+};
 
 export class StaleLedgerException extends InvalidOperationException {
+  static readonly $typeName: string = "Billing.StaleLedgerException";
   override readonly name: string = "StaleLedgerException";
 
   constructor() {
     super();
-  }
-
-  static override get $runtimeType(): ClassType<StaleLedgerException> {
-    return (StaleLedgerException$rt ??= {
-      kind: "class",
-      name: "StaleLedgerException",
-      fullName: "Billing.StaleLedgerException",
-      namespace: "Billing",
-      ctor: StaleLedgerException,
-      base: () => InvalidOperationException.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new StaleLedgerException(),
-      test: (v: unknown): v is StaleLedgerException => v instanceof StaleLedgerException,
-    });
   }
 
   protected override get $typeName(): string {

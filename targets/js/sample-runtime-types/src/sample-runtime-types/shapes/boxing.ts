@@ -11,6 +11,8 @@ import {
 import { Color, Color$runtimeType } from "./color.js";
 
 export class Boxing {
+  static readonly $typeName: string = "SampleRuntimeTypes.Shapes.Boxing";
+
   private constructor() {}
 
   static boxRed(): Object {

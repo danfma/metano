@@ -25,7 +25,7 @@ let memo: MemoNode<ClassType<unknown>> | undefined;
  * "Compatibility").
  *
  * The result describes `T`, the open descriptor's type, unless the call site states the
- * closed type (`specialize<Box<number>>(Box.$runtimeType, [Int32Type])`, which generated
+ * closed type (`specialize<Box<number>>(Box$runtimeType, [Int32Type])`, which generated
  * code does): TypeScript cannot derive it from `open` and `args` (#910).
  */
 export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>;

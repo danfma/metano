@@ -1,9 +1,21 @@
 // fallbacks/box.ts
 import type { ClassType } from "metano-runtime";
 
-let Box$rt: ClassType<Box<unknown>> | undefined;
+export const Box$runtimeType: ClassType<Box<unknown>> = {
+  kind: "class",
+  name: "Box`1",
+  fullName: "Fallbacks.Box`1",
+  namespace: "Fallbacks",
+  get ctor() { return Box; },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Box<unknown> => v instanceof Box,
+};
 
 export class Box<T> {
+  static readonly $typeName: string = "Fallbacks.Box`1";
   declare readonly value: T;
 
   constructor(value: T) {
@@ -11,18 +23,7 @@ export class Box<T> {
   }
 
   static get $runtimeType(): ClassType<Box<unknown>> {
-    return (Box$rt ??= {
-      kind: "class",
-      name: "Box`1",
-      fullName: "Fallbacks.Box`1",
-      namespace: "Fallbacks",
-      ctor: Box,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Box<unknown> => v instanceof Box,
-    });
+    return Box$runtimeType;
   }
 }
 
@@ -43,20 +44,34 @@ export const IShape$runtimeType: InterfaceType<IShape> = {
 };
 
 // fallbacks/index.ts
-export { Box } from "./box.js";
+export { Box, Box$runtimeType } from "./box.js";
 export { IShape$runtimeType } from "./i-shape.js";
 export type { IShape } from "./i-shape.js";
-export { Meter } from "./meter.js";
+export { Meter, Meter$runtimeType } from "./meter.js";
 export { Mode, Mode$runtimeType } from "./mode.js";
 export { Reflect } from "./reflect.js";
-export { Token } from "./token.js";
+export { Token, Token$runtimeType } from "./token.js";
 
 // fallbacks/meter.ts
 import { HashCode, valueEquals, type ClassType } from "metano-runtime";
 
-let Meter$rt: ClassType<Meter> | undefined;
+export const Meter$runtimeType: ClassType<Meter> = {
+  kind: "class",
+  name: "Meter",
+  fullName: "Fallbacks.Meter",
+  namespace: "Fallbacks",
+  get ctor() { return Meter; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: true,
+  default: () => Meter.$default(),
+  create: () => Meter.$default(),
+  test: (v: unknown): v is Meter => v instanceof Meter,
+};
 
 export class Meter {
+  static readonly $typeName: string = "Fallbacks.Meter";
   declare value: number;
 
   constructor() {
@@ -64,20 +79,7 @@ export class Meter {
   }
 
   static get $runtimeType(): ClassType<Meter> {
-    return (Meter$rt ??= {
-      kind: "class",
-      name: "Meter",
-      fullName: "Fallbacks.Meter",
-      namespace: "Fallbacks",
-      ctor: Meter,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: true,
-      default: () => Meter.$default(),
-      create: () => Meter.$default(),
-      test: (v: unknown): v is Meter => v instanceof Meter,
-    });
+    return Meter$runtimeType;
   }
 
   equals(other: any): boolean {
@@ -121,9 +123,9 @@ export const Mode$runtimeType: EnumType<Mode> = {
 // fallbacks/reflect.ts
 import { ArrayType, DelegateType, Int32Type, ObjectType, StringType, formatBoolean, getRuntimeType, isAssignableFrom, isType, specialize, type RuntimeType } from "metano-runtime";
 import { InvalidOperationException } from "metano-runtime/system/exceptions/invalid-operation-exception";
-import { Box } from "./box.js";
+import { Box$runtimeType } from "./box.js";
 import { IShape$runtimeType } from "./i-shape.js";
-import { Meter } from "./meter.js";
+import { Meter$runtimeType } from "./meter.js";
 import { Mode$runtimeType } from "./mode.js";
 import type { Token } from "./token.js";
 
@@ -147,37 +149,39 @@ export class Reflect {
   }
 
   static isIntBox(o: Object): boolean {
-    return getRuntimeType(o) === specialize(Box.$runtimeType, [Int32Type]);
+    return getRuntimeType(o) === specialize(Box$runtimeType, [Int32Type]);
   }
 
   static types(): RuntimeType[] {
-    return [Int32Type, StringType, ArrayType, DelegateType, ObjectType, IShape$runtimeType, Mode$runtimeType, Meter.$runtimeType, InvalidOperationException.$runtimeType];
+    return [Int32Type, StringType, ArrayType, DelegateType, ObjectType, IShape$runtimeType, Mode$runtimeType, Meter$runtimeType, InvalidOperationException.$runtimeType];
   }
 
   static surface(type: RuntimeType, o: Object): string {
-    return `${type.name} ${type.fullName ?? ""} ${type.namespace ?? ""} ${formatBoolean(((type.kind as string) === "interface"))} ${formatBoolean(((type.kind as string) === "class"))} ` + `${formatBoolean(isType(o, type))} ${formatBoolean(isAssignableFrom(type, IShape$runtimeType))} ` + `${formatBoolean(type === Mode$runtimeType)} ${formatBoolean(type !== Mode$runtimeType)} ${formatBoolean((type === Meter.$runtimeType))} ` + type.fullName;
+    return `${type.name} ${type.fullName ?? ""} ${type.namespace ?? ""} ${formatBoolean(((type.kind as string) === "interface"))} ${formatBoolean(((type.kind as string) === "class"))} ` + `${formatBoolean(isType(o, type))} ${formatBoolean(isAssignableFrom(type, IShape$runtimeType))} ` + `${formatBoolean(type === Mode$runtimeType)} ${formatBoolean(type !== Mode$runtimeType)} ${formatBoolean((type === Meter$runtimeType))} ` + type.fullName;
   }
 }
 
 // fallbacks/token.ts
 import type { ClassType } from "metano-runtime";
 
-let Token$rt: ClassType<Token> | undefined;
+export const Token$runtimeType: ClassType<Token> = {
+  kind: "class",
+  name: "Token",
+  fullName: "Fallbacks.Token",
+  namespace: "Fallbacks",
+  get ctor() { return Token; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Token(),
+  test: (v: unknown): v is Token => v instanceof Token,
+};
 
 export class Token {
+  static readonly $typeName: string = "Fallbacks.Token";
+
   static get $runtimeType(): ClassType<Token> {
-    return (Token$rt ??= {
-      kind: "class",
-      name: "Token",
-      fullName: "Fallbacks.Token",
-      namespace: "Fallbacks",
-      ctor: Token,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Token(),
-      test: (v: unknown): v is Token => v instanceof Token,
-    });
+    return Token$runtimeType;
   }
 }

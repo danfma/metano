@@ -3,6 +3,8 @@ import { enumFromRaw, enumIsDefined } from "metano-runtime";
 import { Color$runtimeType, type Color } from "./color.js";
 
 export class Palette {
+  static readonly $typeName: string = "SampleRuntimeTypes.Shapes.Palette";
+
   private constructor() {}
 
   static isDefined(value: number): boolean {

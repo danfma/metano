@@ -1,28 +1,10 @@
 // zoo/badge.ts
-import { HashCode, type ClassType } from "metano-runtime";
-import { ITagged$runtimeType, type ITagged } from "./i-tagged.js";
-
-let Badge$rt: ClassType<Badge> | undefined;
+import { HashCode } from "metano-runtime";
+import type { ITagged } from "./i-tagged.js";
 
 export class Badge implements ITagged {
-  static get $runtimeType(): ClassType<Badge> {
-    return (Badge$rt ??= {
-      kind: "class",
-      name: "Badge",
-      fullName: "Zoo.Badge",
-      namespace: "Zoo",
-      ctor: Badge,
-      interfaces: [
-        () => ITagged$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: true,
-      default: () => Badge.$default(),
-      create: () => Badge.$default(),
-      test: (v: unknown): v is Badge => v instanceof Badge,
-    });
-  }
+  static readonly $typeName: string = "Zoo.Badge";
+  static readonly $interfaces: readonly string[] = ["Zoo.ITagged"];
 
   get tag(): string {
     return "badge";
@@ -37,38 +19,14 @@ export class Badge implements ITagged {
 
     return hc.toHashCode();
   }
-
-  static $default(): Badge {
-    return Object.assign(Object.create(Badge.prototype), {});
-  }
 }
 
 // zoo/dog.ts
-import type { ClassType } from "metano-runtime";
-import { INamed$runtimeType } from "./i-named.js";
-import { IPet$runtimeType, type IPet } from "./i-pet.js";
-
-let Dog$rt: ClassType<Dog> | undefined;
+import type { IPet } from "./i-pet.js";
 
 export class Dog implements IPet {
-  static get $runtimeType(): ClassType<Dog> {
-    return (Dog$rt ??= {
-      kind: "class",
-      name: "Dog",
-      fullName: "Zoo.Dog",
-      namespace: "Zoo",
-      ctor: Dog,
-      interfaces: [
-        () => IPet$runtimeType,
-        () => INamed$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Dog(),
-      test: (v: unknown): v is Dog => v instanceof Dog,
-    });
-  }
+  static readonly $typeName: string = "Zoo.Dog";
+  static readonly $interfaces: readonly string[] = ["Zoo.IPet", "Zoo.INamed"];
 
   get name(): string {
     return "dog";
@@ -175,6 +133,8 @@ import { IPet$runtimeType, type IPet } from "./i-pet.js";
 import { ITagged$runtimeType } from "./i-tagged.js";
 
 export class Keeper {
+  static readonly $typeName: string = "Zoo.Keeper";
+
   private constructor() { }
 
   static isNamed(o: Object): boolean {
@@ -221,36 +181,14 @@ export class Keeper {
 }
 
 // zoo/puppy.ts
-import type { ClassType } from "metano-runtime";
 import { Dog } from "./dog.js";
-import { INamed$runtimeType } from "./i-named.js";
-import { IPet$runtimeType } from "./i-pet.js";
-
-let Puppy$rt: ClassType<Puppy> | undefined;
 
 export class Puppy extends Dog {
+  static override readonly $typeName: string = "Zoo.Puppy";
+  static override readonly $interfaces: readonly string[] = ["Zoo.IPet", "Zoo.INamed"];
+
   constructor() {
     super();
-  }
-
-  static override get $runtimeType(): ClassType<Puppy> {
-    return (Puppy$rt ??= {
-      kind: "class",
-      name: "Puppy",
-      fullName: "Zoo.Puppy",
-      namespace: "Zoo",
-      ctor: Puppy,
-      base: () => Dog.$runtimeType,
-      interfaces: [
-        () => IPet$runtimeType,
-        () => INamed$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Puppy(),
-      test: (v: unknown): v is Puppy => v instanceof Puppy,
-    });
   }
 }
 
@@ -258,6 +196,8 @@ export class Puppy extends Dog {
 import type { IUnasked } from "./i-unasked.js";
 
 export class Rock implements IUnasked {
+  static readonly $typeName: string = "Zoo.Rock";
+
   get x(): number {
     return 1;
   }

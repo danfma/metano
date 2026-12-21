@@ -3,7 +3,19 @@ import { toException, tryFilter, type ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 import { InvalidOperationException } from "metano-runtime/system/exceptions/invalid-operation-exception";
 
-let AppException$rt: ClassType<AppException> | undefined;
+export const AppException$runtimeType: ClassType<AppException> = {
+  kind: "class",
+  name: "AppException",
+  fullName: "AppException",
+  namespace: "",
+  get ctor() { return AppException; },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is AppException => v instanceof AppException,
+};
 
 export class AppException extends Exception {
   override readonly name: string = "AppException";
@@ -15,22 +27,6 @@ export class AppException extends Exception {
     this.code = code;
   }
 
-  static override get $runtimeType(): ClassType<AppException> {
-    return (AppException$rt ??= {
-      kind: "class",
-      name: "AppException",
-      fullName: "AppException",
-      namespace: "",
-      ctor: AppException,
-      base: () => Exception.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is AppException => v instanceof AppException,
-    });
-  }
-
   protected override get $typeName(): string {
     return "AppException";
   }
@@ -40,29 +36,25 @@ export class AppException extends Exception {
   }
 }
 
-let NotFoundException$rt: ClassType<NotFoundException> | undefined;
+export const NotFoundException$runtimeType: ClassType<NotFoundException> = {
+  kind: "class",
+  name: "NotFoundException",
+  fullName: "NotFoundException",
+  namespace: "",
+  get ctor() { return NotFoundException; },
+  base: () => AppException$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NotFoundException => v instanceof NotFoundException,
+};
 
 export class NotFoundException extends AppException {
   override readonly name: string = "NotFoundException";
 
   constructor(message: string) {
     super(message, 404);
-  }
-
-  static override get $runtimeType(): ClassType<NotFoundException> {
-    return (NotFoundException$rt ??= {
-      kind: "class",
-      name: "NotFoundException",
-      fullName: "NotFoundException",
-      namespace: "",
-      ctor: NotFoundException,
-      base: () => AppException.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is NotFoundException => v instanceof NotFoundException,
-    });
   }
 
   protected override get $typeName(): string {

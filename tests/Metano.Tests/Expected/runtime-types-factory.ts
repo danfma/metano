@@ -1,5 +1,7 @@
 // geometry/blob.ts
 export class Blob {
+  static readonly $typeName: string = "Geometry.Blob";
+
   get size(): number {
     return 1;
   }
@@ -8,32 +10,35 @@ export class Blob {
 // geometry/circle.ts
 import type { ClassType } from "metano-runtime";
 import { IHasArea$runtimeType, type IHasArea } from "./i-has-area.js";
-import { Shape } from "./shape.js";
+import { Shape, Shape$runtimeType } from "./shape.js";
 
-let Circle$rt: ClassType<Circle> | undefined;
+export const Circle$runtimeType: ClassType<Circle> = {
+  kind: "class",
+  name: "Circle",
+  fullName: "Geometry.Circle",
+  namespace: "Geometry",
+  get ctor() { return Circle; },
+  base: () => Shape$runtimeType,
+  interfaces: [
+    () => IHasArea$runtimeType,
+  ],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Circle(),
+  test: (v: unknown): v is Circle => v instanceof Circle,
+};
 
 export class Circle extends Shape implements IHasArea {
+  static override readonly $typeName: string = "Geometry.Circle";
+  static readonly $interfaces: readonly string[] = ["Geometry.IHasArea"];
+
   constructor() {
     super();
   }
 
   static override get $runtimeType(): ClassType<Circle> {
-    return (Circle$rt ??= {
-      kind: "class",
-      name: "Circle",
-      fullName: "Geometry.Circle",
-      namespace: "Geometry",
-      ctor: Circle,
-      base: () => Shape.$runtimeType,
-      interfaces: [
-        () => IHasArea$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Circle(),
-      test: (v: unknown): v is Circle => v instanceof Circle,
-    });
+    return Circle$runtimeType;
   }
 
   get area(): number {
@@ -60,30 +65,32 @@ export const IHasArea$runtimeType: InterfaceType<IHasArea> = {
 
 // geometry/index.ts
 export { Blob } from "./blob.js";
-export { Circle } from "./circle.js";
+export { Circle, Circle$runtimeType } from "./circle.js";
 export { IHasArea$runtimeType } from "./i-has-area.js";
 export type { IHasArea } from "./i-has-area.js";
 export { Program } from "./program.js";
-export { Shape } from "./shape.js";
+export { Shape, Shape$runtimeType } from "./shape.js";
 export { Shapes } from "./shapes.js";
-export { Square } from "./square.js";
+export { Square, Square$runtimeType } from "./square.js";
 
 // geometry/program.ts
 import { castTo, formatBoolean, getRuntimeType, isType } from "metano-runtime";
-import { Circle } from "./circle.js";
+import { Circle, Circle$runtimeType } from "./circle.js";
 import { IHasArea$runtimeType } from "./i-has-area.js";
 import type { Shape } from "./shape.js";
 import { Shapes } from "./shapes.js";
 import { Square } from "./square.js";
 
 export class Program {
+  static readonly $typeName: string = "Geometry.Program";
+
   private constructor() { }
 
   static describe(kind: string): string {
     let $s;
     const s = Shapes.create(kind);
     const n = getRuntimeType(s).name;
-    const same = getRuntimeType(s) === Circle.$runtimeType;
+    const same = getRuntimeType(s) === Circle$runtimeType;
     const a = isType(s, IHasArea$runtimeType);
     const c = s instanceof Circle ? s : null;
     const k = ($s = s, $s instanceof Circle ? 1 : $s instanceof Square ? 2 : 0);
@@ -99,22 +106,24 @@ export class Program {
 // geometry/shape.ts
 import type { ClassType } from "metano-runtime";
 
-let Shape$rt: ClassType<Shape> | undefined;
+export const Shape$runtimeType: ClassType<Shape> = {
+  kind: "class",
+  name: "Shape",
+  fullName: "Geometry.Shape",
+  namespace: "Geometry",
+  get ctor() { return Shape; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is Shape => v instanceof Shape,
+};
 
 export abstract class Shape {
+  static readonly $typeName: string = "Geometry.Shape";
+
   static get $runtimeType(): ClassType<Shape> {
-    return (Shape$rt ??= {
-      kind: "class",
-      name: "Shape",
-      fullName: "Geometry.Shape",
-      namespace: "Geometry",
-      ctor: Shape,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is Shape => v instanceof Shape,
-    });
+    return Shape$runtimeType;
   }
 }
 
@@ -124,6 +133,8 @@ import type { Shape } from "./shape.js";
 import { Square } from "./square.js";
 
 export class Shapes {
+  static readonly $typeName: string = "Geometry.Shapes";
+
   private constructor() { }
 
   static create(kind: string): Shape {
@@ -133,29 +144,31 @@ export class Shapes {
 
 // geometry/square.ts
 import type { ClassType } from "metano-runtime";
-import { Shape } from "./shape.js";
+import { Shape, Shape$runtimeType } from "./shape.js";
 
-let Square$rt: ClassType<Square> | undefined;
+export const Square$runtimeType: ClassType<Square> = {
+  kind: "class",
+  name: "Square",
+  fullName: "Geometry.Square",
+  namespace: "Geometry",
+  get ctor() { return Square; },
+  base: () => Shape$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Square(),
+  test: (v: unknown): v is Square => v instanceof Square,
+};
 
 export class Square extends Shape {
+  static override readonly $typeName: string = "Geometry.Square";
+
   constructor() {
     super();
   }
 
   static override get $runtimeType(): ClassType<Square> {
-    return (Square$rt ??= {
-      kind: "class",
-      name: "Square",
-      fullName: "Geometry.Square",
-      namespace: "Geometry",
-      ctor: Square,
-      base: () => Shape.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Square(),
-      test: (v: unknown): v is Square => v instanceof Square,
-    });
+    return Square$runtimeType;
   }
 }

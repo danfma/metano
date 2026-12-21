@@ -1,9 +1,23 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let OrdBase$rt: ClassType<OrdBase> | undefined;
+export const OrdBase$runtimeType: ClassType<OrdBase> = {
+  kind: "class",
+  name: "OrdBase",
+  fullName: "SampleJsonContracts.OrdBase",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return OrdBase;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is OrdBase => v instanceof OrdBase,
+};
 
 export class OrdBase {
+  static readonly $typeName: string = "SampleJsonContracts.OrdBase";
   declare readonly second: number;
   declare readonly first: number;
   declare readonly third: number;
@@ -12,21 +26,6 @@ export class OrdBase {
     this.second = second;
     this.first = first;
     this.third = third;
-  }
-
-  static get $runtimeType(): ClassType<OrdBase> {
-    return (OrdBase$rt ??= {
-      kind: "class",
-      name: "OrdBase",
-      fullName: "SampleJsonContracts.OrdBase",
-      namespace: "SampleJsonContracts",
-      ctor: OrdBase,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is OrdBase => v instanceof OrdBase,
-    });
   }
 
   equals(other: any): boolean {

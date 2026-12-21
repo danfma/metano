@@ -535,7 +535,7 @@ public class DisposableTests
 
         await Assert
             .That(result["handle.ts"])
-            .Contains("interfaces: [\n        () => IDisposable$runtimeType,");
+            .Contains("static readonly $interfaces: readonly string[] = [\"System.IDisposable\"];");
     }
 
     [Test]
@@ -730,7 +730,7 @@ public class DisposableTests
             .IsEmpty();
 
         await TranspileHelper.AssertGolden("disposable-forwarder.ts", files["effect-node.ts"]);
-        await Assert.That(files["owner-node.ts"]).Contains("interfaces: [],");
+        await Assert.That(files["owner-node.ts"]).DoesNotContain("$interfaces");
     }
 
     [Test]

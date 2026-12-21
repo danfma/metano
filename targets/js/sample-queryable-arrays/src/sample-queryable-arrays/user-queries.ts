@@ -3,6 +3,8 @@ import { linq, select, where } from "metano-runtime/system/linq";
 import type { User } from "./user.js";
 
 export class UserQueries {
+  static readonly $typeName: string = "SampleQueryableArrays.UserQueries";
+
   private constructor() {}
 
   static adults(users: Iterable<User>): Iterable<User> {

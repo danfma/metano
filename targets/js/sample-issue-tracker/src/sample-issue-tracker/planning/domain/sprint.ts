@@ -5,9 +5,23 @@ import { HashSet, type IReadOnlyCollection } from "metano-runtime/system/collect
 import { dayNumber, type ClassType } from "metano-runtime";
 import type { IssueId } from "../../issues/domain/issue-id.js";
 
-let Sprint$rt: ClassType<Sprint> | undefined;
+export const Sprint$runtimeType: ClassType<Sprint> = {
+  kind: "class",
+  name: "Sprint",
+  fullName: "SampleIssueTracker.Planning.Domain.Sprint",
+  namespace: "SampleIssueTracker.Planning.Domain",
+  get ctor() {
+    return Sprint;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Sprint => v instanceof Sprint,
+};
 
 export class Sprint {
+  static readonly $typeName: string = "SampleIssueTracker.Planning.Domain.Sprint";
   declare readonly key: string;
   declare name: string;
   declare startDate: Temporal.PlainDate;
@@ -25,21 +39,6 @@ export class Sprint {
     this.startDate = startDate;
     this.endDate = endDate;
     this._plannedIssues = new HashSet<IssueId>();
-  }
-
-  static get $runtimeType(): ClassType<Sprint> {
-    return (Sprint$rt ??= {
-      kind: "class",
-      name: "Sprint",
-      fullName: "SampleIssueTracker.Planning.Domain.Sprint",
-      namespace: "SampleIssueTracker.Planning.Domain",
-      ctor: Sprint,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Sprint => v instanceof Sprint,
-    });
   }
 
   get plannedIssues(): IReadOnlyCollection<IssueId> {

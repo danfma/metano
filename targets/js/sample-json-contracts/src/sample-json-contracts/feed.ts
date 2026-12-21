@@ -3,28 +3,27 @@ import { HashCode, copyRecordWith, valueEquals, type ClassType } from "metano-ru
 import type { EpisodeSummary } from "./episode-summary.js";
 import type { Page } from "./page.js";
 
-let Feed$rt: ClassType<Feed> | undefined;
+export const Feed$runtimeType: ClassType<Feed> = {
+  kind: "class",
+  name: "Feed",
+  fullName: "SampleJsonContracts.Feed",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Feed;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Feed => v instanceof Feed,
+};
 
 export class Feed {
+  static readonly $typeName: string = "SampleJsonContracts.Feed";
   declare readonly latest: Page<EpisodeSummary>;
 
   constructor(latest: Page<EpisodeSummary>) {
     this.latest = latest;
-  }
-
-  static get $runtimeType(): ClassType<Feed> {
-    return (Feed$rt ??= {
-      kind: "class",
-      name: "Feed",
-      fullName: "SampleJsonContracts.Feed",
-      namespace: "SampleJsonContracts",
-      ctor: Feed,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Feed => v instanceof Feed,
-    });
   }
 
   equals(other: any): boolean {

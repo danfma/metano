@@ -7,31 +7,30 @@ import { Group } from "./group.js";
 import { ImageClip } from "./image-clip.js";
 import { SilenceClip } from "./silence-clip.js";
 
-let OutOfOrderJsonContext$rt: ClassType<OutOfOrderJsonContext> | undefined;
+export const OutOfOrderJsonContext$runtimeType: ClassType<OutOfOrderJsonContext> = {
+  kind: "class",
+  name: "OutOfOrderJsonContext",
+  fullName: "SampleJsonContracts.OutOfOrderJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return OutOfOrderJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new OutOfOrderJsonContext(),
+  test: (v: unknown): v is OutOfOrderJsonContext => v instanceof OutOfOrderJsonContext,
+};
 
 export class OutOfOrderJsonContext extends SerializerContext {
+  static readonly $typeName: string = "SampleJsonContracts.OutOfOrderJsonContext";
   private static readonly _default =
     /* @__PURE__ */ new OutOfOrderJsonContext() as OutOfOrderJsonContext;
   private _clip?: TypeSpec<Clip>;
   private _imageClip?: TypeSpec<ImageClip>;
   private _silenceClip?: TypeSpec<SilenceClip>;
   private _group?: TypeSpec<Group>;
-
-  static get $runtimeType(): ClassType<OutOfOrderJsonContext> {
-    return (OutOfOrderJsonContext$rt ??= {
-      kind: "class",
-      name: "OutOfOrderJsonContext",
-      fullName: "SampleJsonContracts.OutOfOrderJsonContext",
-      namespace: "SampleJsonContracts",
-      ctor: OutOfOrderJsonContext,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new OutOfOrderJsonContext(),
-      test: (v: unknown): v is OutOfOrderJsonContext => v instanceof OutOfOrderJsonContext,
-    });
-  }
 
   static get default(): OutOfOrderJsonContext {
     return OutOfOrderJsonContext._default;
@@ -44,7 +43,6 @@ export class OutOfOrderJsonContext extends SerializerContext {
   get clip(): TypeSpec<Clip> {
     return (this._clip ??= this.createSpec({
       type: Clip,
-      runtimeType: () => Clip.$runtimeType,
       factory: () => {
         throw new Error(
           "Cannot deserialize abstract type 'Clip' directly; deserialize it through a polymorphic spec.",
@@ -81,7 +79,6 @@ export class OutOfOrderJsonContext extends SerializerContext {
   get imageClip(): TypeSpec<ImageClip> {
     return (this._imageClip ??= this.createSpec({
       type: ImageClip,
-      runtimeType: () => ImageClip.$runtimeType,
       base: this.clip,
       factory: (p: Record<string, unknown>) => new ImageClip(p.path as string, p.seconds as number),
       properties: [
@@ -97,7 +94,6 @@ export class OutOfOrderJsonContext extends SerializerContext {
   get silenceClip(): TypeSpec<SilenceClip> {
     return (this._silenceClip ??= this.createSpec({
       type: SilenceClip,
-      runtimeType: () => SilenceClip.$runtimeType,
       base: this.clip,
       factory: (p: Record<string, unknown>) => new SilenceClip(p.seconds as number),
       properties: [],
@@ -107,7 +103,6 @@ export class OutOfOrderJsonContext extends SerializerContext {
   get group(): TypeSpec<Group> {
     return (this._group ??= this.createSpec({
       type: Group,
-      runtimeType: () => Group.$runtimeType,
       base: this.clip,
       factory: (p: Record<string, unknown>) =>
         Object.assign(new Group(p.name as string, p.members as IReadOnlyList<Clip>), {

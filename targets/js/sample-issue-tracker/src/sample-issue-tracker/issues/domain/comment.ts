@@ -10,9 +10,23 @@ import {
 } from "metano-runtime";
 import { UserId } from "../../shared-kernel/user-id.js";
 
-let Comment$rt: ClassType<Comment> | undefined;
+export const Comment$runtimeType: ClassType<Comment> = {
+  kind: "class",
+  name: "Comment",
+  fullName: "SampleIssueTracker.Issues.Domain.Comment",
+  namespace: "SampleIssueTracker.Issues.Domain",
+  get ctor() {
+    return Comment;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Comment => v instanceof Comment,
+};
 
 export class Comment {
+  static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.Comment";
   declare readonly authorId: UserId;
   declare readonly message: string;
   declare readonly createdAt: Temporal.ZonedDateTime;
@@ -28,21 +42,6 @@ export class Comment {
     this.message = message;
     this.createdAt = createdAt;
     this.isSystem = isSystem;
-  }
-
-  static get $runtimeType(): ClassType<Comment> {
-    return (Comment$rt ??= {
-      kind: "class",
-      name: "Comment",
-      fullName: "SampleIssueTracker.Issues.Domain.Comment",
-      namespace: "SampleIssueTracker.Issues.Domain",
-      ctor: Comment,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Comment => v instanceof Comment,
-    });
   }
 
   static system(message: string, createdAt: Temporal.ZonedDateTime): Comment {

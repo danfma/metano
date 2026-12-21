@@ -3,9 +3,23 @@ import { HashCode, copyRecordWith, valueEquals, type ClassType } from "metano-ru
 import type { IReadOnlyList } from "metano-runtime/system/collections";
 import type { Clip } from "./clip.js";
 
-let Timeline$rt: ClassType<Timeline> | undefined;
+export const Timeline$runtimeType: ClassType<Timeline> = {
+  kind: "class",
+  name: "Timeline",
+  fullName: "SampleJsonContracts.Timeline",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Timeline;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Timeline => v instanceof Timeline,
+};
 
 export class Timeline {
+  static readonly $typeName: string = "SampleJsonContracts.Timeline";
   declare readonly name: string;
   declare readonly main: Clip;
   declare readonly clips: IReadOnlyList<Clip>;
@@ -14,21 +28,6 @@ export class Timeline {
     this.name = name;
     this.main = main;
     this.clips = clips;
-  }
-
-  static get $runtimeType(): ClassType<Timeline> {
-    return (Timeline$rt ??= {
-      kind: "class",
-      name: "Timeline",
-      fullName: "SampleJsonContracts.Timeline",
-      namespace: "SampleJsonContracts",
-      ctor: Timeline,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Timeline => v instanceof Timeline,
-    });
   }
 
   equals(other: any): boolean {

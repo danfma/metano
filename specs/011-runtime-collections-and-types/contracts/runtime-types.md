@@ -1,6 +1,6 @@
 # Contract: `metano-runtime/system/reflection` and `metano-runtime/system/exceptions/*`
 
-**Normative for**: FR-013–FR-029, FR-035, FR-036, FR-046–FR-053, NFR-003, NFR-006–NFR-009. Every emitted descriptor is a **typed data literal** (inside a lazy getter for classes, an exported const for everything else) that imports nothing from this module (except `implementsInterface` in an interface `test`); no `new Function`, no `eval`, no module-scope side effect, no computed-symbol class key (a `Symbol` key for the descriptor was considered and rejected: esbuild keeps every class with a computed-symbol member, research R13), no factory call at module scope. Thunks (`() => …`) break cycles and cross-module references. The memoized factories below (`nullableType`, `specialize`, `withImplementers`, the collection factories) are called only inside functions and getters. The shapes below are the ones research R13 measured as dropped by bun, esbuild, Rollup and webpack when unused, and as pulling no runtime code when used.
+**Normative for**: FR-013–FR-029, FR-035, FR-036, FR-046–FR-053, NFR-003, NFR-006–NFR-009. Every emitted descriptor is a **typed data literal** in an exported const (`Foo$runtimeType` for a class too, since #960 / D32; only the runtime's own collections and exceptions keep a lazy `static get $runtimeType()`) that imports nothing from this module (except `implementsInterface` in an interface `test`); no `new Function`, no `eval`, no module-scope side effect, no computed-symbol class key (a `Symbol` key for the descriptor was considered and rejected: esbuild keeps every class with a computed-symbol member, research R13), no factory call at module scope. Thunks (`() => …`) break cycles and cross-module references. The memoized factories below (`nullableType`, `specialize`, `withImplementers`, the collection factories) are called only inside functions and getters. The shapes below are the ones research R13 measured as dropped by bun, esbuild, Rollup and webpack when unused, and as pulling no runtime code when used.
 
 ## `RuntimeType`
 
@@ -91,6 +91,9 @@ export function isAssignableFrom(target: RuntimeType, source: RuntimeType): bool
 export function asType<T>(value: unknown, type: RuntimeType<T>): T | null;   // FR-026
 export function castTo<T>(value: unknown, type: RuntimeType<T>): T;          // FR-026; InvalidCastException
 export function getRuntimeType(value: unknown): RuntimeType;                       // FR-018; the lowering of GetType()
+export function registerRuntimeType(ctor: Constructor, getDescriptor: () => RuntimeType): void; // FR-018 / D32: associates ctor with its descriptor lazily
+export function registeredClassType<T>(descriptor: ClassType<T>): ClassType<T>;      // FR-018 / D32: registers descriptor.ctor and returns descriptor at downstream reads of referenced library classes
+export function getRuntimeTypeRegistering(value: unknown, classes: () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>): RuntimeType; // FR-018 / D32: registers library classes on first anonymous fallback
 export function getRuntimeTypeFromType(ctorOrDescriptor: unknown): RuntimeType;    // FR-047; hand-written counterpart of typeof(Foo); ArgumentException otherwise
 export function getNumberType(n: number): PrimitiveType<number>;                   // FR-048: Int32Type | DoubleType (a bigint answers Int64Type / UInt64Type / BigIntegerType by range)
 export function enumFromRaw<E>(type: EnumType<E>, raw: unknown, ignoreCase?: boolean): E;   // FR-049: .NET-faithful Enum.ToObject (an integral number or bigint, wrapped to the underlying width) / Enum.Parse (the whole text as an in-range integer, else comma-separated names OR-ed in the underlying width; ArgumentException for an unknown name, OverflowException out of range); a [StringEnum] maps numbers through its ordinals, and an undeclared one returns String(raw)
@@ -100,9 +103,9 @@ export function boxNullable<T>(value: T | null, type: RuntimeType<T>): Boxed<T> 
 export function tryFilter(filter: () => boolean): boolean;                  // FR-015: false when the filter throws
 ```
 
-`getRuntimeType`, in order: `null` / `undefined` → throws `NullReferenceException`; a `Boxed` → its descriptor (`box.type`); `typeof === "number"` → `getNumberType(v)` (an integer in the int32 range → `Int32Type`; anything else → `DoubleType`; byte / short / int and `1.0` / `1` are indistinguishable); `"bigint"` → `Int64Type` inside the int64 range, `UInt64Type` inside the uint64 range, else `BigIntegerType` (spec 012 maps `long` / `ulong` / `BigInteger` to `bigint`); an object whose `Symbol.toStringTag` is `"Decimal"` → `DecimalType` (never `instanceof`, so decimal.js is not bundled); `"string"` → `StringType`; `"boolean"` → `BooleanType`; `"function"` → `DelegateType`; `Array.isArray` → `ArrayType`; `Object.hasOwn(value.constructor, "$runtimeType")` → that getter's value (a runtime collection's or reified class's getter specializes from the **most-derived** `$typeArguments$<Class>` slot when present, after `UnknownType` for each of `containerArity` container arguments the slot does not hold); prototype `Object.prototype` / `null` → `ObjectType`; any other constructor → a memoized anonymous `ClassType` named `constructor.name` (`WeakMap`).
+`getRuntimeType`, in order: `null` / `undefined` → throws `NullReferenceException`; a `Boxed` → its descriptor (`box.type`); `typeof === "number"` → `getNumberType(v)` (an integer in the int32 range → `Int32Type`; anything else → `DoubleType`; byte / short / int and `1.0` / `1` are indistinguishable); `"bigint"` → `Int64Type` inside the int64 range, `UInt64Type` inside the uint64 range, else `BigIntegerType` (spec 012 maps `long` / `ulong` / `BigInteger` to `bigint`); an object whose `Symbol.toStringTag` is `"Decimal"` → `DecimalType` (never `instanceof`, so decimal.js is not bundled); `"string"` → `StringType`; `"boolean"` → `BooleanType`; `"function"` → `DelegateType`; `Array.isArray` → `ArrayType`; the descriptor `ownRuntimeType(value.constructor)` finds (the constructor's registration, `registerRuntimeType` — including `registeredClassType(LibFoo$runtimeType)`, which downstream packages emit at reads of referenced library class descriptors such as `typeof(Lib.Foo)`, reified type arguments, folded struct `GetType()`, and questioned collection slots — first, else `Object.hasOwn(value.constructor, "$runtimeType")` → that getter's value (a runtime collection's or reified class's getter specializes from the **most-derived** `$typeArguments$<Class>` slot when present, after `UnknownType` for each of `containerArity` container arguments the slot does not hold); prototype `Object.prototype` / `null` → `ObjectType`; any other constructor → a memoized anonymous `ClassType` (`WeakMap`) whose `fullName`, `name` (after the last `.` or `+`), and `namespace` (before the last `.`, or `""` when none) are derived from the constructor's own `$typeName` (`Object.hasOwn(ctor, "$typeName")`) when present, else `constructor.name` with `namespace: ""`.
 
-Each descriptor's `test` is self-contained: `class` → `v instanceof ctor` (plus pairwise type-argument comparison for a specialization of a reified class); `interface` → walk `v.constructor` (own `$runtimeType` only) and its `base` thunks comparing `interfaces` entries by identity, then (plain object only) the `plainImplementers` guards; `plainObject` → `guard`; `primitive` → the validating helper; `collection` → `instanceof ctor` (or, for an interface kind, `instanceof` any implementing class) and per-argument identity / assignability by `variance` with an absent `$typeArguments$<Class>` or `UnknownType` as wildcard; `array` → `asArray(v) !== null` (`asArray` returns the backing array of a fixed-size adopted `List`, else the array itself, else `null`); `nullable` → `v === null || inner().test(v)`; `union` → OR of cases; `enum` → an integral number within the underlying type's range for a numeric enum, `[Flags]` included, and membership of `v` in `values` for a `stringEnum` (`isType` / `asType` / `castTo` have already unwrapped a `Boxed`; the literal imports at most the underlying type's validator; `(Color)99` is `true`, as in .NET; FR-049, amended in stage 011b); `delegate` → `typeof === "function"`; `unknown` → `true`; `object` → `v != null`.
+Each descriptor's `test` is self-contained: `class` → `v instanceof ctor` (plus pairwise type-argument comparison for a specialization of a reified class); `interface` → `implementsInterface(v, iface)` answers a class instance through a prototype symbol tag (`Symbol.for("metano:iface:" + iface.fullName)`) computed as the union of `$interfaces` over the constructor chain (falling back to descriptor `interfaces` for a descriptor-only class), and evaluates `plainImplementers` guards for plain objects; `plainObject` → `guard`; `primitive` → the validating helper; `collection` → `instanceof ctor` (or, for an interface kind, `instanceof` any implementing class) and per-argument identity / assignability by `variance` with an absent `$typeArguments$<Class>` or `UnknownType` as wildcard; `array` → `asArray(v) !== null` (`asArray` returns the backing array of a fixed-size adopted `List`, else the array itself, else `null`); `nullable` → `v === null || inner().test(v)`; `union` → OR of cases; `enum` → an integral number within the underlying type's range for a numeric enum, `[Flags]` included, and membership of `v` in `values` for a `stringEnum` (`isType` / `asType` / `castTo` have already unwrapped a `Boxed`; the literal imports at most the underlying type's validator; `(Color)99` is `true`, as in .NET; FR-049, amended in stage 011b); `delegate` → `typeof === "function"`; `unknown` → `true`; `object` → `v != null`.
 
 ### `Boxed` (FR-050, FR-051)
 
@@ -126,7 +129,7 @@ A class nested in generic types (`Outer<T>.Inner<U>`) is described in one of two
 |---|---|---|
 | `typeParameters` | the class's own (`["U"]`) | the containers' first, then its own (`["T", "U"]`) |
 | `containerArity` | absent | the count of the containers' parameters (`1`) |
-| a call site writes | `specialize(Inner.$runtimeType, [StringType])` | `specialize(Inner.$runtimeType, [Int32Type, StringType])` |
+| a call site writes | `specialize(Inner$runtimeType, [StringType])` | `specialize(Inner$runtimeType, [Int32Type, StringType])` |
 | `slot` | the class's own arguments | the class's own arguments (unchanged) |
 
 `specialize` reconciles the two on a memo miss, so a memo hit costs nothing extra, and every argument list that means one construction names one descriptor:
@@ -137,23 +140,35 @@ A class nested in generic types (`Outer<T>.Inner<U>`) is described in one of two
 
 So with a library generated before #915 and an app generated since, `typeof`, `GetType()`, `IsAssignableFrom` and a collection `is` over the library's nested types agree across the packages as they do within one version. The reverse differs in one place: with a library generated since #915 and an app generated before, `GetType()` and type tests agree, but `typeof(Outer<int>.Inner<string>) ==` is `false` across the packages for a nested type **without a type-argument slot** (a struct, or a class that never reads its type arguments), because the older call site never wrote the container's `Int32Type` and a `==` compares descriptor identity (the `UnknownType` it pads is not the library's `Int32Type`). A slotted class agrees in both directions: its descriptor reads the containers' positions as `UnknownType` whatever a call site writes. `new T()` through a descriptor of another assembly is MS0001 either way. Regenerate a library with the compiler of the app that uses it. A runtime older than the compiler is unsupported (the runtime knows nothing of `containerArity`), and the peer range a generated package declares, `^<compiler version>`, enforces it for a published compiler. The two reconciling rules in `specialize` are a cross-version shim: remove them at the next major version, once libraries generated before #915 are no longer supported. A nested type with no type parameters of its own reads its open descriptor in both shapes, so there is nothing to reconcile.
 
+## The interface tag (#960, D32)
+
+`implementsInterface(value, iface)` answers a class instance by a boolean property on the instance's prototype, keyed `Symbol.for("metano:iface:" + iface.fullName)`, that it defines (`Reflect.defineProperty`, non-enumerable) the first time the pair is asked; every later test is one property read. Contract:
+
+- The answer is the **union** over the constructor chain of the own `$interfaces` lists (full names; a list includes the interfaces its class inherits) and, for a constructor with no `$interfaces`, of its descriptor's `interfaces` (so a descriptor-only class works too). The constructor is read from `prototype.constructor`, never from the instance.
+- Only the prototype of a Metano class is tagged: one whose constructor chain has an own `$interfaces` or an own or registered descriptor. A built-in (`Array.prototype`, `Map.prototype`, `Date.prototype`, `Temporal.*`), a third-party, or a foreign-realm `Object.prototype` is never written to, and on a frozen or refusing-proxy Metano prototype `Reflect.defineProperty` returns `false` without throwing (leaving the answer uncached); `Object.prototype` is never touched: a plain object is matched against the interface's `plainImplementers`.
+- The key is `Symbol.for`, so the symbol is shared by every copy of the runtime, never garbage collected, and bounded by the number of distinct interface full names a program tests. Two interfaces of unrelated assemblies or versions that share a CLR `fullName` therefore match each other's tests, whereas `isAssignableFrom` compares descriptors by identity; a descriptor-only class shares the slot with the same name.
+- A `false` is cached on the instance's own prototype only (a derived class may implement more than its base); a `true` is inherited through the chain.
+
 ## Emission shapes
 
 ```ts
-// class (reached): string-keyed lazy getter returning a DATA LITERAL, memoized in a module-level let; no reflection import
+// class (reached, since #960 / D32): an exported DATA LITERAL before the class, reading it through a getter; no reflection import, and the class never names it
 import type { ClassType } from "metano-runtime/system/reflection";
-let Circle$rt: ClassType<Circle> | undefined;
+export const Circle$runtimeType: ClassType<Circle> = {
+  kind: "class", name: "Circle", fullName: "Geometry.Circle", namespace: "Geometry", get ctor() { return Circle; },
+  base: () => Shape$runtimeType, interfaces: [() => IHasArea$runtimeType], typeParameters: [], isAbstract: false, isValueType: false,
+  create: () => new Circle(),           // only with a public parameterless ctor
+  test: (v: unknown): v is Circle => v instanceof Circle,
+};
 export class Circle extends Shape implements IHasArea {
-  static get $runtimeType(): ClassType<Circle> {
-    return (Circle$rt ??= {
-      kind: "class", name: "Circle", fullName: "Geometry.Circle", namespace: "Geometry", ctor: Circle,
-      base: () => Shape.$runtimeType, interfaces: [() => IHasArea$runtimeType], typeParameters: [], isAbstract: false, isValueType: false,
-      create: () => new Circle(),           // only with a public parameterless ctor
-      test: (v: unknown): v is Circle => v instanceof Circle,
-    });
-  }
+  static override readonly $typeName = "Geometry.Circle";        // where the CLR full name is not the TS name, in a compilation that casts or is a library, and on a reached class: what a failed cast reports
+  static readonly $interfaces = ["Geometry.IHasArea"];            // plain data: what `x is IHasArea` finds the class by (tagged on the prototype at the first test)
+  static override get $runtimeType(): ClassType<Circle> { return Circle$runtimeType; }   // the link: in a compilation that asks GetType(), and in a program for a reached class that is no exception
   …
 }
+// a class of a referenced library carries no link: a file whose GetType() can meet one declares the registrations it passes
+function $registerRuntimeTypes() { return [[LibCircle, () => LibCircle$runtimeType]] as const; }
+getRuntimeTypeRegistering(shape, $registerRuntimeTypes);   // asks the function once, only for a value whose class would be described anonymously
 // interface (reached): a separate exported literal in the interface's file; no annotation needed; the ONE descriptor that imports a reflection function
 export interface IHasArea { readonly area: number; }
 export const IHasArea$runtimeType: InterfaceType<IHasArea> = {
@@ -178,10 +193,10 @@ import { isCircleDto } from "./circle-dto";   // variant modules run `class Circ
 import { isSquareDto } from "./square-dto";
 const variants = [() => isCircleDto, () => isSquareDto];
 export function isShape(value: unknown): value is Shape { … /* instanceof fast path, discriminator match, then variants[i]()(value) */ }
-// shape.ts: the base, its descriptor getter (no variant data) — importing it first, unbundled, must not throw
+// shape.ts: the base, its descriptor literal (no variant data) — importing it first, unbundled, must not throw
 // reified method
 export function isA<T>(o: unknown, T$type: RuntimeType<T>): boolean { return isType(o, T$type); }
-isA(x, Circle.$runtimeType); isA(5, Int32Type); isA(xs, listType(StringType));
+isA(x, Circle$runtimeType); isA(5, Int32Type); isA(xs, listType(StringType));
 // reified class: one non-enumerable string-keyed slot PER DECLARING CLASS, each defined exactly once
 export class Box<T> {
   declare readonly $typeArguments$Box: readonly [RuntimeType<T>];
@@ -274,7 +289,7 @@ Dart renders the same chain with `is` tests inside one `catch (e$)` (FR-038, def
 ## JSON link (FR-028)
 
 ```ts
-interface TypeSpec<T> { …; readonly runtimeType?: () => RuntimeType<T>; }   // additive
+interface TypeSpec<T> { …; readonly runtimeType?: () => RuntimeType<T>; }   // additive; no longer emitted (#960 / D32): the runtime never read it
 type ListDescriptor = { kind: "list"; element: TypeDescriptor };            // + dictionary, queue, stack; from 011h: immutableList, readOnlyList, immutableHashSet, sortedSet, immutableDictionary, concurrentDictionary, sortedDictionary, sortedList
 type DictionaryDescriptor = { kind: "dictionary"; key: TypeDescriptor; value: TypeDescriptor }; // replaces "map"
 ```

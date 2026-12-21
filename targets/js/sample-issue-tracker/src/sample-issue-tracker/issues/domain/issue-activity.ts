@@ -5,9 +5,23 @@ import { HashCode, copyRecordWith, durationFromTicks, type ClassType } from "met
 import type { SnowflakeId } from "../../shared-kernel/snowflake-id.js";
 import type { IssueActivityKind } from "./issue-activity-kind.js";
 
-let IssueActivity$rt: ClassType<IssueActivity> | undefined;
+export const IssueActivity$runtimeType: ClassType<IssueActivity> = {
+  kind: "class",
+  name: "IssueActivity",
+  fullName: "SampleIssueTracker.Issues.Domain.IssueActivity",
+  namespace: "SampleIssueTracker.Issues.Domain",
+  get ctor() {
+    return IssueActivity;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IssueActivity => v instanceof IssueActivity,
+};
 
 export class IssueActivity {
+  static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.IssueActivity";
   declare readonly id: SnowflakeId;
   declare readonly issueKey: string;
   declare readonly kind: IssueActivityKind;
@@ -26,21 +40,6 @@ export class IssueActivity {
     this.kind = kind;
     this.occurredAtTicks = occurredAtTicks;
     this.durationTicks = durationTicks;
-  }
-
-  static get $runtimeType(): ClassType<IssueActivity> {
-    return (IssueActivity$rt ??= {
-      kind: "class",
-      name: "IssueActivity",
-      fullName: "SampleIssueTracker.Issues.Domain.IssueActivity",
-      namespace: "SampleIssueTracker.Issues.Domain",
-      ctor: IssueActivity,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is IssueActivity => v instanceof IssueActivity,
-    });
   }
 
   elapsedTicksUntil(endTicks: bigint): bigint {

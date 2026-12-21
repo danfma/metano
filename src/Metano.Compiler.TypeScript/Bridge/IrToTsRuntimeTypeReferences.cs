@@ -7,11 +7,11 @@ namespace Metano.Compiler.TypeScript.Bridge;
 
 /// <summary>
 /// The TypeScript spelling of a runtime type descriptor read (spec 011
-/// FR-018–FR-025): <c>C.$runtimeType</c> for a class, <c>X$runtimeType</c>
-/// for an interface or an enum (an export of the type's own module),
-/// <c>Int32Type</c> and the other <c>metano-runtime</c> constants for the
-/// primitives, <c>specialize&lt;C&lt;number&gt;&gt;(C.$runtimeType, [...])</c> for a
-/// closed generic class. Every read of a descriptor this compilation declares is checked
+/// FR-018–FR-025): <c>X$runtimeType</c> for a class, an interface or an enum (an export of
+/// the type's own module), <c>E.$runtimeType</c> for a runtime exception (a static getter
+/// of the runtime's own class), <c>Int32Type</c> and the other <c>metano-runtime</c>
+/// constants for the primitives, <c>specialize&lt;C&lt;number&gt;&gt;(C$runtimeType, [...])</c>
+/// for a closed generic class. Every read of a descriptor this compilation declares is checked
 /// against the reached set the caller passes (the file group's
 /// <see cref="IrToTsBridgeContext.RuntimeTypes"/>): a read outside it is an
 /// internal error, so a drift between the reachability phase
@@ -20,14 +20,14 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// </summary>
 internal static class IrToTsRuntimeTypeReferences
 {
-    /// <summary>The static getter a class descriptor lives on.</summary>
+    /// <summary>
+    /// The static getter a runtime class (an exception, a collection) declares its descriptor
+    /// on; a transpiled class has an export instead (<see cref="ExportSuffix"/>).
+    /// </summary>
     public const string GetterName = "$runtimeType";
 
-    /// <summary>The suffix of an interface or enum descriptor's export.</summary>
+    /// <summary>The suffix of a class, interface or enum descriptor's export.</summary>
     public const string ExportSuffix = "$runtimeType";
-
-    /// <summary>The suffix of a class descriptor's module-level memo.</summary>
-    public const string MemoSuffix = "$rt";
 
     private const string SpecializeName = "specialize";
     private const string ClassTypeName = "ClassType";
@@ -181,7 +181,7 @@ internal static class IrToTsRuntimeTypeReferences
     }
 
     /// <summary>
-    /// <c>specialize&lt;C&lt;number&gt;&gt;(C.$runtimeType, [...])</c> over every type
+    /// <c>specialize&lt;C&lt;number&gt;&gt;(C$runtimeType, [...])</c> over every type
     /// argument the class's declaration binds: a class nested in generic types takes
     /// theirs first (#436), and so does its descriptor (#915). A class with no type
     /// parameters of its own reads the open descriptor, the one its instances report:
@@ -197,7 +197,7 @@ internal static class IrToTsRuntimeTypeReferences
         TsTypeParameterScope? scope
     )
     {
-        var open = new TsPropertyAccess(ClassReference(named), GetterName);
+        var open = OpenClassDescriptorOf(named);
         var typeArguments = IrToTsTypeMapper.AllTypeArgumentsOf(named);
 
         if (typeArguments.Count == 0)
@@ -364,6 +364,21 @@ internal static class IrToTsRuntimeTypeReferences
             : new TsIdentifier(named.Name);
 
     /// <summary>
+    /// The open descriptor of a transpiled class: <c>X$runtimeType</c> exported beside the
+    /// class (see <see cref="ExportReference"/>), which a derived class's <c>base</c> reads.
+    /// </summary>
+    public static TsExpression ClassDescriptorOf(IrNamedTypeRef named) => ExportReference(named);
+
+    private static TsExpression OpenClassDescriptorOf(IrNamedTypeRef named)
+    {
+        var open = ExportReference(named);
+
+        return IrToTsTypeMapper.ImportableOrigin(named) is not null
+            ? Helper("registeredClassType", open)
+            : open;
+    }
+
+    /// <summary>
     /// <c>X$runtimeType</c> exported beside the type: imported from the type's
     /// own module, through the package of a referenced library, or read off the
     /// container's namespace for a nested type.
@@ -371,7 +386,8 @@ internal static class IrToTsRuntimeTypeReferences
     private static TsExpression ExportReference(IrNamedTypeRef named)
     {
         var mapped = IrToTsTypeMapper.Map(named) as TsNamedType;
-        var typeName = mapped?.Name ?? named.Name;
+        // The export carries the canonical name even where a `using` alias renames the type.
+        var typeName = mapped?.OriginalName ?? mapped?.Name ?? named.Name;
         var containerLength = typeName.LastIndexOf('.');
 
         if (containerLength > 0)

@@ -50,6 +50,13 @@ internal sealed record IrToTsBridgeContext(
         Analysis.RuntimeTypeReachabilityResult.Empty;
 
     /// <summary>
+    /// The registrations of the file group being transformed (see
+    /// <see cref="RuntimeTypeRegistrationSite"/>); <c>null</c> when no <c>GetType()</c> of the
+    /// compilation registers a class.
+    /// </summary>
+    public RuntimeTypeRegistrationSite? RuntimeTypeRegistrations { get; private init; }
+
+    /// <summary>
     /// The active reified type-parameter scope for the member/constructor/body
     /// being lowered (spec 011 W5-5(g)).
     /// </summary>
@@ -175,8 +182,15 @@ internal sealed record IrToTsBridgeContext(
     public static IrToTsBridgeContext ForGroup(
         DeclarativeMappingRegistry? bclRegistry,
         GroupCasts casts,
-        Analysis.RuntimeTypeReachabilityResult runtimeTypes
-    ) => For(bclRegistry) with { Casts = casts, RuntimeTypes = runtimeTypes };
+        Analysis.RuntimeTypeReachabilityResult runtimeTypes,
+        RuntimeTypeRegistrationSite? runtimeTypeRegistrations = null
+    ) =>
+        For(bclRegistry) with
+        {
+            Casts = casts,
+            RuntimeTypes = runtimeTypes,
+            RuntimeTypeRegistrations = runtimeTypeRegistrations,
+        };
 
     /// <summary>
     /// A context outside any file group's transform: no backing field, no type

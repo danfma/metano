@@ -1,28 +1,27 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let IgnBase$rt: ClassType<IgnBase> | undefined;
+export const IgnBase$runtimeType: ClassType<IgnBase> = {
+  kind: "class",
+  name: "IgnBase",
+  fullName: "SampleJsonContracts.IgnBase",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return IgnBase;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IgnBase => v instanceof IgnBase,
+};
 
 export class IgnBase {
+  static readonly $typeName: string = "SampleJsonContracts.IgnBase";
   declare readonly v: number;
 
   constructor(v: number) {
     this.v = v;
-  }
-
-  static get $runtimeType(): ClassType<IgnBase> {
-    return (IgnBase$rt ??= {
-      kind: "class",
-      name: "IgnBase",
-      fullName: "SampleJsonContracts.IgnBase",
-      namespace: "SampleJsonContracts",
-      ctor: IgnBase,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is IgnBase => v instanceof IgnBase,
-    });
   }
 
   equals(other: any): boolean {

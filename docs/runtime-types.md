@@ -107,6 +107,65 @@ Differences from .NET, documented and not diagnosed (OD-11, OD-12):
   (`c + d` concatenates), where .NET adds the code.
 - Until stage 011b, a cast to an interface (`(IShape)d`) is not checked.
 
+## Where a class keeps its descriptor
+
+A class the compilation reaches (a `typeof`, an `is`, a cast, `GetType()` on a value of that
+class) exports its descriptor as a plain constant next to it, like an interface or an enum
+does (spec 011 D32). The constant comes **before** the class and reads it through a getter, so
+a static initializer of the class (`static readonly Type T = typeof(C)`) finds it initialized:
+
+```ts
+export const Circle$runtimeType: ClassType<Circle> = { kind: "class", name: "Circle", get ctor() { return Circle; }, … };
+
+export class Circle extends Shape implements IHasArea {
+  static override readonly $typeName = "Geometry.Circle";   // when the CLR full name is not the TS name
+  static readonly $interfaces = ["Geometry.IHasArea"];
+}
+```
+
+- `typeof(Circle)` is `Circle$runtimeType`. Nothing in the class names it, so a bundle that keeps
+  `Circle` but never asks for its descriptor carries none of it.
+- `$interfaces` lists the full names of the interfaces a test finds the class by. The first
+  `x is IHasArea` on an instance tags the class's prototype with a symbol, and every later test
+  of that class is one property read. A program lists the interfaces it reaches; an
+  `[EmitPackage]` library (and `[EmitRuntimeType]`) lists every describable interface, because its
+  consumers test its classes; every class also lists the interfaces of referenced libraries and of
+  the runtime that have a descriptor, so a library that receives the instance can test them.
+  Nothing runs when a module loads.
+- A reached class carries `static get $runtimeType() { return Circle$runtimeType; }` — or, when it
+  is concrete and its base chain leaves the compilation for a referenced `[TranspileAssembly]`
+  library class, self-registers once on first `new` at the start of its constructor before
+  `super()` (`if (!C$registered) { C$registered = true; registerRuntimeType(C, () => C$runtimeType); }`,
+  zero module-load side effects; abstract library-derived classes stay unlinked and unregistered)
+  — in a compilation that asks `GetType()` of a value, for any class the compilation explicitly
+  reaches through a runtime question or `[EmitRuntimeType]`, and in a program (not a library)
+  for every reached non-exception class.
+- Only unquestioned classes of referenced `[EmitPackage]` libraries (when the library itself never
+  asks `GetType()`) carry no link. Downstream reads of a referenced library class's descriptor
+  (`typeof(Lib.Foo)`, a reified type argument, a folded struct `GetType()`, or a questioned
+  collection slot) emit `registeredClassType(LibFoo$runtimeType)`, binding `LibFoo` to its
+  descriptor as soon as that read runs; additionally, a file whose `GetType()` call can meet a
+  referenced library class (plus public custom `Exception` subclasses of referenced libraries)
+  declares `function $registerRuntimeTypes()` and calls `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`,
+  which registers those library classes (`registerRuntimeType`) once, the first time it meets a
+  class with no descriptor. A program that never asks `GetType()` retains no class descriptors
+  beyond the ones it reads, self-registers for library calls, or explicitly keeps through runtime
+  questions, `[EmitRuntimeType]`, or reached non-exceptions.
+- A failed cast reads `$typeName`, so `InvalidCastException` reports
+  `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()` or `typeof`:
+  a compilation that contains a cast states it on every class whose CLR name differs from its
+  TypeScript name, a library does too, and a cast-free program states it only on the classes it
+  reaches (zero cost when unused, NFR-002; trade-off: an unreached renamed or namespaced class
+  of a cast-free program that fails a cast inside a referenced library reports `constructor.name`
+  instead unless the program casts or reaches the class).
+- When `getRuntimeType` falls back to an anonymous `ClassType` for a constructor carrying an own
+  `$typeName` (such as `"Zoo.Dog"` or `"Zoo.Outer+Inner"`), it derives `fullName` from `$typeName`,
+  `name` from the segment after the last `.` or `+`, and `namespace` from the prefix before the
+  last `.` (or `""` when there is none).
+- `getRuntimeTypeFromType` accepts a descriptor (`Circle$runtimeType`), a class registered with
+  `registerRuntimeType`, and a class whose own `$runtimeType` is a descriptor (the runtime's
+  collections and exceptions).
+
 ## Public type of `$runtimeType` on the collection classes
 
 The static `$runtimeType` getter of `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary` and `SortedList` is typed plain `RuntimeType` (`RuntimeType<unknown>`), so that a generated closed subclass can declare its own getter under `strict`, even when collection members make its type arguments invariant. The value is the same collection descriptor, but code that reads `.collection` or `.interfaces` from it no longer type-checks until it narrows on `kind`:

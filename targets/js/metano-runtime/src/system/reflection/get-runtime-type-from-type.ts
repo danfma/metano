@@ -3,8 +3,10 @@ import { ownRuntimeType } from "./constructor-descriptor.ts";
 import type { RuntimeType } from "./runtime-type.ts";
 
 /**
- * The hand-written counterpart of C# `typeof(Foo)`: a class whose own `$runtimeType` is a
- * descriptor, or a descriptor itself. Anything else is an `ArgumentException`.
+ * The hand-written counterpart of C# `typeof(Foo)`: a descriptor itself (`Foo$runtimeType`), a
+ * class registered with `registerRuntimeType`, or a class whose own `$runtimeType` is a
+ * descriptor (the runtime's collections and exceptions). Anything else is an
+ * `ArgumentException`.
  */
 export function getRuntimeTypeFromType(constructorOrDescriptor: unknown): RuntimeType {
   const own = ownRuntimeType(constructorOrDescriptor);

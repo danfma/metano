@@ -9,6 +9,8 @@ import { JobRunning } from "./job-running.js";
 import type { JobStatus } from "./job-status.js";
 
 export class JobStatuses {
+  static readonly $typeName: string = "SampleJsonContracts.JobStatuses";
+
   private constructor() {}
 
   static asFinished(value: Object): JobFinished | null {

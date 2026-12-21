@@ -117,12 +117,13 @@ internal sealed class RuntimeQuestionScanner
 
     private void ScanType(INamedTypeSymbol type)
     {
-        if (type.BaseType is not null)
+        if (
+            type.BaseType is { IsGenericType: true } baseType
+            && type.Locations.FirstOrDefault() is { } location
+        )
         {
-            var location = type.Locations.FirstOrDefault();
-
-            if (location is not null && type.BaseType.IsGenericType)
-                RecordCollectionBase(type.BaseType, location);
+            RecordCollectionBase(baseType, location);
+            RecordReifiedBaseArguments(baseType, location);
         }
 
         ScanMembers(type);
@@ -677,6 +678,29 @@ internal sealed class RuntimeQuestionScanner
             Record(IrRuntimeQuestionKind.TypeOf, arg, syntax);
     }
 
+    private void RecordReifiedBaseArguments(INamedTypeSymbol baseType, Location location)
+    {
+        if (!_reifiedTypeAnalysis.IsEnabled)
+            return;
+
+        var reified = _reifiedTypeAnalysis.ReifiedParametersOf(baseType);
+
+        if (reified.Count == 0)
+            return;
+
+        foreach (var parameter in reified)
+        {
+            if (parameter.Position >= 0 && parameter.Position < baseType.TypeArguments.Length)
+            {
+                AddQuestion(
+                    IrRuntimeQuestionKind.TypeOf,
+                    baseType.TypeArguments[parameter.Position],
+                    location
+                );
+            }
+        }
+    }
+
     /// <summary>
     /// Default text of an enum can declaratively read its descriptor, just as a mapped
     /// generic call can. Record the enum at each text site, including implicit calls.
@@ -754,7 +778,123 @@ internal sealed class RuntimeQuestionScanner
             return;
         }
 
-        Record(IrRuntimeQuestionKind.GetType, StaticTypeOf(receiver), invocation.Syntax);
+        var staticType = StaticTypeOf(receiver);
+        var isFolded =
+            IsGuaranteedFoldedValueType(staticType)
+            && IsGuaranteedSideEffectFree(UnwrapGetTypeReceiver(receiver), staticType);
+
+        _questions.Add(
+            Question(
+                IrRuntimeQuestionKind.GetType,
+                staticType,
+                invocation.Syntax.GetLocation()
+            ) with
+            {
+                Text = invocation.Syntax.ToString(),
+                IsFoldedGetType = isFolded,
+            }
+        );
+    }
+
+    private static IOperation? UnwrapGetTypeReceiver(IOperation? operation)
+    {
+        while (true)
+        {
+            switch (operation)
+            {
+                case IConversionOperation { IsImplicit: true } conversion:
+                    operation = conversion.Operand;
+                    break;
+                case IParenthesizedOperation parenthesized:
+                    operation = parenthesized.Operand;
+                    break;
+                default:
+                    return operation;
+            }
+        }
+    }
+
+    private static bool IsGuaranteedSideEffectFree(
+        IOperation? operation,
+        ITypeSymbol? staticType
+    ) =>
+        operation switch
+        {
+            ILocalReferenceOperation => true,
+            IParameterReferenceOperation => true,
+            IInstanceReferenceOperation => true,
+            // default(S) for a struct lowers to S.$default() (a call, not folded in extraction),
+            // whereas default(primitive) and default(enum) fold to constants.
+            IDefaultValueOperation => staticType is INamedTypeSymbol named
+                && (RuntimeQuestionFacts.IsPrimitiveLike(named) || named.TypeKind is TypeKind.Enum),
+            IFieldReferenceOperation field => field.Instance is null
+                || IsGuaranteedSideEffectFree(field.Instance, field.Instance.Type),
+            _ => false,
+        };
+
+    private bool IsGuaranteedFoldedValueType(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol { IsValueType: true, IsTupleType: false } named)
+        {
+            return false;
+        }
+
+        var isSpecialOrOpen =
+            named.SpecialType == SpecialType.System_Void
+            || named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || RuntimeQuestionFacts.MentionsTypeParameter(named);
+
+        if (isSpecialOrOpen)
+        {
+            return false;
+        }
+
+        var isUnfoldedWrapper =
+            SymbolHelper.IsPrimitiveBackedBranded(named)
+            || SymbolHelper.HasJsTuple(named)
+            || SymbolHelper.HasPlainObject(named)
+            || SymbolHelper.HasImport(named)
+            || SymbolHelper.HasIgnore(named, _target)
+            || named.IsAmbient()
+            || SymbolHelper.HasAttribute(named, "NoEmit");
+
+        if (isUnfoldedWrapper)
+        {
+            return false;
+        }
+
+        if (RuntimeQuestionFacts.IsPrimitiveLike(named))
+        {
+            return true;
+        }
+
+        var isDescribableUserValueType =
+            named.TypeKind is TypeKind.Enum or TypeKind.Struct
+            && (
+                SymbolEqualityComparer.Default.Equals(
+                    named.ContainingAssembly,
+                    _compilation.Assembly
+                ) || (named.ContainingAssembly.HasTranspileAssembly() && IsPublicType(named))
+            );
+
+        return isDescribableUserValueType;
+    }
+
+    private static bool IsPublicType(INamedTypeSymbol type)
+    {
+        for (
+            INamedTypeSymbol? current = type;
+            current is not null;
+            current = current.ContainingType
+        )
+        {
+            if (current.DeclaredAccessibility is not Accessibility.Public)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

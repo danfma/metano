@@ -20,9 +20,23 @@ export const TokenKind$runtimeType: EnumType<TokenKind> = {
   test: (v: unknown): v is TokenKind => v === "NumberToken" || v === "TextToken",
 };
 
-let Token$rt: ClassType<Token> | undefined;
+export const Token$runtimeType: ClassType<Token> = {
+  kind: "class",
+  name: "Token",
+  fullName: "SampleRuntimeTypes.Unions.Token",
+  namespace: "SampleRuntimeTypes.Unions",
+  get ctor() {
+    return Token;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is Token => v instanceof Token,
+};
 
 export abstract class Token {
+  static readonly $typeName: string = "SampleRuntimeTypes.Unions.Token";
   declare readonly kind: TokenKind;
 
   constructor(kind: TokenKind) {
@@ -30,18 +44,7 @@ export abstract class Token {
   }
 
   static get $runtimeType(): ClassType<Token> {
-    return (Token$rt ??= {
-      kind: "class",
-      name: "Token",
-      fullName: "SampleRuntimeTypes.Unions.Token",
-      namespace: "SampleRuntimeTypes.Unions",
-      ctor: Token,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is Token => v instanceof Token,
-    });
+    return Token$runtimeType;
   }
 
   equals(other: any): boolean {

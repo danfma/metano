@@ -8,27 +8,26 @@ import {
 import { Priority } from "./priority.js";
 import { TodoItem } from "./todo-item.js";
 
-let JsonContext$rt: ClassType<JsonContext> | undefined;
+export const JsonContext$runtimeType: ClassType<JsonContext> = {
+  kind: "class",
+  name: "JsonContext",
+  fullName: "SampleTodo.JsonContext",
+  namespace: "SampleTodo",
+  get ctor() {
+    return JsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new JsonContext(),
+  test: (v: unknown): v is JsonContext => v instanceof JsonContext,
+};
 
 export class JsonContext extends SerializerContext {
+  static readonly $typeName: string = "SampleTodo.JsonContext";
   private static readonly _default = /* @__PURE__ */ new JsonContext() as JsonContext;
   private _todoItem?: TypeSpec<TodoItem>;
-
-  static get $runtimeType(): ClassType<JsonContext> {
-    return (JsonContext$rt ??= {
-      kind: "class",
-      name: "JsonContext",
-      fullName: "SampleTodo.JsonContext",
-      namespace: "SampleTodo",
-      ctor: JsonContext,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new JsonContext(),
-      test: (v: unknown): v is JsonContext => v instanceof JsonContext,
-    });
-  }
 
   static get default(): JsonContext {
     return JsonContext._default;
@@ -41,7 +40,6 @@ export class JsonContext extends SerializerContext {
   get todoItem(): TypeSpec<TodoItem> {
     return (this._todoItem ??= this.createSpec({
       type: TodoItem,
-      runtimeType: () => TodoItem.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new TodoItem(p.title as string, p.completed as boolean, p.priority as Priority),
       properties: [

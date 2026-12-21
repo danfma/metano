@@ -1,28 +1,27 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let HBase$rt: ClassType<HBase> | undefined;
+export const HBase$runtimeType: ClassType<HBase> = {
+  kind: "class",
+  name: "HBase",
+  fullName: "SampleJsonContracts.HBase",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return HBase;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is HBase => v instanceof HBase,
+};
 
 export abstract class HBase {
+  static readonly $typeName: string = "SampleJsonContracts.HBase";
   declare readonly a: number;
 
   constructor(a: number) {
     this.a = a;
-  }
-
-  static get $runtimeType(): ClassType<HBase> {
-    return (HBase$rt ??= {
-      kind: "class",
-      name: "HBase",
-      fullName: "SampleJsonContracts.HBase",
-      namespace: "SampleJsonContracts",
-      ctor: HBase,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is HBase => v instanceof HBase,
-    });
   }
 
   equals(other: any): boolean {

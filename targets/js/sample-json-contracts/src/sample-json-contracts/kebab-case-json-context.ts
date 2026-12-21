@@ -3,28 +3,27 @@ import type { ClassType } from "metano-runtime";
 import { SerializerContext, type TypeSpec } from "metano-runtime/system/json";
 import { Stats } from "./stats.js";
 
-let KebabCaseJsonContext$rt: ClassType<KebabCaseJsonContext> | undefined;
+export const KebabCaseJsonContext$runtimeType: ClassType<KebabCaseJsonContext> = {
+  kind: "class",
+  name: "KebabCaseJsonContext",
+  fullName: "SampleJsonContracts.KebabCaseJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return KebabCaseJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new KebabCaseJsonContext(),
+  test: (v: unknown): v is KebabCaseJsonContext => v instanceof KebabCaseJsonContext,
+};
 
 export class KebabCaseJsonContext extends SerializerContext {
+  static readonly $typeName: string = "SampleJsonContracts.KebabCaseJsonContext";
   private static readonly _default =
     /* @__PURE__ */ new KebabCaseJsonContext() as KebabCaseJsonContext;
   private _stats?: TypeSpec<Stats>;
-
-  static get $runtimeType(): ClassType<KebabCaseJsonContext> {
-    return (KebabCaseJsonContext$rt ??= {
-      kind: "class",
-      name: "KebabCaseJsonContext",
-      fullName: "SampleJsonContracts.KebabCaseJsonContext",
-      namespace: "SampleJsonContracts",
-      ctor: KebabCaseJsonContext,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new KebabCaseJsonContext(),
-      test: (v: unknown): v is KebabCaseJsonContext => v instanceof KebabCaseJsonContext,
-    });
-  }
 
   static get default(): KebabCaseJsonContext {
     return KebabCaseJsonContext._default;
@@ -33,7 +32,6 @@ export class KebabCaseJsonContext extends SerializerContext {
   get stats(): TypeSpec<Stats> {
     return (this._stats ??= this.createSpec({
       type: Stats,
-      runtimeType: () => Stats.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new Stats(p.count as number, p.ratio as number, p.userName as string),
       properties: [

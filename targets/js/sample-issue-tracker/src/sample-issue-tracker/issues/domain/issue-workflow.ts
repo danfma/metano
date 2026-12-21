@@ -7,6 +7,8 @@ import { IssueStatus } from "./issue-status.js";
 import type { Issue } from "./issue.js";
 
 export class IssueWorkflow {
+  static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.IssueWorkflow";
+
   private constructor() {}
 
   static getAllowedTransitions(currentStatus: IssueStatus): IReadOnlyList<IssueStatus> {

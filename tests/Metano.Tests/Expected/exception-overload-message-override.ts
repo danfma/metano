@@ -1,9 +1,23 @@
 import { isString, type ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 
-let OverloadOverrideException$rt: ClassType<OverloadOverrideException> | undefined;
+export const OverloadOverrideException$runtimeType: ClassType<OverloadOverrideException> = {
+  kind: "class",
+  name: "OverloadOverrideException",
+  fullName: "App.OverloadOverrideException",
+  namespace: "App",
+  get ctor() { return OverloadOverrideException; },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new OverloadOverrideException(),
+  test: (v: unknown): v is OverloadOverrideException => v instanceof OverloadOverrideException,
+};
 
 export class OverloadOverrideException extends Exception {
+  static readonly $typeName: string = "App.OverloadOverrideException";
   protected static readonly byOverloadOverrideExceptionDefault = /* @__PURE__ */ Symbol("OverloadOverrideException()");
   protected static readonly byOverloadOverrideExceptionMessage = /* @__PURE__ */ Symbol("OverloadOverrideException(string message)");
   protected static readonly byOverloadOverrideExceptionMessageInner = /* @__PURE__ */ Symbol("OverloadOverrideException(string message, Exception inner)");
@@ -93,23 +107,6 @@ export class OverloadOverrideException extends Exception {
     }
 
     throw new Error("No matching constructor");
-  }
-
-  static override get $runtimeType(): ClassType<OverloadOverrideException> {
-    return (OverloadOverrideException$rt ??= {
-      kind: "class",
-      name: "OverloadOverrideException",
-      fullName: "App.OverloadOverrideException",
-      namespace: "App",
-      ctor: OverloadOverrideException,
-      base: () => Exception.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new OverloadOverrideException(),
-      test: (v: unknown): v is OverloadOverrideException => v instanceof OverloadOverrideException,
-    });
   }
 
   protected override get $typeName(): string {

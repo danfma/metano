@@ -1,31 +1,30 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { IBase } from "./i-base.js";
+import { IBase, IBase$runtimeType } from "./i-base.js";
 
-let IS$rt: ClassType<IS> | undefined;
+export const IS$runtimeType: ClassType<IS> = {
+  kind: "class",
+  name: "IS",
+  fullName: "SampleJsonContracts.IS",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return IS;
+  },
+  base: () => IBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IS => v instanceof IS,
+};
 
 export class IS extends IBase {
+  static override readonly $typeName: string = "SampleJsonContracts.IS";
   declare readonly y: number;
 
   constructor(y: number) {
     super();
     this.y = y;
-  }
-
-  static override get $runtimeType(): ClassType<IS> {
-    return (IS$rt ??= {
-      kind: "class",
-      name: "IS",
-      fullName: "SampleJsonContracts.IS",
-      namespace: "SampleJsonContracts",
-      ctor: IS,
-      base: () => IBase.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is IS => v instanceof IS,
-    });
   }
 
   override equals(other: any): boolean {

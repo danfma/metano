@@ -479,7 +479,6 @@ public class ReadOnlyListViewTranspileTests
               get readOnlyJsArrayBag(): TypeSpec<ReadOnlyJsArrayBag> {
                 return this._readOnlyJsArrayBag ??= this.createSpec({
                   type: ReadOnlyJsArrayBag,
-                  runtimeType: () => ReadOnlyJsArrayBag.$runtimeType,
                   factory: (p: Record<string, unknown>) => new ReadOnlyJsArrayBag(p.items as readonly number[], p.names as readonly string[] | null),
                   properties: [
                     {

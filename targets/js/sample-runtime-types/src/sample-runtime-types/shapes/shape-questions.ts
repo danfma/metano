@@ -1,11 +1,13 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { castTo, getRuntimeType, isType, type RuntimeType } from "metano-runtime";
 import { AreaDto$runtimeType, type AreaDto } from "./area-dto.js";
-import { Circle } from "./circle.js";
+import { Circle$runtimeType, type Circle } from "./circle.js";
 import { IHasArea$runtimeType, type IHasArea } from "./i-has-area.js";
 import { ShapeFactory } from "./shape-factory.js";
 
 export class ShapeQuestions {
+  static readonly $typeName: string = "SampleRuntimeTypes.Shapes.ShapeQuestions";
+
   private constructor() {}
 
   static nameOf(kind: string): string {
@@ -13,7 +15,7 @@ export class ShapeQuestions {
   }
 
   static isCircle(kind: string): boolean {
-    return getRuntimeType(ShapeFactory.create(kind)) === Circle.$runtimeType;
+    return getRuntimeType(ShapeFactory.create(kind)) === Circle$runtimeType;
   }
 
   static hasArea(value: Object): boolean {
@@ -35,6 +37,6 @@ export class ShapeQuestions {
   }
 
   static isCircleViaGeneric(value: Object): boolean {
-    return ShapeQuestions.is<Circle>(value, Circle.$runtimeType);
+    return ShapeQuestions.is<Circle>(value, Circle$runtimeType);
   }
 }

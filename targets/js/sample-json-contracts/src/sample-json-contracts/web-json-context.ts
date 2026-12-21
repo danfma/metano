@@ -19,9 +19,24 @@ import { Nums } from "./nums.js";
 import { SilenceClip } from "./silence-clip.js";
 import { SoftNums } from "./soft-nums.js";
 
-let WebJsonContext$rt: ClassType<WebJsonContext> | undefined;
+export const WebJsonContext$runtimeType: ClassType<WebJsonContext> = {
+  kind: "class",
+  name: "WebJsonContext",
+  fullName: "SampleJsonContracts.WebJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return WebJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new WebJsonContext(),
+  test: (v: unknown): v is WebJsonContext => v instanceof WebJsonContext,
+};
 
 export class WebJsonContext extends SerializerContext {
+  static readonly $typeName: string = "SampleJsonContracts.WebJsonContext";
   private static readonly _default = /* @__PURE__ */ new WebJsonContext() as WebJsonContext;
   private _clip?: TypeSpec<Clip>;
   private _imageClip?: TypeSpec<ImageClip>;
@@ -34,22 +49,6 @@ export class WebJsonContext extends SerializerContext {
   private _iA?: TypeSpec<IA>;
   private _iS?: TypeSpec<IS>;
 
-  static get $runtimeType(): ClassType<WebJsonContext> {
-    return (WebJsonContext$rt ??= {
-      kind: "class",
-      name: "WebJsonContext",
-      fullName: "SampleJsonContracts.WebJsonContext",
-      namespace: "SampleJsonContracts",
-      ctor: WebJsonContext,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new WebJsonContext(),
-      test: (v: unknown): v is WebJsonContext => v instanceof WebJsonContext,
-    });
-  }
-
   static get default(): WebJsonContext {
     return WebJsonContext._default;
   }
@@ -61,7 +60,6 @@ export class WebJsonContext extends SerializerContext {
   get clip(): TypeSpec<Clip> {
     return (this._clip ??= this.createSpec({
       type: Clip,
-      runtimeType: () => Clip.$runtimeType,
       factory: () => {
         throw new Error(
           "Cannot deserialize abstract type 'Clip' directly; deserialize it through a polymorphic spec.",
@@ -98,7 +96,6 @@ export class WebJsonContext extends SerializerContext {
   get imageClip(): TypeSpec<ImageClip> {
     return (this._imageClip ??= this.createSpec({
       type: ImageClip,
-      runtimeType: () => ImageClip.$runtimeType,
       base: this.clip,
       factory: (p: Record<string, unknown>) => new ImageClip(p.path as string, p.seconds as number),
       properties: [
@@ -114,7 +111,6 @@ export class WebJsonContext extends SerializerContext {
   get iBase(): TypeSpec<IBase> {
     return (this._iBase ??= this.createSpec({
       type: IBase,
-      runtimeType: () => IBase.$runtimeType,
       factory: () => {
         throw new Error(
           "Cannot deserialize abstract type 'IBase' directly; deserialize it through a polymorphic spec.",
@@ -141,7 +137,6 @@ export class WebJsonContext extends SerializerContext {
   get nums(): TypeSpec<Nums> {
     return (this._nums ??= this.createSpec({
       type: Nums,
-      runtimeType: () => Nums.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new Nums(
           p.n as number,
@@ -208,7 +203,6 @@ export class WebJsonContext extends SerializerContext {
   get softNums(): TypeSpec<SoftNums> {
     return (this._softNums ??= this.createSpec({
       type: SoftNums,
-      runtimeType: () => SoftNums.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new SoftNums(
           p.n as number | null,
@@ -268,7 +262,6 @@ export class WebJsonContext extends SerializerContext {
   get silenceClip(): TypeSpec<SilenceClip> {
     return (this._silenceClip ??= this.createSpec({
       type: SilenceClip,
-      runtimeType: () => SilenceClip.$runtimeType,
       base: this.clip,
       factory: (p: Record<string, unknown>) => new SilenceClip(p.seconds as number),
       properties: [],
@@ -278,7 +271,6 @@ export class WebJsonContext extends SerializerContext {
   get group(): TypeSpec<Group> {
     return (this._group ??= this.createSpec({
       type: Group,
-      runtimeType: () => Group.$runtimeType,
       base: this.clip,
       factory: (p: Record<string, unknown>) =>
         Object.assign(new Group(p.name as string, p.members as IReadOnlyList<Clip>), {
@@ -309,7 +301,6 @@ export class WebJsonContext extends SerializerContext {
   get iA(): TypeSpec<IA> {
     return (this._iA ??= this.createSpec({
       type: IA,
-      runtimeType: () => IA.$runtimeType,
       base: this.iBase,
       factory: (p: Record<string, unknown>) => new IA(p.x as number),
       properties: [
@@ -325,7 +316,6 @@ export class WebJsonContext extends SerializerContext {
   get iS(): TypeSpec<IS> {
     return (this._iS ??= this.createSpec({
       type: IS,
-      runtimeType: () => IS.$runtimeType,
       base: this.iBase,
       factory: (p: Record<string, unknown>) => new IS(p.y as number),
       properties: [

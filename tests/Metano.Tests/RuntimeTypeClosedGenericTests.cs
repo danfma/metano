@@ -78,13 +78,13 @@ public class RuntimeTypeClosedGenericTests
     {
         var probe = TranspileHelper.Transpile(ClosedGenericSource)["boxes/probe.ts"];
 
-        await Assert.That(probe).Contains("specialize(Box.$runtimeType, [Int32Type])");
+        await Assert.That(probe).Contains("specialize(Box$runtimeType, [Int32Type])");
 
         await Assert
             .That(probe)
-            .Contains("specialize(Box.$runtimeType, [specialize(Box.$runtimeType, [StringType])])");
+            .Contains("specialize(Box$runtimeType, [specialize(Box$runtimeType, [StringType])])");
 
-        await Assert.That(probe).Contains("specialize(Cell.$runtimeType, [Int32Type])");
+        await Assert.That(probe).Contains("specialize(Cell$runtimeType, [Int32Type])");
     }
 
     [Test]

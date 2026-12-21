@@ -20,11 +20,13 @@ namespace Metano.Compiler.TypeScript.Analysis;
 ///   <c>isType</c> / <c>asType</c> / <c>castTo</c> with the descriptor),
 ///   <c>typeof(X)</c>, a <c>GetType()</c> receiver under the receiver rules,
 ///   <c>[EmitRuntimeType]</c>, every public type of an <c>[EmitPackage]</c>
-///   library, and every internal class with a public or reached describable ancestor (it
-///   would otherwise inherit its base's descriptor and answer its interfaces
-///   wrongly, #819), and every transpiled exception class. A class test, pattern,
-///   cast or dispatch renders <c>instanceof</c> or <c>castTo(x, Ctor)</c>
-///   and reaches nothing.</item>
+///   library, every internal class with a public or reached describable ancestor
+///   (it would otherwise inherit its base's descriptor and answer its interfaces
+///   wrongly, #819), and every transpiled exception class (tracked separately
+///   from <see cref="RuntimeTypeReachabilityResult.Questioned"/> so unasked
+///   program exceptions stay unlinked). A class test, pattern, cast or dispatch
+///   renders <c>instanceof</c> or <c>castTo(x, Ctor)</c> and reaches
+///   nothing.</item>
 ///   <item>The receiver rules: a class or struct <c>C</c> reaches <c>C</c> and
 ///   every transpiled type derived from it; an enum reaches itself; a
 ///   transpiled interface reaches its transpiled implementers; a constrained
@@ -32,13 +34,25 @@ namespace Metano.Compiler.TypeScript.Analysis;
 ///   <c>dynamic</c>, a BCL class and an unconstrained type parameter reach
 ///   nothing.</item>
 ///   <item>The closure: a reached class reaches its whole transpiled base chain;
-///   a reached interface reaches its transpiled base interfaces and every
-///   transpiled class whose <c>AllInterfaces</c> contains it.</item>
+///   a reached interface reaches its transpiled base interfaces (not its
+///   implementers: a class lists the full names of the interfaces a test finds it
+///   by in its own <c>$interfaces</c>, and a test of a reached interface needs no
+///   class descriptor).</item>
+///   <item>What the phase also decides for the emitter: whether the compilation
+///   asks <c>GetType()</c> of a value it cannot fold
+///   (<see cref="RuntimeTypeReachabilityResult.AsksRuntimeTypeOfValues"/>) —
+///   linking reached classes, self-registering concrete unlinked classes in
+///   their constructors, and registering the classes of referenced libraries it
+///   mentions (plus public custom <c>Exception</c> subclasses of referenced
+///   libraries) via <c>$registerRuntimeTypes</c> — together with the compilation's
+///   <c>Questioned</c> roots and program non-exception linking rules; and whether
+///   every class lists every describable interface (a library,
+///   <c>[EmitRuntimeType]</c>).</item>
 /// </list>
 /// It reports <c>MS0045</c> (a delegate test), <c>MS0048</c> (a
 /// <c>GetType()</c> that may meet a plain object), <c>MS0055</c> (an unchecked
-/// cast) and <c>MS0001</c> for a <c>typeof</c> with no descriptor.
-/// </summary>
+/// cast) and <c>UnsupportedFeature</c> (<c>MS0001</c>) for an undescribable
+/// <c>typeof</c> or unanswerable collection test.</summary>
 internal sealed partial class RuntimeTypeReachability
 {
     private const string UnsafeCastHint =
@@ -52,18 +66,23 @@ internal sealed partial class RuntimeTypeReachability
     private readonly IReadOnlyList<INamedTypeSymbol> _plainObjects;
     private readonly List<SupertypeKey> _reachedOrder = [];
     private readonly HashSet<SupertypeKey> _reached = [];
+    private readonly HashSet<SupertypeKey> _questioned = [];
     private readonly HashSet<SupertypeKey> _undescribable = [];
     private readonly HashSet<SupertypeKey> _guarded = [];
     private readonly HashSet<SupertypeKey> _foldedPlainObjects = [];
     private readonly bool _boxingEnabled;
     private readonly IReadOnlyList<INamedTypeSymbol> _boxableValueTypes;
     private readonly Metano.Compiler.Analysis.ReifiedTypeAnalysisResult _reifiedTypeAnalysis;
-    private bool _hasBoxingConversion;
 
     private readonly Dictionary<
         SupertypeKey,
         IReadOnlyList<SupertypeKey>
     > _libraryPlainImplementers = [];
+
+    private bool _hasBoxingConversion;
+    private bool _listsAllInterfaces;
+    private bool _listsTypeNames;
+    private bool _asksRuntimeTypeOfValues;
 
     private RuntimeTypeReachability(
         Compilation compilation,
@@ -116,7 +135,6 @@ internal sealed partial class RuntimeTypeReachability
 
         analysis.MarkUnimportableDescriptors();
         analysis.ReachRoots(ir);
-        analysis.ReachJsonRoots(json?.ConstructedClasses ?? []);
         analysis.ReachCollectionConstructions(ir, json?.CollectionTypes ?? []);
         analysis.ReportUnanswerableInterfaceTests(ir);
         analysis.Close();
@@ -168,18 +186,28 @@ internal sealed partial class RuntimeTypeReachability
         foreach (var question in ir.RuntimeQuestions)
             Answer(question);
 
-        var questioned = _reached.ToHashSet();
+        _questioned.UnionWith(_reached);
+
         var assemblyForcesAll = HasEmitRuntimeType(_compilation.Assembly);
         var isLibrary = ir.PackageName is not null;
+
+        _listsAllInterfaces = assemblyForcesAll || isLibrary;
+        _listsTypeNames |= assemblyForcesAll || isLibrary;
+
+        foreach (var type in _types)
+        {
+            if (HasEmitRuntimeType(type.Symbol) || (assemblyForcesAll && IsPublic(type.Symbol)))
+                _questioned.Add(type.Key);
+        }
 
         foreach (var type in _types)
         {
             if (
                 type.IsException
-                || HasEmitRuntimeType(type.Symbol)
+                || _questioned.Contains(type.Key)
                 || (
                     (assemblyForcesAll || isLibrary)
-                    && IsPublicOrInheritsADescriptor(type, questioned)
+                    && IsPublicOrInheritsADescriptor(type, _questioned)
                 )
             )
                 Reach(type);
@@ -206,6 +234,9 @@ internal sealed partial class RuntimeTypeReachability
     {
         if (question.IsStaticallySatisfied)
             return;
+
+        // A failed cast names both classes; the class of the value is not named by any question.
+        _listsTypeNames |= question.Kind is IrRuntimeQuestionKind.Cast;
 
         ReportUnboxedTypeQuestion(question);
 
@@ -236,6 +267,8 @@ internal sealed partial class RuntimeTypeReachability
                 break;
             case IrRuntimeQuestionKind.GetType:
                 ReachReceiver(question);
+
+                _asksRuntimeTypeOfValues |= AsksTypeOfValue(question);
                 break;
             case IrRuntimeQuestionKind.Box when _boxingEnabled:
                 AnswerBox(question);
@@ -402,9 +435,6 @@ internal sealed partial class RuntimeTypeReachability
         if (LibraryInterfaceOf(question.Type) is not { } iface)
             return;
 
-        foreach (var implementer in ImplementersOf(iface))
-            Reach(implementer);
-
         var plainImplementers = PlainImplementersOf(iface).ToList();
 
         foreach (var plain in plainImplementers)
@@ -412,6 +442,27 @@ internal sealed partial class RuntimeTypeReachability
 
         if (plainImplementers.Count > 0)
             _libraryPlainImplementers[KeyOf(iface)] = [.. plainImplementers.Select(p => p.Key)];
+    }
+
+    /// <summary>
+    /// Whether <c>GetType()</c> on <paramref name="question"/>'s receiver can reach
+    /// <c>getRuntimeType</c>: a folded <c>GetType()</c>, a primitive, or an enum receiver
+    /// answers without registering classes.
+    /// </summary>
+    private bool AsksTypeOfValue(IrRuntimeQuestion question)
+    {
+        if (question.IsFoldedGetType)
+            return false;
+
+        var receiver = question.Type;
+
+        if (receiver.Shape is IrQuestionedTypeShape.Primitive)
+            return false;
+
+        if (receiver is not { Shape: IrQuestionedTypeShape.Named, Key: { } key })
+            return true;
+
+        return IrTypeKeys.Find(key, _compilation) is not { TypeKind: TypeKind.Enum };
     }
 
     private void ReachTested(DescribableType type, IrRuntimeQuestion question, DescriptorRead read)
@@ -596,7 +647,7 @@ internal sealed partial class RuntimeTypeReachability
                 Reach(type);
                 break;
             case DescriptorKind.Interface:
-                foreach (var implementer in ImplementersOf(type))
+                foreach (var implementer in ImplementersOf(type.Symbol))
                     Reach(implementer);
 
                 break;
@@ -788,7 +839,6 @@ internal sealed partial class RuntimeTypeReachability
         {
             DescriptorKind.Class => BasesOf(type),
             DescriptorKind.Interface => BaseInterfacesOf(type)
-                .Concat(ImplementersOf(type))
                 .Concat(PlainImplementersOf(type.Symbol)),
             _ => [],
         };
@@ -804,9 +854,6 @@ internal sealed partial class RuntimeTypeReachability
 
     private IEnumerable<DescribableType> BaseInterfacesOf(DescribableType type) =>
         type.Symbol.AllInterfaces.Select(DescribableOf).OfType<DescribableType>();
-
-    private IEnumerable<DescribableType> ImplementersOf(DescribableType iface) =>
-        ImplementersOf(iface.Symbol);
 
     /// <summary>
     /// The classes of this compilation whose <c>AllInterfaces</c> contain
@@ -839,6 +886,7 @@ internal sealed partial class RuntimeTypeReachability
         new()
         {
             Reached = _reached,
+            Questioned = _questioned,
             GuardedPlainObjects = _guarded,
             FoldedPlainObjects = _foldedPlainObjects,
             LibraryPlainImplementers = _libraryPlainImplementers,
@@ -846,11 +894,163 @@ internal sealed partial class RuntimeTypeReachability
             QuestionedCollectionTypes = ir.QuestionedCollectionTypes,
             QuestionedCollectionClasses = QuestionedCollectionClassesOf(ir),
             UnanswerableCollectionTests = _unanswerableCollectionTests,
-            OverridingGetters = OverridingGetters(),
+            IsLibrary = ir.PackageName is not null,
+            ReadsClassDescriptors = ReadsClassDescriptorsIn(ir),
+            ListsAllInterfaces = _listsAllInterfaces,
+            ListsTypeNames = _listsTypeNames,
+            AsksRuntimeTypeOfValues = _asksRuntimeTypeOfValues,
+            ReachedClasses = _asksRuntimeTypeOfValues ? ReachedClassSymbols() : [],
+            LibraryClasses = _asksRuntimeTypeOfValues ? LibraryClassSymbols() : [],
             Undescribable = _undescribable,
             BoxingEnabled = _boxingEnabled,
             HasBoxingConversion = _hasBoxingConversion,
         };
+
+    private IReadOnlyList<INamedTypeSymbol> ReachedClassSymbols() =>
+        [
+            .. _reachedOrder
+                .Select(key => _typesByKey[key])
+                .Where(type => type.Kind is DescriptorKind.Class)
+                .Select(type => type.Symbol),
+        ];
+
+    /// <summary>
+    /// The public classes with a descriptor of the referenced <c>[TranspileAssembly]</c>
+    /// libraries that this compilation can meet: those it mentions (constructs, names in a
+    /// signature, or receives from a call) and those that derive from, or implement, one it
+    /// mentions. A class of a library nothing here names stays out, so a program pays only for
+    /// the library types it can actually hold. Ordered by assembly, then metadata name.
+    /// </summary>
+    private IReadOnlyList<INamedTypeSymbol> LibraryClassSymbols()
+    {
+        var libraries = _compilation
+            .SourceModule.ReferencedAssemblySymbols.Where(assembly =>
+                assembly.HasTranspileAssembly()
+            )
+            .OrderBy(assembly => assembly.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (libraries.Count == 0)
+            return [];
+
+        var mentioned = MentionedLibraryTypes();
+        var classes = new List<INamedTypeSymbol>();
+
+        foreach (var assembly in libraries)
+            CollectLibraryClasses(assembly.GlobalNamespace, mentioned, classes);
+
+        return classes;
+    }
+
+    private static void CollectLibraryClasses(
+        INamespaceOrTypeSymbol container,
+        IReadOnlySet<INamedTypeSymbol> mentioned,
+        List<INamedTypeSymbol> classes
+    )
+    {
+        foreach (
+            var member in container
+                .GetMembers()
+                .OrderBy(member => member.MetadataName, StringComparer.Ordinal)
+        )
+        {
+            switch (member)
+            {
+                case INamespaceSymbol ns:
+                    CollectLibraryClasses(ns, mentioned, classes);
+                    break;
+                case INamedTypeSymbol type when IsPublic(type):
+                    if (IsLibraryClassWithDescriptor(type) && IsMentionedOrDerived(type, mentioned))
+                        classes.Add(type);
+
+                    CollectLibraryClasses(type, mentioned, classes);
+                    break;
+            }
+        }
+    }
+
+    private static bool IsMentionedOrDerived(
+        INamedTypeSymbol type,
+        IReadOnlySet<INamedTypeSymbol> mentioned
+    )
+    {
+        if (IsException(type))
+            return true;
+
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            if (mentioned.Contains(current.OriginalDefinition))
+                return true;
+        }
+
+        return type.AllInterfaces.Any(iface => mentioned.Contains(iface.OriginalDefinition));
+    }
+
+    /// <summary>
+    /// The types of referenced <c>[TranspileAssembly]</c> libraries this compilation's source
+    /// names: the declared or inferred type of every expression and declaration, type arguments
+    /// and array elements included.
+    /// </summary>
+    private HashSet<INamedTypeSymbol> MentionedLibraryTypes()
+    {
+        var mentioned = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+
+        foreach (var tree in _compilation.SyntaxTrees)
+        {
+            var model = _compilation.GetSemanticModel(tree);
+
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                switch (node)
+                {
+                    case Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax expression:
+                        var info = model.GetTypeInfo(expression);
+
+                        AddMentioned(info.Type, _compilation.Assembly, mentioned);
+                        AddMentioned(info.ConvertedType, _compilation.Assembly, mentioned);
+                        break;
+                    case Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeSyntax baseType:
+                        AddMentioned(
+                            model.GetTypeInfo(baseType.Type).Type,
+                            _compilation.Assembly,
+                            mentioned
+                        );
+                        break;
+                }
+            }
+        }
+
+        return mentioned;
+    }
+
+    private static void AddMentioned(
+        ITypeSymbol? type,
+        IAssemblySymbol currentAssembly,
+        HashSet<INamedTypeSymbol> mentioned
+    )
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                AddMentioned(array.ElementType, currentAssembly, mentioned);
+                break;
+            case INamedTypeSymbol named:
+                if (
+                    named.OriginalDefinition.ContainingAssembly is { } assembly
+                    && !SymbolEqualityComparer.Default.Equals(assembly, currentAssembly)
+                    && assembly.HasTranspileAssembly()
+                )
+                    mentioned.Add(named.OriginalDefinition);
+
+                if (named.ContainingType is { } containing)
+                    AddMentioned(containing, currentAssembly, mentioned);
+
+                foreach (var argument in named.TypeArguments)
+                    AddMentioned(argument, currentAssembly, mentioned);
+
+                break;
+        }
+    }
 
     private Dictionary<
         SupertypeKey,
@@ -866,33 +1066,6 @@ internal sealed partial class RuntimeTypeReachability
                         PlainImplementersOf(type.Symbol).Select(plain => plain.Key).ToList()
             );
 
-    /// <summary>
-    /// A reached class overrides its base's getter only when the base actually
-    /// emits one: a describable base of this compilation (reached with the
-    /// whole chain), or a type of another assembly with a descriptor
-    /// (<see cref="HasRuntimeDescriptor"/>). An <c>[Import]</c>,
-    /// <c>[External]</c> or ignored base has none.
-    /// </summary>
-    private HashSet<SupertypeKey> OverridingGetters() =>
-        _reachedOrder
-            .Select(key => _typesByKey[key])
-            .Where(OverridesDescriptorGetter)
-            .Select(type => type.Key)
-            .ToHashSet();
-
-    private bool OverridesDescriptorGetter(DescribableType type) =>
-        type.Kind is DescriptorKind.Class
-        && type.Symbol.BaseType is { SpecialType: not SpecialType.System_Object } baseType
-        && (
-            DescribableOf(baseType) is not null
-            || HasRuntimeDescriptor(baseType)
-            || IsRuntimeCollectionClass(baseType)
-        );
-
-    private static bool IsRuntimeCollectionClass(INamedTypeSymbol type) =>
-        RuntimeCollections.KindOfClrName(ClrNameOf(type.OriginalDefinition)) is { } kind
-        && !RuntimeCollections.IsInterface(kind);
-
     private DescribableType? DescribableOf(IrQuestionedType questioned) =>
         questioned is { Shape: IrQuestionedTypeShape.Named, Key: { } key }
         && IrTypeKeys.Find(key, _compilation) is { } symbol
@@ -905,7 +1078,39 @@ internal sealed partial class RuntimeTypeReachability
             ? type
             : null;
 
-    private static bool HasEmitRuntimeType(ISymbol symbol) =>
+    /// <summary>
+    /// Whether <paramref name="type"/> is an interface of this compilation a runtime test can
+    /// name: a class lists it in its <c>$interfaces</c> when its compilation lists every
+    /// describable interface (<see cref="RuntimeTypeReachabilityResult.ListsAllInterfaces"/>).
+    /// </summary>
+    internal static bool IsDescribableInterface(INamedTypeSymbol type) =>
+        DescribableType.Of(type) is { Kind: DescriptorKind.Interface };
+
+    /// <summary>Whether <paramref name="type"/> is a public class of a referenced <c>[TranspileAssembly]</c> library.</summary>
+    internal static bool IsLibraryClassWithDescriptor(INamedTypeSymbol type) =>
+        type.ContainingAssembly.HasTranspileAssembly()
+        && IsPublic(type)
+        && DescribableType.Of(type) is { Kind: DescriptorKind.Class };
+
+    /// <summary>
+    /// Whether <paramref name="type"/> is a class of the runtime that declares a descriptor
+    /// getter of its own: an exception or a collection class.
+    /// </summary>
+    internal static bool IsRuntimeClassWithDescriptor(INamedTypeSymbol type) =>
+        !type.ContainingAssembly.HasTranspileAssembly()
+        && (
+            IsException(type)
+            || (
+                RuntimeCollections.KindOfClrName(ClrNameOf(type.OriginalDefinition)) is { } kind
+                && !RuntimeCollections.IsInterface(kind)
+            )
+        );
+
+    /// <summary>Whether <paramref name="type"/> is a class this compilation emits as a TypeScript class.</summary>
+    internal static bool IsDescribableClass(INamedTypeSymbol type) =>
+        DescribableType.Of(type) is { Kind: DescriptorKind.Class };
+
+    internal static bool HasEmitRuntimeType(ISymbol symbol) =>
         symbol.HasAttribute(nameof(EmitRuntimeTypeAttribute));
 
     private static Location? LocationOf(IrRuntimeQuestion question) =>
@@ -940,6 +1145,16 @@ internal sealed partial class RuntimeTypeReachability
     /// <summary>The reached-set key of <paramref name="type"/> (<see cref="IrNamedTypeRef.SupertypeKey"/>).</summary>
     internal static SupertypeKey KeyOf(INamedTypeSymbol type) =>
         IrTypeRefMapper.SupertypeKeyOf(type, TargetLanguage.TypeScript);
+
+    private static bool ReadsClassDescriptorsIn(IrCompilation ir) =>
+        ir.QuestionedCollectionTypes.Count > 0
+        || ir.RuntimeQuestions.Any(question =>
+            !question.IsStaticallySatisfied
+            && question.Kind
+                is IrRuntimeQuestionKind.TypeOf
+                    or IrRuntimeQuestionKind.GetType
+                    or IrRuntimeQuestionKind.StructDefault
+        );
 
     /// <summary>The kind of descriptor a transpiled type carries.</summary>
     internal enum DescriptorKind

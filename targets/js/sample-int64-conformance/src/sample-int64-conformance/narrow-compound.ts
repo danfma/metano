@@ -789,9 +789,21 @@ export function stepsUntilWrap(start: number): number {
   return steps;
 }
 
-let NarrowCells$rt: ClassType<NarrowCells> | undefined;
+export const NarrowCells$runtimeType: ClassType<NarrowCells> = {
+  kind: "class",
+  name: "NarrowCells",
+  fullName: "SampleInt64Conformance.NarrowCells",
+  namespace: "SampleInt64Conformance",
+  get ctor() { return NarrowCells; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NarrowCells => v instanceof NarrowCells,
+};
 
 export class NarrowCells {
+  static readonly $typeName: string = "SampleInt64Conformance.NarrowCells";
   private static readonly notReadOnce: number = 65535;
   declare private readonly _cells: number[];
   declare private _cellReads: number;
@@ -806,21 +818,6 @@ export class NarrowCells {
     this.sByteField = 0;
     this.shortProperty = 0;
     this._cells = [0, seed];
-  }
-
-  static get $runtimeType(): ClassType<NarrowCells> {
-    return (NarrowCells$rt ??= {
-      kind: "class",
-      name: "NarrowCells",
-      fullName: "SampleInt64Conformance.NarrowCells",
-      namespace: "SampleInt64Conformance",
-      ctor: NarrowCells,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is NarrowCells => v instanceof NarrowCells,
-    });
   }
 
   addToCell(amount: number): number {

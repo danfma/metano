@@ -1,5 +1,10 @@
 import { NullReferenceException } from "../exceptions/null-reference-exception.ts";
-import { hasPlainPrototype, ownRuntimeTypeOf } from "./constructor-descriptor.ts";
+import {
+  type Constructor,
+  hasPlainPrototype,
+  ownRuntimeType,
+  registerRuntimeType,
+} from "./constructor-descriptor.ts";
 import { isBoxed } from "./is-boxed.ts";
 import { getNumberType } from "./get-number-type.ts";
 import {
@@ -23,9 +28,10 @@ import {
 import { ArrayType, DelegateType, ObjectType } from "./well-known-types.ts";
 import { isDecimal, isInt64, isUInt64 } from "../../type-checking/index.ts";
 
-type Constructor = abstract new (...args: never[]) => unknown;
+type Registrations = () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>;
 
 let anonymousTypes: WeakMap<Constructor, ClassType<unknown>> | undefined;
+let executedRegistrations: WeakSet<Registrations> | undefined;
 
 /** C# `value.GetType()`: the runtime descriptor of a value; `null` and `undefined` throw. */
 export function getRuntimeType(value: unknown): RuntimeType {
@@ -53,6 +59,48 @@ export function getRuntimeType(value: unknown): RuntimeType {
   }
 }
 
+/**
+ * C# `value.GetType()` in a program that can meet classes of a referenced library: a value that is
+ * a box, a number, a decimal, a Temporal value, an array, a plain object, a constructor-registered
+ * class or an instance of a linked class answers as {@link getRuntimeType} does and asks nothing.
+ * Only a value whose class would be described anonymously asks `classes` for the referenced
+ * library `(constructor, descriptor thunk)` pairs the compilation mentions and registers each
+ * ({@link registerRuntimeType}), marking `classes` executed after every entry is registered so a
+ * throwing registrar thunk still retries on a later call. A file whose `GetType()` never meets an
+ * anonymous class keeps none of those descriptors.
+ */
+export function getRuntimeTypeRegistering(value: unknown, classes: Registrations): RuntimeType {
+  const type = getRuntimeType(value);
+
+  if (!isAnonymousType(value, type)) {
+    return type;
+  }
+
+  executedRegistrations ??= new WeakSet();
+
+  if (executedRegistrations.has(classes)) {
+    return type;
+  }
+
+  for (const [ctor, descriptor] of classes()) {
+    registerRuntimeType(ctor, descriptor);
+  }
+
+  executedRegistrations.add(classes);
+
+  return getRuntimeType(value);
+}
+
+function isAnonymousType(value: unknown, type: RuntimeType): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const ctor = (value as { readonly constructor?: unknown }).constructor;
+
+  return anonymousTypes?.get(ctor as Constructor) === type;
+}
+
 function getBigIntType(value: bigint): RuntimeType {
   if (isInt64(value)) {
     return Int64Type;
@@ -62,12 +110,14 @@ function getBigIntType(value: bigint): RuntimeType {
 }
 
 function getObjectType(value: object): RuntimeType {
+  const ctor = (value as { readonly constructor?: unknown }).constructor;
+
   return (
     getDecimalType(value) ??
     getTaggedType(toStringTag(value)) ??
     (Array.isArray(value) ? ArrayType : undefined) ??
-    closedFor(value, ownRuntimeTypeOf(value)) ??
-    (hasPlainPrototype(value) ? ObjectType : getAnonymousType(value))
+    closedFor(value, ownRuntimeType(ctor)) ??
+    (hasPlainPrototype(value) ? ObjectType : getAnonymousType(ctor))
   );
 }
 
@@ -111,9 +161,7 @@ function getTaggedType(tag: string): RuntimeType | undefined {
 }
 
 /** A class the compiler never described: a descriptor named by its constructor, one per constructor. */
-function getAnonymousType(value: object): RuntimeType {
-  const found = (value as { readonly constructor?: unknown }).constructor;
-
+function getAnonymousType(found: unknown): RuntimeType {
   if (typeof found !== "function") {
     return ObjectType;
   }
@@ -127,11 +175,22 @@ function getAnonymousType(value: object): RuntimeType {
     return known;
   }
 
+  // A class that states its CLR name (`$typeName`, "Zoo.Dog") keeps its name, fullName and namespace.
+  const typeName = Object.hasOwn(ctor, "$typeName")
+    ? (ctor as unknown as { readonly $typeName: string }).$typeName
+    : undefined;
+
+  const dot = typeName?.lastIndexOf(".") ?? -1;
+
+  const name = typeName?.slice(Math.max(dot, typeName.lastIndexOf("+")) + 1) ?? ctor.name;
+
+  const namespace = typeName?.slice(0, Math.max(dot, 0)) ?? "";
+
   const created: ClassType<unknown> = {
     kind: "class",
-    name: ctor.name,
-    fullName: ctor.name,
-    namespace: "",
+    name,
+    fullName: typeName ?? ctor.name,
+    namespace,
     ctor,
     interfaces: [],
     typeParameters: [],

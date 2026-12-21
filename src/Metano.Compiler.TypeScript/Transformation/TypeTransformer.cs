@@ -239,7 +239,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         List<TsTopLevel> statements,
         int ownerStart,
         ModuleLocalDeclarations moduleLocal,
-        IrToTsBridgeContext lowering
+        IrToTsBridgeContext lowering,
+        List<PendingClassDecoration>? classTargets = null,
+        IReadOnlyList<string>? namespacePath = null
     )
     {
         var nested = parent.GetTypeMembers().Where(ShouldEmitNestedType).ToList();
@@ -247,11 +249,13 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         if (nested.Count == 0)
             return;
 
+        var parentName = Context.ResolveTsName(parent);
         var companion = new CompanionNamespace(
-            Context.ResolveTsName(parent),
+            parentName,
             // A module-local owner is itself unexported.
             exported: !Context.NestedTypes.IsModuleLevel(parent)
         );
+        IReadOnlyList<string> nestedNamespacePath = [.. (namespacePath ?? []), parentName];
 
         foreach (var nestedType in nested)
         {
@@ -272,7 +276,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                     nestedType,
                     companion.SinkFor(nestedType),
                     lowering,
-                    moduleLocal: moduleLocal
+                    moduleLocal: moduleLocal,
+                    classTargets: classTargets,
+                    namespacePath: nestedNamespacePath
                 );
 
                 continue;
@@ -282,7 +288,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 nestedType,
                 moduleLocal.SinkFor(nestedType),
                 moduleLocal,
-                lowering
+                lowering,
+                classTargets
             );
 
             if (Context.NestedTypes.GuardsStayWithOwner(nestedType))
@@ -466,7 +473,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             yield return name;
 
         var hasDescriptor =
-            nested.TypeKind is TypeKind.Enum or TypeKind.Interface
+            nested.TypeKind
+                is TypeKind.Enum
+                    or TypeKind.Interface
+                    or TypeKind.Class
+                    or TypeKind.Struct
             && Context.RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(nested));
 
         if (hasDescriptor)
@@ -514,12 +525,20 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         INamedTypeSymbol type,
         List<TsTopLevel> sink,
         ModuleLocalDeclarations moduleLocal,
-        IrToTsBridgeContext lowering
+        IrToTsBridgeContext lowering,
+        List<PendingClassDecoration>? classTargets = null
     )
     {
         var declarations = new List<TsTopLevel>();
 
-        BuildTypeStatements(type, declarations, lowering, moduleLocal: moduleLocal);
+        BuildTypeStatements(
+            type,
+            declarations,
+            lowering,
+            moduleLocal: moduleLocal,
+            classTargets: classTargets,
+            namespacePath: []
+        );
         sink.AddRange(declarations.Select(WithoutExport));
 
         if (
@@ -551,9 +570,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         var hasValue = named.Any(statement => statement is TsClass or TsConstObject);
         var descriptorName = $"{declaredName}{IrToTsRuntimeTypeReferences.ExportSuffix}";
 
-        var hasDescriptor = declarations.Any(statement =>
-            DeclaredNameOf(statement) == descriptorName
-        );
+        var hasDescriptor = type.TypeKind is TypeKind.Class or TypeKind.Struct
+            ? new RuntimeTypeEmitter(Context).WillDescribeClass(type, declarations)
+            : declarations.Any(statement => DeclaredNameOf(statement) == descriptorName);
 
         var typeParameters = named
             .Select(TypeParametersOf)
@@ -797,9 +816,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 UnemittedBackstop = unemittedBackstop,
             };
 
-        // The JSON contexts' contract classes are reachability roots (FR-028, D31); their
-        // plans need a context, which is built without any plan or reachability, and the
-        // context every later phase reads is built once with the plans.
+        // The JSON contexts' plans need a context, which is built without any plan or
+        // reachability (a context's contract classes are not reachability roots: a spec
+        // constructs a class through its constructor and never reads its descriptor, D32; only
+        // the collection types of its contracts reach descriptors, FR-028), and the context
+        // every later phase reads is built once with the plans.
         _context = NewContext(
             RuntimeTypeReachabilityResult.Empty,
             new Dictionary<INamedTypeSymbol, JsonContextPlan?>(SymbolEqualityComparer.Default)
@@ -816,12 +837,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             compilation,
             emittedTypes,
             ReportDiagnostic,
-            new JsonReachabilityInputs(
-                JsonConstructedTypesByContext(emittedTypes)
-                    .Values.SelectMany(types => types)
-                    .ToList(),
-                JsonCollectionTypes(emittedTypes)
-            )
+            new JsonReachabilityInputs(JsonCollectionTypes(emittedTypes))
         );
 
         // A tested [PlainObject] is recognized by its synthesized guard
@@ -1231,7 +1247,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         List<TsTopLevel> sink,
         IrToTsBridgeContext lowering,
         IDictionary<INamedTypeSymbol, IrTypeDeclaration>? irCache = null,
-        ModuleLocalDeclarations? moduleLocal = null
+        ModuleLocalDeclarations? moduleLocal = null,
+        List<PendingClassDecoration>? classTargets = null,
+        IReadOnlyList<string>? namespacePath = null
     )
     {
         // [Import] types are external — don't generate .ts files
@@ -1270,8 +1288,17 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         if (sink.Count == startCount)
             return false;
 
-        if (type.TypeKind is TypeKind.Class or TypeKind.Struct)
-            new RuntimeTypeEmitter(Context).DecorateClass(type, sink, startCount, moduleLocal);
+        if (
+            classTargets is not null
+            && type.TypeKind is TypeKind.Class or TypeKind.Struct
+            && sink.FindIndex(startCount, statement => statement is TsClass) is >= 0 and var idx
+            && sink[idx] is TsClass emittedClass
+        )
+        {
+            classTargets.Add(
+                new PendingClassDecoration(type, emittedClass.Name, namespacePath ?? [])
+            );
+        }
 
         EmitGuards(type, sink);
 
@@ -1291,7 +1318,15 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         var collectedModuleLocal = moduleLocal
             ?? new ModuleLocalDeclarations(type, Context.Compilation, Context.NestedTypes);
 
-        TransformNestedTypes(type, sink, startCount, collectedModuleLocal, lowering);
+        TransformNestedTypes(
+            type,
+            sink,
+            startCount,
+            collectedModuleLocal,
+            lowering,
+            classTargets,
+            namespacePath
+        );
 
         // A nested caller owns the collection; the module-level type places it.
         if (moduleLocal is null)
@@ -1604,7 +1639,14 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         var produced = TransformGroup(
             group,
-            IrToTsBridgeContext.ForGroup(Context.DeclarativeMappings, casts, Context.RuntimeTypes)
+            IrToTsBridgeContext.ForGroup(
+                Context.DeclarativeMappings,
+                casts,
+                Context.RuntimeTypes,
+                new RuntimeTypeEmitter(Context).HasRegistrations
+                    ? new RuntimeTypeRegistrationSite()
+                    : null
+            )
         );
 
         var reportedDiagnostics = t_groupDiagnosticCount > 0;
@@ -1668,30 +1710,51 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             .DeclaringSyntaxReferences.FirstOrDefault()
             ?.SyntaxTree;
         var previousAliases = IrToTsTypeMapper.UsingAliases;
-        IrToTsTypeMapper.UsingAliases = MergeAliasesForGroup(primarySyntaxTree, group.Types);
-
-        // The nested types this file declares at module level: a reference from
-        // the file spells their module-local identifier (ModuleLocalNaming.Flatten).
         var previousFileScope = ModuleLocalNaming.FileScope;
-
-        ModuleLocalNaming.FileScope = group
-            .Types.SelectMany(Context.NestedTypes.ModuleLevelNamesUnder)
-            .ToHashSet(StringComparer.Ordinal);
-
         var previousConstructorScope = ConstructorScopeAliases.FileScope;
+        var previousDeclaredNames = RuntimeTypeEmitter.FileDeclaredNames;
 
         try
         {
+            IrToTsTypeMapper.UsingAliases = MergeAliasesForGroup(primarySyntaxTree, group.Types);
+
+            var fileScope = group
+                .Types.SelectMany(Context.NestedTypes.ModuleLevelNamesUnder)
+                .ToHashSet(StringComparer.Ordinal);
+
+            // The nested types this file declares at module level: a reference from
+            // the file spells their module-local identifier (ModuleLocalNaming.Flatten).
+            ModuleLocalNaming.FileScope = fileScope;
             ConstructorScopeAliases.FileScope = ConstructorScopeNamesOf(group.Types, irCache);
+            RuntimeTypeEmitter.FileDeclaredNames = FileDeclaredNamesOf(group.Types, fileScope);
+
+            var classTargets = new List<PendingClassDecoration>();
 
             foreach (var type in group.Types)
             {
-                if (BuildTypeStatements(type, statements, lowering, irCache))
+                if (
+                    BuildTypeStatements(
+                        type,
+                        statements,
+                        lowering,
+                        irCache,
+                        classTargets: classTargets
+                    )
+                )
                     anyEmitted = true;
             }
 
             if (!anyEmitted)
                 return null;
+
+            var emitter = new RuntimeTypeEmitter(Context);
+            emitter.DecorateGroup(statements, classTargets);
+
+            // The function the file's GetType() calls register library classes through, declared
+            // once, after the types, inside the group's naming scope (a hoisted declaration:
+            // a static initializer may call it before the module has run).
+            if (lowering.RuntimeTypeRegistrations is { Used: true })
+                statements.Add(emitter.RegistrationsFunction());
 
             // Import collection runs inside the same alias scope: body-side
             // identifiers like `new ColumnWidget(...)` carry the alias text
@@ -1728,6 +1791,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             IrToTsTypeMapper.UsingAliases = previousAliases;
             ModuleLocalNaming.FileScope = previousFileScope;
             ConstructorScopeAliases.FileScope = previousConstructorScope;
+            RuntimeTypeEmitter.FileDeclaredNames = previousDeclaredNames;
         }
     }
 
@@ -1792,12 +1856,73 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     private static bool ContainsJsxInClassMember(TsClassMember member) =>
         member switch
         {
+            TsStaticBlockMember block => ContainsJsxInStatements(block.Body),
             TsMethodMember method => ContainsJsxInStatements(method.Body),
             TsGetterMember getter => ContainsJsxInStatements(getter.Body),
             TsSetterMember setter => ContainsJsxInStatements(setter.Body),
             TsFieldMember { Initializer: { } init } => ContainsJsxInExpression(init),
             _ => false,
         };
+
+    private IReadOnlySet<string> FileDeclaredNamesOf(
+        IReadOnlyList<INamedTypeSymbol> types,
+        IReadOnlySet<string> fileScope
+    )
+    {
+        var names = fileScope
+            .Select(name => name.Replace(".", ModuleLocalNaming.Separator))
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var type in types)
+        {
+            if (!IsEmittedTopLevelType(type))
+                continue;
+
+            if (IsModuleShapedStaticClass(type))
+            {
+                AddModuleDeclaredNames(type, names);
+                continue;
+            }
+
+            names.Add(Context.ResolveTsName(type));
+        }
+
+        return names;
+    }
+
+    private void AddModuleDeclaredNames(INamedTypeSymbol type, HashSet<string> names)
+    {
+        foreach (var fn in IrModuleFunctionExtractor.Extract(type, Context.Extraction))
+        {
+            if (
+                fn.OverloadRef is { } overload
+                && Context.ModuleFunctionClaims.ClaimOf(overload) is { } claim
+            )
+            {
+                names.Add(claim.FastPath);
+                names.Add(claim.Dispatcher);
+            }
+            else
+            {
+                names.Add(IrToTsNamingPolicy.ToFunctionName(fn));
+            }
+        }
+
+        if (!type.DeclaresModuleVariables(TargetLanguage.TypeScript))
+            return;
+
+        foreach (var variable in IrModuleVariableExtractor.Extract(type, Context.Extraction))
+        {
+            names.Add(IrToTsNamingPolicy.ToDeclaredModuleVariableName(variable));
+        }
+    }
+
+    private static bool IsEmittedTopLevelType(INamedTypeSymbol type) =>
+        !SymbolHelper.HasImport(type)
+        && !SymbolHelper.HasIgnore(type, TargetLanguage.TypeScript)
+        && !SymbolHelper.HasJsCallable(type)
+        && !SymbolHelper.HasAttribute(type, "NoEmit")
+        && !type.IsAmbient();
 
     private static bool ContainsJsxInStatements(IReadOnlyList<TsStatement> statements)
     {

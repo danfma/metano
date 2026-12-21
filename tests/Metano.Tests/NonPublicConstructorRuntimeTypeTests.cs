@@ -94,8 +94,8 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["prop.ts"])
             .Contains("private constructor(value: T)")
-            .And.Contains("static get $runtimeType(): ClassType<Prop<unknown>>")
-            .And.Contains("ctor: Prop as never,")
+            .And.Contains("export const Prop$runtimeType: ClassType<Prop<unknown>>")
+            .And.Contains("get ctor() { return Prop as never; }")
             .And.DoesNotContain("as unknown");
     }
 
@@ -107,8 +107,8 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["protected-only.ts"])
             .Contains("protected constructor()")
-            .And.Contains("static get $runtimeType(): ClassType<ProtectedOnly>")
-            .And.Contains("ctor: ProtectedOnly as never,")
+            .And.Contains("export const ProtectedOnly$runtimeType: ClassType<ProtectedOnly>")
+            .And.Contains("get ctor() { return ProtectedOnly as never; }")
             .And.DoesNotContain("as unknown");
     }
 
@@ -120,8 +120,10 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["abstract-protected.ts"])
             .Contains("protected constructor()")
-            .And.Contains("static get $runtimeType(): ClassType<AbstractProtected>")
-            .And.Contains("ctor: AbstractProtected as never,")
+            .And.Contains(
+                "export const AbstractProtected$runtimeType: ClassType<AbstractProtected>"
+            )
+            .And.Contains("get ctor() { return AbstractProtected as never; }")
             .And.Contains("isAbstract: true,")
             .And.DoesNotContain("as unknown");
     }
@@ -133,12 +135,12 @@ public class NonPublicConstructorRuntimeTypeTests
 
         await Assert
             .That(result["public-only.ts"])
-            .Contains("ctor: PublicOnly,")
+            .Contains("get ctor() { return PublicOnly; }")
             .And.DoesNotContain("as never");
 
         await Assert
             .That(result["implicit-constructor.ts"])
-            .Contains("ctor: ImplicitConstructor,")
+            .Contains("get ctor() { return ImplicitConstructor; }")
             .And.DoesNotContain("as never");
     }
 
@@ -161,7 +163,7 @@ public class NonPublicConstructorRuntimeTypeTests
             await Assert
                 .That(result[file])
                 .Contains("\n  constructor() {")
-                .And.Contains($"ctor: {name},\n")
+                .And.Contains($"get ctor() {{ return {name}; }}")
                 .And.DoesNotContain("as never");
         }
     }
@@ -173,7 +175,7 @@ public class NonPublicConstructorRuntimeTypeTests
 
         await Assert
             .That(result["derived-with-public.ts"])
-            .Contains("ctor: DerivedWithPublic,")
+            .Contains("get ctor() { return DerivedWithPublic; }")
             .And.DoesNotContain("as never");
     }
 
@@ -185,7 +187,7 @@ public class NonPublicConstructorRuntimeTypeTests
         await Assert
             .That(result["overloaded-private.ts"])
             .Contains("private constructor(")
-            .And.Contains("ctor: OverloadedPrivate as never,");
+            .And.Contains("get ctor() { return OverloadedPrivate as never; }");
     }
 
     [Test]
@@ -193,7 +195,9 @@ public class NonPublicConstructorRuntimeTypeTests
     {
         var result = TranspileHelper.Transpile(Source);
 
-        await Assert.That(result["private-record.ts"]).Contains("ctor: PrivateRecord as never,");
+        await Assert
+            .That(result["private-record.ts"])
+            .Contains("get ctor() { return PrivateRecord as never; }");
     }
 
     [Test]
@@ -203,7 +207,7 @@ public class NonPublicConstructorRuntimeTypeTests
 
         await Assert
             .That(result["private-struct.ts"])
-            .Contains("ctor: PrivateStruct,\n")
+            .Contains("get ctor() { return PrivateStruct; }")
             .And.DoesNotContain("private constructor")
             .And.DoesNotContain("as never");
     }

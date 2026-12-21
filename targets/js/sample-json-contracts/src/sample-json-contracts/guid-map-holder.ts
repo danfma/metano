@@ -2,28 +2,27 @@
 import { HashCode, type UUID, copyRecordWith, type ClassType } from "metano-runtime";
 import type { Dictionary } from "metano-runtime/system/collections";
 
-let GuidMapHolder$rt: ClassType<GuidMapHolder> | undefined;
+export const GuidMapHolder$runtimeType: ClassType<GuidMapHolder> = {
+  kind: "class",
+  name: "GuidMapHolder",
+  fullName: "SampleJsonContracts.GuidMapHolder",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return GuidMapHolder;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is GuidMapHolder => v instanceof GuidMapHolder,
+};
 
 export class GuidMapHolder {
+  static readonly $typeName: string = "SampleJsonContracts.GuidMapHolder";
   declare readonly byId: Dictionary<UUID, string>;
 
   constructor(byId: Dictionary<UUID, string>) {
     this.byId = byId;
-  }
-
-  static get $runtimeType(): ClassType<GuidMapHolder> {
-    return (GuidMapHolder$rt ??= {
-      kind: "class",
-      name: "GuidMapHolder",
-      fullName: "SampleJsonContracts.GuidMapHolder",
-      namespace: "SampleJsonContracts",
-      ctor: GuidMapHolder,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is GuidMapHolder => v instanceof GuidMapHolder,
-    });
   }
 
   equals(other: any): boolean {

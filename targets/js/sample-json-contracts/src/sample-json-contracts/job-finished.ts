@@ -2,31 +2,30 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { JobCompleted } from "./job-completed.js";
 import type { JobError } from "./job-error.js";
-import { JobStatus } from "./job-status.js";
+import { JobStatus, JobStatus$runtimeType } from "./job-status.js";
 
-let JobFinished$rt: ClassType<JobFinished$Base> | undefined;
+export const JobFinished$runtimeType: ClassType<JobFinished$Base> = {
+  kind: "class",
+  name: "JobFinished",
+  fullName: "SampleJsonContracts.JobFinished",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return JobFinished$Base;
+  },
+  base: () => JobStatus$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is JobFinished$Base => v instanceof JobFinished$Base,
+};
 
 abstract class JobFinished$Base extends JobStatus {
+  static override readonly $typeName: string = "SampleJsonContracts.JobFinished";
   abstract override readonly kind: "JobCompleted" | "JobError";
 
   constructor() {
     super();
-  }
-
-  static override get $runtimeType(): ClassType<JobFinished$Base> {
-    return (JobFinished$rt ??= {
-      kind: "class",
-      name: "JobFinished",
-      fullName: "SampleJsonContracts.JobFinished",
-      namespace: "SampleJsonContracts",
-      ctor: JobFinished$Base,
-      base: () => JobStatus.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is JobFinished$Base => v instanceof JobFinished$Base,
-    });
   }
 
   override equals(other: any): boolean {

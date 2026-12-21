@@ -1,9 +1,23 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let Int64Box$rt: ClassType<Int64Box> | undefined;
+export const Int64Box$runtimeType: ClassType<Int64Box> = {
+  kind: "class",
+  name: "Int64Box",
+  fullName: "SampleJsonContracts.Int64Box",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Int64Box;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Int64Box => v instanceof Int64Box,
+};
 
 export class Int64Box {
+  static readonly $typeName: string = "SampleJsonContracts.Int64Box";
   declare readonly id: bigint;
   declare readonly mask: bigint;
   declare readonly parent: bigint | null;
@@ -12,21 +26,6 @@ export class Int64Box {
     this.id = id;
     this.mask = mask;
     this.parent = parent;
-  }
-
-  static get $runtimeType(): ClassType<Int64Box> {
-    return (Int64Box$rt ??= {
-      kind: "class",
-      name: "Int64Box",
-      fullName: "SampleJsonContracts.Int64Box",
-      namespace: "SampleJsonContracts",
-      ctor: Int64Box,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Int64Box => v instanceof Int64Box,
-    });
   }
 
   equals(other: any): boolean {

@@ -2,7 +2,7 @@ namespace Metano.Tests;
 
 /// <summary>
 /// A generic type's descriptor is typed as the closed type (#910):
-/// <c>specialize&lt;Box&lt;number&gt;&gt;(Box.$runtimeType, [Int32Type])</c>.
+/// <c>specialize&lt;Box&lt;number&gt;&gt;(Box$runtimeType, [Int32Type])</c>.
 /// TypeScript cannot derive it from the open descriptor, a
 /// <c>ClassType&lt;Box&lt;unknown&gt;&gt;</c>, and its arguments, so the output
 /// failed <c>tsgo --strict</c> wherever a typed descriptor was expected.
@@ -43,19 +43,19 @@ public class SpecializedDescriptorTypingTests
         await Assert
             .That(probes)
             .Contains(
-                "return Prop.$default<Box<U>>([specialize<Box<U>>(Box.$runtimeType, [U$type])]);"
+                "return Prop.$default<Box<U>>([specialize<Box<U>>(Box$runtimeType, [U$type])]);"
             );
 
         await Assert
             .That(probes)
             .Contains(
-                "Prop.$default<Box<number>>([specialize<Box<number>>(Box.$runtimeType, [Int32Type])])"
+                "Prop.$default<Box<number>>([specialize<Box<number>>(Box$runtimeType, [Int32Type])])"
             );
 
         await Assert
             .That(probes)
             .Contains(
-                "Prop.$default<Box<string>>([specialize<Box<string>>(Box.$runtimeType, [StringType])])"
+                "Prop.$default<Box<string>>([specialize<Box<string>>(Box$runtimeType, [StringType])])"
             );
     }
 
@@ -230,13 +230,13 @@ public class SpecializedDescriptorTypingTests
 
         await Assert
             .That(nested)
-            .Contains("Outer$Plain.$runtimeType as ClassType<Outer$Plain<string>>");
+            .Contains("Outer$Plain$runtimeType as ClassType<Outer$Plain<string>>");
 
         await Assert.That(nested).Contains("IRepo$runtimeType as InterfaceType<IRepo<number>>");
 
-        await Assert.That(nested).Contains("Outer$Plain.$runtimeType === Outer$Plain.$runtimeType");
+        await Assert.That(nested).Contains("Outer$Plain$runtimeType === Outer$Plain$runtimeType");
 
-        await Assert.That(nested).Contains("() => IRepo$runtimeType,");
+        await Assert.That(nested).Contains("\"IRepo`1\"");
 
         await Assert.That(nested).DoesNotContain("() => IRepo$runtimeType as");
 
@@ -282,7 +282,7 @@ public class SpecializedDescriptorTypingTests
     {
         var types = TranspileHelper.Transpile(TypeValues)["types.ts"];
 
-        await Assert.That(types).Contains("specialize(Box.$runtimeType, [Int32Type])");
+        await Assert.That(types).Contains("specialize(Box$runtimeType, [Int32Type])");
         await Assert.That(types).DoesNotContain("specialize<");
     }
 
@@ -354,12 +354,12 @@ public class SpecializedDescriptorTypingTests
 
         // Both the static nested class's and the undeclared type's site.
         await Assert
-            .That(output.Split("specialize<Box<any>>(Box.$runtimeType, [UnknownType])").Length - 1)
+            .That(output.Split("specialize<Box<any>>(Box$runtimeType, [UnknownType])").Length - 1)
             .IsEqualTo(2);
 
         await Assert
             .That(output)
-            .Contains("specialize<Required<any>>(Required.$runtimeType, [StringType])");
+            .Contains("specialize<Required<any>>(Required$runtimeType, [StringType])");
 
         await Assert.That(output).DoesNotContain("Box<Version>");
         await Assert.That(output).DoesNotContain("Box<T>>(");

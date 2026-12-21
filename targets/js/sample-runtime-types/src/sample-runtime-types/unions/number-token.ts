@@ -6,11 +6,26 @@ import {
   valueEquals,
   type ClassType,
 } from "metano-runtime";
-import { Token, type TokenKind } from "./token.js";
+import { Token, Token$runtimeType, type TokenKind } from "./token.js";
 
-let NumberToken$rt: ClassType<NumberToken> | undefined;
+export const NumberToken$runtimeType: ClassType<NumberToken> = {
+  kind: "class",
+  name: "NumberToken",
+  fullName: "SampleRuntimeTypes.Unions.NumberToken",
+  namespace: "SampleRuntimeTypes.Unions",
+  get ctor() {
+    return NumberToken;
+  },
+  base: () => Token$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NumberToken => v instanceof NumberToken,
+};
 
 export class NumberToken extends Token {
+  static override readonly $typeName: string = "SampleRuntimeTypes.Unions.NumberToken";
   declare readonly value: number;
 
   constructor(kind: TokenKind, value: number) {
@@ -19,19 +34,7 @@ export class NumberToken extends Token {
   }
 
   static override get $runtimeType(): ClassType<NumberToken> {
-    return (NumberToken$rt ??= {
-      kind: "class",
-      name: "NumberToken",
-      fullName: "SampleRuntimeTypes.Unions.NumberToken",
-      namespace: "SampleRuntimeTypes.Unions",
-      ctor: NumberToken,
-      base: () => Token.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is NumberToken => v instanceof NumberToken,
-    });
+    return NumberToken$runtimeType;
   }
 
   override equals(other: any): boolean {

@@ -1,10 +1,25 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { Token, type TokenKind } from "./token.js";
+import { Token, Token$runtimeType, type TokenKind } from "./token.js";
 
-let TextToken$rt: ClassType<TextToken> | undefined;
+export const TextToken$runtimeType: ClassType<TextToken> = {
+  kind: "class",
+  name: "TextToken",
+  fullName: "SampleRuntimeTypes.Unions.TextToken",
+  namespace: "SampleRuntimeTypes.Unions",
+  get ctor() {
+    return TextToken;
+  },
+  base: () => Token$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is TextToken => v instanceof TextToken,
+};
 
 export class TextToken extends Token {
+  static override readonly $typeName: string = "SampleRuntimeTypes.Unions.TextToken";
   declare readonly text: string;
 
   constructor(kind: TokenKind, text: string) {
@@ -13,19 +28,7 @@ export class TextToken extends Token {
   }
 
   static override get $runtimeType(): ClassType<TextToken> {
-    return (TextToken$rt ??= {
-      kind: "class",
-      name: "TextToken",
-      fullName: "SampleRuntimeTypes.Unions.TextToken",
-      namespace: "SampleRuntimeTypes.Unions",
-      ctor: TextToken,
-      base: () => Token.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is TextToken => v instanceof TextToken,
-    });
+    return TextToken$runtimeType;
   }
 
   override equals(other: any): boolean {

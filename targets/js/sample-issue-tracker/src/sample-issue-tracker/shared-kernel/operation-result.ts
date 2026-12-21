@@ -9,9 +9,23 @@ import {
   type ClassType,
 } from "metano-runtime";
 
-let OperationResult$rt: ClassType<OperationResult<unknown>> | undefined;
+export const OperationResult$runtimeType: ClassType<OperationResult<unknown>> = {
+  kind: "class",
+  name: "OperationResult`1",
+  fullName: "SampleIssueTracker.SharedKernel.OperationResult`1",
+  namespace: "SampleIssueTracker.SharedKernel",
+  get ctor() {
+    return OperationResult;
+  },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is OperationResult<unknown> => v instanceof OperationResult,
+};
 
 export class OperationResult<T> {
+  static readonly $typeName: string = "SampleIssueTracker.SharedKernel.OperationResult`1";
   declare readonly success: boolean;
   declare readonly value: T | null;
   declare readonly errorCode: string | null;
@@ -27,21 +41,6 @@ export class OperationResult<T> {
     this.value = value;
     this.errorCode = errorCode;
     this.errorMessage = errorMessage;
-  }
-
-  static get $runtimeType(): ClassType<OperationResult<unknown>> {
-    return (OperationResult$rt ??= {
-      kind: "class",
-      name: "OperationResult`1",
-      fullName: "SampleIssueTracker.SharedKernel.OperationResult`1",
-      namespace: "SampleIssueTracker.SharedKernel",
-      ctor: OperationResult,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is OperationResult<unknown> => v instanceof OperationResult,
-    });
   }
 
   get hasValue(): boolean {

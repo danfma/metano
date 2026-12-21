@@ -1,30 +1,11 @@
-import { IDisposable$runtimeType, disposeResource, type ClassType, type IDisposable } from "metano-runtime";
-
-let Res$rt: ClassType<Res> | undefined;
+import { disposeResource, type IDisposable } from "metano-runtime";
 
 export class Res implements IDisposable {
+  static readonly $interfaces: readonly string[] = ["System.IDisposable"];
   declare count: number;
 
   constructor() {
     this.count = 0;
-  }
-
-  static get $runtimeType(): ClassType<Res> {
-    return (Res$rt ??= {
-      kind: "class",
-      name: "Res",
-      fullName: "Res",
-      namespace: "",
-      ctor: Res,
-      interfaces: [
-        () => IDisposable$runtimeType,
-      ],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Res(),
-      test: (v: unknown): v is Res => v instanceof Res,
-    });
   }
 
   dispose(): void {

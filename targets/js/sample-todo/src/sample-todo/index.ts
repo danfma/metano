@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
-export { JsonContext } from "./json-context.js";
+export { JsonContext, JsonContext$runtimeType } from "./json-context.js";
 export { PriorityLabels } from "./priority-labels.js";
 export { Priority, Priority$runtimeType } from "./priority.js";
-export { TodoItem } from "./todo-item.js";
-export { TodoList } from "./todo-list.js";
+export { TodoItem, TodoItem$runtimeType } from "./todo-item.js";
+export { TodoList, TodoList$runtimeType } from "./todo-list.js";

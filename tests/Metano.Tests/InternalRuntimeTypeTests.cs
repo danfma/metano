@@ -48,17 +48,19 @@ public class InternalRuntimeTypeTests
 
         await Assert
             .That(result["split-effect.ts"])
-            .Contains("static override get $runtimeType(): ClassType<SplitEffect<unknown>>")
-            .And.Contains("base: () => EffectNode.$runtimeType,")
+            .Contains("export const SplitEffect$runtimeType: ClassType<SplitEffect<unknown>>")
+            .And.Contains("base: () => EffectNode$runtimeType,")
             .And.Contains("() => IDisposable$runtimeType,")
             .And.Contains("typeParameters: [\"T\"],");
 
         await Assert
             .That(result["effect-node.ts"])
-            .Contains("static override get $runtimeType(): ClassType<EffectNode>")
+            .Contains("export const EffectNode$runtimeType: ClassType<EffectNode>")
             .And.Contains("() => IDisposable$runtimeType,");
 
-        await Assert.That(result["job.ts"]).Contains("() => IWork$runtimeType,");
+        await Assert
+            .That(result["job.ts"])
+            .Contains("static readonly $interfaces: readonly string[] = [\"IWork\"];");
     }
 
     [Test]
@@ -229,7 +231,7 @@ public class InternalRuntimeTypeTests
     }
 
     [Test]
-    public async Task InternalDescendantWithoutEmitPackage_OwnsItsDescriptorWhenTheInterfaceIsTested()
+    public async Task InternalDescendantWithoutEmitPackage_ListsTheTestedInterface()
     {
         var result = TranspileHelper.Transpile(
             """
@@ -250,8 +252,14 @@ public class InternalRuntimeTypeTests
             """
         );
 
-        await Assert.That(result["split-effect.ts"]).Contains("get $runtimeType()");
-        await Assert.That(result["effect-node.ts"]).Contains("get $runtimeType()");
+        await Assert
+            .That(result["split-effect.ts"])
+            .Contains(
+                "static override readonly $interfaces: readonly string[] = [\"System.IDisposable\"];"
+            );
+        await Assert
+            .That(result["effect-node.ts"])
+            .Contains("static readonly $interfaces: readonly string[] = [\"System.IDisposable\"];");
     }
 
     [Test]

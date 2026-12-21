@@ -32,7 +32,7 @@ public sealed partial class IrExpressionExtractor
         var receiver = receiverSyntax is null ? new IrThisExpression() : Extract(receiverSyntax);
 
         var receiverType = receiverSyntax is null
-            ? null
+            ? ImplicitReceiverTypeOf(inv)
             : _semantic.GetTypeInfo(receiverSyntax).Type;
 
         return new IrGetTypeExpression(receiver, FoldedRuntimeTypeOf(receiverType, receiver))
@@ -41,6 +41,27 @@ public sealed partial class IrExpressionExtractor
                 ? null
                 : IrTypeRefMapper.Map(receiverType, _originResolver, _target),
         };
+    }
+
+    private ITypeSymbol? ImplicitReceiverTypeOf(InvocationExpressionSyntax invocation)
+    {
+        var instance = (_semantic.GetOperation(invocation) as IInvocationOperation)?.Instance;
+
+        while (true)
+        {
+            switch (instance)
+            {
+                case IConversionOperation { IsImplicit: true } conversion:
+                    instance = conversion.Operand;
+                    break;
+                case IParenthesizedOperation parenthesized:
+                    instance = parenthesized.Operand;
+                    break;
+                default:
+                    return instance?.Type
+                        ?? _semantic.GetEnclosingSymbol(invocation.SpanStart)?.ContainingType;
+            }
+        }
     }
 
     /// <summary>

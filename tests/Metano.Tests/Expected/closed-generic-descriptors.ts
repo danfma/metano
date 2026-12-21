@@ -1,9 +1,22 @@
 // boxes/box.ts
 import type { ClassType } from "metano-runtime";
 
-let Box$rt: ClassType<Box<unknown>> | undefined;
+export const Box$runtimeType: ClassType<Box<unknown>> = {
+  kind: "class",
+  name: "Box`1",
+  fullName: "Boxes.Box`1",
+  namespace: "Boxes",
+  get ctor() { return Box; },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Box(),
+  test: (v: unknown): v is Box<unknown> => v instanceof Box,
+};
 
 export class Box<T> {
+  static readonly $typeName: string = "Boxes.Box`1";
   declare value: T | null;
 
   constructor() {
@@ -11,28 +24,30 @@ export class Box<T> {
   }
 
   static get $runtimeType(): ClassType<Box<unknown>> {
-    return (Box$rt ??= {
-      kind: "class",
-      name: "Box`1",
-      fullName: "Boxes.Box`1",
-      namespace: "Boxes",
-      ctor: Box,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Box(),
-      test: (v: unknown): v is Box<unknown> => v instanceof Box,
-    });
+    return Box$runtimeType;
   }
 }
 
 // boxes/cell.ts
 import { HashCode, defaultEquals, type ClassType, type RuntimeType } from "metano-runtime";
 
-let Cell$rt: ClassType<Cell<unknown>> | undefined;
+export const Cell$runtimeType: ClassType<Cell<unknown>> = {
+  kind: "class",
+  name: "Cell`1",
+  fullName: "Boxes.Cell`1",
+  namespace: "Boxes",
+  get ctor() { return Cell; },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: true,
+  default: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  create: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  test: (v: unknown): v is Cell<unknown> => v instanceof Cell,
+};
 
 export class Cell<T> {
+  static readonly $typeName: string = "Boxes.Cell`1";
   declare readonly value: T;
 
   constructor() {
@@ -40,20 +55,7 @@ export class Cell<T> {
   }
 
   static get $runtimeType(): ClassType<Cell<unknown>> {
-    return (Cell$rt ??= {
-      kind: "class",
-      name: "Cell`1",
-      fullName: "Boxes.Cell`1",
-      namespace: "Boxes",
-      ctor: Cell,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: false,
-      isValueType: true,
-      default: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-      create: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-      test: (v: unknown): v is Cell<unknown> => v instanceof Cell,
-    });
+    return Cell$runtimeType;
   }
 
   equals(other: any): boolean {
@@ -75,39 +77,54 @@ export class Cell<T> {
 // boxes/gift.ts
 import type { ClassType } from "metano-runtime";
 
-let Gift$rt: ClassType<Gift> | undefined;
+export const Gift$runtimeType: ClassType<Gift> = {
+  kind: "class",
+  name: "Gift",
+  fullName: "Boxes.Gift",
+  namespace: "Boxes",
+  get ctor() { return Gift; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Gift(),
+  test: (v: unknown): v is Gift => v instanceof Gift,
+};
 
 export class Gift {
+  static readonly $typeName: string = "Boxes.Gift";
+
   static get $runtimeType(): ClassType<Gift> {
-    return (Gift$rt ??= {
-      kind: "class",
-      name: "Gift",
-      fullName: "Boxes.Gift",
-      namespace: "Boxes",
-      ctor: Gift,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Gift(),
-      test: (v: unknown): v is Gift => v instanceof Gift,
-    });
+    return Gift$runtimeType;
   }
 }
 
 // boxes/index.ts
-export { Box } from "./box.js";
-export { Cell } from "./cell.js";
-export { Gift } from "./gift.js";
-export { Pair } from "./pair.js";
+export { Box, Box$runtimeType } from "./box.js";
+export { Cell, Cell$runtimeType } from "./cell.js";
+export { Gift, Gift$runtimeType } from "./gift.js";
+export { Pair, Pair$runtimeType } from "./pair.js";
 export { Probe } from "./probe.js";
 
 // boxes/pair.ts
 import type { ClassType } from "metano-runtime";
 
-let Pair$rt: ClassType<Pair<unknown, unknown>> | undefined;
+export const Pair$runtimeType: ClassType<Pair<unknown, unknown>> = {
+  kind: "class",
+  name: "Pair`2",
+  fullName: "Boxes.Pair`2",
+  namespace: "Boxes",
+  get ctor() { return Pair; },
+  interfaces: [],
+  typeParameters: ["TFirst", "TSecond"],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Pair(),
+  test: (v: unknown): v is Pair<unknown, unknown> => v instanceof Pair,
+};
 
 export class Pair<TFirst, TSecond> {
+  static readonly $typeName: string = "Boxes.Pair`2";
   declare first: TFirst | null;
   declare second: TSecond | null;
 
@@ -117,50 +134,40 @@ export class Pair<TFirst, TSecond> {
   }
 
   static get $runtimeType(): ClassType<Pair<unknown, unknown>> {
-    return (Pair$rt ??= {
-      kind: "class",
-      name: "Pair`2",
-      fullName: "Boxes.Pair`2",
-      namespace: "Boxes",
-      ctor: Pair,
-      interfaces: [],
-      typeParameters: ["TFirst", "TSecond"],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new Pair(),
-      test: (v: unknown): v is Pair<unknown, unknown> => v instanceof Pair,
-    });
+    return Pair$runtimeType;
   }
 }
 
 // boxes/probe.ts
 import { DecimalType, Int32Type, StringType, castTo, getRuntimeType, specialize, type RuntimeType } from "metano-runtime";
-import { Box } from "./box.js";
-import { Cell } from "./cell.js";
-import { Gift } from "./gift.js";
-import { Pair } from "./pair.js";
+import { Box, Box$runtimeType } from "./box.js";
+import { Cell$runtimeType, type Cell } from "./cell.js";
+import { Gift$runtimeType } from "./gift.js";
+import { Pair$runtimeType } from "./pair.js";
 
 export class Probe {
+  static readonly $typeName: string = "Boxes.Probe";
+
   private constructor() { }
 
   static ofInt(): RuntimeType {
-    return specialize(Box.$runtimeType, [Int32Type]);
+    return specialize(Box$runtimeType, [Int32Type]);
   }
 
   static ofNested(): RuntimeType {
-    return specialize(Box.$runtimeType, [specialize(Box.$runtimeType, [StringType])]);
+    return specialize(Box$runtimeType, [specialize(Box$runtimeType, [StringType])]);
   }
 
   static ofPair(): RuntimeType {
-    return specialize(Pair.$runtimeType, [Gift.$runtimeType, DecimalType]);
+    return specialize(Pair$runtimeType, [Gift$runtimeType, DecimalType]);
   }
 
   static nameOf(): string {
-    return specialize(Box.$runtimeType, [Int32Type]).name;
+    return specialize(Box$runtimeType, [Int32Type]).name;
   }
 
   static ofCell(c: Cell<number>): RuntimeType {
-    return specialize(Cell.$runtimeType, [Int32Type]);
+    return specialize(Cell$runtimeType, [Int32Type]);
   }
 
   static ofOpenCell<T>(c: Cell<T>): RuntimeType {

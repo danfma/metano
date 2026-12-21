@@ -10,9 +10,23 @@ import type { IssuePriority } from "./issue-priority.js";
 import type { IssueStatus } from "./issue-status.js";
 import type { IssueType } from "./issue-type.js";
 
-let IssueSnapshot$rt: ClassType<IssueSnapshot> | undefined;
+export const IssueSnapshot$runtimeType: ClassType<IssueSnapshot> = {
+  kind: "class",
+  name: "IssueSnapshot",
+  fullName: "SampleIssueTracker.Issues.Domain.IssueSnapshot",
+  namespace: "SampleIssueTracker.Issues.Domain",
+  get ctor() {
+    return IssueSnapshot;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IssueSnapshot => v instanceof IssueSnapshot,
+};
 
 export class IssueSnapshot {
+  static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.IssueSnapshot";
   declare readonly id: IssueId;
   declare readonly title: string;
   declare readonly description: string;
@@ -52,21 +66,6 @@ export class IssueSnapshot {
     this.updatedAt = updatedAt;
     this.estimatedHours = estimatedHours;
     this.comments = comments;
-  }
-
-  static get $runtimeType(): ClassType<IssueSnapshot> {
-    return (IssueSnapshot$rt ??= {
-      kind: "class",
-      name: "IssueSnapshot",
-      fullName: "SampleIssueTracker.Issues.Domain.IssueSnapshot",
-      namespace: "SampleIssueTracker.Issues.Domain",
-      ctor: IssueSnapshot,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is IssueSnapshot => v instanceof IssueSnapshot,
-    });
   }
 
   equals(other: any): boolean {

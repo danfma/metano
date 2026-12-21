@@ -153,7 +153,7 @@ internal static class RuntimeQuestionFacts
     /// <c>System.IDisposable</c> is a special type but an ordinary interface,
     /// tested by its descriptor where a target declares one (FR-111).
     /// </summary>
-    private static bool IsPrimitiveLike(INamedTypeSymbol type) =>
+    internal static bool IsPrimitiveLike(INamedTypeSymbol type) =>
         type.SpecialType is not (SpecialType.None or SpecialType.System_IDisposable)
         || type.ToDisplayString()
             is "System.Guid"

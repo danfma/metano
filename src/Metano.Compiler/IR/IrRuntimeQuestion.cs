@@ -179,6 +179,13 @@ public sealed record IrRuntimeQuestion
     public bool FeedsTypeQuestion { get; init; }
 
     /// <summary>
+    /// For a <see cref="IrRuntimeQuestionKind.GetType"/>, whether the receiver is
+    /// guaranteed to fold to a constant descriptor (side-effect-free read of a
+    /// non-nullable, non-open, non-branded value type).
+    /// </summary>
+    public bool IsFoldedGetType { get; init; }
+
+    /// <summary>
     /// For a <see cref="IrRuntimeQuestionKind.TypeOf"/> of a type passed to a hidden
     /// reified parameter, whether the frontend already reported that it has no runtime
     /// descriptor (MS0001, spec 011 W5-9 R4), so a target does not report it again.

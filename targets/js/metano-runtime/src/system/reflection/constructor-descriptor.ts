@@ -1,22 +1,77 @@
-import type { RuntimeType } from "./runtime-type.ts";
+import type { ClassType, RuntimeType } from "./runtime-type.ts";
+
+/** A class value, abstract or not: what `instanceof` tests and what a descriptor names. */
+export type Constructor = abstract new (...args: never[]) => unknown;
+
+const registered = new WeakMap<Constructor, () => RuntimeType>();
 
 /**
- * The descriptor a constructor declares itself: its OWN `$runtimeType` property. A static
+ * Declares the descriptor of `ctor`, so `GetType()` on its instances answers it. Idempotent: the
+ * latest registration wins. Transpiled code uses it in three places: lazily at `GetType()` sites
+ * for referenced library classes, via {@link registeredClassType} at downstream descriptor reads of
+ * referenced library classes, and once on first `new` in the constructor of a concrete
+ * library-derived class when the compilation links or registers it (in a compilation that asks
+ * `GetType()` of a value, for any class the compilation explicitly questions or marks
+ * `[EmitRuntimeType]`, or in a program — not a library — for every reached non-exception class),
+ * keeping module load side-effect free.
+ */
+export function registerRuntimeType(ctor: Constructor, getDescriptor: () => RuntimeType): void {
+  registered.set(ctor, getDescriptor);
+}
+
+/**
+ * Registers `descriptor` on `descriptor.ctor` and returns `descriptor`: a downstream package's
+ * read of a referenced library class's descriptor (`typeof(Lib.Command)`, a reified type argument,
+ * a folded struct `GetType()`, or a questioned collection slot) binds the library constructor to
+ * its descriptor before any `GetType()` meets an instance, without the library class itself naming
+ * its descriptor.
+ */
+export function registeredClassType<T>(descriptor: ClassType<T>): ClassType<T> {
+  registerRuntimeType(descriptor.ctor, () => descriptor);
+
+  return descriptor;
+}
+
+/**
+ * The descriptor a constructor declares itself, found in this order (spec 011 FR-018): its
+ * registration ({@link registerRuntimeType}), else its OWN `$runtimeType` property. A static
  * getter is inherited, so a derived class without one would answer its base's descriptor;
- * `Object.hasOwn` keeps that from being mistaken for the derived class's own (spec 011 FR-018).
+ * `Object.hasOwn` keeps that from being mistaken for the derived class's own.
  */
 export function ownRuntimeType(candidate: unknown): RuntimeType | undefined {
-  if (typeof candidate !== "function" || !Object.hasOwn(candidate, "$runtimeType")) {
+  if (typeof candidate !== "function") {
     return undefined;
   }
 
-  return (candidate as unknown as { readonly $runtimeType: RuntimeType }).$runtimeType;
+  return (
+    registered.get(candidate as unknown as Constructor)?.() ??
+    (Object.hasOwn(candidate, "$runtimeType")
+      ? (candidate as unknown as { readonly $runtimeType: RuntimeType }).$runtimeType
+      : undefined)
+  );
 }
 
-/** The own descriptor of an object value's constructor, when there is one. */
-export function ownRuntimeTypeOf(value: unknown): RuntimeType | undefined {
+/**
+ * The CLR full name of a transpiled class (`Zoo.Dog`), without its descriptor: the class's own
+ * `$typeName`, which the compiler emits on a class whose full name differs from its name, or
+ * the full name of its descriptor.
+ */
+export function ownTypeName(candidate: unknown): string | undefined {
+  if (typeof candidate !== "function") {
+    return undefined;
+  }
+
+  if (Object.hasOwn(candidate, "$typeName")) {
+    return (candidate as unknown as { readonly $typeName: string }).$typeName;
+  }
+
+  return ownRuntimeType(candidate)?.fullName;
+}
+
+/** The CLR full name of an object value's class; see {@link ownTypeName}. */
+export function ownTypeNameOf(value: unknown): string | undefined {
   return value !== null && typeof value === "object"
-    ? ownRuntimeType((value as { readonly constructor?: unknown }).constructor)
+    ? ownTypeName((value as { readonly constructor?: unknown }).constructor)
     : undefined;
 }
 

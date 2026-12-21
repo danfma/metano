@@ -7,30 +7,29 @@ import {
   type ClassType,
 } from "metano-runtime";
 
-let SingleBox$rt: ClassType<SingleBox> | undefined;
+export const SingleBox$runtimeType: ClassType<SingleBox> = {
+  kind: "class",
+  name: "SingleBox",
+  fullName: "SampleJsonContracts.SingleBox",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return SingleBox;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is SingleBox => v instanceof SingleBox,
+};
 
 export class SingleBox {
+  static readonly $typeName: string = "SampleJsonContracts.SingleBox";
   declare readonly f: number;
   declare readonly g: number | null;
 
   constructor(f: number, g: number | null) {
     this.f = f;
     this.g = g;
-  }
-
-  static get $runtimeType(): ClassType<SingleBox> {
-    return (SingleBox$rt ??= {
-      kind: "class",
-      name: "SingleBox",
-      fullName: "SampleJsonContracts.SingleBox",
-      namespace: "SampleJsonContracts",
-      ctor: SingleBox,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is SingleBox => v instanceof SingleBox,
-    });
   }
 
   equals(other: any): boolean {

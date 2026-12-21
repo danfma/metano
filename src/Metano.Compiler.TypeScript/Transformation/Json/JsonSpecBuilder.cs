@@ -225,7 +225,6 @@ internal sealed class JsonSpecBuilder
         TsObjectProperty?[] leadingProperties =
         [
             TypeProperty(targetType, tsTypeName),
-            RuntimeTypeProperty(targetType),
             BaseLinkProperty(targetType),
             factoryProperty,
             propertiesProperty,
@@ -256,42 +255,6 @@ internal sealed class JsonSpecBuilder
         JsonContractAdmission.HasRuntimeConstructor(targetType)
             ? new TsObjectProperty("type", new TsIdentifier(tsTypeName))
             : null;
-
-    /// <summary>
-    /// <c>runtimeType: () =&gt; Item.$runtimeType</c> for a class-backed contract the
-    /// reachability phase reached (spec 011 FR-028, D31): a thunk, so the cycle with
-    /// the class module resolves lazily.
-    /// </summary>
-    private TsObjectProperty? RuntimeTypeProperty(INamedTypeSymbol targetType) =>
-        JsonContractAdmission.HasRuntimeConstructor(targetType) && HasDescriptor(targetType)
-            ? new TsObjectProperty(
-                "runtimeType",
-                new TsArrowFunction(
-                    [],
-                    [
-                        new TsReturnStatement(
-                            new TsPropertyAccess(
-                                new TsIdentifier(_context.ResolveTsName(targetType)),
-                                IrToTsRuntimeTypeReferences.GetterName
-                            )
-                        ),
-                    ]
-                )
-            )
-            : null;
-
-    /// <summary>
-    /// Whether the class emits a descriptor: one of this compilation that the
-    /// reachability phase reached, or a public class of a referenced
-    /// <c>[TranspileAssembly]</c> library (D29: libraries are complete).
-    /// </summary>
-    private bool HasDescriptor(INamedTypeSymbol type) =>
-        SymbolEqualityComparer.Default.Equals(
-            type.ContainingAssembly,
-            _context.Compilation.Assembly
-        )
-            ? _context.RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(type))
-            : RuntimeTypeReachability.IsLibraryClassWithDescriptor(type);
 
     /// <summary>
     /// <c>typeName: "MyApp.Dto"</c> for a non-polymorphic <c>[PlainObject]</c>

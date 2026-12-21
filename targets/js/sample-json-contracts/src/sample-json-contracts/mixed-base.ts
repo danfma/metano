@@ -1,23 +1,23 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
-let MixedBase$rt: ClassType<MixedBase> | undefined;
+export const MixedBase$runtimeType: ClassType<MixedBase> = {
+  kind: "class",
+  name: "MixedBase",
+  fullName: "SampleJsonContracts.MixedBase",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return MixedBase;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is MixedBase => v instanceof MixedBase,
+};
 
 export abstract class MixedBase {
-  static get $runtimeType(): ClassType<MixedBase> {
-    return (MixedBase$rt ??= {
-      kind: "class",
-      name: "MixedBase",
-      fullName: "SampleJsonContracts.MixedBase",
-      namespace: "SampleJsonContracts",
-      ctor: MixedBase,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: true,
-      isValueType: false,
-      test: (v: unknown): v is MixedBase => v instanceof MixedBase,
-    });
-  }
+  static readonly $typeName: string = "SampleJsonContracts.MixedBase";
 
   equals(other: any): boolean {
     return other != null && Object.getPrototypeOf(other) === Object.getPrototypeOf(this);

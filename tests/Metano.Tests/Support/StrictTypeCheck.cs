@@ -35,6 +35,37 @@ internal static class StrictTypeCheck
         }
     }
 
+    /// <summary>
+    /// Writes <paramref name="consumer"/> under <c>app/</c> and each named package under
+    /// <c>packages/&lt;Package&gt;/</c>, then runs <c>tsgo</c> over all of them.
+    /// </summary>
+    public static async Task<(int ExitCode, string Output)> Run(
+        IReadOnlyDictionary<string, string> consumer,
+        params (string Package, IReadOnlyDictionary<string, string> Files)[] libraries
+    )
+    {
+        var root = Directory.CreateTempSubdirectory("metano-strict-").FullName;
+
+        try
+        {
+            WriteFiles(Path.Combine(root, "app"), consumer);
+
+            foreach (var (packageName, files) in libraries)
+                WriteFiles(Path.Combine(root, "packages", packageName), files);
+
+            File.WriteAllText(
+                Path.Combine(root, "tsconfig.json"),
+                MultiPackageTsConfig(libraries.Select(library => library.Package))
+            );
+
+            return await RunTsgo(root);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     public static void WriteFiles(string directory, IReadOnlyDictionary<string, string> files)
     {
         foreach (var (name, content) in files)
@@ -71,6 +102,50 @@ internal static class StrictTypeCheck
         return (process.ExitCode, (await output + await error).Trim());
     }
 
+    private static string MultiPackageTsConfig(IEnumerable<string> packages)
+    {
+        var runtimeSource = Path.Combine(RuntimeDirectory(), "src").Replace('\\', '/');
+
+        var packagePaths = packages.SelectMany(packageName =>
+            new[]
+            {
+                $"                  \"{packageName}\": [\"./packages/{packageName}/index.ts\"],",
+                $"                  \"{packageName}/*\": [\"./packages/{packageName}/*\", \"./packages/{packageName}/*/index.ts\"],",
+            }
+        );
+
+        var pathEntries = string.Join(
+            "\n",
+            [
+                .. packagePaths,
+                $"                  \"metano-runtime\": [\"{runtimeSource}/index.ts\"],",
+                $"                  \"metano-runtime/*\": [\"{runtimeSource}/*.ts\", \"{runtimeSource}/*/index.ts\"],",
+                "                  \"#/*\": [\"./app/*\"]",
+            ]
+        );
+
+        return $$"""
+            {
+              "compilerOptions": {
+                "strict": true,
+                "noImplicitOverride": true,
+                "noEmit": true,
+                "target": "es2022",
+                "lib": ["ESNext", "DOM"],
+                "module": "esnext",
+                "moduleResolution": "bundler",
+                "allowImportingTsExtensions": true,
+                "skipLibCheck": true,
+                "types": [],
+                "paths": {
+            {{pathEntries}}
+                }
+              },
+              "include": ["app/**/*.ts", "packages/**/*.ts"]
+            }
+            """;
+    }
+
     private static string TsConfig()
     {
         var runtimeSource = Path.Combine(RuntimeDirectory(), "src").Replace('\\', '/');
@@ -89,6 +164,7 @@ internal static class StrictTypeCheck
                 "skipLibCheck": true,
                 "types": [],
                 "paths": {
+                  "acme-lib": ["./lib/index.ts"],
                   "acme-lib/*": ["./lib/*", "./lib/*/index.ts"],
                   "metano-runtime": ["{{runtimeSource}}/index.ts"],
                   "metano-runtime/*": ["{{runtimeSource}}/*.ts", "{{runtimeSource}}/*/index.ts"],

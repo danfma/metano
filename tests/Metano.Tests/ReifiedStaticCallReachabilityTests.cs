@@ -48,13 +48,13 @@ public class ReifiedStaticCallReachabilityTests
                 """
         );
 
-        await Assert.That(files["app/program.ts"]).Contains("}, CardH.$runtimeType).title;");
+        await Assert.That(files["app/program.ts"]).Contains("}, CardH$runtimeType).title;");
         await Assert.That(files["app/program.ts"]).DoesNotContain("unsupportedType");
         await Assert.That(files["app/card-h.ts"]).Contains("create: () => new CardH(),");
 
         await Assert
             .That(files["app/component.ts"])
-            .Contains("static get $runtimeType(): ClassType<Component<any>> {");
+            .Contains("export const Component$runtimeType: ClassType<Component<any>> = {");
 
         var (exitCode, output) = await Support.StrictTypeCheck.Run(
             files,
@@ -119,11 +119,11 @@ public class ReifiedStaticCallReachabilityTests
 
         await Assert
             .That(files["lib/holder.ts"])
-            .Contains("static get $runtimeType(): ClassType<Holder<IShape>> {");
+            .Contains("export const Holder$runtimeType: ClassType<Holder<IShape>> = {");
 
         await Assert
             .That(files["lib/node.ts"])
-            .Contains("static get $runtimeType(): ClassType<Node<any>> {");
+            .Contains("export const Node$runtimeType: ClassType<Node<any>> = {");
 
         var (exitCode, output) = await StrictTypeCheck.Run(new Dictionary<string, string>(), files);
 

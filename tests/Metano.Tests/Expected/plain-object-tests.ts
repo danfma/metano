@@ -62,6 +62,8 @@ import { Point$runtimeType, isPoint, type Point } from "./point.js";
 import { isTagged } from "./tagged.js";
 
 export class Probe {
+  static readonly $typeName: string = "Wire.Probe";
+
   private constructor() { }
 
   static isPoint(o: Object): boolean {

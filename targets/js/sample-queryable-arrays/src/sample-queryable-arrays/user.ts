@@ -1,9 +1,23 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, formatBoolean, type ClassType } from "metano-runtime";
 
-let User$rt: ClassType<User> | undefined;
+export const User$runtimeType: ClassType<User> = {
+  kind: "class",
+  name: "User",
+  fullName: "SampleQueryableArrays.User",
+  namespace: "SampleQueryableArrays",
+  get ctor() {
+    return User;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is User => v instanceof User,
+};
 
 export class User {
+  static readonly $typeName: string = "SampleQueryableArrays.User";
   declare readonly name: string;
   declare readonly age: number;
   declare readonly active: boolean;
@@ -12,21 +26,6 @@ export class User {
     this.name = name;
     this.age = age;
     this.active = active;
-  }
-
-  static get $runtimeType(): ClassType<User> {
-    return (User$rt ??= {
-      kind: "class",
-      name: "User",
-      fullName: "SampleQueryableArrays.User",
-      namespace: "SampleQueryableArrays",
-      ctor: User,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is User => v instanceof User,
-    });
   }
 
   equals(other: any): boolean {

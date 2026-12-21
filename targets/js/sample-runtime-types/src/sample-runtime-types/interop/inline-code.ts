@@ -2,6 +2,8 @@
 import type { PointDto } from "./point-dto.js";
 
 export class InlineCode {
+  static readonly $typeName: string = "SampleRuntimeTypes.Interop.InlineCode";
+
   private constructor() {}
 
   static now(): number {

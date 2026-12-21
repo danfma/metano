@@ -22,9 +22,24 @@ import { IssueType } from "./issues/domain/issue-type.js";
 import { SnowflakeId } from "./shared-kernel/snowflake-id.js";
 import { UserId } from "./shared-kernel/user-id.js";
 
-let JsonContext$rt: ClassType<JsonContext> | undefined;
+export const JsonContext$runtimeType: ClassType<JsonContext> = {
+  kind: "class",
+  name: "JsonContext",
+  fullName: "SampleIssueTracker.JsonContext",
+  namespace: "SampleIssueTracker",
+  get ctor() {
+    return JsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new JsonContext(),
+  test: (v: unknown): v is JsonContext => v instanceof JsonContext,
+};
 
 export class JsonContext extends SerializerContext {
+  static readonly $typeName: string = "SampleIssueTracker.JsonContext";
   private static readonly _default = /* @__PURE__ */ new JsonContext() as JsonContext;
   private _issueSnapshot?: TypeSpec<IssueSnapshot>;
   private _comment?: TypeSpec<Comment>;
@@ -33,22 +48,6 @@ export class JsonContext extends SerializerContext {
   private _issueActivityArray?: ValueSpec<IssueActivity[] | null>;
   private _activityFeed?: TypeSpec<ActivityFeed>;
 
-  static get $runtimeType(): ClassType<JsonContext> {
-    return (JsonContext$rt ??= {
-      kind: "class",
-      name: "JsonContext",
-      fullName: "SampleIssueTracker.JsonContext",
-      namespace: "SampleIssueTracker",
-      ctor: JsonContext,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new JsonContext(),
-      test: (v: unknown): v is JsonContext => v instanceof JsonContext,
-    });
-  }
-
   static get default(): JsonContext {
     return JsonContext._default;
   }
@@ -56,7 +55,6 @@ export class JsonContext extends SerializerContext {
   get issueSnapshot(): TypeSpec<IssueSnapshot> {
     return (this._issueSnapshot ??= this.createSpec({
       type: IssueSnapshot,
-      runtimeType: () => IssueSnapshot.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new IssueSnapshot(
           p.id as IssueId,
@@ -182,7 +180,6 @@ export class JsonContext extends SerializerContext {
   get comment(): TypeSpec<Comment> {
     return (this._comment ??= this.createSpec({
       type: Comment,
-      runtimeType: () => Comment.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new Comment(
           p.authorId as UserId,
@@ -239,7 +236,6 @@ export class JsonContext extends SerializerContext {
   get issueActivity(): TypeSpec<IssueActivity> {
     return (this._issueActivity ??= this.createSpec({
       type: IssueActivity,
-      runtimeType: () => IssueActivity.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new IssueActivity(
           p.id as SnowflakeId,
@@ -306,7 +302,6 @@ export class JsonContext extends SerializerContext {
   get activityFeed(): TypeSpec<ActivityFeed> {
     return (this._activityFeed ??= this.createSpec({
       type: ActivityFeed,
-      runtimeType: () => ActivityFeed.$runtimeType,
       factory: (p: Record<string, unknown>) =>
         new ActivityFeed(p.entries as IReadOnlyDictionary<bigint, IssueActivity>),
       properties: [

@@ -1,31 +1,30 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
-import { JobStatus } from "./job-status.js";
+import { JobStatus, JobStatus$runtimeType } from "./job-status.js";
 
-let JobRunning$rt: ClassType<JobRunning> | undefined;
+export const JobRunning$runtimeType: ClassType<JobRunning> = {
+  kind: "class",
+  name: "JobRunning",
+  fullName: "SampleJsonContracts.JobRunning",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return JobRunning;
+  },
+  base: () => JobStatus$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is JobRunning => v instanceof JobRunning,
+};
 
 export class JobRunning extends JobStatus {
+  static override readonly $typeName: string = "SampleJsonContracts.JobRunning";
   declare readonly percent: number;
 
   constructor(percent: number) {
     super();
     this.percent = percent;
-  }
-
-  static override get $runtimeType(): ClassType<JobRunning> {
-    return (JobRunning$rt ??= {
-      kind: "class",
-      name: "JobRunning",
-      fullName: "SampleJsonContracts.JobRunning",
-      namespace: "SampleJsonContracts",
-      ctor: JobRunning,
-      base: () => JobStatus.$runtimeType,
-      interfaces: [],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is JobRunning => v instanceof JobRunning,
-    });
   }
 
   override get kind(): "JobRunning" {

@@ -150,6 +150,123 @@ test(
   BUNDLE_TIMEOUT_MS,
 );
 
+const DESCRIBED_CLASS = "described-class.js";
+
+/**
+ * Names that survive minification (property keys and string literals) and only a bundle that
+ * keeps the class descriptor, or the interface descriptor and its test, contains.
+ */
+const CLASS_DESCRIPTOR_MARKERS = ["isValueType", "isAbstract", "typeParameters"] as const;
+const INTERFACE_DESCRIPTOR_MARKERS = ["baseInterfaces", "plainImplementers", "metano:iface:"] as const;
+
+function copyFixture(fileName: string): void {
+  copyFileSync(join(import.meta.dir, "fixtures", fileName), join(directory.root, fileName));
+}
+
+function readFixtureEntry(entry: string): string {
+  copyFixture(DESCRIBED_CLASS);
+
+  return readFileSync(join(import.meta.dir, "entries", entry), "utf8");
+}
+
+test.each([...BUNDLERS])(
+  "an exported class that implements an interface keeps no descriptor when none is read (%s) (#960)",
+  async (bundler) => {
+    const code = await bundle(bundler, directory, readFixtureEntry("class-without-descriptor.js"));
+
+    expect(code).toContain("widget");
+
+    for (const marker of [...CLASS_DESCRIPTOR_MARKERS, ...INTERFACE_DESCRIPTOR_MARKERS]) {
+      expect(code).not.toContain(marker);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test.each([...BUNDLERS])(
+  "an interface test of a class keeps the interface descriptor and its test, not the class's own (%s) (#960)",
+  async (bundler) => {
+    const code = await bundle(bundler, directory, readFixtureEntry("interface-test-by-tag.js"));
+
+    for (const marker of INTERFACE_DESCRIPTOR_MARKERS) {
+      expect(code).toContain(marker);
+    }
+
+    for (const marker of CLASS_DESCRIPTOR_MARKERS) {
+      expect(code).not.toContain(marker);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test.each([...BUNDLERS])(
+  "a class descriptor that is read keeps its markers, so the absence above is not vacuous (%s) (#960)",
+  async (bundler) => {
+    const source = [
+      `import { Widget$runtimeType } from "./${DESCRIBED_CLASS}";`,
+      "export const describe = () => [Widget$runtimeType, globalThis];",
+    ].join("\n");
+
+    copyFixture(DESCRIBED_CLASS);
+
+    const code = await bundle(bundler, directory, source);
+
+    for (const marker of CLASS_DESCRIPTOR_MARKERS) {
+      expect(code).toContain(marker);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test.each([...BUNDLERS])(
+  "an unused described class with a static constant drops cleanly when a sibling helper is kept (%s) (#960)",
+  async (bundler) => {
+    const source = [
+      'import { helper } from "./class-with-static-const.js";',
+      "export const result = () => helper();",
+    ].join("\n");
+
+    const moduleWithStaticConst = [
+      "export const Unused$runtimeType = {",
+      '  kind: "class",',
+      '  name: "Unused",',
+      '  fullName: "App.Unused",',
+      '  namespace: "App",',
+      "  get ctor() {",
+      "    return Unused;",
+      "  },",
+      "  interfaces: [],",
+      "  typeParameters: [],",
+      "  isAbstract: false,",
+      "  isValueType: false,",
+      "  test: (v) => v instanceof Unused,",
+      "};",
+      "export class Unused {",
+      '  static $typeName = "App.Unused";',
+      "  static mask = 255;",
+      "}",
+      "export function helper() {",
+      "  return 42;",
+      "}",
+    ].join("\n");
+
+    const filePath = join(directory.root, "class-with-static-const.js");
+
+    await Bun.write(filePath, moduleWithStaticConst);
+
+    const code = await bundle(bundler, directory, source);
+
+    expect(code).toContain("42");
+    expect(code).not.toContain("App.Unused");
+    expect(code).not.toContain("255");
+
+    for (const marker of CLASS_DESCRIPTOR_MARKERS) {
+      expect(code).not.toContain(marker);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
 test(
   "the 64-bit type checks read the bounds from int64-limits, loading neither int64 nor an exception (#958)",
   async () => {

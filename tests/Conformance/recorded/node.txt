@@ -62,7 +62,7 @@ InteropProbes.inlineCodeExpression = 42
 InteropProbes.inlineCodeHoles = 42
 InteropProbes.inlineCodeStatement = 5
 InteropProbes.unsafeCastWrong = cast
-LazyDirectProbes.baseModuleFirst LOADFAIL file://<conformance>/.work/probes/dist/conformance/lazy-barrel/lz-square.js:3
+LazyDirectProbes.baseModuleFirst LOADFAIL file://<conformance>/.work/probes/dist/conformance/lazy-barrel/lz-square.js:16
 LinqProbes.decimalLambda = 3|5.5|3.5|1|7|1.5|2|6|0.875
 LinqProbes.intOverflowSum = 2147483648|OverflowException:Arithmetic operation resulted in an overflow.|1073741824|1.5
 LinqProbes.minMaxDecimal = 0.5|2|1.5|10|13.75|4.5833333333333333333333333333|24.25|4|1.3333333333333333333333333333

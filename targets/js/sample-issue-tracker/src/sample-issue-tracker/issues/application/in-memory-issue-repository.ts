@@ -22,29 +22,32 @@ import type { IssueStatus } from "../domain/issue-status.js";
 import type { Issue } from "../domain/issue.js";
 import { IIssueRepository$runtimeType, type IIssueRepository } from "./i-issue-repository.js";
 
-let InMemoryIssueRepository$rt: ClassType<InMemoryIssueRepository> | undefined;
+export const InMemoryIssueRepository$runtimeType: ClassType<InMemoryIssueRepository> = {
+  kind: "class",
+  name: "InMemoryIssueRepository",
+  fullName: "SampleIssueTracker.Issues.Application.InMemoryIssueRepository",
+  namespace: "SampleIssueTracker.Issues.Application",
+  get ctor() {
+    return InMemoryIssueRepository;
+  },
+  interfaces: [() => IIssueRepository$runtimeType],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new InMemoryIssueRepository(),
+  test: (v: unknown): v is InMemoryIssueRepository => v instanceof InMemoryIssueRepository,
+};
 
 export class InMemoryIssueRepository implements IIssueRepository {
+  static readonly $typeName: string =
+    "SampleIssueTracker.Issues.Application.InMemoryIssueRepository";
+  static readonly $interfaces: readonly string[] = [
+    "SampleIssueTracker.Issues.Application.IIssueRepository",
+  ];
   private declare readonly _issues: List<Issue>;
 
   constructor() {
     this._issues = List.of<Issue>([]);
-  }
-
-  static get $runtimeType(): ClassType<InMemoryIssueRepository> {
-    return (InMemoryIssueRepository$rt ??= {
-      kind: "class",
-      name: "InMemoryIssueRepository",
-      fullName: "SampleIssueTracker.Issues.Application.InMemoryIssueRepository",
-      namespace: "SampleIssueTracker.Issues.Application",
-      ctor: InMemoryIssueRepository,
-      interfaces: [() => IIssueRepository$runtimeType],
-      typeParameters: [],
-      isAbstract: false,
-      isValueType: false,
-      create: () => new InMemoryIssueRepository(),
-      test: (v: unknown): v is InMemoryIssueRepository => v instanceof InMemoryIssueRepository,
-    });
   }
 
   getByIdAsync(id: IssueId): Promise<Issue | null> {

@@ -1,5 +1,6 @@
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.Caching;
+using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.TypeScript.Analysis;
 
@@ -66,8 +67,69 @@ internal sealed record RuntimeTypeReachabilityResult
         IReadOnlyList<SupertypeKey>
     > LibraryPlainImplementers { get; init; }
 
-    /// <summary>The reached classes whose getter overrides one their base declares.</summary>
-    public required IReadOnlySet<SupertypeKey> OverridingGetters { get; init; }
+    /// <summary>
+    /// Whether every class lists every describable interface it implements, not only the
+    /// reached ones: a library's classes (its consumers test them against interfaces this
+    /// compilation never reaches) and an assembly that forces every descriptor.
+    /// </summary>
+    public bool ListsAllInterfaces { get; init; }
+
+    /// <summary>
+    /// Whether the compilation may read a class descriptor (<c>typeof</c>, <c>GetType()</c>,
+    /// <c>default(T)</c> on a value type, reified type/base arguments, or collection type
+    /// descriptors): when false, no code in the compilation reads <c>Class$runtimeType.ctor</c>,
+    /// so static-initializer TDZ <c>$class</c> guards can be skipped unless the class exposes its
+    /// own descriptor through a link or constructor self-registration.
+    /// </summary>
+    public bool ReadsClassDescriptors { get; init; }
+
+    /// <summary>
+    /// Whether every class whose CLR full name differs from its TypeScript name states it
+    /// (<c>static readonly $typeName</c>), not only the reached ones: a compilation that
+    /// casts (a failed cast names the class of the value, which no question names) and a
+    /// library (its consumers cast to its classes). A program that casts nothing pays nothing
+    /// (NFR-002).
+    /// </summary>
+    public bool ListsTypeNames { get; init; }
+
+    /// <summary>
+    /// Whether the compilation is an <c>[EmitPackage]</c> library: its unquestioned classes stay
+    /// unlinked and unregistered unless it asks <c>GetType()</c> itself, while classes reached
+    /// explicitly by a runtime question or <c>[EmitRuntimeType]</c> still link or self-register
+    /// so downstream libraries can inspect them.
+    /// </summary>
+    public bool IsLibrary { get; init; }
+
+    /// <summary>
+    /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. When
+    /// true, every reached class links to its descriptor (<c>static get $runtimeType()</c>) or,
+    /// when concrete and derived from a library class, self-registers in its constructor, and
+    /// referenced library classes register via <c>$registerRuntimeTypes</c>; when false, a
+    /// compilation keeps only program non-exceptions and explicitly questioned or
+    /// <c>[EmitRuntimeType]</c> classes active.
+    /// </summary>
+    public bool AsksRuntimeTypeOfValues { get; init; }
+
+    /// <summary>
+    /// The types reached by a runtime question or <c>[EmitRuntimeType]</c> before closure:
+    /// used to link or self-register explicitly asked exceptions and library classes even when
+    /// the declaring compilation does not call <c>GetType()</c> itself.
+    /// </summary>
+    public IReadOnlySet<SupertypeKey> Questioned { get; init; } = new HashSet<SupertypeKey>();
+
+    /// <summary>
+    /// The reached classes of this compilation, in reached order: the ones a compilation that
+    /// asks <c>GetType()</c> links to their descriptors (or, when concrete and derived from a
+    /// library class, self-registers in their constructors).
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> ReachedClasses { get; init; } = [];
+
+    /// <summary>
+    /// The public classes of the referenced <c>[TranspileAssembly]</c> libraries that have a
+    /// descriptor, when the compilation asks <c>GetType()</c> of a value: it registers them
+    /// in <c>$registerRuntimeTypes</c> where it asks, as library classes carry no link of their own.
+    /// </summary>
+    public IReadOnlyList<INamedTypeSymbol> LibraryClasses { get; init; } = [];
 
     /// <summary>
     /// The named types a <c>typeof</c> names that have no descriptor in
@@ -102,7 +164,6 @@ internal sealed record RuntimeTypeReachabilityResult
             LibraryPlainImplementers = new Dictionary<SupertypeKey, IReadOnlyList<SupertypeKey>>(),
             PlainImplementers = new Dictionary<SupertypeKey, IReadOnlyList<SupertypeKey>>(),
             QuestionedCollectionTypes = new HashSet<string>(StringComparer.Ordinal),
-            OverridingGetters = new HashSet<SupertypeKey>(),
             Undescribable = new HashSet<SupertypeKey>(),
         };
 
@@ -147,8 +208,8 @@ internal sealed record RuntimeTypeReachabilityResult
 
     /// <summary>
     /// The hash of the whole result, which every group-cache key folds in: a
-    /// change anywhere (a type newly reached, an implementer order, a getter
-    /// override) re-transforms every group.
+    /// change anywhere (a type newly reached, an implementer order, an interface a
+    /// test names) re-transforms every group.
     /// </summary>
     public string Fingerprint() =>
         FileMetadataExtractor.Sha256(
@@ -157,6 +218,9 @@ internal sealed record RuntimeTypeReachabilityResult
                 [
                     .. Reached
                         .Select(key => $"reached:{Display(key)}")
+                        .Order(StringComparer.Ordinal),
+                    .. Questioned
+                        .Select(key => $"questioned-type:{Display(key)}")
                         .Order(StringComparer.Ordinal),
                     .. PlainImplementers
                         .Select(entry =>
@@ -183,12 +247,24 @@ internal sealed record RuntimeTypeReachabilityResult
                     .. UnanswerableCollectionTests
                         .Select(key => $"unanswerable:{key}")
                         .Order(StringComparer.Ordinal),
-                    .. OverridingGetters
-                        .Select(key => $"override:{Display(key)}")
+                    .. LibraryClasses
+                        .Select(type =>
+                            $"library-class:{Display(RuntimeTypeReachability.KeyOf(type))}"
+                        )
                         .Order(StringComparer.Ordinal),
+                    .. ReachedClasses
+                        .Select(type =>
+                            $"reached-class:{Display(RuntimeTypeReachability.KeyOf(type))}"
+                        )
+                        .Order(StringComparer.Ordinal),
+                    $"library:{IsLibrary}",
+                    $"reads-class-descriptors:{ReadsClassDescriptors}",
+                    $"type-names:{ListsTypeNames}",
                     .. Undescribable
                         .Select(key => $"undescribable:{Display(key)}")
                         .Order(StringComparer.Ordinal),
+                    $"lists-all:{ListsAllInterfaces}",
+                    $"asks-values:{AsksRuntimeTypeOfValues}",
                     $"boxing:{BoxingEnabled}",
                     $"boxes:{HasBoxingConversion}",
                 ]

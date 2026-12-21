@@ -2,28 +2,27 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { IReadOnlyList } from "metano-runtime/system/collections";
 
-let Page$rt: ClassType<Page<unknown>> | undefined;
+export const Page$runtimeType: ClassType<Page<unknown>> = {
+  kind: "class",
+  name: "Page`1",
+  fullName: "SampleJsonContracts.Page`1",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Page;
+  },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Page<unknown> => v instanceof Page,
+};
 
 export class Page<T> {
+  static readonly $typeName: string = "SampleJsonContracts.Page`1";
   declare readonly items: IReadOnlyList<T>;
 
   constructor(items: IReadOnlyList<T>) {
     this.items = items;
-  }
-
-  static get $runtimeType(): ClassType<Page<unknown>> {
-    return (Page$rt ??= {
-      kind: "class",
-      name: "Page`1",
-      fullName: "SampleJsonContracts.Page`1",
-      namespace: "SampleJsonContracts",
-      ctor: Page,
-      interfaces: [],
-      typeParameters: ["T"],
-      isAbstract: false,
-      isValueType: false,
-      test: (v: unknown): v is Page<unknown> => v instanceof Page,
-    });
   }
 
   equals(other: any): boolean {
