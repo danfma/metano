@@ -1673,4 +1673,68 @@ public class RuntimeTypeLinkingTests
             .IsTrue();
         await Assert.That(regClashFiles["clash/widget.ts"]).DoesNotContain("let Widget$registered");
     }
+
+    [Test]
+    public async Task PureStaticInitializersAndJsonContext_OmitTdzGuardEvenWhenOtherTypesReadDescriptors()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System;
+            using System.Text.Json.Serialization;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitRuntimeType]
+
+            namespace PureCheck;
+
+            public class Other { }
+
+            public record Counter(int Count)
+            {
+                public static readonly Counter Zero = new(0);
+            }
+
+            public class Overloaded
+            {
+                public int X { get; }
+                public Overloaded() { X = 1; }
+                public Overloaded(int x) { X = x; }
+            }
+
+            [JsonSourceGenerationOptions]
+            [JsonSerializable(typeof(Counter))]
+            public partial class JsonContext : JsonSerializerContext
+            {
+                public JsonContext() : base(new System.Text.Json.JsonSerializerOptions()) { }
+                protected override System.Text.Json.JsonSerializerOptions? GeneratedSerializerOptions => null;
+                public override System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type) => null;
+            }
+
+            public static class Probe
+            {
+                public static Type ReadOther() => typeof(Other);
+            }
+            """
+        );
+
+        foreach (
+            var file in new[]
+            {
+                "pure-check/counter.ts",
+                "pure-check/overloaded.ts",
+                "pure-check/json-context.ts",
+            }
+        )
+        {
+            await Assert.That(files[file]).DoesNotContain("$class").And.DoesNotContain("static {");
+        }
+
+        await Assert
+            .That(files["pure-check/counter.ts"])
+            .Contains("/* @__PURE__ */ new Counter(0)");
+        await Assert
+            .That(files["pure-check/json-context.ts"])
+            .Contains("/* @__PURE__ */ new JsonContext()");
+    }
 }

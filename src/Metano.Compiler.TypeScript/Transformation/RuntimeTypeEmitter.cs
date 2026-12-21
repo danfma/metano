@@ -294,7 +294,12 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         IReadOnlyList<TsTopLevel> clashScope
     )
     {
-        if (!describes || !HasStaticCodeInitializer(declaration))
+        if (
+            !describes
+            || !RuntimeTypes.ReadsClassDescriptors
+            || SymbolHelper.IsJsonSerializerContext(type)
+            || !HasStaticCodeInitializer(declaration)
+        )
         {
             return null;
         }
@@ -367,10 +372,14 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
                     Initializer: { } init,
                     Type: not TsUniqueSymbolType,
                 }
-            && MayRunCodeDuringClassInit(init)
+            && MayRunCodeDuringClassInit(init, declaration, allowSelfNew: true)
         );
 
-    private static bool MayRunCodeDuringClassInit(TsExpression expression) =>
+    private static bool MayRunCodeDuringClassInit(
+        TsExpression expression,
+        TsClass declaration,
+        bool allowSelfNew
+    ) =>
         expression switch
         {
             TsLiteral
@@ -381,16 +390,72 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             or TsArrayHole
             or TsArrowFunction
             or TsNamedFunctionExpression => false,
-            TsUnaryExpression unary => MayRunCodeDuringClassInit(unary.Operand),
-            TsBinaryExpression binary when !IsAssignmentOperator(binary.Operator) =>
-                MayRunCodeDuringClassInit(binary.Left) || MayRunCodeDuringClassInit(binary.Right),
-            TsParenthesized parenthesized => MayRunCodeDuringClassInit(parenthesized.Expression),
-            TsCastExpression cast => MayRunCodeDuringClassInit(cast.Expression),
-            TsArrayLiteral array => array.Elements.Any(MayRunCodeDuringClassInit),
-            TsObjectLiteral obj => obj.Properties.Any(prop =>
-                MayRunCodeDuringClassInit(prop.Value)
+            TsUnaryExpression unary => MayRunCodeDuringClassInit(
+                unary.Operand,
+                declaration,
+                allowSelfNew
             ),
+            TsBinaryExpression binary when !IsAssignmentOperator(binary.Operator) =>
+                MayRunCodeDuringClassInit(binary.Left, declaration, allowSelfNew)
+                    || MayRunCodeDuringClassInit(binary.Right, declaration, allowSelfNew),
+            TsParenthesized parenthesized => MayRunCodeDuringClassInit(
+                parenthesized.Expression,
+                declaration,
+                allowSelfNew
+            ),
+            TsCastExpression cast => MayRunCodeDuringClassInit(
+                cast.Expression,
+                declaration,
+                allowSelfNew
+            ),
+            TsArrayLiteral array => array.Elements.Any(element =>
+                MayRunCodeDuringClassInit(element, declaration, allowSelfNew)
+            ),
+            TsObjectLiteral obj => obj.Properties.Any(prop =>
+                MayRunCodeDuringClassInit(prop.Value, declaration, allowSelfNew)
+            ),
+            TsCallExpression
+            {
+                Callee: TsIdentifier { Name: "Symbol" },
+                Arguments: var symbolArgs
+            } => symbolArgs.Any(arg => MayRunCodeDuringClassInit(arg, declaration, allowSelfNew)),
+            TsNewExpression { Callee: TsIdentifier { Name: var callee }, Arguments: var newArgs }
+                when allowSelfNew
+                    && callee == declaration.Name
+                    && !newArgs.Any(arg =>
+                        MayRunCodeDuringClassInit(arg, declaration, allowSelfNew: true)
+                    )
+                    && IsPureFieldAssignmentConstructor(declaration) => false,
             _ => true,
+        };
+
+    private static bool IsPureFieldAssignmentConstructor(TsClass declaration) =>
+        declaration.Constructor is not { } ctor
+        || ctor.Body.All(statement => IsPureConstructorStatement(statement, declaration));
+
+    private static bool IsPureConstructorStatement(TsStatement statement, TsClass declaration) =>
+        statement switch
+        {
+            TsExpressionStatement
+            {
+                Expression: TsCallExpression
+                {
+                    Callee: TsIdentifier { Name: "super" },
+                    Arguments: var superArgs,
+                }
+            } => !superArgs.Any(arg =>
+                MayRunCodeDuringClassInit(arg, declaration, allowSelfNew: false)
+            ),
+            TsExpressionStatement
+            {
+                Expression: TsBinaryExpression
+                {
+                    Left: TsPropertyAccess { Object: TsIdentifier { Name: "this" } },
+                    Operator: "=",
+                    Right: var rhs,
+                }
+            } => !MayRunCodeDuringClassInit(rhs, declaration, allowSelfNew: false),
+            _ => false,
         };
 
     private static bool IsAssignmentOperator(string op) =>

@@ -75,6 +75,14 @@ internal sealed record RuntimeTypeReachabilityResult
     public bool ListsAllInterfaces { get; init; }
 
     /// <summary>
+    /// Whether any runtime question in the compilation reads a class descriptor
+    /// (<c>typeof</c>, <c>GetType</c>, or <c>default(T)</c> on a value type): when
+    /// false, no code reads <c>Class$runtimeType.ctor</c>, so static-initializer TDZ
+    /// <c>$class</c> guards can be omitted to preserve tree-shaking.
+    /// </summary>
+    public bool ReadsClassDescriptors { get; init; }
+
+    /// <summary>
     /// Whether every class whose CLR full name differs from its TypeScript name states it
     /// (<c>static readonly $typeName</c>), not only the reached ones: a compilation that
     /// casts (a failed cast names the class of the value, which no question names) and a
@@ -246,6 +254,7 @@ internal sealed record RuntimeTypeReachabilityResult
                         )
                         .Order(StringComparer.Ordinal),
                     $"library:{IsLibrary}",
+                    $"reads-class-descriptors:{ReadsClassDescriptors}",
                     $"type-names:{ListsTypeNames}",
                     .. Undescribable
                         .Select(key => $"undescribable:{Display(key)}")

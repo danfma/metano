@@ -893,6 +893,13 @@ internal sealed partial class RuntimeTypeReachability
             QuestionedCollectionClasses = QuestionedCollectionClassesOf(ir),
             UnanswerableCollectionTests = _unanswerableCollectionTests,
             IsLibrary = ir.PackageName is not null,
+            ReadsClassDescriptors = ir.RuntimeQuestions.Any(question =>
+                !question.IsStaticallySatisfied
+                && question.Kind
+                    is IrRuntimeQuestionKind.TypeOf
+                        or IrRuntimeQuestionKind.GetType
+                        or IrRuntimeQuestionKind.StructDefault
+            ),
             ListsAllInterfaces = _listsAllInterfaces,
             ListsTypeNames = _listsTypeNames,
             AsksRuntimeTypeOfValues = _asksRuntimeTypeOfValues,

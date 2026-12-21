@@ -6,29 +6,23 @@ import { IgnAbs } from "./ign-abs.js";
 import { IgnBase } from "./ign-base.js";
 import { IgnDer } from "./ign-der.js";
 
-let IgnoreJsonContext$class!: typeof IgnoreJsonContext;
-
 export const IgnoreJsonContext$runtimeType: ClassType<IgnoreJsonContext> = {
   kind: "class",
   name: "IgnoreJsonContext",
   fullName: "SampleJsonContracts.IgnoreJsonContext",
   namespace: "SampleJsonContracts",
   get ctor() {
-    return IgnoreJsonContext$class;
+    return IgnoreJsonContext;
   },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  create: () => new IgnoreJsonContext$class(),
-  test: (v: unknown): v is IgnoreJsonContext => v instanceof IgnoreJsonContext$class,
+  create: () => new IgnoreJsonContext(),
+  test: (v: unknown): v is IgnoreJsonContext => v instanceof IgnoreJsonContext,
 };
 
 export class IgnoreJsonContext extends SerializerContext {
-  static {
-    IgnoreJsonContext$class = IgnoreJsonContext;
-  }
-
   static readonly $typeName: string = "SampleJsonContracts.IgnoreJsonContext";
   private static readonly _default = /* @__PURE__ */ new IgnoreJsonContext() as IgnoreJsonContext;
   private _ignBase?: TypeSpec<IgnBase>;

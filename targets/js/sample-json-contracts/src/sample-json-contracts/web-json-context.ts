@@ -19,29 +19,23 @@ import { Nums } from "./nums.js";
 import { SilenceClip } from "./silence-clip.js";
 import { SoftNums } from "./soft-nums.js";
 
-let WebJsonContext$class!: typeof WebJsonContext;
-
 export const WebJsonContext$runtimeType: ClassType<WebJsonContext> = {
   kind: "class",
   name: "WebJsonContext",
   fullName: "SampleJsonContracts.WebJsonContext",
   namespace: "SampleJsonContracts",
   get ctor() {
-    return WebJsonContext$class;
+    return WebJsonContext;
   },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  create: () => new WebJsonContext$class(),
-  test: (v: unknown): v is WebJsonContext => v instanceof WebJsonContext$class,
+  create: () => new WebJsonContext(),
+  test: (v: unknown): v is WebJsonContext => v instanceof WebJsonContext,
 };
 
 export class WebJsonContext extends SerializerContext {
-  static {
-    WebJsonContext$class = WebJsonContext;
-  }
-
   static readonly $typeName: string = "SampleJsonContracts.WebJsonContext";
   private static readonly _default = /* @__PURE__ */ new WebJsonContext() as WebJsonContext;
   private _clip?: TypeSpec<Clip>;
