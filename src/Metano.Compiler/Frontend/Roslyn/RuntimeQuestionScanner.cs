@@ -754,7 +754,102 @@ internal sealed class RuntimeQuestionScanner
             return;
         }
 
-        Record(IrRuntimeQuestionKind.GetType, StaticTypeOf(receiver), invocation.Syntax);
+        var staticType = StaticTypeOf(receiver);
+        var isFolded =
+            IsGuaranteedSideEffectFree(UnwrapGetTypeReceiver(receiver))
+            && IsGuaranteedFoldedValueType(staticType);
+
+        _questions.Add(
+            Question(
+                IrRuntimeQuestionKind.GetType,
+                staticType,
+                invocation.Syntax.GetLocation()
+            ) with
+            {
+                Text = invocation.Syntax.ToString(),
+                IsFoldedGetType = isFolded,
+            }
+        );
+    }
+
+    private static IOperation? UnwrapGetTypeReceiver(IOperation? operation)
+    {
+        while (true)
+        {
+            switch (operation)
+            {
+                case IConversionOperation { IsImplicit: true } conversion:
+                    operation = conversion.Operand;
+                    break;
+                case IParenthesizedOperation parenthesized:
+                    operation = parenthesized.Operand;
+                    break;
+                default:
+                    return operation;
+            }
+        }
+    }
+
+    private static bool IsGuaranteedSideEffectFree(IOperation? operation) =>
+        operation switch
+        {
+            ILocalReferenceOperation => true,
+            IParameterReferenceOperation => true,
+            IInstanceReferenceOperation => true,
+            IDefaultValueOperation => true,
+            IFieldReferenceOperation field => field.Instance is null
+                || IsGuaranteedSideEffectFree(field.Instance),
+            _ => false,
+        };
+
+    private bool IsGuaranteedFoldedValueType(ITypeSymbol? type)
+    {
+        if (
+            type is not INamedTypeSymbol { IsValueType: true, IsTupleType: false } named
+            || named.SpecialType == SpecialType.System_Void
+            || named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            || RuntimeQuestionFacts.MentionsTypeParameter(named)
+            || SymbolHelper.HasInlineWrapper(named)
+            || SymbolHelper.HasJsTuple(named)
+            || SymbolHelper.HasPlainObject(named)
+            || SymbolHelper.HasImport(named)
+            || SymbolHelper.HasIgnore(named, _target)
+            || named.IsAmbient()
+            || SymbolHelper.HasAttribute(named, "NoEmit")
+        )
+        {
+            return false;
+        }
+
+        if (RuntimeQuestionFacts.IsPrimitiveLike(named))
+        {
+            return true;
+        }
+
+        return named.TypeKind is TypeKind.Enum or TypeKind.Struct
+            && (
+                SymbolEqualityComparer.Default.Equals(
+                    named.ContainingAssembly,
+                    _compilation.Assembly
+                ) || (named.ContainingAssembly.HasTranspileAssembly() && IsPublicType(named))
+            );
+    }
+
+    private static bool IsPublicType(INamedTypeSymbol type)
+    {
+        for (
+            INamedTypeSymbol? current = type;
+            current is not null;
+            current = current.ContainingType
+        )
+        {
+            if (current.DeclaredAccessibility is not Accessibility.Public)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

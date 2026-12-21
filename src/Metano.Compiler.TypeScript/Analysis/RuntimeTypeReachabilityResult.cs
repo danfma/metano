@@ -98,6 +98,13 @@ internal sealed record RuntimeTypeReachabilityResult
     public bool AsksRuntimeTypeOfValues { get; init; }
 
     /// <summary>
+    /// The types reached by a runtime question or <c>[EmitRuntimeType]</c> before closure:
+    /// used to link explicitly asked <c>Exception</c> subclasses in a program that does not
+    /// call <c>GetType()</c> itself.
+    /// </summary>
+    public IReadOnlySet<SupertypeKey> Questioned { get; init; } = new HashSet<SupertypeKey>();
+
+    /// <summary>
     /// The reached classes of this compilation, in reached order: the ones a compilation that
     /// asks <c>GetType()</c> links to their descriptors or registers.
     /// </summary>
@@ -197,6 +204,9 @@ internal sealed record RuntimeTypeReachabilityResult
                 [
                     .. Reached
                         .Select(key => $"reached:{Display(key)}")
+                        .Order(StringComparer.Ordinal),
+                    .. Questioned
+                        .Select(key => $"questioned-type:{Display(key)}")
                         .Order(StringComparer.Ordinal),
                     .. PlainImplementers
                         .Select(entry =>

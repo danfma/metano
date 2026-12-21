@@ -84,23 +84,29 @@ import { UNearA } from "./u-near-a.js";
 import { UNearAbs } from "./u-near-abs.js";
 import { UNear } from "./u-near.js";
 
+let StudioJsonContext$class!: typeof StudioJsonContext;
+
 export const StudioJsonContext$runtimeType: ClassType<StudioJsonContext> = {
   kind: "class",
   name: "StudioJsonContext",
   fullName: "SampleJsonContracts.StudioJsonContext",
   namespace: "SampleJsonContracts",
   get ctor() {
-    return StudioJsonContext;
+    return StudioJsonContext$class;
   },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  create: () => new StudioJsonContext(),
-  test: (v: unknown): v is StudioJsonContext => v instanceof StudioJsonContext,
+  create: () => new StudioJsonContext$class(),
+  test: (v: unknown): v is StudioJsonContext => v instanceof StudioJsonContext$class,
 };
 
 export class StudioJsonContext extends SerializerContext {
+  static {
+    StudioJsonContext$class = StudioJsonContext;
+  }
+
   static readonly $typeName: string = "SampleJsonContracts.StudioJsonContext";
   private static readonly _default = /* @__PURE__ */ new StudioJsonContext() as StudioJsonContext;
   private _clip?: TypeSpec<Clip>;

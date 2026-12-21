@@ -8,23 +8,29 @@ import { InitRec } from "./init-rec.js";
 import { OrdBase } from "./ord-base.js";
 import { SetClass } from "./set-class.js";
 
+let MembersJsonContext$class!: typeof MembersJsonContext;
+
 export const MembersJsonContext$runtimeType: ClassType<MembersJsonContext> = {
   kind: "class",
   name: "MembersJsonContext",
   fullName: "SampleJsonContracts.MembersJsonContext",
   namespace: "SampleJsonContracts",
   get ctor() {
-    return MembersJsonContext;
+    return MembersJsonContext$class;
   },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  create: () => new MembersJsonContext(),
-  test: (v: unknown): v is MembersJsonContext => v instanceof MembersJsonContext,
+  create: () => new MembersJsonContext$class(),
+  test: (v: unknown): v is MembersJsonContext => v instanceof MembersJsonContext$class,
 };
 
 export class MembersJsonContext extends SerializerContext {
+  static {
+    MembersJsonContext$class = MembersJsonContext;
+  }
+
   static readonly $typeName: string = "SampleJsonContracts.MembersJsonContext";
   private static readonly _default = /* @__PURE__ */ new MembersJsonContext() as MembersJsonContext;
   private _blob?: TypeSpec<Blob>;

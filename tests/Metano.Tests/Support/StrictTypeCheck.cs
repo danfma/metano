@@ -89,6 +89,7 @@ internal static class StrictTypeCheck
                 "skipLibCheck": true,
                 "types": [],
                 "paths": {
+                  "acme-lib": ["./lib/index.ts"],
                   "acme-lib/*": ["./lib/*", "./lib/*/index.ts"],
                   "metano-runtime": ["{{runtimeSource}}/index.ts"],
                   "metano-runtime/*": ["{{runtimeSource}}/*.ts", "{{runtimeSource}}/*/index.ts"],

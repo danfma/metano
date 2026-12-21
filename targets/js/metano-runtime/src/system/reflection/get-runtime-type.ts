@@ -28,7 +28,7 @@ import {
 import { ArrayType, DelegateType, ObjectType } from "./well-known-types.ts";
 import { isDecimal, isInt64, isUInt64 } from "../../type-checking/index.ts";
 
-type Registrations = () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>;
+type Registrations = () => ReadonlyArray<readonly [Constructor | undefined, () => RuntimeType]>;
 
 let anonymousTypes: WeakMap<Constructor, ClassType<unknown>> | undefined;
 let executedRegistrations: WeakSet<Registrations> | undefined;
@@ -82,21 +82,33 @@ export function getRuntimeTypeRegistering(value: unknown, classes: Registrations
     return type;
   }
 
-  executedRegistrations.add(classes);
+  let allDefined = true;
 
   for (const [ctor, descriptor] of classes()) {
+    if (ctor === undefined) {
+      allDefined = false;
+
+      continue;
+    }
+
     registerRuntimeType(ctor, descriptor);
+  }
+
+  if (allDefined) {
+    executedRegistrations.add(classes);
   }
 
   return getRuntimeType(value);
 }
 
 function isAnonymousType(value: unknown, type: RuntimeType): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    anonymousTypes?.get((value as { readonly constructor: Constructor }).constructor) === type
-  );
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const ctor = (value as { readonly constructor?: unknown }).constructor;
+
+  return typeof ctor === "function" && anonymousTypes?.get(ctor as Constructor) === type;
 }
 
 function getBigIntType(value: bigint): RuntimeType {
@@ -173,16 +185,22 @@ function getAnonymousType(found: unknown): RuntimeType {
     return known;
   }
 
-  // A class that states its CLR name (`$typeName`, "Zoo.Dog") keeps it, and its namespace.
+  // A class that states its CLR name (`$typeName`, "Zoo.Dog") keeps its name, fullName and namespace.
   const typeName = Object.hasOwn(ctor, "$typeName")
     ? (ctor as unknown as { readonly $typeName: string }).$typeName
     : undefined;
+  const dot = typeName === undefined ? -1 : typeName.lastIndexOf(".");
+  const name =
+    typeName === undefined
+      ? ctor.name
+      : typeName.slice(Math.max(dot, typeName.lastIndexOf("+")) + 1);
+  const namespace = typeName !== undefined && dot > 0 ? typeName.slice(0, dot) : "";
 
   const created: ClassType<unknown> = {
     kind: "class",
-    name: ctor.name,
+    name,
     fullName: typeName ?? ctor.name,
-    namespace: "",
+    namespace,
     ctor,
     interfaces: [],
     typeParameters: [],

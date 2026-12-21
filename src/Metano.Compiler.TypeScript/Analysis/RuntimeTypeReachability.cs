@@ -20,11 +20,13 @@ namespace Metano.Compiler.TypeScript.Analysis;
 ///   <c>isType</c> / <c>asType</c> / <c>castTo</c> with the descriptor),
 ///   <c>typeof(X)</c>, a <c>GetType()</c> receiver under the receiver rules,
 ///   <c>[EmitRuntimeType]</c>, every public type of an <c>[EmitPackage]</c>
-///   library, and every internal class with a public or reached describable ancestor (it
-///   would otherwise inherit its base's descriptor and answer its interfaces
-///   wrongly, #819), and every transpiled exception class. A class test, pattern,
-///   cast or dispatch renders <c>instanceof</c> or <c>castTo(x, Ctor)</c>
-///   and reaches nothing.</item>
+///   library, every internal class with a public or reached describable ancestor
+///   (it would otherwise inherit its base's descriptor and answer its interfaces
+///   wrongly, #819), and every transpiled exception class (tracked separately
+///   from <see cref="RuntimeTypeReachabilityResult.Questioned"/> so unasked
+///   program exceptions stay unlinked). A class test, pattern, cast or dispatch
+///   renders <c>instanceof</c> or <c>castTo(x, Ctor)</c> and reaches
+///   nothing.</item>
 ///   <item>The receiver rules: a class or struct <c>C</c> reaches <c>C</c> and
 ///   every transpiled type derived from it; an enum reaches itself; a
 ///   transpiled interface reaches its transpiled implementers; a constrained
@@ -40,13 +42,14 @@ namespace Metano.Compiler.TypeScript.Analysis;
 ///   asks <c>GetType()</c> of a value it cannot fold
 ///   (<see cref="RuntimeTypeReachabilityResult.AsksRuntimeTypeOfValues"/>), which
 ///   links reached classes to their descriptors and registers the classes of
-///   referenced libraries it mentions; and whether every class lists every
+///   referenced libraries it mentions (plus public custom <c>Exception</c>
+///   subclasses of referenced libraries); and whether every class lists every
 ///   describable interface (a library, <c>[EmitRuntimeType]</c>).</item>
 /// </list>
 /// It reports <c>MS0045</c> (a delegate test), <c>MS0048</c> (a
 /// <c>GetType()</c> that may meet a plain object), <c>MS0055</c> (an unchecked
-/// cast) and <c>MS0001</c> for a <c>typeof</c> with no descriptor.
-/// </summary>
+/// cast) and <c>UnsupportedFeature</c> (<c>MS0001</c>) for an undescribable
+/// <c>typeof</c> or unanswerable collection test.</summary>
 internal sealed partial class RuntimeTypeReachability
 {
     private const string UnsafeCastHint =
@@ -60,6 +63,7 @@ internal sealed partial class RuntimeTypeReachability
     private readonly IReadOnlyList<INamedTypeSymbol> _plainObjects;
     private readonly List<SupertypeKey> _reachedOrder = [];
     private readonly HashSet<SupertypeKey> _reached = [];
+    private readonly HashSet<SupertypeKey> _questioned = [];
     private readonly HashSet<SupertypeKey> _undescribable = [];
     private readonly HashSet<SupertypeKey> _guarded = [];
     private readonly HashSet<SupertypeKey> _foldedPlainObjects = [];
@@ -179,7 +183,8 @@ internal sealed partial class RuntimeTypeReachability
         foreach (var question in ir.RuntimeQuestions)
             Answer(question);
 
-        var questioned = _reached.ToHashSet();
+        _questioned.UnionWith(_reached);
+
         var assemblyForcesAll = HasEmitRuntimeType(_compilation.Assembly);
         var isLibrary = ir.PackageName is not null;
 
@@ -188,12 +193,18 @@ internal sealed partial class RuntimeTypeReachability
 
         foreach (var type in _types)
         {
+            var explicitEmit =
+                HasEmitRuntimeType(type.Symbol) || (assemblyForcesAll && IsPublic(type.Symbol));
+
+            if (explicitEmit)
+                _questioned.Add(type.Key);
+
             if (
                 type.IsException
-                || HasEmitRuntimeType(type.Symbol)
+                || explicitEmit
                 || (
                     (assemblyForcesAll || isLibrary)
-                    && IsPublicOrInheritsADescriptor(type, questioned)
+                    && IsPublicOrInheritsADescriptor(type, _questioned)
                 )
             )
                 Reach(type);
@@ -218,11 +229,11 @@ internal sealed partial class RuntimeTypeReachability
 
     private void Answer(IrRuntimeQuestion question)
     {
-        // A failed cast names both classes; the class of the value is not named by any question.
-        _listsTypeNames |= question.Kind is IrRuntimeQuestionKind.Cast;
-
         if (question.IsStaticallySatisfied)
             return;
+
+        // A failed cast names both classes; the class of the value is not named by any question.
+        _listsTypeNames |= question.Kind is IrRuntimeQuestionKind.Cast;
 
         ReportUnboxedTypeQuestion(question);
 
@@ -254,7 +265,7 @@ internal sealed partial class RuntimeTypeReachability
             case IrRuntimeQuestionKind.GetType:
                 ReachReceiver(question);
 
-                _asksRuntimeTypeOfValues |= AsksTypeOfValue(question.Type);
+                _asksRuntimeTypeOfValues |= AsksTypeOfValue(question);
                 break;
             case IrRuntimeQuestionKind.Box when _boxingEnabled:
                 AnswerBox(question);
@@ -431,20 +442,24 @@ internal sealed partial class RuntimeTypeReachability
     }
 
     /// <summary>
-    /// Whether <c>GetType()</c> on a receiver of static type <paramref name="receiver"/> can
-    /// reach <c>getRuntimeType</c>: a primitive, an enum or a struct receiver folds to its
-    /// descriptor.
+    /// Whether <c>GetType()</c> on <paramref name="question"/>'s receiver can reach
+    /// <c>getRuntimeType</c>: a folded <c>GetType()</c>, a primitive, or an enum receiver
+    /// answers without registering classes.
     /// </summary>
-    private bool AsksTypeOfValue(IrQuestionedType receiver)
+    private bool AsksTypeOfValue(IrRuntimeQuestion question)
     {
+        if (question.IsFoldedGetType)
+            return false;
+
+        var receiver = question.Type;
+
         if (receiver.Shape is IrQuestionedTypeShape.Primitive)
             return false;
 
         if (receiver is not { Shape: IrQuestionedTypeShape.Named, Key: { } key })
             return true;
 
-        return IrTypeKeys.Find(key, _compilation)
-            is not { TypeKind: TypeKind.Enum or TypeKind.Struct };
+        return IrTypeKeys.Find(key, _compilation) is not { TypeKind: TypeKind.Enum };
     }
 
     private void ReachTested(DescribableType type, IrRuntimeQuestion question, DescriptorRead read)
@@ -868,6 +883,7 @@ internal sealed partial class RuntimeTypeReachability
         new()
         {
             Reached = _reached,
+            Questioned = _questioned,
             GuardedPlainObjects = _guarded,
             FoldedPlainObjects = _foldedPlainObjects,
             LibraryPlainImplementers = _libraryPlainImplementers,
@@ -924,7 +940,7 @@ internal sealed partial class RuntimeTypeReachability
 
     private static void CollectLibraryClasses(
         INamespaceOrTypeSymbol container,
-        HashSet<INamedTypeSymbol> mentioned,
+        IReadOnlySet<INamedTypeSymbol> mentioned,
         List<INamedTypeSymbol> classes
     )
     {
@@ -951,9 +967,12 @@ internal sealed partial class RuntimeTypeReachability
 
     private static bool IsMentionedOrDerived(
         INamedTypeSymbol type,
-        HashSet<INamedTypeSymbol> mentioned
+        IReadOnlySet<INamedTypeSymbol> mentioned
     )
     {
+        if (IsException(type))
+            return true;
+
         for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
         {
             if (mentioned.Contains(current.OriginalDefinition))
@@ -983,11 +1002,15 @@ internal sealed partial class RuntimeTypeReachability
                     case Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax expression:
                         var info = model.GetTypeInfo(expression);
 
-                        AddMentioned(info.Type, mentioned);
-                        AddMentioned(info.ConvertedType, mentioned);
+                        AddMentioned(info.Type, _compilation.Assembly, mentioned);
+                        AddMentioned(info.ConvertedType, _compilation.Assembly, mentioned);
                         break;
                     case Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeSyntax baseType:
-                        AddMentioned(model.GetTypeInfo(baseType.Type).Type, mentioned);
+                        AddMentioned(
+                            model.GetTypeInfo(baseType.Type).Type,
+                            _compilation.Assembly,
+                            mentioned
+                        );
                         break;
                 }
             }
@@ -996,19 +1019,30 @@ internal sealed partial class RuntimeTypeReachability
         return mentioned;
     }
 
-    private static void AddMentioned(ITypeSymbol? type, HashSet<INamedTypeSymbol> mentioned)
+    private static void AddMentioned(
+        ITypeSymbol? type,
+        IAssemblySymbol currentAssembly,
+        HashSet<INamedTypeSymbol> mentioned
+    )
     {
         switch (type)
         {
             case IArrayTypeSymbol array:
-                AddMentioned(array.ElementType, mentioned);
+                AddMentioned(array.ElementType, currentAssembly, mentioned);
                 break;
             case INamedTypeSymbol named:
-                if (named.OriginalDefinition.ContainingAssembly.HasTranspileAssembly())
+                if (
+                    named.OriginalDefinition.ContainingAssembly is { } assembly
+                    && !SymbolEqualityComparer.Default.Equals(assembly, currentAssembly)
+                    && assembly.HasTranspileAssembly()
+                )
                     mentioned.Add(named.OriginalDefinition);
 
+                if (named.ContainingType is { } containing)
+                    AddMentioned(containing, currentAssembly, mentioned);
+
                 foreach (var argument in named.TypeArguments)
-                    AddMentioned(argument, mentioned);
+                    AddMentioned(argument, currentAssembly, mentioned);
 
                 break;
         }

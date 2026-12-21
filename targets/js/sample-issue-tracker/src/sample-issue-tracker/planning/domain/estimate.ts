@@ -2,22 +2,28 @@
 /** biome-ignore-all lint/suspicious/noShadowRestrictedNames: the branded companions keep the C# member names, and a long-branded type synthesizes toString over a bigint */
 import { isInt32, isString, type ClassType } from "metano-runtime";
 
+let Estimate$class!: typeof Estimate;
+
 export const Estimate$runtimeType: ClassType<Estimate> = {
   kind: "class",
   name: "Estimate",
   fullName: "SampleIssueTracker.Planning.Domain.Estimate",
   namespace: "SampleIssueTracker.Planning.Domain",
   get ctor() {
-    return Estimate;
+    return Estimate$class;
   },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  test: (v: unknown): v is Estimate => v instanceof Estimate,
+  test: (v: unknown): v is Estimate => v instanceof Estimate$class,
 };
 
 export class Estimate {
+  static {
+    Estimate$class = Estimate;
+  }
+
   static readonly $typeName: string = "SampleIssueTracker.Planning.Domain.Estimate";
   protected static readonly byEstimatePoints = /* @__PURE__ */ Symbol("Estimate(int points)");
   protected static readonly byEstimatePointsNote = /* @__PURE__ */ Symbol(

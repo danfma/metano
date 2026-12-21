@@ -133,21 +133,30 @@ export class Circle extends Shape implements IHasArea {
   the runtime that have a descriptor, so a library that receives the instance can test them.
   Nothing runs when a module loads.
 - A reached class also carries `static get $runtimeType() { return Circle$runtimeType; }` in a
-  compilation that asks `GetType()` of a value, and, in a program (not a library), when it is not
-  an exception: its descriptor is already part of the program, and a library that receives the
-  instance asks `GetType()` of it.
-- The classes of a referenced `[TranspileAssembly]` library that the program mentions, and the
-  ones derived from them, carry no link. A file whose `GetType()` can meet one declares
-  `function $registerRuntimeTypes()` and the call renders
-  `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers them
+  compilation that asks `GetType()` of a value, and, in a program (not a library), for every
+  reached non-exception class plus every `Exception` subclass explicitly questioned or marked
+  `[EmitRuntimeType]`: its descriptor is already part of the program, and a library that receives
+  the instance asks `GetType()` of it.
+- The classes of a referenced `[TranspileAssembly]` library that the program mentions (plus public
+  custom `Exception` subclasses of referenced libraries), and the ones derived from them, carry no
+  link. A file whose `GetType()` can meet one declares `function $registerRuntimeTypes()` and the
+  call renders `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers them
   (`registerRuntimeType`) once, the first time it meets a class with no descriptor. A program that
-  never asks `GetType()` keeps no class descriptor beyond the ones it reads. A private nested class
-  is registered by its own file only; from another file its instances answer a name-only type.
+  never asks `GetType()` keeps no class descriptor beyond the ones it reads. An escaping `private`
+  nested or `file`-local class deriving from a library class registers itself inside its own
+  constructor (`registerRuntimeType(...)`, zero module-load side effects), so its instances keep
+  their full descriptor even when the declaring file has no `GetType()` calls.
 - A failed cast reads `$typeName`, so `InvalidCastException` reports
   `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()` or `typeof`:
   a compilation that contains a cast states it on every class whose CLR name differs from its
-  TypeScript name, a library does too, and a program that casts nothing states it only on the
-  classes it reaches (zero cost when unused, NFR-002).
+  TypeScript name, a library does too, and a cast-free program states it only on the classes it
+  reaches (zero cost when unused, NFR-002; trade-off: an unreached renamed or namespaced class
+  of a cast-free program that fails a cast inside a referenced library reports `constructor.name`
+  instead unless the program casts or reaches the class).
+- When `getRuntimeType` falls back to an anonymous `ClassType` for a constructor carrying an own
+  `$typeName` (such as `"Zoo.Dog"` or `"Zoo.Outer+Inner"`), it derives `fullName` from `$typeName`,
+  `name` from the segment after the last `.` or `+`, and `namespace` from the prefix before the
+  last `.` (or `""` when there is none).
 - `getRuntimeTypeFromType` accepts a descriptor (`Circle$runtimeType`), a class registered with
   `registerRuntimeType`, and a class whose own `$runtimeType` is a descriptor (the runtime's
   collections and exceptions).

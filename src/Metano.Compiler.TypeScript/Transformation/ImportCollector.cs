@@ -1744,6 +1744,9 @@ public sealed partial class ImportCollector(
                             if (f.Initializer is not null)
                                 CollectFromExpression(f.Initializer, sink);
                             break;
+                        case TsStaticBlockMember sb:
+                            CollectFromStatements(sb.Body, sink);
+                            break;
                     }
                 }
 

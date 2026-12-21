@@ -799,14 +799,22 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
             _sb.WriteList(tsClass.Implements, PrintType);
         }
 
-        // Group members in idiomatic TS order: fields → constructor → getters/setters → methods
+        // Group members in idiomatic TS order: static blocks → fields → constructor → getters/setters → methods
+        var staticBlocks = tsClass.Members.Where(m => m is TsStaticBlockMember).ToList();
         var fields = tsClass.Members.Where(m => m is TsFieldMember).ToList();
         var accessors = tsClass.Members.Where(m => m is TsGetterMember or TsSetterMember).ToList();
         var methods = tsClass.Members.Where(m => m is TsMethodMember).ToList();
 
         var others = tsClass
             .Members.Where(m =>
-                m is not (TsFieldMember or TsGetterMember or TsSetterMember or TsMethodMember)
+                m
+                    is not (
+                        TsStaticBlockMember
+                        or TsFieldMember
+                        or TsGetterMember
+                        or TsSetterMember
+                        or TsMethodMember
+                    )
             )
             .ToList();
 
@@ -841,7 +849,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
             void PrintSeparatedGroup(IReadOnlyList<TsClassMember> members) =>
                 PrintGroup(members, static _ => true);
 
-            // Fields first
+            // Static initialization blocks first (ahead of every static field initializer)
+            PrintSeparatedGroup(staticBlocks);
+
+            // Fields next
             PrintGroup(fields, i => FieldsNeedBlankLineBetween(fieldIsMultiLine, i));
 
             // Constructor
@@ -978,6 +989,12 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     {
         switch (member)
         {
+            case TsStaticBlockMember staticBlock:
+                _sb.Write("static");
+                PrintBody(staticBlock.Body);
+                _sb.WriteLn();
+                break;
+
             case TsGetterMember getter:
                 PrintJSDoc(getter.JSDoc);
                 PrintAccessibility(getter.Accessibility);

@@ -358,19 +358,120 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     expect(getRuntimeTypeRegistering(new Registered(), classes)).toBe(descriptor);
   });
 
-  test("a class that states its CLR name keeps it when it is described anonymously", () => {
-    class Cat {
-      static readonly $typeName = "Zoo.Cat";
+  test("a class that states its CLR name derives name, fullName, and namespace when described anonymously", () => {
+    class RenamedDog {
+      static readonly $typeName = "Zoo.Dog";
     }
 
-    class Kitten extends Cat {}
+    class NestedInNs {
+      static readonly $typeName = "Zoo.Outer+Inner";
+    }
 
-    const cat = getRuntimeType(new Cat());
+    class NestedGlobal {
+      static readonly $typeName = "Outer+Inner";
+    }
+
+    class GlobalDog {
+      static readonly $typeName = "Dog";
+    }
+
+    class Kitten extends RenamedDog {}
+
+    const dog = getRuntimeType(new RenamedDog());
+
+    expect(dog.fullName).toBe("Zoo.Dog");
+    expect(dog.name).toBe("Dog");
+    expect(dog.namespace).toBe("Zoo");
+
+    const nestedInNs = getRuntimeType(new NestedInNs());
+
+    expect(nestedInNs.fullName).toBe("Zoo.Outer+Inner");
+    expect(nestedInNs.name).toBe("Inner");
+    expect(nestedInNs.namespace).toBe("Zoo");
+
+    const nestedGlobal = getRuntimeType(new NestedGlobal());
+
+    expect(nestedGlobal.fullName).toBe("Outer+Inner");
+    expect(nestedGlobal.name).toBe("Inner");
+    expect(nestedGlobal.namespace).toBe("");
+
+    const globalDog = getRuntimeType(new GlobalDog());
+
+    expect(globalDog.fullName).toBe("Dog");
+    expect(globalDog.name).toBe("Dog");
+    expect(globalDog.namespace).toBe("");
+
+    // Object.hasOwn check: a derived class without its own $typeName does not inherit its base's.
     const kitten = getRuntimeType(new Kitten());
 
-    expect(cat.fullName).toBe("Zoo.Cat");
-    expect(cat.name).toBe("Cat");
     expect(kitten.fullName).toBe("Kitten");
+    expect(kitten.name).toBe("Kitten");
+    expect(kitten.namespace).toBe("");
+  });
+
+  test("a throwing registrar thunk does not poison executedRegistrations", () => {
+    class Transient {}
+
+    const descriptor = classOf(Transient, "Lib.Transient");
+    let attempts = 0;
+
+    const classes = () => {
+      attempts += 1;
+
+      if (attempts === 1) {
+        throw new Error("not initialized yet");
+      }
+
+      return [[Transient, () => descriptor]] as const;
+    };
+
+    expect(() => getRuntimeTypeRegistering(new Transient(), classes)).toThrow("not initialized yet");
+    expect(getRuntimeTypeRegistering(new Transient(), classes)).toBe(descriptor);
+    expect(attempts).toBe(2);
+  });
+
+  test("an undefined ctor entry skips poisoning executedRegistrations until all classes initialize", () => {
+    class First {}
+    class Second {}
+
+    const firstDescriptor = classOf(First, "App.First");
+    const secondDescriptor = classOf(Second, "App.Second");
+    let secondReady = false;
+    let calls = 0;
+
+    const classes = () => {
+      calls += 1;
+
+      return [
+        [First, () => firstDescriptor],
+        [secondReady ? Second : undefined, () => secondDescriptor],
+      ] as const;
+    };
+
+    expect(getRuntimeTypeRegistering(new First(), classes)).toBe(firstDescriptor);
+    expect(calls).toBe(1);
+
+    secondReady = true;
+
+    expect(getRuntimeTypeRegistering(new Second(), classes)).toBe(secondDescriptor);
+    expect(calls).toBe(2);
+    expect(getRuntimeTypeRegistering(new Second(), classes)).toBe(secondDescriptor);
+    expect(calls).toBe(2);
+  });
+
+  test("two cross-file thunks register their own library classes independently", () => {
+    class ClassA {}
+    class ClassB {}
+
+    const descA = classOf(ClassA, "Lib.ClassA");
+    const descB = classOf(ClassB, "Lib.ClassB");
+
+    const classesA = () => [[ClassA, () => descA]] as const;
+    const classesB = () => [[ClassB, () => descB]] as const;
+
+    expect(getRuntimeTypeRegistering(new ClassB(), classesA).fullName).toBe("ClassB");
+    expect(getRuntimeTypeRegistering(new ClassB(), classesB)).toBe(descB);
+    expect(getRuntimeType(new ClassB())).toBe(descB);
   });
 
   test("registering a constructor again replaces the earlier descriptor", () => {

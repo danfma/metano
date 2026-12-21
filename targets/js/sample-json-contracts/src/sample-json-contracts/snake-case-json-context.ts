@@ -3,23 +3,29 @@ import type { ClassType } from "metano-runtime";
 import { SerializerContext, type TypeSpec } from "metano-runtime/system/json";
 import { Stats } from "./stats.js";
 
+let SnakeCaseJsonContext$class!: typeof SnakeCaseJsonContext;
+
 export const SnakeCaseJsonContext$runtimeType: ClassType<SnakeCaseJsonContext> = {
   kind: "class",
   name: "SnakeCaseJsonContext",
   fullName: "SampleJsonContracts.SnakeCaseJsonContext",
   namespace: "SampleJsonContracts",
   get ctor() {
-    return SnakeCaseJsonContext;
+    return SnakeCaseJsonContext$class;
   },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  create: () => new SnakeCaseJsonContext(),
-  test: (v: unknown): v is SnakeCaseJsonContext => v instanceof SnakeCaseJsonContext,
+  create: () => new SnakeCaseJsonContext$class(),
+  test: (v: unknown): v is SnakeCaseJsonContext => v instanceof SnakeCaseJsonContext$class,
 };
 
 export class SnakeCaseJsonContext extends SerializerContext {
+  static {
+    SnakeCaseJsonContext$class = SnakeCaseJsonContext;
+  }
+
   static readonly $typeName: string = "SampleJsonContracts.SnakeCaseJsonContext";
   private static readonly _default =
     /* @__PURE__ */ new SnakeCaseJsonContext() as SnakeCaseJsonContext;
