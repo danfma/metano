@@ -40,12 +40,14 @@ namespace Metano.Compiler.TypeScript.Analysis;
 ///   class descriptor).</item>
 ///   <item>What the phase also decides for the emitter: whether the compilation
 ///   asks <c>GetType()</c> of a value it cannot fold
-///   (<see cref="RuntimeTypeReachabilityResult.AsksRuntimeTypeOfValues"/>), which
-///   links reached classes to their descriptors, self-registers concrete unlinked
-///   classes in their constructors, and registers the classes of referenced
-///   libraries it mentions (plus public custom <c>Exception</c> subclasses of
-///   referenced libraries) via <c>$registerRuntimeTypes</c>; and whether every
-///   class lists every describable interface (a library, <c>[EmitRuntimeType]</c>).</item>
+///   (<see cref="RuntimeTypeReachabilityResult.AsksRuntimeTypeOfValues"/>) —
+///   linking reached classes, self-registering concrete unlinked classes in
+///   their constructors, and registering the classes of referenced libraries it
+///   mentions (plus public custom <c>Exception</c> subclasses of referenced
+///   libraries) via <c>$registerRuntimeTypes</c> — together with the compilation's
+///   <c>Questioned</c> roots and program non-exception linking rules; and whether
+///   every class lists every describable interface (a library,
+///   <c>[EmitRuntimeType]</c>).</item>
 /// </list>
 /// It reports <c>MS0045</c> (a delegate test), <c>MS0048</c> (a
 /// <c>GetType()</c> that may meet a plain object), <c>MS0055</c> (an unchecked
@@ -1144,6 +1146,16 @@ internal sealed partial class RuntimeTypeReachability
     internal static SupertypeKey KeyOf(INamedTypeSymbol type) =>
         IrTypeRefMapper.SupertypeKeyOf(type, TargetLanguage.TypeScript);
 
+    private static bool ReadsClassDescriptorsIn(IrCompilation ir) =>
+        ir.QuestionedCollectionTypes.Count > 0
+        || ir.RuntimeQuestions.Any(question =>
+            !question.IsStaticallySatisfied
+            && question.Kind
+                is IrRuntimeQuestionKind.TypeOf
+                    or IrRuntimeQuestionKind.GetType
+                    or IrRuntimeQuestionKind.StructDefault
+        );
+
     /// <summary>The kind of descriptor a transpiled type carries.</summary>
     internal enum DescriptorKind
     {
@@ -1240,14 +1252,4 @@ internal sealed partial class RuntimeTypeReachability
             && !SymbolHelper.IsPrimitiveBackedBranded(type)
             && !SymbolHelper.IsJsxComponent(type);
     }
-
-    private static bool ReadsClassDescriptorsIn(IrCompilation ir) =>
-        ir.QuestionedCollectionTypes.Count > 0
-        || ir.RuntimeQuestions.Any(question =>
-            !question.IsStaticallySatisfied
-            && question.Kind
-                is IrRuntimeQuestionKind.TypeOf
-                    or IrRuntimeQuestionKind.GetType
-                    or IrRuntimeQuestionKind.StructDefault
-        );
 }

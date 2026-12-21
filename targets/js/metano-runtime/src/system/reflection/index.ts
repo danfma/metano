@@ -23,7 +23,7 @@ export * from "./temporal-types.ts";
 export * from "./temporal-type-defaults.ts";
 export * from "./create-instance.ts";
 export * from "./get-number-type.ts";
-export { registerRuntimeType } from "./constructor-descriptor.ts";
+export { registeredClassType, registerRuntimeType } from "./constructor-descriptor.ts";
 export * from "./get-runtime-type.ts";
 export * from "./get-runtime-type-from-type.ts";
 export * from "./is-type.ts";

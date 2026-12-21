@@ -136,18 +136,21 @@ export class Circle extends Shape implements IHasArea {
   is concrete and its base chain leaves the compilation for a referenced `[TranspileAssembly]`
   library class, self-registers once on first `new` at the start of its constructor before
   `super()` (`if (!C$registered) { C$registered = true; registerRuntimeType(C, () => C$runtimeType); }`,
-  zero module-load side effects) — in a compilation that asks `GetType()` of a value, for any
-  class the compilation explicitly reaches through a runtime question or `[EmitRuntimeType]`, and
-  in a program (not a library) for every reached non-exception class.
-- An `[EmitPackage]` library that never asks `GetType()` leaves its unquestioned classes
-  unlinked and unregistered so consumers that never ask keep none of their descriptors. The classes
-  of referenced libraries that a compilation mentions (plus public custom `Exception` subclasses of
-  referenced libraries) carry no link either: a file whose `GetType()` can meet one declares
-  `function $registerRuntimeTypes()` and the call renders
-  `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers those library classes
-  (`registerRuntimeType`) once, the first time it meets a class with no descriptor. A program that
-  never asks `GetType()` keeps no class descriptor beyond the ones it reads or self-registers for
-  library calls, or keeps for explicit questions, `[EmitRuntimeType]`, or reached non-exceptions.
+  zero module-load side effects; abstract library-derived classes stay unlinked and unregistered)
+  — in a compilation that asks `GetType()` of a value, for any class the compilation explicitly
+  reaches through a runtime question or `[EmitRuntimeType]`, and in a program (not a library)
+  for every reached non-exception class.
+- Only unquestioned classes of referenced `[EmitPackage]` libraries (when the library itself never
+  asks `GetType()`) carry no link. Downstream reads of a referenced library class's descriptor
+  (`typeof(Lib.Foo)`, a reified type argument, a folded struct `GetType()`, or a questioned
+  collection slot) emit `registeredClassType(LibFoo$runtimeType)`, binding `LibFoo` to its
+  descriptor as soon as that read runs; additionally, a file whose `GetType()` call can meet a
+  referenced library class (plus public custom `Exception` subclasses of referenced libraries)
+  declares `function $registerRuntimeTypes()` and calls `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`,
+  which registers those library classes (`registerRuntimeType`) once, the first time it meets a
+  class with no descriptor. A program that never asks `GetType()` retains no class descriptors
+  beyond the ones it reads, self-registers for library calls, or explicitly keeps through runtime
+  questions, `[EmitRuntimeType]`, or reached non-exceptions.
 - A failed cast reads `$typeName`, so `InvalidCastException` reports
   `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()` or `typeof`:
   a compilation that contains a cast states it on every class whose CLR name differs from its

@@ -5,12 +5,17 @@ import Decimal from "decimal.js";
 import { InvalidCastException } from "#/system/exceptions/invalid-cast-exception.ts";
 import { box } from "#/system/reflection/box.ts";
 import { castTo } from "#/system/reflection/cast-to.ts";
-import { ownTypeName, registerRuntimeType } from "#/system/reflection/constructor-descriptor.ts";
+import {
+  ownTypeName,
+  registeredClassType,
+  registerRuntimeType,
+} from "#/system/reflection/constructor-descriptor.ts";
 import { getRuntimeType, getRuntimeTypeRegistering } from "#/system/reflection/get-runtime-type.ts";
 import { getRuntimeTypeFromType } from "#/system/reflection/get-runtime-type-from-type.ts";
 import { implementsInterface } from "#/system/reflection/implements-interface.ts";
-import { Int32Type } from "#/system/reflection/primitive-types.ts";
-import type { ClassType, InterfaceType } from "#/system/reflection/runtime-type.ts";
+import { Int32Type, StringType } from "#/system/reflection/primitive-types.ts";
+import type { ClassType, InterfaceType, RuntimeType } from "#/system/reflection/runtime-type.ts";
+import { specialize } from "#/system/reflection/specialize.ts";
 
 function interfaceOf(fullName: string): InterfaceType<unknown> {
   const iface: InterfaceType<unknown> = {
@@ -499,5 +504,47 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     registerRuntimeType(Lib, () => second);
 
     expect(getRuntimeType(new Lib())).toBe(second);
+  });
+
+  test("registeredClassType registers an unlinked library class and returns its descriptor", () => {
+    class UnlinkedLibClass {}
+
+    const descriptor = classOf(UnlinkedLibClass, "Lib.UnlinkedLibClass");
+
+    expect(registeredClassType(descriptor)).toBe(descriptor);
+    expect(getRuntimeType(new UnlinkedLibClass())).toBe(descriptor);
+  });
+
+  test("registeredClassType registers an unlinked generic class so slot specialization succeeds", () => {
+    class LibBox<T> {
+      readonly #marker?: T;
+
+      constructor(typeArgs: readonly RuntimeType[]) {
+        Object.defineProperty(this, "$typeArguments$LibBox", {
+          value: typeArgs,
+          enumerable: false,
+        });
+      }
+    }
+
+    const boxDescriptor: ClassType<LibBox<unknown>> = {
+      kind: "class",
+      name: "LibBox",
+      fullName: "Lib.LibBox`1",
+      namespace: "Lib",
+      ctor: LibBox,
+      interfaces: [],
+      typeParameters: ["T"],
+      slot: "$typeArguments$LibBox",
+      isAbstract: false,
+      isValueType: false,
+      test: (v: unknown): v is LibBox<unknown> => v instanceof LibBox,
+    };
+
+    const instance = new LibBox([Int32Type]);
+
+    expect(registeredClassType(boxDescriptor)).toBe(boxDescriptor);
+    expect(getRuntimeType(instance)).toBe(specialize(boxDescriptor, [Int32Type]));
+    expect(getRuntimeType(instance)).not.toBe(specialize(boxDescriptor, [StringType]));
   });
 });

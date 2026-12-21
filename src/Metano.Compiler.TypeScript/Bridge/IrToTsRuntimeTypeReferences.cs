@@ -197,7 +197,7 @@ internal static class IrToTsRuntimeTypeReferences
         TsTypeParameterScope? scope
     )
     {
-        var open = ExportReference(named);
+        var open = OpenClassDescriptorOf(named);
         var typeArguments = IrToTsTypeMapper.AllTypeArgumentsOf(named);
 
         if (typeArguments.Count == 0)
@@ -368,6 +368,15 @@ internal static class IrToTsRuntimeTypeReferences
     /// class (see <see cref="ExportReference"/>), which a derived class's <c>base</c> reads.
     /// </summary>
     public static TsExpression ClassDescriptorOf(IrNamedTypeRef named) => ExportReference(named);
+
+    private static TsExpression OpenClassDescriptorOf(IrNamedTypeRef named)
+    {
+        var open = ExportReference(named);
+
+        return IrToTsTypeMapper.ImportableOrigin(named) is not null
+            ? Helper("registeredClassType", open)
+            : open;
+    }
 
     /// <summary>
     /// <c>X$runtimeType</c> exported beside the type: imported from the type's

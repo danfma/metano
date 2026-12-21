@@ -66,6 +66,42 @@ internal static class StrictTypeCheck
         }
     }
 
+    public static void WriteFiles(string directory, IReadOnlyDictionary<string, string> files)
+    {
+        foreach (var (name, content) in files)
+        {
+            var path = Path.Combine(directory, name);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+    }
+
+    public static async Task<(int ExitCode, string Output)> RunTsgo(string root)
+    {
+        var tsgo = new[]
+        {
+            Path.Combine(RuntimeDirectory(), "node_modules", ".bin", "tsgo"),
+            Path.Combine(TranspileHelper.RepositoryRoot(), "node_modules", ".bin", "tsgo"),
+        }.First(File.Exists);
+
+        var start = new ProcessStartInfo(tsgo, ["-p", root])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        using var process = Process.Start(start)
+            ?? throw new InvalidOperationException("tsgo did not start");
+
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+
+        await process.WaitForExitAsync();
+
+        return (process.ExitCode, (await output + await error).Trim());
+    }
+
     private static string MultiPackageTsConfig(IEnumerable<string> packages)
     {
         var runtimeSource = Path.Combine(RuntimeDirectory(), "src").Replace('\\', '/');
@@ -108,42 +144,6 @@ internal static class StrictTypeCheck
               "include": ["app/**/*.ts", "packages/**/*.ts"]
             }
             """;
-    }
-
-    public static void WriteFiles(string directory, IReadOnlyDictionary<string, string> files)
-    {
-        foreach (var (name, content) in files)
-        {
-            var path = Path.Combine(directory, name);
-
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, content);
-        }
-    }
-
-    public static async Task<(int ExitCode, string Output)> RunTsgo(string root)
-    {
-        var tsgo = new[]
-        {
-            Path.Combine(RuntimeDirectory(), "node_modules", ".bin", "tsgo"),
-            Path.Combine(TranspileHelper.RepositoryRoot(), "node_modules", ".bin", "tsgo"),
-        }.First(File.Exists);
-
-        var start = new ProcessStartInfo(tsgo, ["-p", root])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-
-        using var process = Process.Start(start)
-            ?? throw new InvalidOperationException("tsgo did not start");
-
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-
-        await process.WaitForExitAsync();
-
-        return (process.ExitCode, (await output + await error).Trim());
     }
 
     private static string TsConfig()

@@ -102,10 +102,11 @@ internal sealed record RuntimeTypeReachabilityResult
 
     /// <summary>
     /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. When
-    /// true, every reached class links to its descriptor (<c>static get $runtimeType()</c>) or
-    /// self-registers in its constructor, and referenced library classes register via
-    /// <c>$registerRuntimeTypes</c>; when false, a compilation keeps only program non-exceptions
-    /// and explicitly questioned or <c>[EmitRuntimeType]</c> classes active.
+    /// true, every reached class links to its descriptor (<c>static get $runtimeType()</c>) or,
+    /// when concrete and derived from a library class, self-registers in its constructor, and
+    /// referenced library classes register via <c>$registerRuntimeTypes</c>; when false, a
+    /// compilation keeps only program non-exceptions and explicitly questioned or
+    /// <c>[EmitRuntimeType]</c> classes active.
     /// </summary>
     public bool AsksRuntimeTypeOfValues { get; init; }
 
@@ -118,8 +119,8 @@ internal sealed record RuntimeTypeReachabilityResult
 
     /// <summary>
     /// The reached classes of this compilation, in reached order: the ones a compilation that
-    /// asks <c>GetType()</c> links to their descriptors (or self-registers in their constructors
-    /// when derived from a library class).
+    /// asks <c>GetType()</c> links to their descriptors (or, when concrete and derived from a
+    /// library class, self-registers in their constructors).
     /// </summary>
     public IReadOnlyList<INamedTypeSymbol> ReachedClasses { get; init; } = [];
 

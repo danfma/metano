@@ -1,4 +1,4 @@
-import type { RuntimeType } from "./runtime-type.ts";
+import type { ClassType, RuntimeType } from "./runtime-type.ts";
 
 /** A class value, abstract or not: what `instanceof` tests and what a descriptor names. */
 export type Constructor = abstract new (...args: never[]) => unknown;
@@ -7,15 +7,29 @@ const registered = new WeakMap<Constructor, () => RuntimeType>();
 
 /**
  * Declares the descriptor of `ctor`, so `GetType()` on its instances answers it. Idempotent: the
- * latest registration wins. Transpiled code uses it in two places: lazily at `GetType()` sites for
+ * latest registration wins. Transpiled code uses it in three places: lazily at `GetType()` sites
+ * for referenced library classes, via {@link registeredClassType} at downstream descriptor reads of
  * referenced library classes, and once on first `new` in the constructor of a concrete
- * library-derived class when the compilation links or registers it (in a program — excluding
- * unasked exceptions — in a library that asks `GetType()` of a value, or for any class the
- * compilation explicitly questions or marks `[EmitRuntimeType]`), keeping module load side-effect
- * free.
+ * library-derived class when the compilation links or registers it (in a compilation that asks
+ * `GetType()` of a value, for any class the compilation explicitly questions or marks
+ * `[EmitRuntimeType]`, or in a program — not a library — for every reached non-exception class),
+ * keeping module load side-effect free.
  */
 export function registerRuntimeType(ctor: Constructor, getDescriptor: () => RuntimeType): void {
   registered.set(ctor, getDescriptor);
+}
+
+/**
+ * Registers `descriptor` on `descriptor.ctor` and returns `descriptor`: a downstream package's
+ * read of a referenced library class's descriptor (`typeof(Lib.Command)`, a reified type argument,
+ * a folded struct `GetType()`, or a questioned collection slot) binds the library constructor to
+ * its descriptor before any `GetType()` meets an instance, without the library class itself naming
+ * its descriptor.
+ */
+export function registeredClassType<T>(descriptor: ClassType<T>): ClassType<T> {
+  registerRuntimeType(descriptor.ctor, () => descriptor);
+
+  return descriptor;
 }
 
 /**

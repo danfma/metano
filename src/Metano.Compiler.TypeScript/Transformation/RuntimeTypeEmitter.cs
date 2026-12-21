@@ -103,8 +103,10 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     /// Decorates every emitted class in the file group (<paramref name="targets"/>) with
     /// its static metadata, its exported descriptor literal, guarded pre-<c>super()</c>
     /// constructor self-registration for concrete unlinked classes, and — per class, when the
-    /// class has a static field initializer that may run code during class evaluation —
-    /// <c>let Class$class</c> + <c>static { Class$class = this; }</c> to prevent TDZ errors.
+    /// class exposes its descriptor via <c>ReadsClassDescriptors</c>, a descriptor link, or
+    /// constructor self-registration and has a static field initializer that may run code during
+    /// class evaluation — <c>let Class$class</c> + <c>static { Class$class = this; }</c> to
+    /// prevent TDZ errors.
     /// </summary>
     public void DecorateGroup(
         List<TsTopLevel> statements,
@@ -192,15 +194,15 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
                 target.Type,
                 exportName,
                 clashScope,
-                target.NamespacePath.Count == 0
+                checkFileDeclaredNames: target.NamespacePath.Count == 0
             );
 
         var describes = reached && !clashes;
-        var needsSelfRegistration = NeedsSelfRegistration(target.Type, describes);
+        var links = Links(target.Type);
+        var needsSelfRegistration = NeedsSelfRegistration(target.Type, describes, links);
 
         var exposesDescriptor =
-            describes
-            && (RuntimeTypes.ReadsClassDescriptors || Links(target.Type) || needsSelfRegistration);
+            describes && (RuntimeTypes.ReadsClassDescriptors || links || needsSelfRegistration);
 
         var classRefName = exposesDescriptor
             ? ResolveClassRefName(target, declaration, decoration.FileStatements, clashScope)
@@ -237,8 +239,8 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         }
     }
 
-    private bool NeedsSelfRegistration(INamedTypeSymbol type, bool describes) =>
-        describes && !type.IsAbstract && !Links(type) && LinksOrRegistersInCompilation(type);
+    private bool NeedsSelfRegistration(INamedTypeSymbol type, bool describes, bool links) =>
+        describes && !type.IsAbstract && !links && LinksOrRegistersInCompilation(type);
 
     private void RewriteClassAndInsertDescriptor(
         List<TsTopLevel> container,
