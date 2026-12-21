@@ -17,7 +17,7 @@ import { throwArgumentOutOfRange } from "./throw-helpers.ts";
 export abstract class ImmutableListBuilderCore<T> implements IList<T>, IReadOnlyList<T> {
   readonly #list: List<T>;
 
-  /** Defines `_list`, a copy of `source`; each subclass then defines its own fields. */
+  /** Holds `#list`, a copy of `source` (subclasses read it through `get _list()`); each subclass then holds its own fields. */
   constructor(source: Iterable<T> | null | undefined) {
     this.#list = List.from(source ?? []);
   }

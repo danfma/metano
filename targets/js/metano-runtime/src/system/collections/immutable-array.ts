@@ -345,9 +345,11 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
   /** Whether no adjacent pair is out of order under `comparison`. */
   private isInOrder(comparison: ComparisonArgument<T> | undefined): boolean {
     const compare = comparisonOf(comparison);
+    const items = this._items;
+    const count = this.count;
 
-    for (let index = 1; index < this.count; index++) {
-      if (compare(at(this._items, index - 1), at(this._items, index)) > 0) {
+    for (let index = 1; index < count; index++) {
+      if (compare(at(items, index - 1), at(items, index)) > 0) {
         return false;
       }
     }

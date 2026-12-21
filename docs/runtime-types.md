@@ -122,6 +122,10 @@ if (type.kind === "collection") {
 
 `ReadOnlyDictionary` and `FrozenDictionary` type their getter the same way. `List<T>` is unsealed in .NET and user C# can derive from it. `FrozenDictionary<K, V>` has internal constructors and cannot be derived from in user C#. The immutable collections, immutable builders, dictionary views, and `SortedListView` keep `CollectionType<…>`.
 
+## Collections keep their state in `#private` fields
+
+The runtime collections (`List`, `Dictionary`, `HashSet`, the immutable, sorted and read-only classes and their builders) store their state in ES `#private` fields (spec 011 FR-002, #959). A `#private` member exists only on an object the class's constructor ran for, so a member call whose receiver is not one throws `TypeError`: wrapping a collection directly in a `Proxy` (for example Vue's `reactive(list)`) or in `Object.create(instance)` breaks every method. Wrap the collection in a reactive container instead (`reactive({ list })`, a signal holding the list), and mutate it through the list itself. A subclass (`class Names extends List<string> {}`) is a real instance and works.
+
 ## Boxed values
 
 A C# boxing conversion of an enum or `[InlineWrapper]` value (to `object`, `ValueType` or `Enum`) becomes a runtime `Boxed` value, so `GetType()`, `ToString()` and `Equals` answer as in .NET for `object`-typed values (spec 011 FR-050, FR-051). The runtime recognises a box by its string brand field `$boxed === true`, never by `instanceof`, so code that never boxes bundles no box code and a box made by a second copy of `metano-runtime` is still recognised. The limit: any object that carries an own `$boxed: true` field is taken for a box by `unbox`, `isType`, `asType`, `castTo`, `getRuntimeType` and the equality helpers. `Boxed.toString()` follows .NET's enum formatting: the member name, the number for an undeclared value (`"99"`), the comma-separated names for a `[Flags]` combination, and the whole number when a `[Flags]` value has an undeclared bit (`(Perms)9` prints `"9"`).

@@ -71,7 +71,7 @@ function openDescriptor(): CollectionType<List<unknown>> {
 
 export class List<T> implements IList<T>, IReadOnlyList<T> {
   readonly #items: T[];
-  #version = 0;
+  #version: number;
   readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(items?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null) {
@@ -82,6 +82,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
     const storage = adopted ?? (items === null || items === undefined ? [] : Array.from(items));
 
     this.#items = storage;
+    this.#version = 0;
     this.#typeArguments = typeArguments ?? undefined;
   }
 

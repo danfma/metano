@@ -22,7 +22,7 @@ import {
  * tip-append sharing (`immutable-storage.ts`). `add` / `addRange` on the newest
  * version of an array append in place (amortized O(1)); every other mutator
  * copies the version's elements (O(n)). A version reads only its first
- * `_count` elements, so it never sees what a later version appended. Every
+ * `#count` elements, so it never sees what a later version appended. Every
  * result is built by the subclass's `derive`, so the two classes stay siblings:
  * an `ImmutableArray` never answers `instanceof ImmutableList`. The members
  * whose .NET behaviour differs between the two are abstract here. Internal.

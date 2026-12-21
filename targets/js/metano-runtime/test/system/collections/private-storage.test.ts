@@ -23,22 +23,28 @@ import {
   Stack,
 } from "#/system/collections/index.ts";
 import { HashCore } from "#/system/collections/hash-core.ts";
+import { ImmutableHashStorage } from "#/system/collections/immutable-storage.ts";
 import { Lookup } from "#/system/linq/lookup.ts";
 import { getRuntimeType } from "#/system/reflection/get-runtime-type.ts";
 import { Int32Type } from "#/system/reflection/primitive-types.ts";
 
 const dictionary = Dictionary.of([[1, 2]] as [number, number][]);
 const sortedList = SortedList.of([[1, 2]] as [number, number][]);
+const sortedSet = SortedSet.of([1, 2, 3]);
 
 /** One instance of every runtime collection class whose state lives in `#private` fields. */
 const instances: readonly [string, object][] = [
   ["List", List.of([1])],
+  ["FixedSizeList", List.adopt([1], { fixedSize: true })],
+  ["HashCore", new HashCore<number, number>()],
+  ["ImmutableHashStorage", new ImmutableHashStorage<number, number>(null)],
   ["HashSet", HashSet.of([1])],
   ["Dictionary", dictionary],
   ["ConcurrentDictionary", new ConcurrentDictionary<number, number>()],
   ["Queue", new Queue<number>([1])],
   ["Stack", new Stack<number>([1])],
   ["SortedSet", SortedSet.of([1])],
+  ["SortedSet view", sortedSet.getViewBetween(1, 2)],
   ["SortedDictionary", new SortedDictionary<number, number>([[1, 2]])],
   ["SortedList", sortedList],
   ["SortedList.keys", sortedList.keys],
@@ -104,7 +110,44 @@ describe("the prototype accessors generated code and reflection read", () => {
     expect(() => {
       (list as unknown as { _items: number[] })._items = [9];
     }).toThrow(TypeError);
+
     expect(list.toArray()).toEqual([1]);
+  });
+
+  test("_version and the type-argument slot are read-only too", () => {
+    const list = List.of([1], [Int32Type]);
+
+    expect(() => {
+      (list as unknown as { _version: number })._version = 9;
+    }).toThrow(TypeError);
+
+    expect(() => {
+      (list as unknown as { $typeArguments$List: unknown }).$typeArguments$List = [];
+    }).toThrow(TypeError);
+
+    expect(list._version).toBe(0);
+    expect(list.$typeArguments$List).toEqual([Int32Type]);
+  });
+
+  test("the type-argument slot is present through `in` and undefined without descriptors", () => {
+    const list = List.of([1]);
+
+    expect("$typeArguments$List" in list).toBe(true);
+    expect(list.$typeArguments$List).toBeUndefined();
+  });
+
+  test("the accessors the other runtime classes read answer the storage", () => {
+    const entries = new HashCore<number, number>();
+
+    entries.set(1, 2);
+
+    expect(dictionary.keys._source).toBe(dictionary);
+    expect(entries._entries).toBeInstanceOf(Map);
+    expect(entries._entries.get(1)).toBe(2);
+    expect(sortedSet.getViewBetween(1, 2)._owner).toBe(sortedSet);
+    expect(sortedSet._owner).toBe(sortedSet);
+    expect(sortedList._keys).toEqual([1]);
+    expect(sortedList._values).toEqual([2]);
   });
 
   test("a closed collection is recognized through the type-argument accessor", () => {
@@ -133,5 +176,11 @@ describe("the prototype accessors generated code and reflection read", () => {
 
     // The `#private` brand check rejects a receiver the constructor never ran for.
     expect(() => impostor.add(2)).toThrow(TypeError);
+  });
+
+  test("a Proxy receiver fails the brand check", () => {
+    const proxied = new Proxy(List.of([1]), {});
+
+    expect(() => proxied.add(2)).toThrow(TypeError);
   });
 });

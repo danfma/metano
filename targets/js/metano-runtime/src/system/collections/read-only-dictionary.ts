@@ -82,7 +82,6 @@ export class ReadOnlyDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDic
     }
 
     this.#source = dictionary;
-
     this.#typeArguments = typeArguments ?? undefined;
   }
 

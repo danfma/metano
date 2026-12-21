@@ -70,14 +70,14 @@ Every class keeps its state in ES **`#private` fields** (#959), declared in the 
 
 | Class | Fields (`#name`; exposed under `_name` where a reader outside the class needs it), in definition order | Read by generated code |
 |---|---|---|
-| `List<T>` | `_items: T[]` (writable `false`; the one backing array for life), `_version: number` (writable), `$typeArguments$List: readonly RuntimeType[] \| undefined` | **`_items` and `_version`** (lowered `foreach`, FR-057); public in the `.d.ts`, no `@internal` |
-| `Dictionary<K, V>` | `_store` (the `hash-core` store), `_version`, `_keys` / `_values` (the cached views, `undefined` until first read), `$typeArguments$Dictionary` | none |
-| `HashSet<T>` | `_store`, `_version`, `$typeArguments$HashSet` | none |
-| `Queue<T>` | `_items` (the queued elements are `_items[_head..]`; the consumed prefix is dropped once it is at least half of the array, R2), `_head`, `_version`, `$typeArguments$Queue` | none |
-| `Stack<T>` | `_items` (bottom to top), `_version`, `$typeArguments$Stack` | none |
-| `KeyCollection<K>` / `ValueCollection<V>` | `_source` (a `KeyValueSource`) | none |
+| `List<T>` | `#items: T[]` (the one backing array for life), `#version: number`, `#typeArguments: readonly RuntimeType[] \| undefined` | **`_items` and `_version`** (lowered `foreach`, FR-057); public in the `.d.ts`, no `@internal` |
+| `Dictionary<K, V>` | `#store` (the `hash-core` store), `#version`, `#keys` / `#values` (the cached views, `undefined` until first read), `#typeArguments` | none |
+| `HashSet<T>` | `#store`, `#version`, `#typeArguments` | none |
+| `Queue<T>` | `#items` (the queued elements are `#items[#head..]`; the consumed prefix is dropped once it is at least half of the array, R2), `#head`, `#version`, `#typeArguments` | none |
+| `Stack<T>` | `#items` (bottom to top), `#version`, `#typeArguments` | none |
+| `KeyCollection<K>` / `ValueCollection<V>` | `#source` (a `KeyValueSource`) | none |
 
-Only `List`'s `_items` / `_version` accessors are ABI; the other fields are implementation details (`#private`, so `Object.keys`, spread, `JSON.stringify`, `toEqual`, `structuredClone` and the structural `equals` of `system/equality` see nothing). `$typeArguments$<Class>` is always defined, `undefined` when no descriptors are passed (FR-008).
+Only `List`'s `_items` / `_version` accessors are ABI; the other fields are implementation details (`#private`, so `Object.keys`, spread, `JSON.stringify`, `toEqual`, `structuredClone` and the structural `equals` of `system/equality` see nothing). `$typeArguments$<Class>` is a prototype getter over `#typeArguments` (present through `in`, not an own property), returning `undefined` when no descriptors are passed (FR-008).
 
 `count` is a prototype getter on every class (`List`: `this._items.length`, so a length change through `asJsArray()` keeps it right, FR-057).
 
@@ -860,7 +860,7 @@ The sections below are stage 011h's (group H), unchanged by R0; they build on th
 
 ### What 011h takes from 011c (R0 frozen, R1 integrated)
 
-011h defines no second comparer, hash table, throw helper, copy check, interface or descriptor shape (one rule per concept); it uses 011c's names: `default-comparer.ts` (`elementEquals`, `elementHashCode`, `defaultCompare`, `defaultComparer`, `defaultEqualityComparer`, `createComparer`, `comparisonOf`; types `Comparison`, `ComparisonArgument`, `IComparer`, `IEqualityComparer`), `hash-core.ts` (`HashCore`), `set-algebra.ts` (`SetLike`, `Distinct` and the six predicates), `dictionary-views.ts` (`KeyCollection`, `ValueCollection` over `KeyValueSource`), `interfaces.ts` (W4-13: only C#'s members), `throw-helpers.ts` (§ Cold throw helpers, with 011h's rows and `requireKey`), `copy-to.ts` (`copyInto`, and 011h's `copyIntoSorted`), `collection-type-name.ts` (`toString()`), `close-collection.ts` (the `closeFor` member of every class literal, W4-32), the storage ABI (inline `Object.defineProperty` fields, `$typeArguments$<Class>`), and the FR-058 guard text, which `scripts/build-dists.ts` folds in every module that reads it (`dist/` checked, `dist-unchecked/` without checks; iterators read `_version` only under the guard, as 011c's do). `List.binarySearch` delegates to `sorted-array.ts`'s `binarySearch`, the one .NET-order search (W4-15).
+011h defines no second comparer, hash table, throw helper, copy check, interface or descriptor shape (one rule per concept); it uses 011c's names: `default-comparer.ts` (`elementEquals`, `elementHashCode`, `defaultCompare`, `defaultComparer`, `defaultEqualityComparer`, `createComparer`, `comparisonOf`; types `Comparison`, `ComparisonArgument`, `IComparer`, `IEqualityComparer`), `hash-core.ts` (`HashCore`), `set-algebra.ts` (`SetLike`, `Distinct` and the six predicates), `dictionary-views.ts` (`KeyCollection`, `ValueCollection` over `KeyValueSource`), `interfaces.ts` (W4-13: only C#'s members), `throw-helpers.ts` (§ Cold throw helpers, with 011h's rows and `requireKey`), `copy-to.ts` (`copyInto`, and 011h's `copyIntoSorted`), `collection-type-name.ts` (`toString()`), `close-collection.ts` (the `closeFor` member of every class literal, W4-32), the storage ABI (`#private` fields with prototype accessors, `$typeArguments$<Class>`), and the FR-058 guard text, which `scripts/build-dists.ts` folds in every module that reads it (`dist/` checked, `dist-unchecked/` without checks; iterators read `_version` only under the guard, as 011c's do). `List.binarySearch` delegates to `sorted-array.ts`'s `binarySearch`, the one .NET-order search (W4-15).
 
 ### `ReadOnlyList<T>` (`ReadOnlyCollection<T>`; `read-only-list.ts`)
 
@@ -1310,7 +1310,7 @@ The builders, `ImmutableArray` and `SortedListView` gain a class literal (the la
 | `Queue` / `Stack` | ≤ 1.5 ns over `push` / `a[head++]` / `pop` / `at(-1)` | estimated, confirmed in 011c (`Queue` over budget on Node.js in R1: hand-in R2's, W4-37) |
 | record keys, sorted and immutable classes | recorded per release; `SortedSet` / `SortedDictionary`: time per op at 1e5 ≤ 2.5× at 1e3; `SortedList`: reads only; immutable: 1e4 repeated `Add` ≤ 50 ms | no native equivalent |
 | `Queue.dequeue` | amortized O(1), interleaved with `enqueue` too | an array and a head index whose consumed prefix is dropped once it is half the array (R2; 2.x's `shift` was O(n)) |
-| Checks off (FR-058) | in the bun / esbuild bundle, no store to or read of `_version` outside the constructor, and `get` / `set` do not call the out-of-range throw function | inline `typeof __METANO_CHECKS__` guard, default on |
+| Checks off (FR-058) | in the bun / esbuild bundle, no store to or read of `_version` and no `#version` increment or comparison: only the `get _version()` prototype getter and the `#version = 0` initialization remain, and `get` / `set` do not call the out-of-range throw function | inline `typeof __METANO_CHECKS__` guard, default on |
 | `List` alone, minified + gz | ≤ 4586 B | NFR-008, raised by W4-25 (d) to the measured size + 10% (bun 4169 B / esbuild 4113 B; research R13's 1.67 KB had no FR-013 exceptions): FR-016's exception classes (about 0.97 KB) plus `elementEquals` / `defaultEquals` (about 0.5 KB), shared when several collections are used; slimming the exceptions is a follow-up |
 | `Dictionary` / `HashSet` / `Queue` / `Stack` alone | ≤ 4506 / 4283 / 3128 / 2947 B | NFR-008, W4-25 (d): measured + 10%, same reason |
 | `List` + `Dictionary` + `HashSet` together | ≤ 7112 B | NFR-008, W4-25 (d): measured bun 6465 B / esbuild 6357 B + 10%; the shared cost counted once |

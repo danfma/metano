@@ -106,11 +106,14 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   }
 
   dequeue(): T {
-    if (this.#head === this.#items.length) {
+    const items = this.#items;
+    const head = this.#head;
+
+    if (head === items.length) {
       throwEmptyQueue();
     }
 
-    return this._take();
+    return this._take(items, head);
   }
 
   peek(): T {
@@ -125,7 +128,10 @@ export class Queue<T> implements IReadOnlyCollection<T> {
   tryDequeue<D>(
     missingValue: D,
   ): readonly [found: true, value: T] | readonly [found: false, value: D] {
-    return this.#head === this.#items.length ? [false, missingValue] : [true, this._take()];
+    const items = this.#items;
+    const head = this.#head;
+
+    return head === items.length ? [false, missingValue] : [true, this._take(items, head)];
   }
 
   tryPeek<D>(
@@ -179,24 +185,21 @@ export class Queue<T> implements IReadOnlyCollection<T> {
     return this.#items[this.#head + offset] as T;
   }
 
-  private _take(): T {
-    const items = this.#items;
-    const head = this.#head;
+  /** Removes the element at `head` of `items` (the caller's one read of `#items` and `#head`). */
+  private _take(items: (T | undefined)[], head: number): T {
     const item = items[head] as T;
+    const next = head + 1;
 
     items[head] = undefined;
-    this.#head = head + 1;
-    this._compact();
+    this.#head = next;
+    this._compact(items, next);
     this._bump();
 
     return item;
   }
 
   /** Drops the consumed prefix once it is at least half of the array (amortized O(1)). */
-  private _compact(): void {
-    const items = this.#items;
-    const head = this.#head;
-
+  private _compact(items: (T | undefined)[], head: number): void {
     if (head === items.length) {
       items.length = 0;
       this.#head = 0;

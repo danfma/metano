@@ -454,7 +454,6 @@ export class SortedListView<T> implements IList<T>, IReadOnlyList<T> {
   ) {
     this.#list = list;
     this.#isKeys = isKeys;
-
     this.#typeArguments = typeArguments ?? undefined;
   }
 

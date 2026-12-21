@@ -29,7 +29,6 @@ export class ImmutableListBuilder<T> extends ImmutableListBuilderCore<T> {
       source instanceof ImmutableList ? source.$typeArguments$ImmutableList : undefined;
 
     this.#version = 0;
-
     this.#typeArguments = typeArguments ?? inherited;
   }
 

@@ -66,7 +66,6 @@ export class FrozenDictionary<K, V> implements IDictionary<K, V>, IReadOnlyDicti
   /** Internal: the factories fill `store` and hand it over; nothing writes to it afterwards. */
   constructor(store: HashCore<K, V>, typeArguments: readonly RuntimeType[] | null | undefined) {
     this.#store = store;
-
     this.#typeArguments = typeArguments ?? undefined;
   }
 
