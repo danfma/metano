@@ -9,6 +9,21 @@ import {
   type ClassType,
 } from "metano-runtime";
 
+export const OperationResult$runtimeType: ClassType<OperationResult<unknown>> = {
+  kind: "class",
+  name: "OperationResult`1",
+  fullName: "SampleIssueTracker.SharedKernel.OperationResult`1",
+  namespace: "SampleIssueTracker.SharedKernel",
+  get ctor() {
+    return OperationResult;
+  },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is OperationResult<unknown> => v instanceof OperationResult,
+};
+
 export class OperationResult<T> {
   static readonly $typeName: string = "SampleIssueTracker.SharedKernel.OperationResult`1";
   declare readonly success: boolean;
@@ -73,16 +88,3 @@ export class OperationResult<T> {
     return `OperationResult { ${this.$printMembers()} }`;
   }
 }
-
-export const OperationResult$runtimeType: ClassType<OperationResult<unknown>> = {
-  kind: "class",
-  name: "OperationResult`1",
-  fullName: "SampleIssueTracker.SharedKernel.OperationResult`1",
-  namespace: "SampleIssueTracker.SharedKernel",
-  ctor: OperationResult,
-  interfaces: [],
-  typeParameters: ["T"],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is OperationResult<unknown> => v instanceof OperationResult,
-};

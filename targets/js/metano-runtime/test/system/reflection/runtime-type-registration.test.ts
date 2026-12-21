@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
+import { Temporal } from "@js-temporal/polyfill";
+import Decimal from "decimal.js";
 import { InvalidCastException } from "#/system/exceptions/invalid-cast-exception.ts";
+import { box } from "#/system/reflection/box.ts";
 import { castTo } from "#/system/reflection/cast-to.ts";
 import { registerRuntimeType } from "#/system/reflection/constructor-descriptor.ts";
-import {
-  getRuntimeType,
-  getRuntimeTypeRegistering,
-} from "#/system/reflection/get-runtime-type.ts";
+import { getRuntimeType, getRuntimeTypeRegistering } from "#/system/reflection/get-runtime-type.ts";
 import { getRuntimeTypeFromType } from "#/system/reflection/get-runtime-type-from-type.ts";
 import { implementsInterface } from "#/system/reflection/implements-interface.ts";
+import { Int32Type } from "#/system/reflection/primitive-types.ts";
 import type { ClassType, InterfaceType } from "#/system/reflection/runtime-type.ts";
 
 function interfaceOf(fullName: string): InterfaceType<unknown> {
@@ -201,5 +203,188 @@ describe("a failed cast names the class without its descriptor", () => {
     expect(() => castTo(new Cat(), Dog)).toThrow(
       new InvalidCastException("Unable to cast object of type 'Cat' to type 'Dog'."),
     );
+  });
+});
+
+describe("the interface tag, edge cases", () => {
+  test("the whole constructor chain answers: a derived class that lists less than its base still implements the base's", () => {
+    const IPet = interfaceOf("Zoo.IPet");
+    const IGuard = interfaceOf("Zoo.IGuard");
+
+    class Animal {
+      static readonly $interfaces = ["Zoo.IPet"];
+    }
+
+    class Dog extends Animal {
+      static override readonly $interfaces = ["Zoo.IGuard"];
+    }
+
+    expect(implementsInterface(new Dog(), IGuard)).toBe(true);
+    expect(implementsInterface(new Dog(), IPet)).toBe(true);
+    expect(implementsInterface(new Animal(), IGuard)).toBe(false);
+  });
+
+  test("asking the derived class first does not poison the base class's answer", () => {
+    const ILib = interfaceOf("Lib.ILib");
+
+    class Base {
+      static readonly $interfaces = ["Lib.ILib"];
+    }
+
+    class Derived extends Base {
+      static override readonly $interfaces: string[] = [];
+    }
+
+    expect(implementsInterface(new Derived(), ILib)).toBe(true);
+    expect(implementsInterface(new Base(), ILib)).toBe(true);
+  });
+
+  test("an instance with an own constructor property cannot decide what the class implements", () => {
+    const IPet = interfaceOf("Zoo.IPet");
+
+    class Dog {
+      static readonly $interfaces = ["Zoo.IPet"];
+    }
+
+    class Cat {}
+
+    const liar = new Cat();
+
+    Object.defineProperty(liar, "constructor", { value: Dog });
+
+    expect(implementsInterface(liar, IPet)).toBe(false);
+    expect(implementsInterface(new Dog(), IPet)).toBe(true);
+
+    const impostor = new Dog();
+
+    Object.defineProperty(impostor, "constructor", { value: Cat });
+
+    expect(implementsInterface(impostor, IPet)).toBe(true);
+  });
+
+  test("a class that only has a descriptor is read through its interfaces", () => {
+    const IPet = interfaceOf("Zoo.IPet");
+
+    class Described {
+      static get $runtimeType(): ClassType<unknown> {
+        return { ...classOf(Described, "Zoo.Described"), interfaces: [() => IPet] };
+      }
+    }
+
+    expect(implementsInterface(new Described(), IPet)).toBe(true);
+    expect(implementsInterface(new Described(), interfaceOf("Zoo.IOther"))).toBe(false);
+  });
+
+  test("a built-in, a foreign-realm and a frozen prototype are never written to", () => {
+    const IPet = interfaceOf("Zoo.IPet");
+    const tag = Symbol.for("metano:iface:Zoo.IPet");
+    const foreign = runInNewContext("({ a: 1 })") as object;
+    const foreignPrototype = Object.getPrototypeOf(foreign) as object;
+
+    expect(implementsInterface([], IPet)).toBe(false);
+    expect(implementsInterface(new Map(), IPet)).toBe(false);
+    expect(implementsInterface(new Date(), IPet)).toBe(false);
+    expect(implementsInterface(foreign, IPet)).toBe(false);
+
+    for (const prototype of [
+      Array.prototype,
+      Map.prototype,
+      Date.prototype,
+      Object.prototype,
+      foreignPrototype,
+    ]) {
+      expect(Object.hasOwn(prototype, tag)).toBe(false);
+    }
+
+    class Frozen {
+      static readonly $interfaces = ["Zoo.IPet"];
+    }
+
+    Object.freeze(Frozen.prototype);
+
+    expect(implementsInterface(new Frozen(), IPet)).toBe(true);
+    expect(implementsInterface(new Frozen(), IPet)).toBe(true);
+    expect(Object.hasOwn(Frozen.prototype, tag)).toBe(false);
+  });
+
+  test("a prototype behind a refusing proxy does not throw", () => {
+    const IPet = interfaceOf("Zoo.IPet");
+
+    class Dog {
+      static readonly $interfaces = ["Zoo.IPet"];
+    }
+
+    const prototype = new Proxy(Dog.prototype, { defineProperty: () => false });
+    const instance = Object.create(prototype) as object;
+
+    expect(implementsInterface(instance, IPet)).toBe(true);
+  });
+
+  test("an Object.create(null) object is a plain object", () => {
+    const IFlat = interfaceOf("Zoo.IFlat");
+
+    expect(implementsInterface(Object.create(null), IFlat)).toBe(false);
+  });
+});
+
+describe("getRuntimeTypeRegistering, edge cases", () => {
+  test("asks for the classes only when the value would be described anonymously, and once", () => {
+    class Registered {}
+
+    const descriptor = classOf(Registered, "Lib.Registered");
+    let asked = 0;
+
+    const classes = () => {
+      asked += 1;
+
+      return [[Registered, () => descriptor]] as const;
+    };
+
+    expect(getRuntimeTypeRegistering([], classes)).toBe(getRuntimeType([]));
+    expect(getRuntimeTypeRegistering(box(5, Int32Type), classes)).toBe(Int32Type);
+    expect(getRuntimeTypeRegistering(new Decimal(1), classes).fullName).toBe("System.Decimal");
+    expect(getRuntimeTypeRegistering(Temporal.PlainDate.from("2020-01-01"), classes)).toBe(
+      getRuntimeType(Temporal.PlainDate.from("2020-01-01")),
+    );
+    expect(getRuntimeTypeRegistering({}, classes).fullName).toBe("System.Object");
+    expect(getRuntimeTypeRegistering(5, classes)).toBe(Int32Type);
+    expect(asked).toBe(0);
+
+    getRuntimeTypeRegistering(new Date(), classes);
+    getRuntimeTypeRegistering(new Date(), classes);
+    getRuntimeTypeRegistering(new Registered(), classes);
+
+    expect(asked).toBe(1);
+    expect(getRuntimeTypeRegistering(new Registered(), classes)).toBe(descriptor);
+  });
+
+  test("a class that states its CLR name keeps it when it is described anonymously", () => {
+    class Cat {
+      static readonly $typeName = "Zoo.Cat";
+    }
+
+    class Kitten extends Cat {}
+
+    const cat = getRuntimeType(new Cat());
+    const kitten = getRuntimeType(new Kitten());
+
+    expect(cat.fullName).toBe("Zoo.Cat");
+    expect(cat.name).toBe("Cat");
+    expect(kitten.fullName).toBe("Kitten");
+  });
+
+  test("registering a constructor again replaces the earlier descriptor", () => {
+    class Lib {}
+
+    const first = classOf(Lib, "Lib.First");
+    const second = classOf(Lib, "Lib.Second");
+
+    registerRuntimeType(Lib, () => first);
+
+    expect(getRuntimeType(new Lib())).toBe(first);
+
+    registerRuntimeType(Lib, () => second);
+
+    expect(getRuntimeType(new Lib())).toBe(second);
   });
 });

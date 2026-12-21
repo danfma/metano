@@ -3,6 +3,20 @@ import { toException, tryFilter, type ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 import { InvalidOperationException } from "metano-runtime/system/exceptions/invalid-operation-exception";
 
+export const AppException$runtimeType: ClassType<AppException> = {
+  kind: "class",
+  name: "AppException",
+  fullName: "AppException",
+  namespace: "",
+  get ctor() { return AppException; },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is AppException => v instanceof AppException,
+};
+
 export class AppException extends Exception {
   override readonly name: string = "AppException";
   declare readonly code: number;
@@ -22,18 +36,18 @@ export class AppException extends Exception {
   }
 }
 
-export const AppException$runtimeType: ClassType<AppException> = {
+export const NotFoundException$runtimeType: ClassType<NotFoundException> = {
   kind: "class",
-  name: "AppException",
-  fullName: "AppException",
+  name: "NotFoundException",
+  fullName: "NotFoundException",
   namespace: "",
-  ctor: AppException,
-  base: () => Exception.$runtimeType,
+  get ctor() { return NotFoundException; },
+  base: () => AppException$runtimeType,
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  test: (v: unknown): v is AppException => v instanceof AppException,
+  test: (v: unknown): v is NotFoundException => v instanceof NotFoundException,
 };
 
 export class NotFoundException extends AppException {
@@ -51,20 +65,6 @@ export class NotFoundException extends AppException {
     return "";
   }
 }
-
-export const NotFoundException$runtimeType: ClassType<NotFoundException> = {
-  kind: "class",
-  name: "NotFoundException",
-  fullName: "NotFoundException",
-  namespace: "",
-  ctor: NotFoundException,
-  base: () => AppException$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is NotFoundException => v instanceof NotFoundException,
-};
 
 export class Handlers {
   declare private readonly _log: List<string>;

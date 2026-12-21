@@ -8,6 +8,22 @@ import {
 } from "metano-runtime";
 import { JobFinished, JobFinished$runtimeType } from "./job-finished.js";
 
+export const JobCompleted$runtimeType: ClassType<JobCompleted> = {
+  kind: "class",
+  name: "JobCompleted",
+  fullName: "SampleJsonContracts.JobCompleted",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return JobCompleted;
+  },
+  base: () => JobFinished$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is JobCompleted => v instanceof JobCompleted,
+};
+
 export class JobCompleted extends JobFinished {
   static override readonly $typeName: string = "SampleJsonContracts.JobCompleted";
   declare readonly seconds: number;
@@ -47,17 +63,3 @@ export class JobCompleted extends JobFinished {
     return `JobCompleted { ${this.$printMembers()} }`;
   }
 }
-
-export const JobCompleted$runtimeType: ClassType<JobCompleted> = {
-  kind: "class",
-  name: "JobCompleted",
-  fullName: "SampleJsonContracts.JobCompleted",
-  namespace: "SampleJsonContracts",
-  ctor: JobCompleted,
-  base: () => JobFinished$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is JobCompleted => v instanceof JobCompleted,
-};

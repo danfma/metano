@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { Token, Token$runtimeType, type TokenKind } from "./token.js";
 
+export const TextToken$runtimeType: ClassType<TextToken> = {
+  kind: "class",
+  name: "TextToken",
+  fullName: "SampleRuntimeTypes.Unions.TextToken",
+  namespace: "SampleRuntimeTypes.Unions",
+  get ctor() {
+    return TextToken;
+  },
+  base: () => Token$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is TextToken => v instanceof TextToken,
+};
+
 export class TextToken extends Token {
   static override readonly $typeName: string = "SampleRuntimeTypes.Unions.TextToken";
   declare readonly text: string;
@@ -41,20 +57,6 @@ export class TextToken extends Token {
     return `TextToken { ${this.$printMembers()} }`;
   }
 }
-
-export const TextToken$runtimeType: ClassType<TextToken> = {
-  kind: "class",
-  name: "TextToken",
-  fullName: "SampleRuntimeTypes.Unions.TextToken",
-  namespace: "SampleRuntimeTypes.Unions",
-  ctor: TextToken,
-  base: () => Token$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is TextToken => v instanceof TextToken,
-};
 
 export function isTextToken(value: unknown): value is TextToken {
   if (value instanceof TextToken) {

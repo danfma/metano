@@ -5,6 +5,22 @@ import type { EmptyProps } from "../inferno/empty-props.js";
 import { Counter } from "../models/counter.js";
 import { Button, Column, Heading, Row } from "../mvu/ui.js";
 
+export const CounterApp$runtimeType: ClassType<CounterApp> = {
+  kind: "class",
+  name: "CounterApp",
+  fullName: "SampleCounterV4.Components.CounterApp",
+  namespace: "SampleCounterV4.Components",
+  get ctor() {
+    return CounterApp;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new CounterApp(),
+  test: (v: unknown): v is CounterApp => v instanceof CounterApp,
+};
+
 export class CounterApp extends Component<EmptyProps, Counter> {
   static readonly $typeName: string = "SampleCounterV4.Components.CounterApp";
 
@@ -40,17 +56,3 @@ export class CounterApp extends Component<EmptyProps, Counter> {
     });
   }
 }
-
-export const CounterApp$runtimeType: ClassType<CounterApp> = {
-  kind: "class",
-  name: "CounterApp",
-  fullName: "SampleCounterV4.Components.CounterApp",
-  namespace: "SampleCounterV4.Components",
-  ctor: CounterApp,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new CounterApp(),
-  test: (v: unknown): v is CounterApp => v instanceof CounterApp,
-};

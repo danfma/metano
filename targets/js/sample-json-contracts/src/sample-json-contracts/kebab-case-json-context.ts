@@ -3,6 +3,22 @@ import type { ClassType } from "metano-runtime";
 import { SerializerContext, type TypeSpec } from "metano-runtime/system/json";
 import { Stats } from "./stats.js";
 
+export const KebabCaseJsonContext$runtimeType: ClassType<KebabCaseJsonContext> = {
+  kind: "class",
+  name: "KebabCaseJsonContext",
+  fullName: "SampleJsonContracts.KebabCaseJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return KebabCaseJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new KebabCaseJsonContext(),
+  test: (v: unknown): v is KebabCaseJsonContext => v instanceof KebabCaseJsonContext,
+};
+
 export class KebabCaseJsonContext extends SerializerContext {
   static readonly $typeName: string = "SampleJsonContracts.KebabCaseJsonContext";
   private static readonly _default =
@@ -38,17 +54,3 @@ export class KebabCaseJsonContext extends SerializerContext {
     }));
   }
 }
-
-export const KebabCaseJsonContext$runtimeType: ClassType<KebabCaseJsonContext> = {
-  kind: "class",
-  name: "KebabCaseJsonContext",
-  fullName: "SampleJsonContracts.KebabCaseJsonContext",
-  namespace: "SampleJsonContracts",
-  ctor: KebabCaseJsonContext,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new KebabCaseJsonContext(),
-  test: (v: unknown): v is KebabCaseJsonContext => v instanceof KebabCaseJsonContext,
-};

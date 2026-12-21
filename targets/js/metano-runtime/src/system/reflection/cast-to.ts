@@ -1,10 +1,7 @@
-import { ownTypeName } from "./constructor-descriptor.ts";
+import { type Constructor, ownTypeName } from "./constructor-descriptor.ts";
 import { invalidCast } from "./invalid-cast.ts";
 import type { RuntimeType } from "./runtime-type.ts";
 import { unboxForCast } from "./unbox-for-cast.ts";
-
-/** A class value, abstract or not, that `instanceof` can test. */
-type RuntimeClass = abstract new (...args: never[]) => unknown;
 
 /**
  * Mirrors a C# explicit reference conversion `(T)value`: `null` passes, as C# lets a null
@@ -16,7 +13,7 @@ type RuntimeClass = abstract new (...args: never[]) => unknown;
  * underlying type, as the CLR does (see {@link unboxForCast}). A cast to a type with neither
  * (a type parameter) is only a TypeScript assertion and does not come here.
  */
-export function castTo<T>(value: unknown, type: RuntimeType<T> | RuntimeClass): T {
+export function castTo<T>(value: unknown, type: RuntimeType<T> | Constructor): T {
   if (value == null) {
     return value as T;
   }
@@ -34,7 +31,7 @@ export function castTo<T>(value: unknown, type: RuntimeType<T> | RuntimeClass): 
   throw invalidCast(value, type.fullName);
 }
 
-function castToClass<T>(value: unknown, type: RuntimeClass): T {
+function castToClass<T>(value: unknown, type: Constructor): T {
   if (value instanceof type) {
     return value as T;
   }

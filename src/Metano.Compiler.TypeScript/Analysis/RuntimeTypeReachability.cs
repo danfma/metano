@@ -32,8 +32,16 @@ namespace Metano.Compiler.TypeScript.Analysis;
 ///   <c>dynamic</c>, a BCL class and an unconstrained type parameter reach
 ///   nothing.</item>
 ///   <item>The closure: a reached class reaches its whole transpiled base chain;
-///   a reached interface reaches its transpiled base interfaces and every
-///   transpiled class whose <c>AllInterfaces</c> contains it.</item>
+///   a reached interface reaches its transpiled base interfaces (not its
+///   implementers: a class lists the full names of the interfaces a test finds it
+///   by in its own <c>$interfaces</c>, and a test of a reached interface needs no
+///   class descriptor).</item>
+///   <item>What the phase also decides for the emitter: whether the compilation
+///   asks <c>GetType()</c> of a value it cannot fold
+///   (<see cref="RuntimeTypeReachabilityResult.AsksRuntimeTypeOfValues"/>), which
+///   links reached classes to their descriptors and registers the classes of
+///   referenced libraries it mentions; and whether every class lists every
+///   describable interface (a library, <c>[EmitRuntimeType]</c>).</item>
 /// </list>
 /// It reports <c>MS0045</c> (a delegate test), <c>MS0048</c> (a
 /// <c>GetType()</c> that may meet a plain object), <c>MS0055</c> (an unchecked
@@ -58,15 +66,16 @@ internal sealed partial class RuntimeTypeReachability
     private readonly bool _boxingEnabled;
     private readonly IReadOnlyList<INamedTypeSymbol> _boxableValueTypes;
     private readonly Metano.Compiler.Analysis.ReifiedTypeAnalysisResult _reifiedTypeAnalysis;
-    private bool _hasBoxingConversion;
-    private bool _listsAllInterfaces;
-    private bool _asksRuntimeTypeOfValues;
-    private readonly HashSet<SupertypeKey> _testedExternalInterfaces = [];
 
     private readonly Dictionary<
         SupertypeKey,
         IReadOnlyList<SupertypeKey>
     > _libraryPlainImplementers = [];
+
+    private bool _hasBoxingConversion;
+    private bool _listsAllInterfaces;
+    private bool _listsTypeNames;
+    private bool _asksRuntimeTypeOfValues;
 
     private RuntimeTypeReachability(
         Compilation compilation,
@@ -175,6 +184,7 @@ internal sealed partial class RuntimeTypeReachability
         var isLibrary = ir.PackageName is not null;
 
         _listsAllInterfaces = assemblyForcesAll || isLibrary;
+        _listsTypeNames |= assemblyForcesAll || isLibrary;
 
         foreach (var type in _types)
         {
@@ -208,6 +218,9 @@ internal sealed partial class RuntimeTypeReachability
 
     private void Answer(IrRuntimeQuestion question)
     {
+        // A failed cast names both classes; the class of the value is not named by any question.
+        _listsTypeNames |= question.Kind is IrRuntimeQuestionKind.Cast;
+
         if (question.IsStaticallySatisfied)
             return;
 
@@ -408,8 +421,6 @@ internal sealed partial class RuntimeTypeReachability
         if (LibraryInterfaceOf(question.Type) is not { } iface)
             return;
 
-        _testedExternalInterfaces.Add(KeyOf(iface));
-
         var plainImplementers = PlainImplementersOf(iface).ToList();
 
         foreach (var plain in plainImplementers)
@@ -421,14 +432,20 @@ internal sealed partial class RuntimeTypeReachability
 
     /// <summary>
     /// Whether <c>GetType()</c> on a receiver of static type <paramref name="receiver"/> can
-    /// reach <c>getRuntimeType</c>: a primitive or an enum receiver folds to its descriptor.
+    /// reach <c>getRuntimeType</c>: a primitive, an enum or a struct receiver folds to its
+    /// descriptor.
     /// </summary>
-    private bool AsksTypeOfValue(IrQuestionedType receiver) =>
-        receiver.Shape is not IrQuestionedTypeShape.Primitive
-        && !(
-            receiver is { Shape: IrQuestionedTypeShape.Named, Key: { } key }
-            && IrTypeKeys.Find(key, _compilation) is { TypeKind: TypeKind.Enum }
-        );
+    private bool AsksTypeOfValue(IrQuestionedType receiver)
+    {
+        if (receiver.Shape is IrQuestionedTypeShape.Primitive)
+            return false;
+
+        if (receiver is not { Shape: IrQuestionedTypeShape.Named, Key: { } key })
+            return true;
+
+        return IrTypeKeys.Find(key, _compilation)
+            is not { TypeKind: TypeKind.Enum or TypeKind.Struct };
+    }
 
     private void ReachTested(DescribableType type, IrRuntimeQuestion question, DescriptorRead read)
     {
@@ -858,8 +875,9 @@ internal sealed partial class RuntimeTypeReachability
             QuestionedCollectionTypes = ir.QuestionedCollectionTypes,
             QuestionedCollectionClasses = QuestionedCollectionClassesOf(ir),
             UnanswerableCollectionTests = _unanswerableCollectionTests,
-            TestedExternalInterfaces = _testedExternalInterfaces,
+            IsLibrary = ir.PackageName is not null,
             ListsAllInterfaces = _listsAllInterfaces,
+            ListsTypeNames = _listsTypeNames,
             AsksRuntimeTypeOfValues = _asksRuntimeTypeOfValues,
             ReachedClasses = _asksRuntimeTypeOfValues ? ReachedClassSymbols() : [],
             LibraryClasses = _asksRuntimeTypeOfValues ? LibraryClassSymbols() : [],
@@ -877,44 +895,122 @@ internal sealed partial class RuntimeTypeReachability
         ];
 
     /// <summary>
-    /// The public classes with a descriptor of every referenced <c>[TranspileAssembly]</c>
-    /// library, in a stable order.
+    /// The public classes with a descriptor of the referenced <c>[TranspileAssembly]</c>
+    /// libraries that this compilation can meet: those it mentions (constructs, names in a
+    /// signature, or receives from a call) and those that derive from, or implement, one it
+    /// mentions. A class of a library nothing here names stays out, so a program pays only for
+    /// the library types it can actually hold. Ordered by assembly, then metadata name.
     /// </summary>
     private IReadOnlyList<INamedTypeSymbol> LibraryClassSymbols()
     {
+        var libraries = _compilation
+            .SourceModule.ReferencedAssemblySymbols.Where(assembly =>
+                assembly.HasTranspileAssembly()
+            )
+            .OrderBy(assembly => assembly.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (libraries.Count == 0)
+            return [];
+
+        var mentioned = MentionedLibraryTypes();
         var classes = new List<INamedTypeSymbol>();
 
-        foreach (
-            var assembly in _compilation
-                .SourceModule.ReferencedAssemblySymbols.Where(assembly =>
-                    assembly.HasTranspileAssembly()
-                )
-                .OrderBy(assembly => assembly.Name, StringComparer.Ordinal)
-        )
-            CollectLibraryClasses(assembly.GlobalNamespace, classes);
+        foreach (var assembly in libraries)
+            CollectLibraryClasses(assembly.GlobalNamespace, mentioned, classes);
 
         return classes;
     }
 
     private static void CollectLibraryClasses(
         INamespaceOrTypeSymbol container,
+        HashSet<INamedTypeSymbol> mentioned,
         List<INamedTypeSymbol> classes
     )
     {
-        foreach (var member in container.GetMembers().OrderBy(m => m.Name, StringComparer.Ordinal))
+        foreach (
+            var member in container
+                .GetMembers()
+                .OrderBy(member => member.MetadataName, StringComparer.Ordinal)
+        )
         {
             switch (member)
             {
                 case INamespaceSymbol ns:
-                    CollectLibraryClasses(ns, classes);
+                    CollectLibraryClasses(ns, mentioned, classes);
                     break;
-                case INamedTypeSymbol type:
-                    if (IsLibraryClassWithDescriptor(type))
+                case INamedTypeSymbol type when IsPublic(type):
+                    if (IsLibraryClassWithDescriptor(type) && IsMentionedOrDerived(type, mentioned))
                         classes.Add(type);
 
-                    CollectLibraryClasses(type, classes);
+                    CollectLibraryClasses(type, mentioned, classes);
                     break;
             }
+        }
+    }
+
+    private static bool IsMentionedOrDerived(
+        INamedTypeSymbol type,
+        HashSet<INamedTypeSymbol> mentioned
+    )
+    {
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            if (mentioned.Contains(current.OriginalDefinition))
+                return true;
+        }
+
+        return type.AllInterfaces.Any(iface => mentioned.Contains(iface.OriginalDefinition));
+    }
+
+    /// <summary>
+    /// The types of referenced <c>[TranspileAssembly]</c> libraries this compilation's source
+    /// names: the declared or inferred type of every expression and declaration, type arguments
+    /// and array elements included.
+    /// </summary>
+    private HashSet<INamedTypeSymbol> MentionedLibraryTypes()
+    {
+        var mentioned = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+
+        foreach (var tree in _compilation.SyntaxTrees)
+        {
+            var model = _compilation.GetSemanticModel(tree);
+
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                switch (node)
+                {
+                    case Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax expression:
+                        var info = model.GetTypeInfo(expression);
+
+                        AddMentioned(info.Type, mentioned);
+                        AddMentioned(info.ConvertedType, mentioned);
+                        break;
+                    case Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeSyntax baseType:
+                        AddMentioned(model.GetTypeInfo(baseType.Type).Type, mentioned);
+                        break;
+                }
+            }
+        }
+
+        return mentioned;
+    }
+
+    private static void AddMentioned(ITypeSymbol? type, HashSet<INamedTypeSymbol> mentioned)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                AddMentioned(array.ElementType, mentioned);
+                break;
+            case INamedTypeSymbol named:
+                if (named.OriginalDefinition.ContainingAssembly.HasTranspileAssembly())
+                    mentioned.Add(named.OriginalDefinition);
+
+                foreach (var argument in named.TypeArguments)
+                    AddMentioned(argument, mentioned);
+
+                break;
         }
     }
 

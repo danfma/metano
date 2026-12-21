@@ -7,6 +7,22 @@ import { Group } from "./group.js";
 import { ImageClip } from "./image-clip.js";
 import { SilenceClip } from "./silence-clip.js";
 
+export const OutOfOrderJsonContext$runtimeType: ClassType<OutOfOrderJsonContext> = {
+  kind: "class",
+  name: "OutOfOrderJsonContext",
+  fullName: "SampleJsonContracts.OutOfOrderJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return OutOfOrderJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new OutOfOrderJsonContext(),
+  test: (v: unknown): v is OutOfOrderJsonContext => v instanceof OutOfOrderJsonContext,
+};
+
 export class OutOfOrderJsonContext extends SerializerContext {
   static readonly $typeName: string = "SampleJsonContracts.OutOfOrderJsonContext";
   private static readonly _default =
@@ -114,17 +130,3 @@ export class OutOfOrderJsonContext extends SerializerContext {
     }));
   }
 }
-
-export const OutOfOrderJsonContext$runtimeType: ClassType<OutOfOrderJsonContext> = {
-  kind: "class",
-  name: "OutOfOrderJsonContext",
-  fullName: "SampleJsonContracts.OutOfOrderJsonContext",
-  namespace: "SampleJsonContracts",
-  ctor: OutOfOrderJsonContext,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new OutOfOrderJsonContext(),
-  test: (v: unknown): v is OutOfOrderJsonContext => v instanceof OutOfOrderJsonContext,
-};

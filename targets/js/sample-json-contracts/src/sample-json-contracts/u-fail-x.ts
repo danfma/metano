@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { UFail, UFail$runtimeType } from "./u-fail.js";
 
+export const UFailX$runtimeType: ClassType<UFailX> = {
+  kind: "class",
+  name: "UFailX",
+  fullName: "SampleJsonContracts.UFailX",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return UFailX;
+  },
+  base: () => UFail$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UFailX => v instanceof UFailX,
+};
+
 export class UFailX extends UFail {
   static override readonly $typeName: string = "SampleJsonContracts.UFailX";
   declare readonly a: number;
@@ -37,17 +53,3 @@ export class UFailX extends UFail {
     return `UFailX { ${this.$printMembers()} }`;
   }
 }
-
-export const UFailX$runtimeType: ClassType<UFailX> = {
-  kind: "class",
-  name: "UFailX",
-  fullName: "SampleJsonContracts.UFailX",
-  namespace: "SampleJsonContracts",
-  ctor: UFailX,
-  base: () => UFail$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is UFailX => v instanceof UFailX,
-};

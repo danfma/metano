@@ -2186,6 +2186,14 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
         {
             _sb.Write(prop.Key);
         }
+        else if (prop.Getter)
+        {
+            _sb.Write("get ");
+            PrintPropertyKey(prop.Key);
+            _sb.Write("() { return ");
+            PrintOperand(prop.Value, TsOperandSlot.AssignmentExpression);
+            _sb.Write("; }");
+        }
         else
         {
             PrintPropertyKey(prop.Key);

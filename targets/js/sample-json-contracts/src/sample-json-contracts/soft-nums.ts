@@ -11,6 +11,21 @@ import {
 import type { Decimal } from "metano-runtime/system/decimal";
 import { Color$runtimeType, type Color } from "./color.js";
 
+export const SoftNums$runtimeType: ClassType<SoftNums> = {
+  kind: "class",
+  name: "SoftNums",
+  fullName: "SampleJsonContracts.SoftNums",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return SoftNums;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is SoftNums => v instanceof SoftNums,
+};
+
 export class SoftNums {
   static readonly $typeName: string = "SampleJsonContracts.SoftNums";
   declare readonly n: number | null;
@@ -54,16 +69,3 @@ export class SoftNums {
     return `SoftNums { N = ${this.n ?? ""}, D = ${formatText(this.d)}, X = ${formatDouble(this.x)}, C = ${enumText(this.c, Color$runtimeType)} }`;
   }
 }
-
-export const SoftNums$runtimeType: ClassType<SoftNums> = {
-  kind: "class",
-  name: "SoftNums",
-  fullName: "SampleJsonContracts.SoftNums",
-  namespace: "SampleJsonContracts",
-  ctor: SoftNums,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is SoftNums => v instanceof SoftNums,
-};

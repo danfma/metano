@@ -1,5 +1,7 @@
 // geometry/blob.ts
 export class Blob {
+  static readonly $typeName: string = "Geometry.Blob";
+
   get size(): number {
     return 1;
   }
@@ -9,6 +11,23 @@ export class Blob {
 import type { ClassType } from "metano-runtime";
 import { IHasArea$runtimeType, type IHasArea } from "./i-has-area.js";
 import { Shape, Shape$runtimeType } from "./shape.js";
+
+export const Circle$runtimeType: ClassType<Circle> = {
+  kind: "class",
+  name: "Circle",
+  fullName: "Geometry.Circle",
+  namespace: "Geometry",
+  get ctor() { return Circle; },
+  base: () => Shape$runtimeType,
+  interfaces: [
+    () => IHasArea$runtimeType,
+  ],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Circle(),
+  test: (v: unknown): v is Circle => v instanceof Circle,
+};
 
 export class Circle extends Shape implements IHasArea {
   static override readonly $typeName: string = "Geometry.Circle";
@@ -26,23 +45,6 @@ export class Circle extends Shape implements IHasArea {
     return 3;
   }
 }
-
-export const Circle$runtimeType: ClassType<Circle> = {
-  kind: "class",
-  name: "Circle",
-  fullName: "Geometry.Circle",
-  namespace: "Geometry",
-  ctor: Circle,
-  base: () => Shape$runtimeType,
-  interfaces: [
-    () => IHasArea$runtimeType,
-  ],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Circle(),
-  test: (v: unknown): v is Circle => v instanceof Circle,
-};
 
 // geometry/i-has-area.ts
 import { implementsInterface, type InterfaceType } from "metano-runtime";
@@ -80,6 +82,8 @@ import { Shapes } from "./shapes.js";
 import { Square } from "./square.js";
 
 export class Program {
+  static readonly $typeName: string = "Geometry.Program";
+
   private constructor() { }
 
   static describe(kind: string): string {
@@ -102,6 +106,19 @@ export class Program {
 // geometry/shape.ts
 import type { ClassType } from "metano-runtime";
 
+export const Shape$runtimeType: ClassType<Shape> = {
+  kind: "class",
+  name: "Shape",
+  fullName: "Geometry.Shape",
+  namespace: "Geometry",
+  get ctor() { return Shape; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is Shape => v instanceof Shape,
+};
+
 export abstract class Shape {
   static readonly $typeName: string = "Geometry.Shape";
 
@@ -110,25 +127,14 @@ export abstract class Shape {
   }
 }
 
-export const Shape$runtimeType: ClassType<Shape> = {
-  kind: "class",
-  name: "Shape",
-  fullName: "Geometry.Shape",
-  namespace: "Geometry",
-  ctor: Shape,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: true,
-  isValueType: false,
-  test: (v: unknown): v is Shape => v instanceof Shape,
-};
-
 // geometry/shapes.ts
 import { Circle } from "./circle.js";
 import type { Shape } from "./shape.js";
 import { Square } from "./square.js";
 
 export class Shapes {
+  static readonly $typeName: string = "Geometry.Shapes";
+
   private constructor() { }
 
   static create(kind: string): Shape {
@@ -139,6 +145,21 @@ export class Shapes {
 // geometry/square.ts
 import type { ClassType } from "metano-runtime";
 import { Shape, Shape$runtimeType } from "./shape.js";
+
+export const Square$runtimeType: ClassType<Square> = {
+  kind: "class",
+  name: "Square",
+  fullName: "Geometry.Square",
+  namespace: "Geometry",
+  get ctor() { return Square; },
+  base: () => Shape$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Square(),
+  test: (v: unknown): v is Square => v instanceof Square,
+};
 
 export class Square extends Shape {
   static override readonly $typeName: string = "Geometry.Square";
@@ -151,18 +172,3 @@ export class Square extends Shape {
     return Square$runtimeType;
   }
 }
-
-export const Square$runtimeType: ClassType<Square> = {
-  kind: "class",
-  name: "Square",
-  fullName: "Geometry.Square",
-  namespace: "Geometry",
-  ctor: Square,
-  base: () => Shape$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Square(),
-  test: (v: unknown): v is Square => v instanceof Square,
-};

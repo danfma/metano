@@ -458,11 +458,25 @@ export function interpolatedChecked(a: number, b: number): string {
 }
 
 export class NarrowStatics {
+  static readonly $typeName: string = "SampleInt64Conformance.NarrowStatics";
   static count: number = 0;
   static level: number = 0;
 
   private constructor() { }
 }
+
+export const NarrowSource$runtimeType: ClassType<NarrowSource> = {
+  kind: "class",
+  name: "NarrowSource",
+  fullName: "SampleInt64Conformance.NarrowSource",
+  namespace: "SampleInt64Conformance",
+  get ctor() { return NarrowSource; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NarrowSource => v instanceof NarrowSource,
+};
 
 export class NarrowSource {
   static readonly $typeName: string = "SampleInt64Conformance.NarrowSource";
@@ -484,17 +498,17 @@ export class NarrowSource {
   }
 }
 
-export const NarrowSource$runtimeType: ClassType<NarrowSource> = {
+export const ShiftCells$runtimeType: ClassType<ShiftCells> = {
   kind: "class",
-  name: "NarrowSource",
-  fullName: "SampleInt64Conformance.NarrowSource",
+  name: "ShiftCells",
+  fullName: "SampleInt64Conformance.ShiftCells",
   namespace: "SampleInt64Conformance",
-  ctor: NarrowSource,
+  get ctor() { return ShiftCells; },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
   isValueType: false,
-  test: (v: unknown): v is NarrowSource => v instanceof NarrowSource,
+  test: (v: unknown): v is ShiftCells => v instanceof ShiftCells,
 };
 
 export class ShiftCells {
@@ -565,16 +579,3 @@ export class ShiftCells {
     return count;
   }
 }
-
-export const ShiftCells$runtimeType: ClassType<ShiftCells> = {
-  kind: "class",
-  name: "ShiftCells",
-  fullName: "SampleInt64Conformance.ShiftCells",
-  namespace: "SampleInt64Conformance",
-  ctor: ShiftCells,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is ShiftCells => v instanceof ShiftCells,
-};

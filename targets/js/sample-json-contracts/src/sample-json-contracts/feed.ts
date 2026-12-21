@@ -3,6 +3,21 @@ import { HashCode, copyRecordWith, valueEquals, type ClassType } from "metano-ru
 import type { EpisodeSummary } from "./episode-summary.js";
 import type { Page } from "./page.js";
 
+export const Feed$runtimeType: ClassType<Feed> = {
+  kind: "class",
+  name: "Feed",
+  fullName: "SampleJsonContracts.Feed",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Feed;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Feed => v instanceof Feed,
+};
+
 export class Feed {
   static readonly $typeName: string = "SampleJsonContracts.Feed";
   declare readonly latest: Page<EpisodeSummary>;
@@ -34,16 +49,3 @@ export class Feed {
     return `Feed { Latest = ${this.latest} }`;
   }
 }
-
-export const Feed$runtimeType: ClassType<Feed> = {
-  kind: "class",
-  name: "Feed",
-  fullName: "SampleJsonContracts.Feed",
-  namespace: "SampleJsonContracts",
-  ctor: Feed,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Feed => v instanceof Feed,
-};

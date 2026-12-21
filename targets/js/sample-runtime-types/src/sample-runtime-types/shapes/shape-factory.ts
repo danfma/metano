@@ -4,6 +4,8 @@ import type { Shape } from "./shape.js";
 import { Square } from "./square.js";
 
 export class ShapeFactory {
+  static readonly $typeName: string = "SampleRuntimeTypes.Shapes.ShapeFactory";
+
   private constructor() {}
 
   static create(kind: string): Shape {

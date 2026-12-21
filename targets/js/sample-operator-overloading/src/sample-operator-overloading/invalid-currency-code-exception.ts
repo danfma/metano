@@ -2,6 +2,23 @@
 import type { ClassType } from "metano-runtime";
 import { ArgumentException } from "metano-runtime/system/exceptions/argument-exception";
 
+export const InvalidCurrencyCodeException$runtimeType: ClassType<InvalidCurrencyCodeException> = {
+  kind: "class",
+  name: "InvalidCurrencyCodeException",
+  fullName: "SampleOperatorOverloading.InvalidCurrencyCodeException",
+  namespace: "SampleOperatorOverloading",
+  get ctor() {
+    return InvalidCurrencyCodeException;
+  },
+  base: () => ArgumentException.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is InvalidCurrencyCodeException =>
+    v instanceof InvalidCurrencyCodeException,
+};
+
 export class InvalidCurrencyCodeException extends ArgumentException {
   static readonly $typeName: string = "SampleOperatorOverloading.InvalidCurrencyCodeException";
   override readonly name: string = "InvalidCurrencyCodeException";
@@ -18,18 +35,3 @@ export class InvalidCurrencyCodeException extends ArgumentException {
     return "SampleOperatorOverloading";
   }
 }
-
-export const InvalidCurrencyCodeException$runtimeType: ClassType<InvalidCurrencyCodeException> = {
-  kind: "class",
-  name: "InvalidCurrencyCodeException",
-  fullName: "SampleOperatorOverloading.InvalidCurrencyCodeException",
-  namespace: "SampleOperatorOverloading",
-  ctor: InvalidCurrencyCodeException,
-  base: () => ArgumentException.$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is InvalidCurrencyCodeException =>
-    v instanceof InvalidCurrencyCodeException,
-};

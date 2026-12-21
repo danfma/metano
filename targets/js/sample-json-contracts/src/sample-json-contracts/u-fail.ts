@@ -1,6 +1,22 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
+export const UFail$runtimeType: ClassType<UFail> = {
+  kind: "class",
+  name: "UFail",
+  fullName: "SampleJsonContracts.UFail",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return UFail;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new UFail(),
+  test: (v: unknown): v is UFail => v instanceof UFail,
+};
+
 export class UFail {
   static readonly $typeName: string = "SampleJsonContracts.UFail";
 
@@ -28,17 +44,3 @@ export class UFail {
     return members ? `UFail { ${members} }` : "UFail { }";
   }
 }
-
-export const UFail$runtimeType: ClassType<UFail> = {
-  kind: "class",
-  name: "UFail",
-  fullName: "SampleJsonContracts.UFail",
-  namespace: "SampleJsonContracts",
-  ctor: UFail,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new UFail(),
-  test: (v: unknown): v is UFail => v instanceof UFail,
-};

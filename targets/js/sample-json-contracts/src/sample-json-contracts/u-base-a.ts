@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { UBaseH, UBaseH$runtimeType } from "./u-base-h.js";
 
+export const UBaseA$runtimeType: ClassType<UBaseA> = {
+  kind: "class",
+  name: "UBaseA",
+  fullName: "SampleJsonContracts.UBaseA",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return UBaseA;
+  },
+  base: () => UBaseH$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UBaseA => v instanceof UBaseA,
+};
+
 export class UBaseA extends UBaseH {
   static override readonly $typeName: string = "SampleJsonContracts.UBaseA";
 
@@ -34,17 +50,3 @@ export class UBaseA extends UBaseH {
     return members ? `UBaseA { ${members} }` : "UBaseA { }";
   }
 }
-
-export const UBaseA$runtimeType: ClassType<UBaseA> = {
-  kind: "class",
-  name: "UBaseA",
-  fullName: "SampleJsonContracts.UBaseA",
-  namespace: "SampleJsonContracts",
-  ctor: UBaseA,
-  base: () => UBaseH$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is UBaseA => v instanceof UBaseA,
-};

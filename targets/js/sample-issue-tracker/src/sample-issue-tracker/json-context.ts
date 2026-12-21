@@ -22,6 +22,22 @@ import { IssueType } from "./issues/domain/issue-type.js";
 import { SnowflakeId } from "./shared-kernel/snowflake-id.js";
 import { UserId } from "./shared-kernel/user-id.js";
 
+export const JsonContext$runtimeType: ClassType<JsonContext> = {
+  kind: "class",
+  name: "JsonContext",
+  fullName: "SampleIssueTracker.JsonContext",
+  namespace: "SampleIssueTracker",
+  get ctor() {
+    return JsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new JsonContext(),
+  test: (v: unknown): v is JsonContext => v instanceof JsonContext,
+};
+
 export class JsonContext extends SerializerContext {
   static readonly $typeName: string = "SampleIssueTracker.JsonContext";
   private static readonly _default = /* @__PURE__ */ new JsonContext() as JsonContext;
@@ -306,17 +322,3 @@ export class JsonContext extends SerializerContext {
     }));
   }
 }
-
-export const JsonContext$runtimeType: ClassType<JsonContext> = {
-  kind: "class",
-  name: "JsonContext",
-  fullName: "SampleIssueTracker.JsonContext",
-  namespace: "SampleIssueTracker",
-  ctor: JsonContext,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new JsonContext(),
-  test: (v: unknown): v is JsonContext => v instanceof JsonContext,
-};

@@ -9,6 +9,22 @@ import type { ClassType } from "metano-runtime";
 import { linq, orderBy, sumInt64, toList, where } from "metano-runtime/system/linq";
 import type { IssueActivity } from "../domain/issue-activity.js";
 
+export const IssueActivityLog$runtimeType: ClassType<IssueActivityLog> = {
+  kind: "class",
+  name: "IssueActivityLog",
+  fullName: "SampleIssueTracker.Issues.Application.IssueActivityLog",
+  namespace: "SampleIssueTracker.Issues.Application",
+  get ctor() {
+    return IssueActivityLog;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new IssueActivityLog(),
+  test: (v: unknown): v is IssueActivityLog => v instanceof IssueActivityLog,
+};
+
 export class IssueActivityLog {
   static readonly $typeName: string = "SampleIssueTracker.Issues.Application.IssueActivityLog";
   private declare readonly _activities: Dictionary<bigint, IssueActivity>;
@@ -57,17 +73,3 @@ export class IssueActivityLog {
     );
   }
 }
-
-export const IssueActivityLog$runtimeType: ClassType<IssueActivityLog> = {
-  kind: "class",
-  name: "IssueActivityLog",
-  fullName: "SampleIssueTracker.Issues.Application.IssueActivityLog",
-  namespace: "SampleIssueTracker.Issues.Application",
-  ctor: IssueActivityLog,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new IssueActivityLog(),
-  test: (v: unknown): v is IssueActivityLog => v instanceof IssueActivityLog,
-};

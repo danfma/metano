@@ -8,6 +8,22 @@ import {
 } from "metano-runtime";
 import { Token, Token$runtimeType, type TokenKind } from "./token.js";
 
+export const NumberToken$runtimeType: ClassType<NumberToken> = {
+  kind: "class",
+  name: "NumberToken",
+  fullName: "SampleRuntimeTypes.Unions.NumberToken",
+  namespace: "SampleRuntimeTypes.Unions",
+  get ctor() {
+    return NumberToken;
+  },
+  base: () => Token$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NumberToken => v instanceof NumberToken,
+};
+
 export class NumberToken extends Token {
   static override readonly $typeName: string = "SampleRuntimeTypes.Unions.NumberToken";
   declare readonly value: number;
@@ -47,20 +63,6 @@ export class NumberToken extends Token {
     return `NumberToken { ${this.$printMembers()} }`;
   }
 }
-
-export const NumberToken$runtimeType: ClassType<NumberToken> = {
-  kind: "class",
-  name: "NumberToken",
-  fullName: "SampleRuntimeTypes.Unions.NumberToken",
-  namespace: "SampleRuntimeTypes.Unions",
-  ctor: NumberToken,
-  base: () => Token$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is NumberToken => v instanceof NumberToken,
-};
 
 export function isNumberToken(value: unknown): value is NumberToken {
   if (value instanceof NumberToken) {

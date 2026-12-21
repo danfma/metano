@@ -4,6 +4,21 @@ import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { IReadOnlyDictionary } from "metano-runtime/system/collections";
 import type { IssueActivity } from "./issue-activity.js";
 
+export const ActivityFeed$runtimeType: ClassType<ActivityFeed> = {
+  kind: "class",
+  name: "ActivityFeed",
+  fullName: "SampleIssueTracker.Issues.Domain.ActivityFeed",
+  namespace: "SampleIssueTracker.Issues.Domain",
+  get ctor() {
+    return ActivityFeed;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is ActivityFeed => v instanceof ActivityFeed,
+};
+
 export class ActivityFeed {
   static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.ActivityFeed";
   declare readonly entries: IReadOnlyDictionary<bigint, IssueActivity>;
@@ -39,16 +54,3 @@ export class ActivityFeed {
     return `ActivityFeed { ${this.$printMembers()} }`;
   }
 }
-
-export const ActivityFeed$runtimeType: ClassType<ActivityFeed> = {
-  kind: "class",
-  name: "ActivityFeed",
-  fullName: "SampleIssueTracker.Issues.Domain.ActivityFeed",
-  namespace: "SampleIssueTracker.Issues.Domain",
-  ctor: ActivityFeed,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is ActivityFeed => v instanceof ActivityFeed,
-};

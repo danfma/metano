@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { NBase, NBase$runtimeType } from "./n-base.js";
 
+export const NMid$runtimeType: ClassType<NMid> = {
+  kind: "class",
+  name: "NMid",
+  fullName: "SampleJsonContracts.NMid",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return NMid;
+  },
+  base: () => NBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is NMid => v instanceof NMid,
+};
+
 export class NMid extends NBase {
   static override readonly $typeName: string = "SampleJsonContracts.NMid";
   declare readonly b: number;
@@ -37,17 +53,3 @@ export class NMid extends NBase {
     return `NMid { ${this.$printMembers()} }`;
   }
 }
-
-export const NMid$runtimeType: ClassType<NMid> = {
-  kind: "class",
-  name: "NMid",
-  fullName: "SampleJsonContracts.NMid",
-  namespace: "SampleJsonContracts",
-  ctor: NMid,
-  base: () => NBase$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is NMid => v instanceof NMid,
-};

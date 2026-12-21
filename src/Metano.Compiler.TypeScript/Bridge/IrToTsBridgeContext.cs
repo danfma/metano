@@ -50,11 +50,11 @@ internal sealed record IrToTsBridgeContext(
         Analysis.RuntimeTypeReachabilityResult.Empty;
 
     /// <summary>
-    /// The thunk of the classes a <c>GetType()</c> registers before it asks (see
-    /// <see cref="Transformation.RuntimeTypeEmitter.RegistrationsThunk"/>); <c>null</c> when
-    /// every class links to its descriptor.
+    /// The registrations of the file group being transformed (see
+    /// <see cref="RuntimeTypeRegistrationSite"/>); <c>null</c> when no <c>GetType()</c> of the
+    /// compilation registers a class.
     /// </summary>
-    public TsExpression? RuntimeTypeRegistrations { get; private init; }
+    public RuntimeTypeRegistrationSite? RuntimeTypeRegistrations { get; private init; }
 
     /// <summary>
     /// The active reified type-parameter scope for the member/constructor/body
@@ -183,7 +183,7 @@ internal sealed record IrToTsBridgeContext(
         DeclarativeMappingRegistry? bclRegistry,
         GroupCasts casts,
         Analysis.RuntimeTypeReachabilityResult runtimeTypes,
-        TsExpression? runtimeTypeRegistrations = null
+        RuntimeTypeRegistrationSite? runtimeTypeRegistrations = null
     ) =>
         For(bclRegistry) with
         {

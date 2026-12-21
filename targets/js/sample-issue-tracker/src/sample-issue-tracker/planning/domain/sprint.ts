@@ -5,6 +5,21 @@ import { HashSet, type IReadOnlyCollection } from "metano-runtime/system/collect
 import { dayNumber, type ClassType } from "metano-runtime";
 import type { IssueId } from "../../issues/domain/issue-id.js";
 
+export const Sprint$runtimeType: ClassType<Sprint> = {
+  kind: "class",
+  name: "Sprint",
+  fullName: "SampleIssueTracker.Planning.Domain.Sprint",
+  namespace: "SampleIssueTracker.Planning.Domain",
+  get ctor() {
+    return Sprint;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Sprint => v instanceof Sprint,
+};
+
 export class Sprint {
   static readonly $typeName: string = "SampleIssueTracker.Planning.Domain.Sprint";
   declare readonly key: string;
@@ -62,16 +77,3 @@ export class Sprint {
     this._plannedIssues.remove(issueId);
   }
 }
-
-export const Sprint$runtimeType: ClassType<Sprint> = {
-  kind: "class",
-  name: "Sprint",
-  fullName: "SampleIssueTracker.Planning.Domain.Sprint",
-  namespace: "SampleIssueTracker.Planning.Domain",
-  ctor: Sprint,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Sprint => v instanceof Sprint,
-};

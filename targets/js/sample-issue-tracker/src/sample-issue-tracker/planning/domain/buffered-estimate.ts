@@ -3,6 +3,22 @@
 import type { ClassType } from "metano-runtime";
 import { Estimate, Estimate$runtimeType } from "./estimate.js";
 
+export const BufferedEstimate$runtimeType: ClassType<BufferedEstimate> = {
+  kind: "class",
+  name: "BufferedEstimate",
+  fullName: "SampleIssueTracker.Planning.Domain.BufferedEstimate",
+  namespace: "SampleIssueTracker.Planning.Domain",
+  get ctor() {
+    return BufferedEstimate;
+  },
+  base: () => Estimate$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is BufferedEstimate => v instanceof BufferedEstimate,
+};
+
 export class BufferedEstimate extends Estimate {
   static override readonly $typeName: string =
     "SampleIssueTracker.Planning.Domain.BufferedEstimate";
@@ -18,17 +34,3 @@ export class BufferedEstimate extends Estimate {
     return super.addPoints((points + this.buffer) | 0);
   }
 }
-
-export const BufferedEstimate$runtimeType: ClassType<BufferedEstimate> = {
-  kind: "class",
-  name: "BufferedEstimate",
-  fullName: "SampleIssueTracker.Planning.Domain.BufferedEstimate",
-  namespace: "SampleIssueTracker.Planning.Domain",
-  ctor: BufferedEstimate,
-  base: () => Estimate$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is BufferedEstimate => v instanceof BufferedEstimate,
-};

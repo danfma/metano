@@ -68,19 +68,26 @@ internal sealed record RuntimeTypeReachabilityResult
     > LibraryPlainImplementers { get; init; }
 
     /// <summary>
-    /// The interfaces of a referenced library, or declared by the runtime, that a test of
-    /// this compilation names: the classes of this compilation that implement them list them
-    /// in their <c>$interfaces</c>, which is how a test finds them (spec 011 FR-019).
-    /// </summary>
-    public IReadOnlySet<SupertypeKey> TestedExternalInterfaces { get; init; } =
-        new HashSet<SupertypeKey>();
-
-    /// <summary>
     /// Whether every class lists every describable interface it implements, not only the
     /// reached ones: a library's classes (its consumers test them against interfaces this
     /// compilation never reaches) and an assembly that forces every descriptor.
     /// </summary>
     public bool ListsAllInterfaces { get; init; }
+
+    /// <summary>
+    /// Whether every class whose CLR full name differs from its TypeScript name states it
+    /// (<c>static readonly $typeName</c>), not only the reached ones: a compilation that
+    /// casts (a failed cast names the class of the value, which no question names) and a
+    /// library (its consumers cast to its classes). A program that casts nothing pays nothing
+    /// (NFR-002).
+    /// </summary>
+    public bool ListsTypeNames { get; init; }
+
+    /// <summary>
+    /// Whether the compilation is an <c>[EmitPackage]</c> library: its classes never link to
+    /// their descriptors unless it asks <c>GetType()</c> itself, since a consumer registers them.
+    /// </summary>
+    public bool IsLibrary { get; init; }
 
     /// <summary>
     /// Whether the compilation asks <c>GetType()</c> of a value whose type it cannot fold. Only
@@ -216,9 +223,18 @@ internal sealed record RuntimeTypeReachabilityResult
                     .. UnanswerableCollectionTests
                         .Select(key => $"unanswerable:{key}")
                         .Order(StringComparer.Ordinal),
-                    .. TestedExternalInterfaces
-                        .Select(key => $"tested:{Display(key)}")
+                    .. LibraryClasses
+                        .Select(type =>
+                            $"library-class:{Display(RuntimeTypeReachability.KeyOf(type))}"
+                        )
                         .Order(StringComparer.Ordinal),
+                    .. ReachedClasses
+                        .Select(type =>
+                            $"reached-class:{Display(RuntimeTypeReachability.KeyOf(type))}"
+                        )
+                        .Order(StringComparer.Ordinal),
+                    $"library:{IsLibrary}",
+                    $"type-names:{ListsTypeNames}",
                     .. Undescribable
                         .Select(key => $"undescribable:{Display(key)}")
                         .Order(StringComparer.Ordinal),

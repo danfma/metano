@@ -12,6 +12,21 @@ import type { IssueType } from "../domain/issue-type.js";
 import { Issue } from "../domain/issue.js";
 import type { IIssueRepository } from "./i-issue-repository.js";
 
+export const IssueService$runtimeType: ClassType<IssueService> = {
+  kind: "class",
+  name: "IssueService",
+  fullName: "SampleIssueTracker.Issues.Application.IssueService",
+  namespace: "SampleIssueTracker.Issues.Application",
+  get ctor() {
+    return IssueService;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IssueService => v instanceof IssueService,
+};
+
 export class IssueService {
   static readonly $typeName: string = "SampleIssueTracker.Issues.Application.IssueService";
   private declare readonly _repository: IIssueRepository;
@@ -196,16 +211,3 @@ export class IssueService {
     return this._repository.searchAsync(status, priority, assigneeId, sprintKey, page);
   }
 }
-
-export const IssueService$runtimeType: ClassType<IssueService> = {
-  kind: "class",
-  name: "IssueService",
-  fullName: "SampleIssueTracker.Issues.Application.IssueService",
-  namespace: "SampleIssueTracker.Issues.Application",
-  ctor: IssueService,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is IssueService => v instanceof IssueService,
-};

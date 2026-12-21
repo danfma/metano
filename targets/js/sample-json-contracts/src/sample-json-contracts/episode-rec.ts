@@ -2,6 +2,21 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { Title } from "./title.js";
 
+export const EpisodeRec$runtimeType: ClassType<EpisodeRec> = {
+  kind: "class",
+  name: "EpisodeRec",
+  fullName: "SampleJsonContracts.EpisodeRec",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return EpisodeRec;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is EpisodeRec => v instanceof EpisodeRec,
+};
+
 export class EpisodeRec {
   static readonly $typeName: string = "SampleJsonContracts.EpisodeRec";
   declare readonly id: string;
@@ -37,16 +52,3 @@ export class EpisodeRec {
     return `EpisodeRec { Id = ${this.id}, Note = ${this.note} }`;
   }
 }
-
-export const EpisodeRec$runtimeType: ClassType<EpisodeRec> = {
-  kind: "class",
-  name: "EpisodeRec",
-  fullName: "SampleJsonContracts.EpisodeRec",
-  namespace: "SampleJsonContracts",
-  ctor: EpisodeRec,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is EpisodeRec => v instanceof EpisodeRec,
-};

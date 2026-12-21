@@ -10,6 +10,21 @@ import type { IssuePriority } from "./issue-priority.js";
 import type { IssueStatus } from "./issue-status.js";
 import type { IssueType } from "./issue-type.js";
 
+export const IssueSnapshot$runtimeType: ClassType<IssueSnapshot> = {
+  kind: "class",
+  name: "IssueSnapshot",
+  fullName: "SampleIssueTracker.Issues.Domain.IssueSnapshot",
+  namespace: "SampleIssueTracker.Issues.Domain",
+  get ctor() {
+    return IssueSnapshot;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IssueSnapshot => v instanceof IssueSnapshot,
+};
+
 export class IssueSnapshot {
   static readonly $typeName: string = "SampleIssueTracker.Issues.Domain.IssueSnapshot";
   declare readonly id: IssueId;
@@ -102,16 +117,3 @@ export class IssueSnapshot {
     return `IssueSnapshot { ${this.$printMembers()} }`;
   }
 }
-
-export const IssueSnapshot$runtimeType: ClassType<IssueSnapshot> = {
-  kind: "class",
-  name: "IssueSnapshot",
-  fullName: "SampleIssueTracker.Issues.Domain.IssueSnapshot",
-  namespace: "SampleIssueTracker.Issues.Domain",
-  ctor: IssueSnapshot,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is IssueSnapshot => v instanceof IssueSnapshot,
-};

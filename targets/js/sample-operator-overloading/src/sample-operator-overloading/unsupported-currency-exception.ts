@@ -5,6 +5,23 @@ import {
   InvalidCurrencyCodeException$runtimeType,
 } from "./invalid-currency-code-exception.js";
 
+export const UnsupportedCurrencyException$runtimeType: ClassType<UnsupportedCurrencyException> = {
+  kind: "class",
+  name: "UnsupportedCurrencyException",
+  fullName: "SampleOperatorOverloading.UnsupportedCurrencyException",
+  namespace: "SampleOperatorOverloading",
+  get ctor() {
+    return UnsupportedCurrencyException;
+  },
+  base: () => InvalidCurrencyCodeException$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UnsupportedCurrencyException =>
+    v instanceof UnsupportedCurrencyException,
+};
+
 export class UnsupportedCurrencyException extends InvalidCurrencyCodeException {
   static override readonly $typeName: string =
     "SampleOperatorOverloading.UnsupportedCurrencyException";
@@ -29,18 +46,3 @@ export class UnsupportedCurrencyException extends InvalidCurrencyCodeException {
     return `Unsupported currency. ${this.#baseMessage}`;
   }
 }
-
-export const UnsupportedCurrencyException$runtimeType: ClassType<UnsupportedCurrencyException> = {
-  kind: "class",
-  name: "UnsupportedCurrencyException",
-  fullName: "SampleOperatorOverloading.UnsupportedCurrencyException",
-  namespace: "SampleOperatorOverloading",
-  ctor: UnsupportedCurrencyException,
-  base: () => InvalidCurrencyCodeException$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is UnsupportedCurrencyException =>
-    v instanceof UnsupportedCurrencyException,
-};

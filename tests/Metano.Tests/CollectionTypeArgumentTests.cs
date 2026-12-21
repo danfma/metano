@@ -558,18 +558,22 @@ public class CollectionTypeArgumentTests
                 """
         );
 
-        await Assert.That(files["slots/bag.ts"]).DoesNotContain("get $runtimeType");
+        await Assert.That(files["slots/bag.ts"]).Contains("export const Bag$runtimeType");
         await Assert.That(files["slots/bag.ts"]).DoesNotContain("base: () => List.$runtimeType");
     }
 
     [Test]
-    public async Task ASubclassReachedOnlyThroughAJsonMember_ExportsItsDescriptor()
+    public async Task ASubclassOfAListMemberOfAJsonContract_IsNotReachedByTheContract()
     {
         var files = TranspileHelper.Transpile(
             Header
                 + """
                 public class Bag : List<int>;
                 public record Hub(Bag Items);
+                public static class Probe
+                {
+                    public static bool Is(object o) => o is List<string>;
+                }
                 [System.Text.Json.Serialization.JsonSerializable(typeof(Hub))]
                 public partial class JsonContext : System.Text.Json.Serialization.JsonSerializerContext
                 {
@@ -580,7 +584,7 @@ public class CollectionTypeArgumentTests
                 """
         );
 
-        await Assert.That(files["slots/bag.ts"]).DoesNotContain("get $runtimeType");
+        await Assert.That(files["slots/bag.ts"]).DoesNotContain("$runtimeType");
     }
 
     [Test]

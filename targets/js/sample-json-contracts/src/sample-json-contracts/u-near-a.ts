@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { UNear, UNear$runtimeType } from "./u-near.js";
 
+export const UNearA$runtimeType: ClassType<UNearA> = {
+  kind: "class",
+  name: "UNearA",
+  fullName: "SampleJsonContracts.UNearA",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return UNearA;
+  },
+  base: () => UNear$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is UNearA => v instanceof UNearA,
+};
+
 export class UNearA extends UNear {
   static override readonly $typeName: string = "SampleJsonContracts.UNearA";
   declare readonly b: number;
@@ -37,17 +53,3 @@ export class UNearA extends UNear {
     return `UNearA { ${this.$printMembers()} }`;
   }
 }
-
-export const UNearA$runtimeType: ClassType<UNearA> = {
-  kind: "class",
-  name: "UNearA",
-  fullName: "SampleJsonContracts.UNearA",
-  namespace: "SampleJsonContracts",
-  ctor: UNearA,
-  base: () => UNear$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is UNearA => v instanceof UNearA,
-};

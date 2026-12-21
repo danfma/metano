@@ -1,8 +1,9 @@
 import type { RuntimeType } from "./runtime-type.ts";
 
-type Described = abstract new (...args: never[]) => unknown;
+/** A class value, abstract or not: what `instanceof` tests and what a descriptor names. */
+export type Constructor = abstract new (...args: never[]) => unknown;
 
-const registered = new WeakMap<Described, () => RuntimeType>();
+const registered = new WeakMap<Constructor, () => RuntimeType>();
 
 /**
  * Declares the descriptor of `ctor`, so `GetType()` on its instances answers it. Idempotent: the
@@ -10,7 +11,7 @@ const registered = new WeakMap<Described, () => RuntimeType>();
  * about a class that has no link of its own (a class of a referenced library), so a module that
  * never asks keeps no descriptor of its classes.
  */
-export function registerRuntimeType(ctor: Described, getDescriptor: () => RuntimeType): void {
+export function registerRuntimeType(ctor: Constructor, getDescriptor: () => RuntimeType): void {
   registered.set(ctor, getDescriptor);
 }
 
@@ -25,22 +26,12 @@ export function ownRuntimeType(candidate: unknown): RuntimeType | undefined {
     return undefined;
   }
 
-  const registration = registered.get(candidate as unknown as Described);
-
-  if (registration !== undefined) {
-    return registration();
-  }
-
-  return Object.hasOwn(candidate, "$runtimeType")
-    ? (candidate as unknown as { readonly $runtimeType: RuntimeType }).$runtimeType
-    : undefined;
-}
-
-/** The own descriptor of an object value's constructor, when there is one. */
-export function ownRuntimeTypeOf(value: unknown): RuntimeType | undefined {
-  return value !== null && typeof value === "object"
-    ? ownRuntimeType((value as { readonly constructor?: unknown }).constructor)
-    : undefined;
+  return (
+    registered.get(candidate as unknown as Constructor)?.() ??
+    (Object.hasOwn(candidate, "$runtimeType")
+      ? (candidate as unknown as { readonly $runtimeType: RuntimeType }).$runtimeType
+      : undefined)
+  );
 }
 
 /**

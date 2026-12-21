@@ -2,6 +2,21 @@
 import { HashCode, copyRecordWith, enumText, type ClassType } from "metano-runtime";
 import { Level$runtimeType, type Level } from "./level.js";
 
+export const HolderLevel$runtimeType: ClassType<HolderLevel> = {
+  kind: "class",
+  name: "HolderLevel",
+  fullName: "SampleJsonContracts.HolderLevel",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return HolderLevel;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is HolderLevel => v instanceof HolderLevel,
+};
+
 export class HolderLevel {
   static readonly $typeName: string = "SampleJsonContracts.HolderLevel";
   declare readonly level: Level;
@@ -37,16 +52,3 @@ export class HolderLevel {
     return `HolderLevel { ${this.$printMembers()} }`;
   }
 }
-
-export const HolderLevel$runtimeType: ClassType<HolderLevel> = {
-  kind: "class",
-  name: "HolderLevel",
-  fullName: "SampleJsonContracts.HolderLevel",
-  namespace: "SampleJsonContracts",
-  ctor: HolderLevel,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is HolderLevel => v instanceof HolderLevel,
-};

@@ -2,6 +2,21 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { ImmutableArray } from "metano-runtime/system/collections";
 
+export const ImmHolder$runtimeType: ClassType<ImmHolder> = {
+  kind: "class",
+  name: "ImmHolder",
+  fullName: "SampleJsonContracts.ImmHolder",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return ImmHolder;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is ImmHolder => v instanceof ImmHolder,
+};
+
 export class ImmHolder {
   static readonly $typeName: string = "SampleJsonContracts.ImmHolder";
   declare readonly items: ImmutableArray<number>;
@@ -33,16 +48,3 @@ export class ImmHolder {
     return `ImmHolder { Items = ${this.items} }`;
   }
 }
-
-export const ImmHolder$runtimeType: ClassType<ImmHolder> = {
-  kind: "class",
-  name: "ImmHolder",
-  fullName: "SampleJsonContracts.ImmHolder",
-  namespace: "SampleJsonContracts",
-  ctor: ImmHolder,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is ImmHolder => v instanceof ImmHolder,
-};

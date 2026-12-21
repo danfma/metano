@@ -801,9 +801,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 UnemittedBackstop = unemittedBackstop,
             };
 
-        // The JSON contexts' contract classes are reachability roots (FR-028, D31); their
-        // plans need a context, which is built without any plan or reachability, and the
-        // context every later phase reads is built once with the plans.
+        // The JSON contexts' plans need a context, which is built without any plan or
+        // reachability (a context's contract classes are not reachability roots: a spec
+        // constructs a class through its constructor and never reads its descriptor, D32; only
+        // the collection types of its contracts reach descriptors, FR-028), and the context
+        // every later phase reads is built once with the plans.
         _context = NewContext(
             RuntimeTypeReachabilityResult.Empty,
             new Dictionary<INamedTypeSymbol, JsonContextPlan?>(SymbolEqualityComparer.Default)
@@ -1607,7 +1609,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 Context.DeclarativeMappings,
                 casts,
                 Context.RuntimeTypes,
-                new RuntimeTypeEmitter(Context).RegistrationsThunk()
+                new RuntimeTypeEmitter(Context).HasRegistrations
+                    ? new RuntimeTypeRegistrationSite()
+                    : null
             )
         );
 
@@ -1683,6 +1687,12 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             .ToHashSet(StringComparer.Ordinal);
 
         var previousConstructorScope = ConstructorScopeAliases.FileScope;
+        var previousDeclaredNames = RuntimeTypeEmitter.FileDeclaredNames;
+
+        RuntimeTypeEmitter.FileDeclaredNames = group
+            .Types.Select(Context.ResolveTsName)
+            .Concat(ModuleLocalNaming.FileScope)
+            .ToHashSet(StringComparer.Ordinal);
 
         try
         {
@@ -1696,6 +1706,12 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
             if (!anyEmitted)
                 return null;
+
+            // The function the file's GetType() calls register their classes through, declared
+            // once, after the types, inside the group's naming scope (a hoisted declaration:
+            // a static initializer may call it before the module has run).
+            if (lowering.RuntimeTypeRegistrations is { Used: true })
+                statements.Add(new RuntimeTypeEmitter(Context).RegistrationsFunction(group.Types));
 
             // Import collection runs inside the same alias scope: body-side
             // identifiers like `new ColumnWidget(...)` carry the alias text
@@ -1732,6 +1748,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             IrToTsTypeMapper.UsingAliases = previousAliases;
             ModuleLocalNaming.FileScope = previousFileScope;
             ConstructorScopeAliases.FileScope = previousConstructorScope;
+            RuntimeTypeEmitter.FileDeclaredNames = previousDeclaredNames;
         }
     }
 

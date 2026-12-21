@@ -9,7 +9,20 @@ internal static class BunTestRunner
     public static Task<string> Run(string probes, string driver) =>
         Run(new Dictionary<string, string> { ["probes.ts"] = probes }, driver);
 
-    public static async Task<string> Run(IReadOnlyDictionary<string, string> files, string driver)
+    public static Task<string> Run(IReadOnlyDictionary<string, string> files, string driver) =>
+        Run(files, driver, libraryPackage: null, library: null);
+
+    /// <summary>
+    /// Runs <paramref name="files"/> and <paramref name="driver"/> with the files of a
+    /// referenced <c>[EmitPackage]</c> library resolvable as the package
+    /// <paramref name="libraryPackage"/> (<c>acme-lib/lib</c> is the library's <c>lib/index.ts</c>).
+    /// </summary>
+    public static async Task<string> Run(
+        IReadOnlyDictionary<string, string> files,
+        string driver,
+        string? libraryPackage,
+        IReadOnlyDictionary<string, string>? library
+    )
     {
         var root = Directory.CreateTempSubdirectory("metano-bun-").FullName;
 
@@ -18,6 +31,14 @@ internal static class BunTestRunner
             StrictTypeCheck.WriteFiles(root, files);
             File.WriteAllText(Path.Combine(root, "driver.ts"), driver);
             Directory.CreateDirectory(Path.Combine(root, "node_modules"));
+
+            if (libraryPackage is not null && library is not null)
+            {
+                StrictTypeCheck.WriteFiles(
+                    Path.Combine(root, "node_modules", libraryPackage),
+                    library
+                );
+            }
 
             Directory.CreateSymbolicLink(
                 Path.Combine(root, "node_modules", "metano-runtime"),

@@ -3,6 +3,7 @@ import type { IHasArea } from "./i-has-area.js";
 import { Shape } from "./shape.js";
 
 export class Circle extends Shape implements IHasArea {
+  static override readonly $typeName: string = "Casts.Circle";
   static readonly $interfaces: readonly string[] = ["Casts.IHasArea"];
 
   constructor() {
@@ -47,6 +48,8 @@ import { Perms$runtimeType, type Perms } from "./perms.js";
 import type { Shape } from "./shape.js";
 
 export class Conversions {
+  static readonly $typeName: string = "Casts.Conversions";
+
   private constructor() { }
 
   static toCircle(s: Shape): Circle {
@@ -141,6 +144,7 @@ export { Shape } from "./shape.js";
 import { HashCode, valueEquals } from "metano-runtime";
 
 export class Meter {
+  static readonly $typeName: string = "Casts.Meter";
   declare value: number;
 
   constructor() {
@@ -184,4 +188,5 @@ export const Perms$runtimeType: EnumType<Perms> = {
 
 // casts/shape.ts
 export class Shape {
+  static readonly $typeName: string = "Casts.Shape";
 }

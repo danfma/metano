@@ -152,38 +152,67 @@ test(
 
 const DESCRIBED_CLASS = "described-class.js";
 
+/**
+ * Names that survive minification (property keys and string literals) and only a bundle that
+ * keeps the class descriptor, or the interface descriptor and its test, contains.
+ */
+const CLASS_DESCRIPTOR_MARKERS = ["isValueType", "isAbstract", "typeParameters"] as const;
+const INTERFACE_DESCRIPTOR_MARKERS = ["baseInterfaces", "plainImplementers", "metano:iface:"] as const;
+
+function readFixtureEntry(entry: string): string {
+  copyFileSync(
+    join(import.meta.dir, "fixtures", DESCRIBED_CLASS),
+    join(directory.root, DESCRIBED_CLASS),
+  );
+
+  return readFileSync(join(import.meta.dir, "entries", entry), "utf8");
+}
+
 test.each([...BUNDLERS])(
   "an exported class that implements an interface keeps no descriptor when none is read (%s) (#960)",
   async (bundler) => {
-    copyFileSync(join(import.meta.dir, "fixtures", DESCRIBED_CLASS), join(directory.root, DESCRIBED_CLASS));
-
-    const source = readFileSync(join(import.meta.dir, "entries/class-without-descriptor.js"), "utf8");
-    const code = await bundle(bundler, directory, source);
+    const code = await bundle(bundler, directory, readFixtureEntry("class-without-descriptor.js"));
 
     expect(code).toContain("widget");
-    expect(code).not.toContain("Widget$runtimeType");
-    expect(code).not.toContain("IFoo$runtimeType");
-    expect(code).not.toContain("typeParameters");
-    expect(code).not.toContain("plainImplementers");
-    expect(code).not.toContain("implementsInterface");
+
+    for (const marker of [...CLASS_DESCRIPTOR_MARKERS, ...INTERFACE_DESCRIPTOR_MARKERS]) {
+      expect(code).not.toContain(marker);
+    }
   },
   BUNDLE_TIMEOUT_MS,
 );
 
-test(
-  "an interface test of a class reads the interface descriptor, not the class's own (#960)",
-  async () => {
-    copyFileSync(join(import.meta.dir, "fixtures", DESCRIBED_CLASS), join(directory.root, DESCRIBED_CLASS));
+test.each([...BUNDLERS])(
+  "an interface test of a class keeps the interface descriptor and its test, not the class's own (%s) (#960)",
+  async (bundler) => {
+    const code = await bundle(bundler, directory, readFixtureEntry("interface-test-by-tag.js"));
 
-    const source = readFileSync(join(import.meta.dir, "entries/interface-test-by-tag.js"), "utf8");
-    const code = await readableBundle(directory, source);
-    const modules = await bundledModules(directory, source);
+    for (const marker of INTERFACE_DESCRIPTOR_MARKERS) {
+      expect(code).toContain(marker);
+    }
 
-    expect(code).toContain("IFoo$runtimeType");
-    expect(code).toContain("implementsInterface");
-    expect(code).not.toContain("Widget$runtimeType");
-    expect(code).not.toContain('kind: "class"');
-    expect(modules).toContain("system/reflection/implements-interface.js");
+    for (const marker of CLASS_DESCRIPTOR_MARKERS) {
+      expect(code).not.toContain(marker);
+    }
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test.each([...BUNDLERS])(
+  "a class descriptor that is read keeps its markers, so the absence above is not vacuous (%s) (#960)",
+  async (bundler) => {
+    const source = [
+      `import { Widget$runtimeType } from "./${DESCRIBED_CLASS}";`,
+      "export const describe = () => [Widget$runtimeType, globalThis];",
+    ].join("\n");
+
+    readFixtureEntry("class-without-descriptor.js");
+
+    const code = await bundle(bundler, directory, source);
+
+    for (const marker of CLASS_DESCRIPTOR_MARKERS) {
+      expect(code).toContain(marker);
+    }
   },
   BUNDLE_TIMEOUT_MS,
 );

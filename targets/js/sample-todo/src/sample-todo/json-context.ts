@@ -8,6 +8,22 @@ import {
 import { Priority } from "./priority.js";
 import { TodoItem } from "./todo-item.js";
 
+export const JsonContext$runtimeType: ClassType<JsonContext> = {
+  kind: "class",
+  name: "JsonContext",
+  fullName: "SampleTodo.JsonContext",
+  namespace: "SampleTodo",
+  get ctor() {
+    return JsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new JsonContext(),
+  test: (v: unknown): v is JsonContext => v instanceof JsonContext,
+};
+
 export class JsonContext extends SerializerContext {
   static readonly $typeName: string = "SampleTodo.JsonContext";
   private static readonly _default = /* @__PURE__ */ new JsonContext() as JsonContext;
@@ -46,17 +62,3 @@ export class JsonContext extends SerializerContext {
     }));
   }
 }
-
-export const JsonContext$runtimeType: ClassType<JsonContext> = {
-  kind: "class",
-  name: "JsonContext",
-  fullName: "SampleTodo.JsonContext",
-  namespace: "SampleTodo",
-  ctor: JsonContext,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new JsonContext(),
-  test: (v: unknown): v is JsonContext => v instanceof JsonContext,
-};

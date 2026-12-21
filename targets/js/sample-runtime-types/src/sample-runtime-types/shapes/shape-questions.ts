@@ -6,6 +6,8 @@ import { IHasArea$runtimeType, type IHasArea } from "./i-has-area.js";
 import { ShapeFactory } from "./shape-factory.js";
 
 export class ShapeQuestions {
+  static readonly $typeName: string = "SampleRuntimeTypes.Shapes.ShapeQuestions";
+
   private constructor() {}
 
   static nameOf(kind: string): string {

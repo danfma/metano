@@ -1,5 +1,18 @@
 import { checkedInt64, checkedUInt64, remInt64, type ClassType } from "metano-runtime";
 
+export const Counter$runtimeType: ClassType<Counter> = {
+  kind: "class",
+  name: "Counter",
+  fullName: "SampleInt64Conformance.Counter",
+  namespace: "SampleInt64Conformance",
+  get ctor() { return Counter; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Counter => v instanceof Counter,
+};
+
 export class Counter {
   static readonly $typeName: string = "SampleInt64Conformance.Counter";
   declare private readonly _slots: bigint[];
@@ -61,19 +74,6 @@ export class Counter {
     return 1;
   }
 }
-
-export const Counter$runtimeType: ClassType<Counter> = {
-  kind: "class",
-  name: "Counter",
-  fullName: "SampleInt64Conformance.Counter",
-  namespace: "SampleInt64Conformance",
-  ctor: Counter,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Counter => v instanceof Counter,
-};
 
 const FnvPrime: bigint = 1099511628211n;
 

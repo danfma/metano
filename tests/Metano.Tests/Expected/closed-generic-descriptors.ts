@@ -1,6 +1,20 @@
 // boxes/box.ts
 import type { ClassType } from "metano-runtime";
 
+export const Box$runtimeType: ClassType<Box<unknown>> = {
+  kind: "class",
+  name: "Box`1",
+  fullName: "Boxes.Box`1",
+  namespace: "Boxes",
+  get ctor() { return Box; },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Box(),
+  test: (v: unknown): v is Box<unknown> => v instanceof Box,
+};
+
 export class Box<T> {
   static readonly $typeName: string = "Boxes.Box`1";
   declare value: T | null;
@@ -14,22 +28,23 @@ export class Box<T> {
   }
 }
 
-export const Box$runtimeType: ClassType<Box<unknown>> = {
+// boxes/cell.ts
+import { HashCode, defaultEquals, type ClassType, type RuntimeType } from "metano-runtime";
+
+export const Cell$runtimeType: ClassType<Cell<unknown>> = {
   kind: "class",
-  name: "Box`1",
-  fullName: "Boxes.Box`1",
+  name: "Cell`1",
+  fullName: "Boxes.Cell`1",
   namespace: "Boxes",
-  ctor: Box,
+  get ctor() { return Cell; },
   interfaces: [],
   typeParameters: ["T"],
   isAbstract: false,
-  isValueType: false,
-  create: () => new Box(),
-  test: (v: unknown): v is Box<unknown> => v instanceof Box,
+  isValueType: true,
+  default: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  create: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  test: (v: unknown): v is Cell<unknown> => v instanceof Cell,
 };
-
-// boxes/cell.ts
-import { HashCode, defaultEquals, type ClassType, type RuntimeType } from "metano-runtime";
 
 export class Cell<T> {
   static readonly $typeName: string = "Boxes.Cell`1";
@@ -59,23 +74,22 @@ export class Cell<T> {
   }
 }
 
-export const Cell$runtimeType: ClassType<Cell<unknown>> = {
-  kind: "class",
-  name: "Cell`1",
-  fullName: "Boxes.Cell`1",
-  namespace: "Boxes",
-  ctor: Cell,
-  interfaces: [],
-  typeParameters: ["T"],
-  isAbstract: false,
-  isValueType: true,
-  default: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  create: (typeArguments) => Cell.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  test: (v: unknown): v is Cell<unknown> => v instanceof Cell,
-};
-
 // boxes/gift.ts
 import type { ClassType } from "metano-runtime";
+
+export const Gift$runtimeType: ClassType<Gift> = {
+  kind: "class",
+  name: "Gift",
+  fullName: "Boxes.Gift",
+  namespace: "Boxes",
+  get ctor() { return Gift; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Gift(),
+  test: (v: unknown): v is Gift => v instanceof Gift,
+};
 
 export class Gift {
   static readonly $typeName: string = "Boxes.Gift";
@@ -84,20 +98,6 @@ export class Gift {
     return Gift$runtimeType;
   }
 }
-
-export const Gift$runtimeType: ClassType<Gift> = {
-  kind: "class",
-  name: "Gift",
-  fullName: "Boxes.Gift",
-  namespace: "Boxes",
-  ctor: Gift,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Gift(),
-  test: (v: unknown): v is Gift => v instanceof Gift,
-};
 
 // boxes/index.ts
 export { Box, Box$runtimeType } from "./box.js";
@@ -108,6 +108,20 @@ export { Probe } from "./probe.js";
 
 // boxes/pair.ts
 import type { ClassType } from "metano-runtime";
+
+export const Pair$runtimeType: ClassType<Pair<unknown, unknown>> = {
+  kind: "class",
+  name: "Pair`2",
+  fullName: "Boxes.Pair`2",
+  namespace: "Boxes",
+  get ctor() { return Pair; },
+  interfaces: [],
+  typeParameters: ["TFirst", "TSecond"],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Pair(),
+  test: (v: unknown): v is Pair<unknown, unknown> => v instanceof Pair,
+};
 
 export class Pair<TFirst, TSecond> {
   static readonly $typeName: string = "Boxes.Pair`2";
@@ -124,20 +138,6 @@ export class Pair<TFirst, TSecond> {
   }
 }
 
-export const Pair$runtimeType: ClassType<Pair<unknown, unknown>> = {
-  kind: "class",
-  name: "Pair`2",
-  fullName: "Boxes.Pair`2",
-  namespace: "Boxes",
-  ctor: Pair,
-  interfaces: [],
-  typeParameters: ["TFirst", "TSecond"],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Pair(),
-  test: (v: unknown): v is Pair<unknown, unknown> => v instanceof Pair,
-};
-
 // boxes/probe.ts
 import { DecimalType, Int32Type, StringType, castTo, getRuntimeType, specialize, type RuntimeType } from "metano-runtime";
 import { Box, Box$runtimeType } from "./box.js";
@@ -146,6 +146,8 @@ import { Gift$runtimeType } from "./gift.js";
 import { Pair$runtimeType } from "./pair.js";
 
 export class Probe {
+  static readonly $typeName: string = "Boxes.Probe";
+
   private constructor() { }
 
   static ofInt(): RuntimeType {

@@ -119,17 +119,18 @@ public static partial class IrToTsExpressionBridge
     }
 
     /// <summary>
-    /// <c>getRuntimeType(x)</c>, or <c>getRuntimeTypeRegistering(x, classes)</c> when the
-    /// program has classes it registers where it asks (those of referenced libraries).
+    /// <c>getRuntimeType(x)</c>, or <c>getRuntimeTypeRegistering(x, $registerRuntimeTypes)</c>
+    /// when the program has classes it registers where it asks (those of referenced libraries,
+    /// and the ones derived from them).
     /// </summary>
     private static TsCallExpression DynamicGetType(
         TsExpression receiver,
         IrToTsBridgeContext context
     ) =>
-        context.RuntimeTypeRegistrations is { } registrations
+        context.RuntimeTypeRegistrations is { } site
             ? new TsCallExpression(
                 new TsRuntimeHelperReference("getRuntimeTypeRegistering"),
-                [receiver, registrations]
+                [receiver, site.Reference()]
             )
             : new TsCallExpression(new TsRuntimeHelperReference("getRuntimeType"), [receiver]);
 

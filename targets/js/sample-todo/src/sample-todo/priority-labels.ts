@@ -4,6 +4,8 @@ import { typeInitializer } from "metano-runtime";
 import { Priority } from "./priority.js";
 
 export class PriorityLabels {
+  static readonly $typeName: string = "SampleTodo.PriorityLabels";
+
   static readonly #$init = /* @__PURE__ */ typeInitializer("SampleTodo.PriorityLabels", () => {
     PriorityLabels.labels = new Dictionary<Priority, string>();
     PriorityLabels.labels.set(Priority.Low, "Low");

@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { IgnAbs, IgnAbs$runtimeType } from "./ign-abs.js";
 
+export const IgnAbsDer$runtimeType: ClassType<IgnAbsDer> = {
+  kind: "class",
+  name: "IgnAbsDer",
+  fullName: "SampleJsonContracts.IgnAbsDer",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return IgnAbsDer;
+  },
+  base: () => IgnAbs$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IgnAbsDer => v instanceof IgnAbsDer,
+};
+
 export class IgnAbsDer extends IgnAbs {
   static override readonly $typeName: string = "SampleJsonContracts.IgnAbsDer";
   declare readonly w: number;
@@ -37,17 +53,3 @@ export class IgnAbsDer extends IgnAbs {
     return `IgnAbsDer { ${this.$printMembers()} }`;
   }
 }
-
-export const IgnAbsDer$runtimeType: ClassType<IgnAbsDer> = {
-  kind: "class",
-  name: "IgnAbsDer",
-  fullName: "SampleJsonContracts.IgnAbsDer",
-  namespace: "SampleJsonContracts",
-  ctor: IgnAbsDer,
-  base: () => IgnAbs$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is IgnAbsDer => v instanceof IgnAbsDer,
-};

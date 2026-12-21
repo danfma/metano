@@ -1,6 +1,21 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
+export const InitRec$runtimeType: ClassType<InitRec> = {
+  kind: "class",
+  name: "InitRec",
+  fullName: "SampleJsonContracts.InitRec",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return InitRec;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is InitRec => v instanceof InitRec,
+};
+
 export class InitRec {
   static readonly $typeName: string = "SampleJsonContracts.InitRec";
   declare readonly a: number;
@@ -36,16 +51,3 @@ export class InitRec {
     return `InitRec { A = ${this.a}, Note = ${this.note ?? ""} }`;
   }
 }
-
-export const InitRec$runtimeType: ClassType<InitRec> = {
-  kind: "class",
-  name: "InitRec",
-  fullName: "SampleJsonContracts.InitRec",
-  namespace: "SampleJsonContracts",
-  ctor: InitRec,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is InitRec => v instanceof InitRec,
-};

@@ -2,6 +2,7 @@ import { List } from "metano-runtime/system/collections";
 import type { IBag } from "./i-bag.js";
 
 export class Bag<T> implements IBag<T> {
+  static readonly $typeName: string = "Bag`1";
   declare private readonly _items: List<T>;
 
   constructor() {

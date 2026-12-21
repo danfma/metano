@@ -9,6 +9,21 @@ import {
 } from "metano-runtime";
 import type { Decimal } from "metano-runtime/system/decimal";
 
+export const Product$runtimeType: ClassType<Product> = {
+  kind: "class",
+  name: "Product",
+  fullName: "SampleQueryableSqlite.Product",
+  namespace: "SampleQueryableSqlite",
+  get ctor() {
+    return Product;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Product => v instanceof Product,
+};
+
 export class Product {
   static readonly $typeName: string = "SampleQueryableSqlite.Product";
   declare readonly id: number;
@@ -67,16 +82,3 @@ export class Product {
     return `Product { Id = ${this.id}, Name = ${this.name}, DisplayName = ${this.displayName}, UnitPrice = ${formatText(this.unitPrice)}, StockCount = ${this.stockCount}, IsActive = ${formatBoolean(this.isActive)} }`;
   }
 }
-
-export const Product$runtimeType: ClassType<Product> = {
-  kind: "class",
-  name: "Product",
-  fullName: "SampleQueryableSqlite.Product",
-  namespace: "SampleQueryableSqlite",
-  ctor: Product,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Product => v instanceof Product,
-};

@@ -12,6 +12,21 @@ import type { Dictionary, List } from "metano-runtime/system/collections";
 import type { Decimal } from "metano-runtime/system/decimal";
 import { Color$runtimeType, type Color } from "./color.js";
 
+export const Nums$runtimeType: ClassType<Nums> = {
+  kind: "class",
+  name: "Nums",
+  fullName: "SampleJsonContracts.Nums",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Nums;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Nums => v instanceof Nums,
+};
+
 export class Nums {
   static readonly $typeName: string = "SampleJsonContracts.Nums";
   declare readonly n: number;
@@ -75,16 +90,3 @@ export class Nums {
     return `Nums { N = ${this.n}, M = ${this.m ?? ""}, D = ${formatText(this.d)}, X = ${formatDouble(this.x)}, L = ${this.l}, Map = ${this.map}, C = ${enumText(this.c, Color$runtimeType)} }`;
   }
 }
-
-export const Nums$runtimeType: ClassType<Nums> = {
-  kind: "class",
-  name: "Nums",
-  fullName: "SampleJsonContracts.Nums",
-  namespace: "SampleJsonContracts",
-  ctor: Nums,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Nums => v instanceof Nums,
-};

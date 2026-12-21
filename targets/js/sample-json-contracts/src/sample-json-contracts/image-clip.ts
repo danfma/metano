@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { Clip, Clip$runtimeType } from "./clip.js";
 
+export const ImageClip$runtimeType: ClassType<ImageClip> = {
+  kind: "class",
+  name: "ImageClip",
+  fullName: "SampleJsonContracts.ImageClip",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return ImageClip;
+  },
+  base: () => Clip$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is ImageClip => v instanceof ImageClip,
+};
+
 export class ImageClip extends Clip {
   static override readonly $typeName: string = "SampleJsonContracts.ImageClip";
   declare readonly path: string;
@@ -37,17 +53,3 @@ export class ImageClip extends Clip {
     return `ImageClip { ${this.$printMembers()} }`;
   }
 }
-
-export const ImageClip$runtimeType: ClassType<ImageClip> = {
-  kind: "class",
-  name: "ImageClip",
-  fullName: "SampleJsonContracts.ImageClip",
-  namespace: "SampleJsonContracts",
-  ctor: ImageClip,
-  base: () => Clip$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is ImageClip => v instanceof ImageClip,
-};

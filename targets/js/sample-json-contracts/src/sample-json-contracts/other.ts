@@ -8,6 +8,21 @@ import {
 } from "metano-runtime";
 import { IShape$runtimeType, type IShape } from "./i-shape.js";
 
+export const Other$runtimeType: ClassType<Other> = {
+  kind: "class",
+  name: "Other",
+  fullName: "SampleJsonContracts.Other",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Other;
+  },
+  interfaces: [() => IShape$runtimeType],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Other => v instanceof Other,
+};
+
 export class Other implements IShape {
   static readonly $typeName: string = "SampleJsonContracts.Other";
   static readonly $interfaces: readonly string[] = ["SampleJsonContracts.IShape"];
@@ -40,16 +55,3 @@ export class Other implements IShape {
     return `Other { Side = ${formatDouble(this.side)} }`;
   }
 }
-
-export const Other$runtimeType: ClassType<Other> = {
-  kind: "class",
-  name: "Other",
-  fullName: "SampleJsonContracts.Other",
-  namespace: "SampleJsonContracts",
-  ctor: Other,
-  interfaces: [() => IShape$runtimeType],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Other => v instanceof Other,
-};

@@ -2,6 +2,21 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { Dictionary } from "metano-runtime/system/collections";
 
+export const Int64Containers$runtimeType: ClassType<Int64Containers> = {
+  kind: "class",
+  name: "Int64Containers",
+  fullName: "SampleJsonContracts.Int64Containers",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Int64Containers;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Int64Containers => v instanceof Int64Containers,
+};
+
 export class Int64Containers {
   static readonly $typeName: string = "SampleJsonContracts.Int64Containers";
   declare readonly values: bigint[];
@@ -45,16 +60,3 @@ export class Int64Containers {
     return `Int64Containers { Values = ${this.values}, ByName = ${this.byName}, ByMask = ${this.byMask} }`;
   }
 }
-
-export const Int64Containers$runtimeType: ClassType<Int64Containers> = {
-  kind: "class",
-  name: "Int64Containers",
-  fullName: "SampleJsonContracts.Int64Containers",
-  namespace: "SampleJsonContracts",
-  ctor: Int64Containers,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Int64Containers => v instanceof Int64Containers,
-};

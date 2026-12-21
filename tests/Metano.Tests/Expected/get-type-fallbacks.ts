@@ -1,6 +1,19 @@
 // fallbacks/box.ts
 import type { ClassType } from "metano-runtime";
 
+export const Box$runtimeType: ClassType<Box<unknown>> = {
+  kind: "class",
+  name: "Box`1",
+  fullName: "Fallbacks.Box`1",
+  namespace: "Fallbacks",
+  get ctor() { return Box; },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Box<unknown> => v instanceof Box,
+};
+
 export class Box<T> {
   static readonly $typeName: string = "Fallbacks.Box`1";
   declare readonly value: T;
@@ -13,19 +26,6 @@ export class Box<T> {
     return Box$runtimeType;
   }
 }
-
-export const Box$runtimeType: ClassType<Box<unknown>> = {
-  kind: "class",
-  name: "Box`1",
-  fullName: "Fallbacks.Box`1",
-  namespace: "Fallbacks",
-  ctor: Box,
-  interfaces: [],
-  typeParameters: ["T"],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Box<unknown> => v instanceof Box,
-};
 
 // fallbacks/i-shape.ts
 import { implementsInterface, type InterfaceType } from "metano-runtime";
@@ -55,6 +55,21 @@ export { Token, Token$runtimeType } from "./token.js";
 // fallbacks/meter.ts
 import { HashCode, valueEquals, type ClassType } from "metano-runtime";
 
+export const Meter$runtimeType: ClassType<Meter> = {
+  kind: "class",
+  name: "Meter",
+  fullName: "Fallbacks.Meter",
+  namespace: "Fallbacks",
+  get ctor() { return Meter; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: true,
+  default: () => Meter.$default(),
+  create: () => Meter.$default(),
+  test: (v: unknown): v is Meter => v instanceof Meter,
+};
+
 export class Meter {
   static readonly $typeName: string = "Fallbacks.Meter";
   declare value: number;
@@ -82,21 +97,6 @@ export class Meter {
     return Object.assign(Object.create(Meter.prototype), { value: 0 });
   }
 }
-
-export const Meter$runtimeType: ClassType<Meter> = {
-  kind: "class",
-  name: "Meter",
-  fullName: "Fallbacks.Meter",
-  namespace: "Fallbacks",
-  ctor: Meter,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: true,
-  default: () => Meter.$default(),
-  create: () => Meter.$default(),
-  test: (v: unknown): v is Meter => v instanceof Meter,
-};
 
 // fallbacks/mode.ts
 import { isInt32, type EnumType } from "metano-runtime";
@@ -164,20 +164,12 @@ export class Reflect {
 // fallbacks/token.ts
 import type { ClassType } from "metano-runtime";
 
-export class Token {
-  static readonly $typeName: string = "Fallbacks.Token";
-
-  static get $runtimeType(): ClassType<Token> {
-    return Token$runtimeType;
-  }
-}
-
 export const Token$runtimeType: ClassType<Token> = {
   kind: "class",
   name: "Token",
   fullName: "Fallbacks.Token",
   namespace: "Fallbacks",
-  ctor: Token,
+  get ctor() { return Token; },
   interfaces: [],
   typeParameters: [],
   isAbstract: false,
@@ -185,3 +177,11 @@ export const Token$runtimeType: ClassType<Token> = {
   create: () => new Token(),
   test: (v: unknown): v is Token => v instanceof Token,
 };
+
+export class Token {
+  static readonly $typeName: string = "Fallbacks.Token";
+
+  static get $runtimeType(): ClassType<Token> {
+    return Token$runtimeType;
+  }
+}

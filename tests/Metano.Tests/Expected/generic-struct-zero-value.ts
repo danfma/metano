@@ -1,11 +1,30 @@
 import { BooleanType, DoubleType, HashCode, Int32Type, Int64Type, UnknownType, defaultEquals, formatBoolean, formatDouble, valueEquals, type ClassType, type RuntimeType } from "metano-runtime";
 
+export const Prop$runtimeType: ClassType<Prop<unknown>> = {
+  kind: "class",
+  name: "Prop`1",
+  fullName: "Prop`1",
+  namespace: "",
+  get ctor() { return Prop; },
+  interfaces: [],
+  typeParameters: ["T"],
+  isAbstract: false,
+  isValueType: true,
+  default: (typeArguments) => Prop.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  create: (typeArguments) => Prop.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  test: (v: unknown): v is Prop<unknown> => v instanceof Prop,
+};
+
 export class Prop<T> {
   static readonly $typeName: string = "Prop`1";
   declare private _value: T;
 
   constructor() {
     this._value = undefined!;
+  }
+
+  static get $runtimeType(): ClassType<Prop<unknown>> {
+    return Prop$runtimeType;
   }
 
   get value(): T {
@@ -28,19 +47,19 @@ export class Prop<T> {
   }
 }
 
-export const Prop$runtimeType: ClassType<Prop<unknown>> = {
+export const Auto$runtimeType: ClassType<Auto<unknown>> = {
   kind: "class",
-  name: "Prop`1",
-  fullName: "Prop`1",
+  name: "Auto`1",
+  fullName: "Auto`1",
   namespace: "",
-  ctor: Prop,
+  get ctor() { return Auto; },
   interfaces: [],
   typeParameters: ["T"],
   isAbstract: false,
   isValueType: true,
-  default: (typeArguments) => Prop.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  create: (typeArguments) => Prop.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  test: (v: unknown): v is Prop<unknown> => v instanceof Prop,
+  default: (typeArguments) => Auto.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  create: (typeArguments) => Auto.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  test: (v: unknown): v is Auto<unknown> => v instanceof Auto,
 };
 
 export class Auto<T> {
@@ -49,6 +68,10 @@ export class Auto<T> {
 
   constructor() {
     this.item = undefined!;
+  }
+
+  static get $runtimeType(): ClassType<Auto<unknown>> {
+    return Auto$runtimeType;
   }
 
   equals(other: any): boolean {
@@ -67,19 +90,19 @@ export class Auto<T> {
   }
 }
 
-export const Auto$runtimeType: ClassType<Auto<unknown>> = {
+export const Ctor$runtimeType: ClassType<Ctor<unknown>> = {
   kind: "class",
-  name: "Auto`1",
-  fullName: "Auto`1",
+  name: "Ctor`1",
+  fullName: "Ctor`1",
   namespace: "",
-  ctor: Auto,
+  get ctor() { return Ctor; },
   interfaces: [],
   typeParameters: ["T"],
   isAbstract: false,
   isValueType: true,
-  default: (typeArguments) => Auto.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  create: (typeArguments) => Auto.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  test: (v: unknown): v is Auto<unknown> => v instanceof Auto,
+  default: (typeArguments) => Ctor.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  create: (typeArguments) => Ctor.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  test: (v: unknown): v is Ctor<unknown> => v instanceof Ctor,
 };
 
 export class Ctor<T> {
@@ -90,6 +113,10 @@ export class Ctor<T> {
   constructor(v: T) {
     this.v = v;
     this.k = 1;
+  }
+
+  static get $runtimeType(): ClassType<Ctor<unknown>> {
+    return Ctor$runtimeType;
   }
 
   equals(other: any): boolean {
@@ -109,19 +136,19 @@ export class Ctor<T> {
   }
 }
 
-export const Ctor$runtimeType: ClassType<Ctor<unknown>> = {
+export const Outer$runtimeType: ClassType<Outer<unknown>> = {
   kind: "class",
-  name: "Ctor`1",
-  fullName: "Ctor`1",
+  name: "Outer`1",
+  fullName: "Outer`1",
   namespace: "",
-  ctor: Ctor,
+  get ctor() { return Outer; },
   interfaces: [],
   typeParameters: ["T"],
   isAbstract: false,
   isValueType: true,
-  default: (typeArguments) => Ctor.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  create: (typeArguments) => Ctor.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  test: (v: unknown): v is Ctor<unknown> => v instanceof Ctor,
+  default: (typeArguments) => Outer.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  create: (typeArguments) => Outer.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
+  test: (v: unknown): v is Outer<unknown> => v instanceof Outer,
 };
 
 export class Outer<T> {
@@ -132,6 +159,10 @@ export class Outer<T> {
   constructor() {
     this.inner = new Prop<T>();
     this.n = 0;
+  }
+
+  static get $runtimeType(): ClassType<Outer<unknown>> {
+    return Outer$runtimeType;
   }
 
   equals(other: any): boolean {
@@ -151,19 +182,19 @@ export class Outer<T> {
   }
 }
 
-export const Outer$runtimeType: ClassType<Outer<unknown>> = {
+export const Pair$runtimeType: ClassType<Pair> = {
   kind: "class",
-  name: "Outer`1",
-  fullName: "Outer`1",
+  name: "Pair",
+  fullName: "Pair",
   namespace: "",
-  ctor: Outer,
+  get ctor() { return Pair; },
   interfaces: [],
-  typeParameters: ["T"],
+  typeParameters: [],
   isAbstract: false,
   isValueType: true,
-  default: (typeArguments) => Outer.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  create: (typeArguments) => Outer.$default(typeArguments as readonly [RuntimeType<unknown>] | undefined),
-  test: (v: unknown): v is Outer<unknown> => v instanceof Outer,
+  default: () => Pair.$default(),
+  create: () => Pair.$default(),
+  test: (v: unknown): v is Pair => v instanceof Pair,
 };
 
 export class Pair {
@@ -173,6 +204,10 @@ export class Pair {
   constructor() {
     this.a = 0;
     this.b = null;
+  }
+
+  static get $runtimeType(): ClassType<Pair> {
+    return Pair$runtimeType;
   }
 
   equals(other: any): boolean {
@@ -191,21 +226,6 @@ export class Pair {
     return Object.assign(Object.create(Pair.prototype), { a: 0, b: null });
   }
 }
-
-export const Pair$runtimeType: ClassType<Pair> = {
-  kind: "class",
-  name: "Pair",
-  fullName: "Pair",
-  namespace: "",
-  ctor: Pair,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: true,
-  default: () => Pair.$default(),
-  create: () => Pair.$default(),
-  test: (v: unknown): v is Pair => v instanceof Pair,
-};
 
 export class Defaults {
   private constructor() { }

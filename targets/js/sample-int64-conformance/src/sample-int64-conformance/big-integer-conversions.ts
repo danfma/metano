@@ -46,6 +46,8 @@ export function bigFromSingle(value: number): bigint {
 }
 
 export class DecimalBigIntegerConversions {
+  static readonly $typeName: string = "SampleInt64Conformance.DecimalBigIntegerConversions";
+
   private constructor() { }
 
   static bigToDecimal(value: bigint): Decimal {

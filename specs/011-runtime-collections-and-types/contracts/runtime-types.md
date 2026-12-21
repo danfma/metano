@@ -137,25 +137,35 @@ A class nested in generic types (`Outer<T>.Inner<U>`) is described in one of two
 
 So with a library generated before #915 and an app generated since, `typeof`, `GetType()`, `IsAssignableFrom` and a collection `is` over the library's nested types agree across the packages as they do within one version. The reverse differs in one place: with a library generated since #915 and an app generated before, `GetType()` and type tests agree, but `typeof(Outer<int>.Inner<string>) ==` is `false` across the packages for a nested type **without a type-argument slot** (a struct, or a class that never reads its type arguments), because the older call site never wrote the container's `Int32Type` and a `==` compares descriptor identity (the `UnknownType` it pads is not the library's `Int32Type`). A slotted class agrees in both directions: its descriptor reads the containers' positions as `UnknownType` whatever a call site writes. `new T()` through a descriptor of another assembly is MS0001 either way. Regenerate a library with the compiler of the app that uses it. A runtime older than the compiler is unsupported (the runtime knows nothing of `containerArity`), and the peer range a generated package declares, `^<compiler version>`, enforces it for a published compiler. The two reconciling rules in `specialize` are a cross-version shim: remove them at the next major version, once libraries generated before #915 are no longer supported. A nested type with no type parameters of its own reads its open descriptor in both shapes, so there is nothing to reconcile.
 
+## The interface tag (#960, D32)
+
+`implementsInterface(value, iface)` answers a class instance by a boolean property on the instance's prototype, keyed `Symbol.for("metano:iface:" + iface.fullName)`, that it defines (`Reflect.defineProperty`, non-enumerable) the first time the pair is asked; every later test is one property read. Contract:
+
+- The answer is the **union** over the constructor chain of the own `$interfaces` lists (full names; a list includes the interfaces its class inherits) and, for a constructor with no `$interfaces`, of its descriptor's `interfaces` (so a descriptor-only class works too). The constructor is read from `prototype.constructor`, never from the instance.
+- Only the prototype of a Metano class is tagged: one whose constructor chain has an own `$interfaces` or an own or registered descriptor. A built-in (`Array.prototype`, `Map.prototype`, `Date.prototype`, `Temporal.*`), a third-party, a foreign-realm `Object.prototype`, a frozen and a proxied prototype are never written to (a refused definition is ignored, never thrown), and `Object.prototype` is never touched: a plain object is matched against the interface's `plainImplementers`.
+- The key is `Symbol.for`, so the symbol is shared by every copy of the runtime, never garbage collected, and bounded by the number of distinct interface full names a program tests. Two interfaces of unrelated assemblies or versions that share a CLR `fullName` therefore match each other's tests, whereas `isAssignableFrom` compares descriptors by identity; a descriptor-only class shares the slot with the same name.
+- A `false` is cached on the instance's own prototype only (a derived class may implement more than its base); a `true` is inherited through the chain.
+
 ## Emission shapes
 
 ```ts
-// class (reached, since #960 / D32): an exported DATA LITERAL after the class; no reflection import, and the class never names it
+// class (reached, since #960 / D32): an exported DATA LITERAL before the class, reading it through a getter; no reflection import, and the class never names it
 import type { ClassType } from "metano-runtime/system/reflection";
-export class Circle extends Shape implements IHasArea {
-  static readonly $typeName = "Geometry.Circle";          // only where the CLR full name is not the TS name: what a failed cast reports
-  static override readonly $interfaces = ["Geometry.IHasArea"];   // plain data: what `x is IHasArea` finds the class by (tagged on the prototype at the first test)
-  static override get $runtimeType(): ClassType<Circle> { return Circle$runtimeType; }   // ONLY in a compilation that asks GetType() of a value
-  …
-}
 export const Circle$runtimeType: ClassType<Circle> = {
-  kind: "class", name: "Circle", fullName: "Geometry.Circle", namespace: "Geometry", ctor: Circle,
+  kind: "class", name: "Circle", fullName: "Geometry.Circle", namespace: "Geometry", get ctor() { return Circle; },
   base: () => Shape$runtimeType, interfaces: [() => IHasArea$runtimeType], typeParameters: [], isAbstract: false, isValueType: false,
   create: () => new Circle(),           // only with a public parameterless ctor
   test: (v: unknown): v is Circle => v instanceof Circle,
 };
-// a GetType() that may meet a class of a referenced library, which carries no link of its own, registers the library's classes lazily
-getRuntimeTypeRegistering(shape, () => [[LibCircle, () => LibCircle$runtimeType]]);
+export class Circle extends Shape implements IHasArea {
+  static override readonly $typeName = "Geometry.Circle";        // where the CLR full name is not the TS name, in a compilation that casts or is a library, and on a reached class: what a failed cast reports
+  static readonly $interfaces = ["Geometry.IHasArea"];            // plain data: what `x is IHasArea` finds the class by (tagged on the prototype at the first test)
+  static override get $runtimeType(): ClassType<Circle> { return Circle$runtimeType; }   // the link: in a compilation that asks GetType(), and in a program for a reached class that is no exception
+  …
+}
+// a class of a referenced library carries no link: a file whose GetType() can meet one declares the registrations it passes
+function $registerRuntimeTypes() { return [[LibCircle, () => LibCircle$runtimeType]] as const; }
+getRuntimeTypeRegistering(shape, $registerRuntimeTypes);   // asks the function once, only for a value whose class would be described anonymously
 // interface (reached): a separate exported literal in the interface's file; no annotation needed; the ONE descriptor that imports a reflection function
 export interface IHasArea { readonly area: number; }
 export const IHasArea$runtimeType: InterfaceType<IHasArea> = {

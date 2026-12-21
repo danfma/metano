@@ -5,6 +5,8 @@ import type { Product } from "../product.js";
 import type { IProductRepository } from "./i-product-repository.js";
 
 export class ProductDemo {
+  static readonly $typeName: string = "SampleQueryableSqlite.Provider.ProductDemo";
+
   private constructor() {}
 
   static activeProducts(repo: IProductRepository): Product[] {

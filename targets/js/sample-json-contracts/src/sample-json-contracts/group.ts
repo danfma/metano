@@ -3,6 +3,22 @@ import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import type { IReadOnlyList } from "metano-runtime/system/collections";
 import { Clip, Clip$runtimeType } from "./clip.js";
 
+export const Group$runtimeType: ClassType<Group> = {
+  kind: "class",
+  name: "Group",
+  fullName: "SampleJsonContracts.Group",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Group;
+  },
+  base: () => Clip$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Group => v instanceof Group,
+};
+
 export class Group extends Clip {
   static override readonly $typeName: string = "SampleJsonContracts.Group";
   declare readonly name: string;
@@ -41,17 +57,3 @@ export class Group extends Clip {
     return `Group { ${this.$printMembers()} }`;
   }
 }
-
-export const Group$runtimeType: ClassType<Group> = {
-  kind: "class",
-  name: "Group",
-  fullName: "SampleJsonContracts.Group",
-  namespace: "SampleJsonContracts",
-  ctor: Group,
-  base: () => Clip$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Group => v instanceof Group,
-};

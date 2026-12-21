@@ -3,6 +3,22 @@ import { isString, type ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 import { InvalidOperationException } from "metano-runtime/system/exceptions/invalid-operation-exception";
 
+export const CurrencyConversionException$runtimeType: ClassType<CurrencyConversionException> = {
+  kind: "class",
+  name: "CurrencyConversionException",
+  fullName: "SampleOperatorOverloading.CurrencyConversionException",
+  namespace: "SampleOperatorOverloading",
+  get ctor() {
+    return CurrencyConversionException;
+  },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is CurrencyConversionException => v instanceof CurrencyConversionException,
+};
+
 export class CurrencyConversionException extends Exception {
   static readonly $typeName: string = "SampleOperatorOverloading.CurrencyConversionException";
   protected static readonly byCurrencyConversionExceptionFromCodeToCode = /* @__PURE__ */ Symbol(
@@ -131,17 +147,3 @@ export class CurrencyConversionException extends Exception {
     );
   }
 }
-
-export const CurrencyConversionException$runtimeType: ClassType<CurrencyConversionException> = {
-  kind: "class",
-  name: "CurrencyConversionException",
-  fullName: "SampleOperatorOverloading.CurrencyConversionException",
-  namespace: "SampleOperatorOverloading",
-  ctor: CurrencyConversionException,
-  base: () => Exception.$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is CurrencyConversionException => v instanceof CurrencyConversionException,
-};

@@ -80,9 +80,8 @@ internal sealed class ModuleLocalDeclarations(
 /// How a hoisted nested type is reached through its container: the getter
 /// <c>static get Name()</c> when it has a value (a class, an enum object), the getter
 /// <c>static get Name$runtimeType()</c> when it has a descriptor literal (a class's, an
-/// enum's or an interface's), and the
-/// alias <c>type Name&lt;T&gt; = Declared&lt;T&gt;</c> of the container's
-/// <c>declare namespace</c>.
+/// enum's or an interface's), and the alias <c>type Name&lt;T&gt; = Declared&lt;T&gt;</c> of
+/// the container's <c>declare namespace</c>.
 /// </summary>
 /// <param name="Name">The type's own TypeScript name, read as <c>Owner.Name</c>.</param>
 /// <param name="DeclaredName">Its module-local identifier (<c>Owner$Name</c>).</param>

@@ -2,6 +2,21 @@
 import { HashCode, copyRecordWith, formatBoolean, type ClassType } from "metano-runtime";
 import type { Priority } from "./priority.js";
 
+export const TodoItem$runtimeType: ClassType<TodoItem> = {
+  kind: "class",
+  name: "TodoItem",
+  fullName: "SampleTodo.TodoItem",
+  namespace: "SampleTodo",
+  get ctor() {
+    return TodoItem;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is TodoItem => v instanceof TodoItem,
+};
+
 export class TodoItem {
   static readonly $typeName: string = "SampleTodo.TodoItem";
   declare readonly title: string;
@@ -53,16 +68,3 @@ export class TodoItem {
     return `Title = ${this.title}, Completed = ${formatBoolean(this.completed)}, Priority = ${this.priority}`;
   }
 }
-
-export const TodoItem$runtimeType: ClassType<TodoItem> = {
-  kind: "class",
-  name: "TodoItem",
-  fullName: "SampleTodo.TodoItem",
-  namespace: "SampleTodo",
-  ctor: TodoItem,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is TodoItem => v instanceof TodoItem,
-};

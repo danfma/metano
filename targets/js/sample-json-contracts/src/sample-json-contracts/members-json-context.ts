@@ -8,6 +8,22 @@ import { InitRec } from "./init-rec.js";
 import { OrdBase } from "./ord-base.js";
 import { SetClass } from "./set-class.js";
 
+export const MembersJsonContext$runtimeType: ClassType<MembersJsonContext> = {
+  kind: "class",
+  name: "MembersJsonContext",
+  fullName: "SampleJsonContracts.MembersJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return MembersJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new MembersJsonContext(),
+  test: (v: unknown): v is MembersJsonContext => v instanceof MembersJsonContext,
+};
+
 export class MembersJsonContext extends SerializerContext {
   static readonly $typeName: string = "SampleJsonContracts.MembersJsonContext";
   private static readonly _default = /* @__PURE__ */ new MembersJsonContext() as MembersJsonContext;
@@ -156,17 +172,3 @@ export class MembersJsonContext extends SerializerContext {
     }));
   }
 }
-
-export const MembersJsonContext$runtimeType: ClassType<MembersJsonContext> = {
-  kind: "class",
-  name: "MembersJsonContext",
-  fullName: "SampleJsonContracts.MembersJsonContext",
-  namespace: "SampleJsonContracts",
-  ctor: MembersJsonContext,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new MembersJsonContext(),
-  test: (v: unknown): v is MembersJsonContext => v instanceof MembersJsonContext,
-};

@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { JobStatus, JobStatus$runtimeType } from "./job-status.js";
 
+export const JobRunning$runtimeType: ClassType<JobRunning> = {
+  kind: "class",
+  name: "JobRunning",
+  fullName: "SampleJsonContracts.JobRunning",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return JobRunning;
+  },
+  base: () => JobStatus$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is JobRunning => v instanceof JobRunning,
+};
+
 export class JobRunning extends JobStatus {
   static override readonly $typeName: string = "SampleJsonContracts.JobRunning";
   declare readonly percent: number;
@@ -41,20 +57,6 @@ export class JobRunning extends JobStatus {
     return `JobRunning { ${this.$printMembers()} }`;
   }
 }
-
-export const JobRunning$runtimeType: ClassType<JobRunning> = {
-  kind: "class",
-  name: "JobRunning",
-  fullName: "SampleJsonContracts.JobRunning",
-  namespace: "SampleJsonContracts",
-  ctor: JobRunning,
-  base: () => JobStatus$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is JobRunning => v instanceof JobRunning,
-};
 
 export function isJobRunning(value: unknown): value is JobRunning {
   return value instanceof JobRunning;

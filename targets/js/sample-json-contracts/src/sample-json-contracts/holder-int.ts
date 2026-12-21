@@ -1,6 +1,21 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
+export const HolderInt$runtimeType: ClassType<HolderInt> = {
+  kind: "class",
+  name: "HolderInt",
+  fullName: "SampleJsonContracts.HolderInt",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return HolderInt;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is HolderInt => v instanceof HolderInt,
+};
+
 export class HolderInt {
   static readonly $typeName: string = "SampleJsonContracts.HolderInt";
   declare readonly n: number;
@@ -36,16 +51,3 @@ export class HolderInt {
     return `HolderInt { ${this.$printMembers()} }`;
   }
 }
-
-export const HolderInt$runtimeType: ClassType<HolderInt> = {
-  kind: "class",
-  name: "HolderInt",
-  fullName: "SampleJsonContracts.HolderInt",
-  namespace: "SampleJsonContracts",
-  ctor: HolderInt,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is HolderInt => v instanceof HolderInt,
-};

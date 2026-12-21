@@ -186,6 +186,8 @@ export function unsignedGreaterThanInt(left: bigint, right: number): boolean {
 }
 
 export class DecimalConversions {
+  static readonly $typeName: string = "SampleInt64Conformance.DecimalConversions";
+
   private constructor() { }
 
   static toDecimal(value: bigint): Decimal {

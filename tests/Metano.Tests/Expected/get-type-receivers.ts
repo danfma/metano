@@ -7,6 +7,21 @@ import type { ClassType } from "metano-runtime";
 import type { IHasArea } from "./i-has-area.js";
 import { Shape, Shape$runtimeType } from "./shape.js";
 
+export const Circle$runtimeType: ClassType<Circle> = {
+  kind: "class",
+  name: "Circle",
+  fullName: "Receivers.Circle",
+  namespace: "Receivers",
+  get ctor() { return Circle; },
+  base: () => Shape$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Circle(),
+  test: (v: unknown): v is Circle => v instanceof Circle,
+};
+
 export class Circle extends Shape implements IHasArea {
   static override readonly $typeName: string = "Receivers.Circle";
 
@@ -22,21 +37,6 @@ export class Circle extends Shape implements IHasArea {
     return 1;
   }
 }
-
-export const Circle$runtimeType: ClassType<Circle> = {
-  kind: "class",
-  name: "Circle",
-  fullName: "Receivers.Circle",
-  namespace: "Receivers",
-  ctor: Circle,
-  base: () => Shape$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Circle(),
-  test: (v: unknown): v is Circle => v instanceof Circle,
-};
 
 // receivers/color.ts
 import { isInt32, type EnumType } from "metano-runtime";
@@ -69,6 +69,20 @@ export interface Dto {
 import type { ClassType } from "metano-runtime";
 import type { IHasArea } from "./i-has-area.js";
 
+export const Gadget$runtimeType: ClassType<Gadget> = {
+  kind: "class",
+  name: "Gadget",
+  fullName: "Receivers.Gadget",
+  namespace: "Receivers",
+  get ctor() { return Gadget; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Gadget(),
+  test: (v: unknown): v is Gadget => v instanceof Gadget,
+};
+
 export class Gadget implements IHasArea {
   static readonly $typeName: string = "Receivers.Gadget";
 
@@ -80,20 +94,6 @@ export class Gadget implements IHasArea {
     return 2;
   }
 }
-
-export const Gadget$runtimeType: ClassType<Gadget> = {
-  kind: "class",
-  name: "Gadget",
-  fullName: "Receivers.Gadget",
-  namespace: "Receivers",
-  ctor: Gadget,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Gadget(),
-  test: (v: unknown): v is Gadget => v instanceof Gadget,
-};
 
 // receivers/i-has-area.ts
 export interface IHasArea {
@@ -114,6 +114,21 @@ export { Square, Square$runtimeType } from "./square.js";
 
 // receivers/point.ts
 import { HashCode, type ClassType } from "metano-runtime";
+
+export const Point$runtimeType: ClassType<Point> = {
+  kind: "class",
+  name: "Point",
+  fullName: "Receivers.Point",
+  namespace: "Receivers",
+  get ctor() { return Point; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: true,
+  default: () => Point.$default(),
+  create: () => Point.$default(),
+  test: (v: unknown): v is Point => v instanceof Point,
+};
 
 export class Point {
   static readonly $typeName: string = "Receivers.Point";
@@ -142,21 +157,6 @@ export class Point {
     return Object.assign(Object.create(Point.prototype), { x: 0 });
   }
 }
-
-export const Point$runtimeType: ClassType<Point> = {
-  kind: "class",
-  name: "Point",
-  fullName: "Receivers.Point",
-  namespace: "Receivers",
-  ctor: Point,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: true,
-  default: () => Point.$default(),
-  create: () => Point.$default(),
-  test: (v: unknown): v is Point => v instanceof Point,
-};
 
 // receivers/probes.ts
 import { getRuntimeType, Int32Type } from "metano-runtime";
@@ -205,6 +205,19 @@ export class Probes {
 // receivers/shape.ts
 import type { ClassType } from "metano-runtime";
 
+export const Shape$runtimeType: ClassType<Shape> = {
+  kind: "class",
+  name: "Shape",
+  fullName: "Receivers.Shape",
+  namespace: "Receivers",
+  get ctor() { return Shape; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is Shape => v instanceof Shape,
+};
+
 export abstract class Shape {
   static readonly $typeName: string = "Receivers.Shape";
 
@@ -213,22 +226,24 @@ export abstract class Shape {
   }
 }
 
-export const Shape$runtimeType: ClassType<Shape> = {
-  kind: "class",
-  name: "Shape",
-  fullName: "Receivers.Shape",
-  namespace: "Receivers",
-  ctor: Shape,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: true,
-  isValueType: false,
-  test: (v: unknown): v is Shape => v instanceof Shape,
-};
-
 // receivers/square.ts
 import type { ClassType } from "metano-runtime";
 import { Shape, Shape$runtimeType } from "./shape.js";
+
+export const Square$runtimeType: ClassType<Square> = {
+  kind: "class",
+  name: "Square",
+  fullName: "Receivers.Square",
+  namespace: "Receivers",
+  get ctor() { return Square; },
+  base: () => Shape$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new Square(),
+  test: (v: unknown): v is Square => v instanceof Square,
+};
 
 export class Square extends Shape {
   static override readonly $typeName: string = "Receivers.Square";
@@ -241,18 +256,3 @@ export class Square extends Shape {
     return Square$runtimeType;
   }
 }
-
-export const Square$runtimeType: ClassType<Square> = {
-  kind: "class",
-  name: "Square",
-  fullName: "Receivers.Square",
-  namespace: "Receivers",
-  ctor: Square,
-  base: () => Shape$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new Square(),
-  test: (v: unknown): v is Square => v instanceof Square,
-};

@@ -215,6 +215,19 @@ export function intFieldCompoundChecked(start: number, amount: number): number {
   return tally.total;
 }
 
+export const Tally$runtimeType: ClassType<Tally> = {
+  kind: "class",
+  name: "Tally",
+  fullName: "SampleInt64Conformance.Tally",
+  namespace: "SampleInt64Conformance",
+  get ctor() { return Tally; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Tally => v instanceof Tally,
+};
+
 export class Tally {
   static readonly $typeName: string = "SampleInt64Conformance.Tally";
   declare total: number;
@@ -223,16 +236,3 @@ export class Tally {
     this.total = total;
   }
 }
-
-export const Tally$runtimeType: ClassType<Tally> = {
-  kind: "class",
-  name: "Tally",
-  fullName: "SampleInt64Conformance.Tally",
-  namespace: "SampleInt64Conformance",
-  ctor: Tally,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Tally => v instanceof Tally,
-};

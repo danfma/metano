@@ -8,6 +8,21 @@ import {
   type ClassType,
 } from "metano-runtime";
 
+export const Schedule$runtimeType: ClassType<Schedule> = {
+  kind: "class",
+  name: "Schedule",
+  fullName: "SampleJsonContracts.Schedule",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Schedule;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Schedule => v instanceof Schedule,
+};
+
 export class Schedule {
   static readonly $typeName: string = "SampleJsonContracts.Schedule";
   declare readonly at: Temporal.PlainDateTime;
@@ -65,16 +80,3 @@ export class Schedule {
     return `Schedule { ${this.$printMembers()} }`;
   }
 }
-
-export const Schedule$runtimeType: ClassType<Schedule> = {
-  kind: "class",
-  name: "Schedule",
-  fullName: "SampleJsonContracts.Schedule",
-  namespace: "SampleJsonContracts",
-  ctor: Schedule,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Schedule => v instanceof Schedule,
-};

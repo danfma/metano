@@ -185,6 +185,19 @@ export function uIntFieldCompound(start: number, mask: number): number {
   return flags.value;
 }
 
+export const FlagSet$runtimeType: ClassType<FlagSet> = {
+  kind: "class",
+  name: "FlagSet",
+  fullName: "SampleInt64Conformance.FlagSet",
+  namespace: "SampleInt64Conformance",
+  get ctor() { return FlagSet; },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is FlagSet => v instanceof FlagSet,
+};
+
 export class FlagSet {
   static readonly $typeName: string = "SampleInt64Conformance.FlagSet";
   declare value: number;
@@ -193,16 +206,3 @@ export class FlagSet {
     this.value = value;
   }
 }
-
-export const FlagSet$runtimeType: ClassType<FlagSet> = {
-  kind: "class",
-  name: "FlagSet",
-  fullName: "SampleInt64Conformance.FlagSet",
-  namespace: "SampleInt64Conformance",
-  ctor: FlagSet,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is FlagSet => v instanceof FlagSet,
-};

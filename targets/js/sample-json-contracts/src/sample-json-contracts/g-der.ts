@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { GBase, GBase$runtimeType } from "./g-base.js";
 
+export const GDer$runtimeType: ClassType<GDer> = {
+  kind: "class",
+  name: "GDer",
+  fullName: "SampleJsonContracts.GDer",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return GDer;
+  },
+  base: () => GBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is GDer => v instanceof GDer,
+};
+
 export class GDer extends GBase<number> {
   static override readonly $typeName: string = "SampleJsonContracts.GDer";
   declare readonly extra: number;
@@ -37,17 +53,3 @@ export class GDer extends GBase<number> {
     return `GDer { ${this.$printMembers()} }`;
   }
 }
-
-export const GDer$runtimeType: ClassType<GDer> = {
-  kind: "class",
-  name: "GDer",
-  fullName: "SampleJsonContracts.GDer",
-  namespace: "SampleJsonContracts",
-  ctor: GDer,
-  base: () => GBase$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is GDer => v instanceof GDer,
-};

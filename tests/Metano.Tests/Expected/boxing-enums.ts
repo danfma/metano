@@ -3,6 +3,8 @@ import { box, castTo, defaultEquals, enumText, formatBoolean, getRuntimeType, is
 import { Color, Color$runtimeType } from "./color.js";
 
 export class Probe {
+  static readonly $typeName: string = "Palette.Probe";
+
   private constructor() { }
 
   static boxed(): Object {

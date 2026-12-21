@@ -541,7 +541,7 @@ public class RuntimeTypeDescriptorTests
 
         await Assert.That(outer).Contains("export class Outer");
         await Assert.That(outer).DoesNotContain("$rt");
-        await Assert.That(outer).DoesNotContain("get $runtimeType()");
+        await Assert.That(outer).Contains("static get $runtimeType(): ClassType<Outer$Inner>");
         await Assert.That(outer).Contains("Inner$runtimeType");
 
         await Assert.That(outer).Contains("fullName: \"Nesting.Outer+Inner\",");

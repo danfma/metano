@@ -94,6 +94,8 @@ export function convertToBoolean(value: bigint): boolean {
 }
 
 export class DecimalConvertCalls {
+  static readonly $typeName: string = "SampleInt64Conformance.DecimalConvertCalls";
+
   private constructor() { }
 
   static convertFromDecimal(value: Decimal): bigint {

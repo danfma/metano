@@ -84,6 +84,22 @@ import { UNearA } from "./u-near-a.js";
 import { UNearAbs } from "./u-near-abs.js";
 import { UNear } from "./u-near.js";
 
+export const StudioJsonContext$runtimeType: ClassType<StudioJsonContext> = {
+  kind: "class",
+  name: "StudioJsonContext",
+  fullName: "SampleJsonContracts.StudioJsonContext",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return StudioJsonContext;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new StudioJsonContext(),
+  test: (v: unknown): v is StudioJsonContext => v instanceof StudioJsonContext,
+};
+
 export class StudioJsonContext extends SerializerContext {
   static readonly $typeName: string = "SampleJsonContracts.StudioJsonContext";
   private static readonly _default = /* @__PURE__ */ new StudioJsonContext() as StudioJsonContext;
@@ -1919,17 +1935,3 @@ export class StudioJsonContext extends SerializerContext {
     }));
   }
 }
-
-export const StudioJsonContext$runtimeType: ClassType<StudioJsonContext> = {
-  kind: "class",
-  name: "StudioJsonContext",
-  fullName: "SampleJsonContracts.StudioJsonContext",
-  namespace: "SampleJsonContracts",
-  ctor: StudioJsonContext,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new StudioJsonContext(),
-  test: (v: unknown): v is StudioJsonContext => v instanceof StudioJsonContext,
-};

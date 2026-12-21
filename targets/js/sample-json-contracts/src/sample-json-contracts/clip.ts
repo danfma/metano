@@ -7,6 +7,21 @@ import {
   type ClassType,
 } from "metano-runtime";
 
+export const Clip$runtimeType: ClassType<Clip> = {
+  kind: "class",
+  name: "Clip",
+  fullName: "SampleJsonContracts.Clip",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Clip;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: true,
+  isValueType: false,
+  test: (v: unknown): v is Clip => v instanceof Clip,
+};
+
 export abstract class Clip {
   static readonly $typeName: string = "SampleJsonContracts.Clip";
   declare readonly seconds: number;
@@ -42,16 +57,3 @@ export abstract class Clip {
     return `Clip { ${this.$printMembers()} }`;
   }
 }
-
-export const Clip$runtimeType: ClassType<Clip> = {
-  kind: "class",
-  name: "Clip",
-  fullName: "SampleJsonContracts.Clip",
-  namespace: "SampleJsonContracts",
-  ctor: Clip,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: true,
-  isValueType: false,
-  test: (v: unknown): v is Clip => v instanceof Clip,
-};

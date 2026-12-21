@@ -111,33 +111,43 @@ Differences from .NET, documented and not diagnosed (OD-11, OD-12):
 
 A class the compilation reaches (a `typeof`, an `is`, a cast, `GetType()` on a value of that
 class) exports its descriptor as a plain constant next to it, like an interface or an enum
-does (spec 011 D32):
+does (spec 011 D32). The constant comes **before** the class and reads it through a getter, so
+a static initializer of the class (`static readonly Type T = typeof(C)`) finds it initialized:
 
 ```ts
-export class Circle extends Shape implements IHasArea {
-  static readonly $typeName = "Geometry.Circle";            // when the CLR full name is not the TS name
-  static override readonly $interfaces = ["Geometry.IHasArea"];
-}
+export const Circle$runtimeType: ClassType<Circle> = { kind: "class", name: "Circle", get ctor() { return Circle; }, … };
 
-export const Circle$runtimeType: ClassType<Circle> = { kind: "class", name: "Circle", … };
+export class Circle extends Shape implements IHasArea {
+  static override readonly $typeName = "Geometry.Circle";   // when the CLR full name is not the TS name
+  static readonly $interfaces = ["Geometry.IHasArea"];
+}
 ```
 
 - `typeof(Circle)` is `Circle$runtimeType`. Nothing in the class names it, so a bundle that keeps
   `Circle` but never asks for its descriptor carries none of it.
 - `$interfaces` lists the full names of the interfaces a test finds the class by. The first
   `x is IHasArea` on an instance tags the class's prototype with a symbol, and every later test
-  of that class is one property read. A program lists only the interfaces it tests; an
+  of that class is one property read. A program lists the interfaces it reaches; an
   `[EmitPackage]` library (and `[EmitRuntimeType]`) lists every describable interface, because its
-  consumers test its classes. Nothing runs when a module loads.
-- `GetType()` on a value the compiler cannot fold (an `object`, an interface, a base class) is the
-  one question that links classes to their descriptors: a compilation that asks it also emits
-  `static get $runtimeType() { return Circle$runtimeType; }` on every reached class. The classes of a
-  referenced `[TranspileAssembly]` library, and the ones derived from them, carry no link; the call
-  renders `getRuntimeTypeRegistering(x, () => [[LibCircle, () => LibCircle$runtimeType], …])`, which
-  registers them (`registerRuntimeType`) the first time it meets one. A program that never asks
-  `GetType()` keeps no class descriptor.
-- A failed cast reads `$typeName`, so `InvalidCastException` still reports
-  `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()`.
+  consumers test its classes; every class also lists the interfaces of referenced libraries and of
+  the runtime that have a descriptor, so a library that receives the instance can test them.
+  Nothing runs when a module loads.
+- A reached class also carries `static get $runtimeType() { return Circle$runtimeType; }` in a
+  compilation that asks `GetType()` of a value, and, in a program (not a library), when it is not
+  an exception: its descriptor is already part of the program, and a library that receives the
+  instance asks `GetType()` of it.
+- The classes of a referenced `[TranspileAssembly]` library that the program mentions, and the
+  ones derived from them, carry no link. A file whose `GetType()` can meet one declares
+  `function $registerRuntimeTypes()` and the call renders
+  `getRuntimeTypeRegistering(x, $registerRuntimeTypes)`, which registers them
+  (`registerRuntimeType`) once, the first time it meets a class with no descriptor. A program that
+  never asks `GetType()` keeps no class descriptor beyond the ones it reads. A private nested class
+  is registered by its own file only; from another file its instances answer a name-only type.
+- A failed cast reads `$typeName`, so `InvalidCastException` reports
+  `Unable to cast object of type 'Zoo.Cat' to type 'Zoo.Dog'.` without `GetType()` or `typeof`:
+  a compilation that contains a cast states it on every class whose CLR name differs from its
+  TypeScript name, a library does too, and a program that casts nothing states it only on the
+  classes it reaches (zero cost when unused, NFR-002).
 - `getRuntimeTypeFromType` accepts a descriptor (`Circle$runtimeType`), a class registered with
   `registerRuntimeType`, and a class whose own `$runtimeType` is a descriptor (the runtime's
   collections and exceptions).

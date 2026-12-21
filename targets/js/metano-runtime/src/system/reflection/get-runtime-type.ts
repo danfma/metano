@@ -1,7 +1,8 @@
 import { NullReferenceException } from "../exceptions/null-reference-exception.ts";
 import {
+  type Constructor,
   hasPlainPrototype,
-  ownRuntimeTypeOf,
+  ownRuntimeType,
   registerRuntimeType,
 } from "./constructor-descriptor.ts";
 import { isBoxed } from "./is-boxed.ts";
@@ -27,9 +28,10 @@ import {
 import { ArrayType, DelegateType, ObjectType } from "./well-known-types.ts";
 import { isDecimal, isInt64, isUInt64 } from "../../type-checking/index.ts";
 
-type Constructor = abstract new (...args: never[]) => unknown;
+type Registrations = () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>;
 
 let anonymousTypes: WeakMap<Constructor, ClassType<unknown>> | undefined;
+let executedRegistrations: WeakSet<Registrations> | undefined;
 
 /** C# `value.GetType()`: the runtime descriptor of a value; `null` and `undefined` throw. */
 export function getRuntimeType(value: unknown): RuntimeType {
@@ -59,27 +61,42 @@ export function getRuntimeType(value: unknown): RuntimeType {
 
 /**
  * C# `value.GetType()` in a program whose classes carry no descriptor link of their own (those
- * of a referenced library, and the ones derived from them): the first time the value's class
- * answers none, `classes` is asked for the (constructor, descriptor thunk) pairs the program
- * knows, and each is registered ({@link registerRuntimeType}). A program that never asks
- * `GetType()` never reaches this function, so it keeps none of those descriptors.
+ * of a referenced library, and the ones derived from them). A value that is a box, a number, a
+ * decimal, a Temporal value, an array, a plain object or an instance of a class with a
+ * descriptor answers as {@link getRuntimeType} does and asks nothing. Only a value whose class
+ * would be described anonymously asks `classes` for the (constructor, descriptor thunk) pairs
+ * the program knows, once per `classes` for the life of the program, and registers each
+ * ({@link registerRuntimeType}). A program that never asks `GetType()` never reaches this
+ * function, so it keeps none of those descriptors.
  */
-export function getRuntimeTypeRegistering(
-  value: unknown,
-  classes: () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>,
-): RuntimeType {
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    !hasPlainPrototype(value) &&
-    ownRuntimeTypeOf(value) === undefined
-  ) {
-    for (const [ctor, descriptor] of classes()) {
-      registerRuntimeType(ctor, descriptor);
-    }
+export function getRuntimeTypeRegistering(value: unknown, classes: Registrations): RuntimeType {
+  const type = getRuntimeType(value);
+
+  if (!isAnonymousType(value, type)) {
+    return type;
+  }
+
+  executedRegistrations ??= new WeakSet();
+
+  if (executedRegistrations.has(classes)) {
+    return type;
+  }
+
+  executedRegistrations.add(classes);
+
+  for (const [ctor, descriptor] of classes()) {
+    registerRuntimeType(ctor, descriptor);
   }
 
   return getRuntimeType(value);
+}
+
+function isAnonymousType(value: unknown, type: RuntimeType): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    anonymousTypes?.get((value as { readonly constructor: Constructor }).constructor) === type
+  );
 }
 
 function getBigIntType(value: bigint): RuntimeType {
@@ -91,12 +108,14 @@ function getBigIntType(value: bigint): RuntimeType {
 }
 
 function getObjectType(value: object): RuntimeType {
+  const ctor = (value as { readonly constructor?: unknown }).constructor;
+
   return (
     getDecimalType(value) ??
     getTaggedType(toStringTag(value)) ??
     (Array.isArray(value) ? ArrayType : undefined) ??
-    closedFor(value, ownRuntimeTypeOf(value)) ??
-    (hasPlainPrototype(value) ? ObjectType : getAnonymousType(value))
+    closedFor(value, ownRuntimeType(ctor)) ??
+    (hasPlainPrototype(value) ? ObjectType : getAnonymousType(ctor))
   );
 }
 
@@ -140,9 +159,7 @@ function getTaggedType(tag: string): RuntimeType | undefined {
 }
 
 /** A class the compiler never described: a descriptor named by its constructor, one per constructor. */
-function getAnonymousType(value: object): RuntimeType {
-  const found = (value as { readonly constructor?: unknown }).constructor;
-
+function getAnonymousType(found: unknown): RuntimeType {
   if (typeof found !== "function") {
     return ObjectType;
   }
@@ -156,10 +173,15 @@ function getAnonymousType(value: object): RuntimeType {
     return known;
   }
 
+  // A class that states its CLR name (`$typeName`, "Zoo.Dog") keeps it, and its namespace.
+  const typeName = Object.hasOwn(ctor, "$typeName")
+    ? (ctor as unknown as { readonly $typeName: string }).$typeName
+    : undefined;
+
   const created: ClassType<unknown> = {
     kind: "class",
     name: ctor.name,
-    fullName: ctor.name,
+    fullName: typeName ?? ctor.name,
     namespace: "",
     ctor,
     interfaces: [],

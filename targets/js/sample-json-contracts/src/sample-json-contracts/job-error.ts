@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { JobFinished, JobFinished$runtimeType } from "./job-finished.js";
 
+export const JobError$runtimeType: ClassType<JobError> = {
+  kind: "class",
+  name: "JobFailed",
+  fullName: "SampleJsonContracts.JobFailed",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return JobError;
+  },
+  base: () => JobFinished$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is JobError => v instanceof JobError,
+};
+
 export class JobError extends JobFinished {
   static override readonly $typeName: string = "SampleJsonContracts.JobFailed";
   declare readonly error: string;
@@ -41,17 +57,3 @@ export class JobError extends JobFinished {
     return `JobFailed { ${this.$printMembers()} }`;
   }
 }
-
-export const JobError$runtimeType: ClassType<JobError> = {
-  kind: "class",
-  name: "JobFailed",
-  fullName: "SampleJsonContracts.JobFailed",
-  namespace: "SampleJsonContracts",
-  ctor: JobError,
-  base: () => JobFinished$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is JobError => v instanceof JobError,
-};

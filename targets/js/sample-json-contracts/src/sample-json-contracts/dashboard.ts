@@ -2,6 +2,21 @@
 import { HashCode, copyRecordWith, defaultEquals, type ClassType } from "metano-runtime";
 import type { IGauge } from "./i-gauge.js";
 
+export const Dashboard$runtimeType: ClassType<Dashboard> = {
+  kind: "class",
+  name: "Dashboard",
+  fullName: "SampleJsonContracts.Dashboard",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Dashboard;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Dashboard => v instanceof Dashboard,
+};
+
 export class Dashboard {
   static readonly $typeName: string = "SampleJsonContracts.Dashboard";
   declare readonly title: string;
@@ -37,16 +52,3 @@ export class Dashboard {
     return `Dashboard { Title = ${this.title}, Main = ${this.main ?? ""} }`;
   }
 }
-
-export const Dashboard$runtimeType: ClassType<Dashboard> = {
-  kind: "class",
-  name: "Dashboard",
-  fullName: "SampleJsonContracts.Dashboard",
-  namespace: "SampleJsonContracts",
-  ctor: Dashboard,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Dashboard => v instanceof Dashboard,
-};

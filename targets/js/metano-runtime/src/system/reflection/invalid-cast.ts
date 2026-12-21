@@ -20,9 +20,9 @@ export function invalidCast(
 }
 
 /**
- * The name .NET's cast message gives the value's type: the full name of a class that states it
- * (its `$typeName` or its descriptor), else the constructor's name, else `typeof`. A descriptor target also names a primitive by
- * its descriptor (`System.Int32`).
+ * The name .NET's cast message gives the value's type: the full name of a class that states
+ * it (its `$typeName` or its descriptor), else the constructor's name, else `typeof`. A
+ * descriptor target also names a primitive by its descriptor (`System.Int32`).
  */
 function describeValue(value: unknown, describePrimitives: boolean): string {
   if (isBoxed(value)) {
@@ -39,8 +39,12 @@ function describeValue(value: unknown, describePrimitives: boolean): string {
     return getRuntimeType(value).fullName;
   }
 
-  const constructorName = (value as { readonly constructor?: { readonly name?: string } })
-    .constructor?.name;
+  if (typeof value !== "object") {
+    return typeof value;
+  }
 
-  return typeof value === "object" && constructorName ? constructorName : typeof value;
+  const constructorName = (value as { readonly constructor?: { readonly name?: string } } | null)
+    ?.constructor?.name;
+
+  return constructorName ? constructorName : typeof value;
 }

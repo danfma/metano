@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { HBase, HBase$runtimeType } from "./h-base.js";
 
+export const HMid$runtimeType: ClassType<HMid> = {
+  kind: "class",
+  name: "HMid",
+  fullName: "SampleJsonContracts.HMid",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return HMid;
+  },
+  base: () => HBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is HMid => v instanceof HMid,
+};
+
 export class HMid extends HBase {
   static override readonly $typeName: string = "SampleJsonContracts.HMid";
   declare readonly b: number;
@@ -37,17 +53,3 @@ export class HMid extends HBase {
     return `HMid { ${this.$printMembers()} }`;
   }
 }
-
-export const HMid$runtimeType: ClassType<HMid> = {
-  kind: "class",
-  name: "HMid",
-  fullName: "SampleJsonContracts.HMid",
-  namespace: "SampleJsonContracts",
-  ctor: HMid,
-  base: () => HBase$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is HMid => v instanceof HMid,
-};

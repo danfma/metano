@@ -1,6 +1,20 @@
 import type { ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 
+export const InvalidAmountError$runtimeType: ClassType<InvalidAmountError> = {
+  kind: "class",
+  name: "InvalidAmountError",
+  fullName: "InvalidAmountError",
+  namespace: "",
+  get ctor() { return InvalidAmountError; },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is InvalidAmountError => v instanceof InvalidAmountError,
+};
+
 export class InvalidAmountError extends Exception {
   override readonly name: string = "InvalidAmountError";
 
@@ -16,17 +30,3 @@ export class InvalidAmountError extends Exception {
     return "";
   }
 }
-
-export const InvalidAmountError$runtimeType: ClassType<InvalidAmountError> = {
-  kind: "class",
-  name: "InvalidAmountError",
-  fullName: "InvalidAmountError",
-  namespace: "",
-  ctor: InvalidAmountError,
-  base: () => Exception.$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is InvalidAmountError => v instanceof InvalidAmountError,
-};

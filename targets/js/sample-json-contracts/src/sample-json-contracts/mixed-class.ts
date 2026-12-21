@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { MixedBase, MixedBase$runtimeType } from "./mixed-base.js";
 
+export const MixedClass$runtimeType: ClassType<MixedClass> = {
+  kind: "class",
+  name: "MixedClass",
+  fullName: "SampleJsonContracts.MixedClass",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return MixedClass;
+  },
+  base: () => MixedBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is MixedClass => v instanceof MixedClass,
+};
+
 export class MixedClass extends MixedBase {
   static override readonly $typeName: string = "SampleJsonContracts.MixedClass";
   declare readonly w: number;
@@ -37,17 +53,3 @@ export class MixedClass extends MixedBase {
     return `MixedClass { ${this.$printMembers()} }`;
   }
 }
-
-export const MixedClass$runtimeType: ClassType<MixedClass> = {
-  kind: "class",
-  name: "MixedClass",
-  fullName: "SampleJsonContracts.MixedClass",
-  namespace: "SampleJsonContracts",
-  ctor: MixedClass,
-  base: () => MixedBase$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is MixedClass => v instanceof MixedClass,
-};

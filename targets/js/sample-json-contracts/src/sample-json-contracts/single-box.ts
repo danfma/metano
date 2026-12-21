@@ -7,6 +7,21 @@ import {
   type ClassType,
 } from "metano-runtime";
 
+export const SingleBox$runtimeType: ClassType<SingleBox> = {
+  kind: "class",
+  name: "SingleBox",
+  fullName: "SampleJsonContracts.SingleBox",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return SingleBox;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is SingleBox => v instanceof SingleBox,
+};
+
 export class SingleBox {
   static readonly $typeName: string = "SampleJsonContracts.SingleBox";
   declare readonly f: number;
@@ -42,16 +57,3 @@ export class SingleBox {
     return `SingleBox { F = ${formatSingle(this.f)}, G = ${formatSingle(this.g)} }`;
   }
 }
-
-export const SingleBox$runtimeType: ClassType<SingleBox> = {
-  kind: "class",
-  name: "SingleBox",
-  fullName: "SampleJsonContracts.SingleBox",
-  namespace: "SampleJsonContracts",
-  ctor: SingleBox,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is SingleBox => v instanceof SingleBox,
-};

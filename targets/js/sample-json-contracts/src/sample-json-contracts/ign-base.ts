@@ -1,6 +1,21 @@
 /** biome-ignore-all lint/complexity/noUselessConstructor: explicit shape preserved by transpiler */
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 
+export const IgnBase$runtimeType: ClassType<IgnBase> = {
+  kind: "class",
+  name: "IgnBase",
+  fullName: "SampleJsonContracts.IgnBase",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return IgnBase;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IgnBase => v instanceof IgnBase,
+};
+
 export class IgnBase {
   static readonly $typeName: string = "SampleJsonContracts.IgnBase";
   declare readonly v: number;
@@ -36,16 +51,3 @@ export class IgnBase {
     return `IgnBase { ${this.$printMembers()} }`;
   }
 }
-
-export const IgnBase$runtimeType: ClassType<IgnBase> = {
-  kind: "class",
-  name: "IgnBase",
-  fullName: "SampleJsonContracts.IgnBase",
-  namespace: "SampleJsonContracts",
-  ctor: IgnBase,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is IgnBase => v instanceof IgnBase,
-};

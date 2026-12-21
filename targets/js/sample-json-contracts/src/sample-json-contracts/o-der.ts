@@ -2,6 +2,23 @@
 import { publicJsonShape, type ClassType } from "metano-runtime";
 import { OBase, OBase$runtimeType } from "./o-base.js";
 
+export const ODer$runtimeType: ClassType<ODer> = {
+  kind: "class",
+  name: "ODer",
+  fullName: "SampleJsonContracts.ODer",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return ODer;
+  },
+  base: () => OBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  create: () => new ODer(),
+  test: (v: unknown): v is ODer => v instanceof ODer,
+};
+
 export class ODer extends OBase {
   static override readonly $typeName: string = "SampleJsonContracts.ODer";
   declare readonly x: number;
@@ -25,18 +42,3 @@ export class ODer extends OBase {
     return publicJsonShape(this);
   }
 }
-
-export const ODer$runtimeType: ClassType<ODer> = {
-  kind: "class",
-  name: "ODer",
-  fullName: "SampleJsonContracts.ODer",
-  namespace: "SampleJsonContracts",
-  ctor: ODer,
-  base: () => OBase$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  create: () => new ODer(),
-  test: (v: unknown): v is ODer => v instanceof ODer,
-};

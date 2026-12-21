@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { IBase, IBase$runtimeType } from "./i-base.js";
 
+export const IA$runtimeType: ClassType<IA> = {
+  kind: "class",
+  name: "IA",
+  fullName: "SampleJsonContracts.IA",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return IA;
+  },
+  base: () => IBase$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is IA => v instanceof IA,
+};
+
 export class IA extends IBase {
   static override readonly $typeName: string = "SampleJsonContracts.IA";
   declare readonly x: number;
@@ -37,17 +53,3 @@ export class IA extends IBase {
     return `IA { ${this.$printMembers()} }`;
   }
 }
-
-export const IA$runtimeType: ClassType<IA> = {
-  kind: "class",
-  name: "IA",
-  fullName: "SampleJsonContracts.IA",
-  namespace: "SampleJsonContracts",
-  ctor: IA,
-  base: () => IBase$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is IA => v instanceof IA,
-};

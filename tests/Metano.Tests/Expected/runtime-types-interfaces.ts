@@ -3,6 +3,7 @@ import { HashCode } from "metano-runtime";
 import type { ITagged } from "./i-tagged.js";
 
 export class Badge implements ITagged {
+  static readonly $typeName: string = "Zoo.Badge";
   static readonly $interfaces: readonly string[] = ["Zoo.ITagged"];
 
   get tag(): string {
@@ -24,6 +25,7 @@ export class Badge implements ITagged {
 import type { IPet } from "./i-pet.js";
 
 export class Dog implements IPet {
+  static readonly $typeName: string = "Zoo.Dog";
   static readonly $interfaces: readonly string[] = ["Zoo.IPet", "Zoo.INamed"];
 
   get name(): string {
@@ -131,6 +133,8 @@ import { IPet$runtimeType, type IPet } from "./i-pet.js";
 import { ITagged$runtimeType } from "./i-tagged.js";
 
 export class Keeper {
+  static readonly $typeName: string = "Zoo.Keeper";
+
   private constructor() { }
 
   static isNamed(o: Object): boolean {
@@ -180,6 +184,7 @@ export class Keeper {
 import { Dog } from "./dog.js";
 
 export class Puppy extends Dog {
+  static override readonly $typeName: string = "Zoo.Puppy";
   static override readonly $interfaces: readonly string[] = ["Zoo.IPet", "Zoo.INamed"];
 
   constructor() {
@@ -191,6 +196,8 @@ export class Puppy extends Dog {
 import type { IUnasked } from "./i-unasked.js";
 
 export class Rock implements IUnasked {
+  static readonly $typeName: string = "Zoo.Rock";
+
   get x(): number {
     return 1;
   }

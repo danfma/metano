@@ -1,6 +1,7 @@
 import { disposeResource } from "metano-runtime";
 
 export class Countdown implements Iterator<number> {
+  static readonly $interfaces: readonly string[] = ["System.IDisposable"];
   declare private _value: number;
 
   constructor() {

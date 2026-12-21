@@ -1,6 +1,20 @@
 import type { ClassType } from "metano-runtime";
 import { Exception } from "metano-runtime/system/exceptions/exception";
 
+export const DuplicateEntryException$runtimeType: ClassType<DuplicateEntryException> = {
+  kind: "class",
+  name: "DuplicateEntryException",
+  fullName: "DuplicateEntryException",
+  namespace: "",
+  get ctor() { return DuplicateEntryException; },
+  base: () => Exception.$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is DuplicateEntryException => v instanceof DuplicateEntryException,
+};
+
 export class DuplicateEntryException extends Exception {
   override readonly name: string = "DuplicateEntryException";
 
@@ -16,17 +30,3 @@ export class DuplicateEntryException extends Exception {
     return "";
   }
 }
-
-export const DuplicateEntryException$runtimeType: ClassType<DuplicateEntryException> = {
-  kind: "class",
-  name: "DuplicateEntryException",
-  fullName: "DuplicateEntryException",
-  namespace: "",
-  ctor: DuplicateEntryException,
-  base: () => Exception.$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is DuplicateEntryException => v instanceof DuplicateEntryException,
-};

@@ -2,6 +2,22 @@
 import { HashCode, copyRecordWith, type ClassType } from "metano-runtime";
 import { HMid, HMid$runtimeType } from "./h-mid.js";
 
+export const HLeaf$runtimeType: ClassType<HLeaf> = {
+  kind: "class",
+  name: "HLeaf",
+  fullName: "SampleJsonContracts.HLeaf",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return HLeaf;
+  },
+  base: () => HMid$runtimeType,
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is HLeaf => v instanceof HLeaf,
+};
+
 export class HLeaf extends HMid {
   static override readonly $typeName: string = "SampleJsonContracts.HLeaf";
   declare readonly c: number;
@@ -37,17 +53,3 @@ export class HLeaf extends HMid {
     return `HLeaf { ${this.$printMembers()} }`;
   }
 }
-
-export const HLeaf$runtimeType: ClassType<HLeaf> = {
-  kind: "class",
-  name: "HLeaf",
-  fullName: "SampleJsonContracts.HLeaf",
-  namespace: "SampleJsonContracts",
-  ctor: HLeaf,
-  base: () => HMid$runtimeType,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is HLeaf => v instanceof HLeaf,
-};

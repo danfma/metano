@@ -7,6 +7,21 @@ import {
   type ClassType,
 } from "metano-runtime";
 
+export const Stats$runtimeType: ClassType<Stats> = {
+  kind: "class",
+  name: "Stats",
+  fullName: "SampleJsonContracts.Stats",
+  namespace: "SampleJsonContracts",
+  get ctor() {
+    return Stats;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is Stats => v instanceof Stats,
+};
+
 export class Stats {
   static readonly $typeName: string = "SampleJsonContracts.Stats";
   declare readonly count: number;
@@ -46,16 +61,3 @@ export class Stats {
     return `Stats { Count = ${this.count}, Ratio = ${formatDouble(this.ratio)}, UserName = ${this.userName} }`;
   }
 }
-
-export const Stats$runtimeType: ClassType<Stats> = {
-  kind: "class",
-  name: "Stats",
-  fullName: "SampleJsonContracts.Stats",
-  namespace: "SampleJsonContracts",
-  ctor: Stats,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is Stats => v instanceof Stats,
-};

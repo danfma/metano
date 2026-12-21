@@ -5,6 +5,21 @@ import { any, count, firstOrDefault, linq } from "metano-runtime/system/linq";
 import type { Priority } from "./priority.js";
 import { TodoItem } from "./todo-item.js";
 
+export const TodoList$runtimeType: ClassType<TodoList> = {
+  kind: "class",
+  name: "TodoList",
+  fullName: "SampleTodo.TodoList",
+  namespace: "SampleTodo",
+  get ctor() {
+    return TodoList;
+  },
+  interfaces: [],
+  typeParameters: [],
+  isAbstract: false,
+  isValueType: false,
+  test: (v: unknown): v is TodoList => v instanceof TodoList,
+};
+
 export class TodoList {
   static readonly $typeName: string = "SampleTodo.TodoList";
   declare readonly name: string;
@@ -85,16 +100,3 @@ export class TodoList {
     );
   }
 }
-
-export const TodoList$runtimeType: ClassType<TodoList> = {
-  kind: "class",
-  name: "TodoList",
-  fullName: "SampleTodo.TodoList",
-  namespace: "SampleTodo",
-  ctor: TodoList,
-  interfaces: [],
-  typeParameters: [],
-  isAbstract: false,
-  isValueType: false,
-  test: (v: unknown): v is TodoList => v instanceof TodoList,
-};
