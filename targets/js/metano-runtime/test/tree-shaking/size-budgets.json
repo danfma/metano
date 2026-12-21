@@ -318,7 +318,7 @@
         "The value cannot be an empty string.",
         "totalWidth"
       ],
-      "$comment": "#958: measured bun 1678 B / esbuild 1651 B + ~10%. string-members.ts is a barrel over system/string/*; Replace (its empty-string message) and PadLeft/PadRight (the totalWidth check) stay out. The bundle test also asserts no stringReplace, stringPadLeft or stringTrim name survives an unminified bundle."
+      "$comment": "#958: measured bun 1678 B / esbuild 1651 B + ~10%. string-members.ts is a barrel over system/string/*; Replace (its empty-string message) and PadLeft/PadRight (the totalWidth check) stay out. The bundle test also asserts no stringReplace, stringPadLeft, stringPadRight or stringTrim name survives an unminified bundle."
     }
   ],
   "modules": [

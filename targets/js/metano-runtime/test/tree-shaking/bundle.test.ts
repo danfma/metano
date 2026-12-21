@@ -132,6 +132,42 @@ test(
 );
 
 test(
+  "List alone pulls no system/reflection module, getRuntimeType no collections module (D30)",
+  async () => {
+    const list = await bundledModules(
+      directory,
+      readFileSync(join(import.meta.dir, "entries/list-only.js"), "utf8"),
+    );
+
+    const reflection = await bundledModules(
+      directory,
+      readFileSync(join(import.meta.dir, "entries/runtime-type-of-class.js"), "utf8"),
+    );
+
+    expect(list.filter((module) => module.startsWith("system/reflection/"))).toEqual([]);
+    expect(reflection.filter((module) => module.startsWith("system/collections/"))).toEqual([]);
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test(
+  "the 64-bit type checks read the bounds from int64-limits, loading neither int64 nor an exception (#958)",
+  async () => {
+    const source = [
+      'import { isInt64, isUInt64 } from "./type-checking/primitive-type-checks.js";',
+      "export const fits = (value) => isInt64(value) || isUInt64(value);",
+    ].join("\n");
+
+    const modules = await bundledModules(directory, source);
+
+    expect(modules).toContain("system/int64-limits.js");
+    expect(modules).not.toContain("system/int64.js");
+    expect(modules.filter((module) => module.startsWith("system/exceptions/"))).toEqual([]);
+  },
+  BUNDLE_TIMEOUT_MS,
+);
+
+test(
   "Split and Substring from the package root bundle neither Replace, PadLeft nor Trim (#958)",
   async () => {
     const source = readFileSync(join(import.meta.dir, "entries/string-split-substring.js"), "utf8");
@@ -140,7 +176,19 @@ test(
     expect(code).toContain("function stringSplit(");
     expect(code).toContain("function stringSubstring(");
 
-    for (const name of ["stringReplace", "stringPadLeft", "stringPadRight", "stringTrim"]) {
+    const unused = [
+      "stringReplace",
+      "stringPadLeft",
+      "stringPadRight",
+      "stringTrim",
+      "stringRemove",
+      "stringInsert",
+      "stringToCharArray",
+      "stringJoinRange",
+      "stringIndexOf",
+    ];
+
+    for (const name of unused) {
       expect(code).not.toContain(name);
     }
   },

@@ -10,6 +10,7 @@ import type { StringComparison } from "./options.ts";
 
 const INDEX_OUT_OF_RANGE_MESSAGE =
   "Index was out of range. Must be non-negative and less than or equal to the size of the collection.";
+
 const COUNT_OUT_OF_RANGE_MESSAGE =
   "Count must be positive and count must refer to a location within the string/array/collection.";
 

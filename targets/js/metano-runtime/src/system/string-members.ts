@@ -9,7 +9,8 @@
  * (`Metano/Runtime/Strings.cs`); every helper reads its arguments once.
  *
  * A barrel over the focused modules under `string/` (`options`, `slice`, `pad`, `join`,
- * `search`, `trim`, `split`, `replace`), so a program that calls `Split` and `Substring`
+ * `search`, `trim`, `split`, `replace`; the internal `argument-checks` and `case-folding`
+ * back them but are not re-exported), so a program that calls `Split` and `Substring`
  * bundles neither `Replace` nor `PadLeft`.
  *
  * Searches are ordinal. The culture-sensitive `StringComparison` members behave as
