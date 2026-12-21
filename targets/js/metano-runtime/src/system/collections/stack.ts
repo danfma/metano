@@ -41,17 +41,30 @@ function openDescriptor(): CollectionType<Stack<unknown>> {
 
 export class Stack<T> implements IReadOnlyCollection<T> {
   /** Bottom to top. */
-  declare readonly _items: T[];
-  declare _version: number;
-  declare readonly $typeArguments$Stack: readonly RuntimeType[] | undefined;
+  readonly #items: T[];
+  #version: number;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Pushes `items` in order, so the last one is the top. */
   constructor(items?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null) {
-    Object.defineProperty(this, "_items", {
-      value: items === null || items === undefined ? [] : Array.from(items),
-    });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "$typeArguments$Stack", { value: typeArguments ?? undefined });
+    this.#items = items === null || items === undefined ? [] : Array.from(items);
+    this.#version = 0;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** Read by the other runtime collection classes (`_items`). */
+  get _items(): T[] {
+    return this.#items;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$Stack(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `new Stack<T>(collection)`: `new Stack([1, 2, 3])` enumerates `3, 2, 1`. */
@@ -80,16 +93,16 @@ export class Stack<T> implements IReadOnlyCollection<T> {
   }
 
   get count(): number {
-    return this._items.length;
+    return this.#items.length;
   }
 
   push(item: T): void {
-    this._items.push(item);
+    this.#items.push(item);
     this._bump();
   }
 
   pop(): T {
-    const items = this._items;
+    const items = this.#items;
 
     if (items.length === 0) {
       throwEmptyStack();
@@ -103,7 +116,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
   }
 
   peek(): T {
-    const items = this._items;
+    const items = this.#items;
 
     if (items.length === 0) {
       throwEmptyStack();
@@ -114,21 +127,21 @@ export class Stack<T> implements IReadOnlyCollection<T> {
 
   /** `TryPop(out item)`: `missingValue` is what C# stores when the stack is empty. */
   tryPop<D>(missingValue: D): readonly [found: true, value: T] | readonly [found: false, value: D] {
-    return this._items.length === 0 ? [false, missingValue] : [true, this.pop()];
+    return this.#items.length === 0 ? [false, missingValue] : [true, this.pop()];
   }
 
   tryPeek<D>(
     missingValue: D,
   ): readonly [found: true, value: T] | readonly [found: false, value: D] {
-    return this._items.length === 0 ? [false, missingValue] : [true, this.peek()];
+    return this.#items.length === 0 ? [false, missingValue] : [true, this.peek()];
   }
 
   contains(item: T): boolean {
-    return this._items.some((stacked) => elementEquals(stacked, item));
+    return this.#items.some((stacked) => elementEquals(stacked, item));
   }
 
   clear(): void {
-    this._items.length = 0;
+    this.#items.length = 0;
     this._bump();
   }
 
@@ -139,7 +152,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
 
   /** A detached copy, top first (FR-055). */
   toArray(): T[] {
-    return this._items.slice().reverse();
+    return this.#items.slice().reverse();
   }
 
   /** Top first, as System.Text.Json writes a stack. */
@@ -148,11 +161,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
   }
 
   toString(): string {
-    return collectionTypeName(
-      "System.Collections.Generic.Stack`1",
-      ["T"],
-      this.$typeArguments$Stack,
-    );
+    return collectionTypeName("System.Collections.Generic.Stack`1", ["T"], this.#typeArguments);
   }
 
   /** Top first. */
@@ -162,7 +171,7 @@ export class Stack<T> implements IReadOnlyCollection<T> {
 
   private _bump(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

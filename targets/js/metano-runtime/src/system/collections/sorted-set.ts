@@ -57,14 +57,14 @@ function openDescriptor(): CollectionType<SortedSet<unknown>> {
  * was instantiated.`
  */
 export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
-  declare readonly _tree: RedBlackTree<T, undefined>;
+  #tree: RedBlackTree<T, undefined>;
   /** The set whose `_version` counts the shared tree's changes: itself, or a view's root. */
-  declare readonly _owner: SortedSet<T>;
-  declare _version: number;
-  declare readonly _comparer: IComparer<T> | null;
+  #owner: SortedSet<T>;
+  #version: number;
+  readonly #comparer: IComparer<T> | null;
   /** A view's inclusive range; the whole tree for a set. */
-  declare readonly _bounds: ViewBounds<T>;
-  declare readonly $typeArguments$SortedSet: readonly RuntimeType[] | undefined;
+  #bounds: ViewBounds<T>;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(
     items?: Iterable<T> | null,
@@ -73,21 +73,33 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
   ) {
     const ownComparer = comparer ?? null;
 
-    Object.defineProperty(this, "_tree", {
-      value: new RedBlackTree<T, undefined>(comparisonOf(ownComparer)),
-      writable: true,
-    });
-    Object.defineProperty(this, "_owner", { value: this, writable: true });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "_comparer", { value: ownComparer });
-    Object.defineProperty(this, "_bounds", { value: UNBOUNDED, writable: true });
-    Object.defineProperty(this, "$typeArguments$SortedSet", { value: typeArguments ?? undefined });
+    this.#tree = new RedBlackTree<T, undefined>(comparisonOf(ownComparer));
+    this.#owner = this;
+    this.#version = 0;
+    this.#comparer = ownComparer;
+    this.#bounds = UNBOUNDED;
+    this.#typeArguments = typeArguments ?? undefined;
 
     if (items !== null && items !== undefined) {
       for (const item of items) {
-        this._tree.insert(item, undefined);
+        this.#tree.insert(item, undefined);
       }
     }
+  }
+
+  /** Read by the other runtime collection classes (`_owner`). */
+  get _owner(): SortedSet<T> {
+    return this.#owner;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$SortedSet(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `new SortedSet<T>(collection[, comparer])`: a copy; `ArgumentNullException` (`collection`) for `null`. */
@@ -119,8 +131,8 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   get count(): number {
-    if (!this._bounds.bounded) {
-      return this._tree.count;
+    if (!this.#bounds.bounded) {
+      return this.#tree.count;
     }
 
     let count = 0;
@@ -138,7 +150,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** The argument comparer, or `defaultComparer` (`Comparer<T>.Default`). */
   get comparer(): IComparer<T> {
-    return this._comparer ?? defaultComparerFor<T>();
+    return this.#comparer ?? defaultComparerFor<T>();
   }
 
   /** `Min`: the smallest element, or the caller's `default(T)` when empty (D30). */
@@ -162,29 +174,29 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
 
     this.bumpVersion();
 
-    return this._tree.insert(item, undefined).inserted;
+    return this.#tree.insert(item, undefined).inserted;
   }
 
   /** An empty tree returns before the version bump, as .NET's `DoRemove` does. */
   remove(item: T): boolean {
-    if (!this.inRange(item) || this._tree.count === 0) {
+    if (!this.inRange(item) || this.#tree.count === 0) {
       return false;
     }
 
     this.bumpVersion();
 
-    return this._tree.delete(item);
+    return this.#tree.delete(item);
   }
 
   contains(item: T): boolean {
-    return this.inRange(item) && this._tree.find(item) !== null;
+    return this.inRange(item) && this.#tree.find(item) !== null;
   }
 
   /** A set always bumps the version; a view over an empty range changes nothing, as .NET's `TreeSubSet`. */
   clear(): void {
-    if (!this._bounds.bounded) {
+    if (!this.#bounds.bounded) {
       this.bumpVersion();
-      this._tree.clear();
+      this.#tree.clear();
 
       return;
     }
@@ -198,7 +210,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
     this.bumpVersion();
 
     for (const item of items) {
-      this._tree.delete(item);
+      this.#tree.delete(item);
     }
   }
 
@@ -219,7 +231,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** `TryGetValue`: the stored element equal to `equalValue`, else the caller's `default(T)` (D30). */
   tryGetValue(equalValue: T, defaultValue: T): readonly [boolean, T] {
-    const node = this.inRange(equalValue) ? this._tree.find(equalValue) : null;
+    const node = this.inRange(equalValue) ? this.#tree.find(equalValue) : null;
 
     return node === null ? [false, defaultValue] : [true, node.key];
   }
@@ -231,7 +243,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** A live view of the elements in `[lowerValue, upperValue]`, sharing this set's tree and version. */
   getViewBetween(lowerValue: T, upperValue: T): SortedSet<T> {
-    const bounds = this._bounds;
+    const bounds = this.#bounds;
 
     if (bounds.bounded && this.compareItems(bounds.lower, lowerValue) > 0) {
       throwArgumentOutOfRange("lowerValue");
@@ -245,9 +257,9 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
       throwViewBoundsInverted();
     }
 
-    const view = new SortedSet<T>(null, this._comparer, this.$typeArguments$SortedSet);
+    const view = new SortedSet<T>(null, this.#comparer, this.#typeArguments);
 
-    view.assignView(this._tree, this._owner, lowerValue, upperValue);
+    view.assignView(this.#tree, this.#owner, lowerValue, upperValue);
 
     return view;
   }
@@ -274,7 +286,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
     this.bumpVersion();
 
     for (const item of removed) {
-      this._tree.delete(item);
+      this.#tree.delete(item);
     }
   }
 
@@ -357,11 +369,7 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** .NET's ``System.Collections.Generic.SortedSet`1[T]`` text. */
   toString(): string {
-    return collectionTypeName(
-      "System.Collections.Generic.SortedSet`1",
-      ["T"],
-      this.$typeArguments$SortedSet,
-    );
+    return collectionTypeName("System.Collections.Generic.SortedSet`1", ["T"], this.#typeArguments);
   }
 
   [Symbol.iterator](): Iterator<T> {
@@ -370,16 +378,16 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** @internal The first node in this set's range. */
   firstNode(): RedBlackNode<T, undefined> | null {
-    const bounds = this._bounds;
-    const node = bounds.bounded ? this._tree.ceiling(bounds.lower) : this._tree.first();
+    const bounds = this.#bounds;
+    const node = bounds.bounded ? this.#tree.ceiling(bounds.lower) : this.#tree.first();
 
     return node !== null && this.belowUpper(node.key) ? node : null;
   }
 
   /** @internal The last node in this set's range. */
   lastNode(): RedBlackNode<T, undefined> | null {
-    const bounds = this._bounds;
-    const node = bounds.bounded ? this._tree.floor(bounds.upper) : this._tree.last();
+    const bounds = this.#bounds;
+    const node = bounds.bounded ? this.#tree.floor(bounds.upper) : this.#tree.last();
 
     return node !== null && this.aboveLower(node.key) ? node : null;
   }
@@ -405,19 +413,19 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
     lower: T,
     upper: T,
   ): void {
-    Object.defineProperty(this, "_tree", { value: tree });
-    Object.defineProperty(this, "_owner", { value: owner });
-    Object.defineProperty(this, "_bounds", { value: { bounded: true, lower, upper } });
+    this.#tree = tree;
+    this.#owner = owner;
+    this.#bounds = { bounded: true, lower, upper };
   }
 
   private bumpVersion(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._owner._version++;
+      this.#owner.#version++;
     }
   }
 
   private compareItems(x: T, y: T): number {
-    return this._tree.compare(x, y);
+    return this.#tree.compare(x, y);
   }
 
   private inRange(item: T): boolean {
@@ -425,13 +433,13 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   private aboveLower(item: T): boolean {
-    const bounds = this._bounds;
+    const bounds = this.#bounds;
 
     return !bounds.bounded || this.compareItems(item, bounds.lower) >= 0;
   }
 
   private belowUpper(item: T): boolean {
-    const bounds = this._bounds;
+    const bounds = this.#bounds;
 
     return !bounds.bounded || this.compareItems(item, bounds.upper) <= 0;
   }
@@ -439,9 +447,9 @@ export class SortedSet<T> implements ISet<T>, IReadOnlySet<T> {
   /** `other` as a set with this set's comparer, so it is deduplicated by this set's rule. */
   private distinct(items: Iterable<T>): SortedSet<T> {
     // `instanceof` cannot narrow the element type: a `SortedSet` passed as `Iterable<T>` holds `T`s.
-    return items instanceof SortedSet && items._comparer === this._comparer
+    return items instanceof SortedSet && items.#comparer === this.#comparer
       ? (items as SortedSet<T>)
-      : new SortedSet(items, this._comparer);
+      : new SortedSet(items, this.#comparer);
   }
 }
 

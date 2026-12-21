@@ -36,12 +36,17 @@ export function ownsTip(store: { readonly length: number }, count: number): bool
  * appended later stays invisible.
  */
 export class ImmutableHashStorage<K, V> {
-  declare readonly entries: (readonly [K, V])[];
-  declare readonly index: HashCore<K, number>;
+  readonly #entries: (readonly [K, V])[];
+  readonly #index: HashCore<K, number>;
 
   constructor(comparer: IEqualityComparer<K> | null) {
-    Object.defineProperty(this, "entries", { value: [] });
-    Object.defineProperty(this, "index", { value: new HashCore<K, number>(comparer) });
+    this.#entries = [];
+    this.#index = new HashCore<K, number>(comparer);
+  }
+
+  /** Read by the other runtime collection classes (`entries`). */
+  get entries(): (readonly [K, V])[] {
+    return this.#entries;
   }
 
   /** A new store of `entries` (distinct keys by this store's comparer); the copy every non-append change makes. */
@@ -59,7 +64,7 @@ export class ImmutableHashStorage<K, V> {
   }
 
   get comparer(): IEqualityComparer<K> | null {
-    return this.index.comparer;
+    return this.#index.comparer;
   }
 
   /** The position of `key` among a version's first `count` entries, or `-1`. */
@@ -68,7 +73,7 @@ export class ImmutableHashStorage<K, V> {
       return -1;
     }
 
-    const position = this.index.get(key);
+    const position = this.#index.get(key);
 
     return position !== undefined && position < count ? position : -1;
   }
@@ -79,9 +84,9 @@ export class ImmutableHashStorage<K, V> {
    * otherwise a copy of the version's entries with the entry appended.
    */
   append(count: number, key: K, value: V): ImmutableHashStorage<K, V> {
-    const target = ownsTip(this.entries, count)
+    const target = ownsTip(this.#entries, count)
       ? this
-      : ImmutableHashStorage.of<K, V>(this.comparer, this.entries.slice(0, count));
+      : ImmutableHashStorage.of<K, V>(this.comparer, this.#entries.slice(0, count));
 
     target.push([key, value]);
 
@@ -90,16 +95,16 @@ export class ImmutableHashStorage<K, V> {
 
   /** The entry at `position`, a position `find` returned (so below the store's length). */
   entryAt(position: number): readonly [K, V] {
-    return this.entries[position] as readonly [K, V];
+    return this.#entries[position] as readonly [K, V];
   }
 
   /** A version's first `count` entries, in insertion order. */
   visible(count: number): (readonly [K, V])[] {
-    return this.entries.slice(0, count);
+    return this.#entries.slice(0, count);
   }
 
   private push(entry: readonly [K, V]): void {
-    this.index.set(entry[0], this.entries.length);
-    this.entries.push(entry);
+    this.#index.set(entry[0], this.#entries.length);
+    this.#entries.push(entry);
   }
 }

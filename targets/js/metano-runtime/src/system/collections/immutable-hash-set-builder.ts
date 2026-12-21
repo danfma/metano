@@ -20,9 +20,9 @@ let ImmutableHashSetBuilder$rt: CollectionType<ImmutableHashSetBuilder<unknown>>
  * copies, so a builder never shares storage with an immutable version (W4-11).
  */
 export class ImmutableHashSetBuilder<T> implements ISet<T> {
-  declare readonly _set: HashSet<T>;
-  declare _version: number;
-  declare readonly $typeArguments$ImmutableHashSetBuilder: readonly RuntimeType[] | undefined;
+  readonly #set: HashSet<T>;
+  #version: number;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /**
    * `ToBuilder()` / `CreateBuilder<T>([comparer])`: a copy of `source`, whose
@@ -39,11 +39,24 @@ export class ImmutableHashSetBuilder<T> implements ISet<T> {
       source instanceof ImmutableHashSet ? (source as ImmutableHashSet<T>) : undefined;
     const ownComparer = comparer ?? immutable?._storage.comparer ?? null;
 
-    Object.defineProperty(this, "_set", { value: new HashSet<T>(source ?? null, ownComparer) });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "$typeArguments$ImmutableHashSetBuilder", {
-      value: typeArguments ?? immutable?.$typeArguments$ImmutableHashSet,
-    });
+    this.#set = new HashSet<T>(source ?? null, ownComparer);
+    this.#version = 0;
+    this.#typeArguments = typeArguments ?? immutable?.$typeArguments$ImmutableHashSet;
+  }
+
+  /** Read by the other runtime collection classes (`_set`). */
+  get _set(): HashSet<T> {
+    return this.#set;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableHashSetBuilder(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   static get $runtimeType(): CollectionType<ImmutableHashSetBuilder<unknown>> {
@@ -70,7 +83,7 @@ export class ImmutableHashSetBuilder<T> implements ISet<T> {
   }
 
   get count(): number {
-    return this._set.count;
+    return this.#set.count;
   }
 
   get isReadOnly(): boolean {
@@ -78,11 +91,11 @@ export class ImmutableHashSetBuilder<T> implements ISet<T> {
   }
 
   get keyComparer(): IEqualityComparer<T> {
-    return this._set._store.comparer ?? defaultEqualityComparerFor<T>();
+    return this.#set._store.comparer ?? defaultEqualityComparerFor<T>();
   }
 
   add(item: T): boolean {
-    const added = this._set.add(item);
+    const added = this.#set.add(item);
 
     this.modified();
 
@@ -90,7 +103,7 @@ export class ImmutableHashSetBuilder<T> implements ISet<T> {
   }
 
   remove(item: T): boolean {
-    const removed = this._set.remove(item);
+    const removed = this.#set.remove(item);
 
     this.modified();
 
@@ -98,72 +111,72 @@ export class ImmutableHashSetBuilder<T> implements ISet<T> {
   }
 
   contains(item: T): boolean {
-    return this._set.contains(item);
+    return this.#set.contains(item);
   }
 
   /** `TryGetValue`: the stored element equal to `equalValue`, or `equalValue` itself on a miss, as .NET's (the `default(T)` argument, D30, is not read). */
   tryGetValue(equalValue: T, _defaultValue?: unknown): readonly [boolean, T] {
-    const store = this._set._store;
+    const store = this.#set._store;
 
     // `findKey` after `has`: a hit, so never the miss `undefined`.
     return store.has(equalValue) ? [true, store.findKey(equalValue) as T] : [false, equalValue];
   }
 
   clear(): void {
-    this._set.clear();
+    this.#set.clear();
     this.modified();
   }
 
   unionWith(other: Iterable<T>): void {
-    this._set.unionWith(other);
+    this.#set.unionWith(other);
     this.modified();
   }
 
   intersectWith(other: Iterable<T>): void {
-    this._set.intersectWith(other);
+    this.#set.intersectWith(other);
     this.modified();
   }
 
   exceptWith(other: Iterable<T>): void {
-    this._set.exceptWith(other);
+    this.#set.exceptWith(other);
     this.modified();
   }
 
   symmetricExceptWith(other: Iterable<T>): void {
-    this._set.symmetricExceptWith(other);
+    this.#set.symmetricExceptWith(other);
     this.modified();
   }
 
   isSubsetOf(other: Iterable<T>): boolean {
-    return this._set.isSubsetOf(other);
+    return this.#set.isSubsetOf(other);
   }
 
   isSupersetOf(other: Iterable<T>): boolean {
-    return this._set.isSupersetOf(other);
+    return this.#set.isSupersetOf(other);
   }
 
   isProperSubsetOf(other: Iterable<T>): boolean {
-    return this._set.isProperSubsetOf(other);
+    return this.#set.isProperSubsetOf(other);
   }
 
   isProperSupersetOf(other: Iterable<T>): boolean {
-    return this._set.isProperSupersetOf(other);
+    return this.#set.isProperSupersetOf(other);
   }
 
   overlaps(other: Iterable<T>): boolean {
-    return this._set.overlaps(other);
+    return this.#set.overlaps(other);
   }
 
   setEquals(other: Iterable<T>): boolean {
-    return this._set.setEquals(other);
+    return this.#set.setEquals(other);
   }
 
   copyTo(array: T[], arrayIndex = 0): void {
-    this._set.copyTo(array, arrayIndex);
+    this.#set.copyTo(array, arrayIndex);
   }
 
   toJSON(): T[] {
-    return this._set.toArray();
+    return this.#set.toArray();
   }
 
   /** .NET's ``System.Collections.Immutable.ImmutableHashSet`1+Builder[T]`` text. */
@@ -171,18 +184,18 @@ export class ImmutableHashSetBuilder<T> implements ISet<T> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableHashSet`1+Builder",
       ["T"],
-      this.$typeArguments$ImmutableHashSetBuilder,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<T> {
-    return new BuilderIterator(this, this._set._store.keys());
+    return new BuilderIterator(this, this.#set._store.keys());
   }
 
   /** Bumps the version on every mutating call, a no-op included (.NET 10). */
   private modified(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

@@ -4,9 +4,10 @@
  *
  * - from `dist-unchecked/` (the `metano-unchecked` condition) with `__METANO_CHECKS__`
  *   defined `false`, under bun, esbuild, Rollup (+ @rollup/plugin-replace) and Vite,
- *   reads and stores `_version` nowhere (the constructor's `defineProperty` keeps the
- *   field's name only as a string), names no flag, and an out-of-range `get` no longer
- *   throws (`removeAt` keeps its check and the out-of-range helper, FR-058);
+ *   reads and stores `_version` nowhere (only the class's `get _version()` accessor keeps
+ *   the name, as a member definition, never as a `._version` access), names no flag, and
+ *   an out-of-range `get` no longer throws (`removeAt` keeps its check and the
+ *   out-of-range helper, FR-058);
  * - from `dist/` with nothing defined, keeps both checks.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";

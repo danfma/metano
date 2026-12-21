@@ -2,11 +2,11 @@
  * `System.Collections.Generic.List<T>` (spec 011 FR-001–FR-010, FR-055–FR-058;
  * contracts/runtime-collections.md § `List<T>`).
  *
- * One native array (`_items`) holds the elements for the list's whole life;
+ * One native array (`#items`) holds the elements for the list's whole life;
  * generated code reads `_items` and `_version` (the lowered `foreach`), so both
- * are part of the public declarations. The storage is defined through
- * `Object.defineProperty` (non-enumerable, always the same fields in the same
- * order), so spread, `Object.keys`, `JSON.stringify` and structural equality
+ * are part of the public declarations, as prototype getters over the `#private`
+ * fields. The storage lives in `#private` fields (always the same fields in the
+ * same order), so spread, `Object.keys`, `JSON.stringify` and structural equality
  * see nothing and every construction path shares one hidden class.
  */
 import type { CollectionType, RuntimeType } from "../reflection/runtime-type.ts";
@@ -70,9 +70,9 @@ function openDescriptor(): CollectionType<List<unknown>> {
 }
 
 export class List<T> implements IList<T>, IReadOnlyList<T> {
-  declare readonly _items: T[];
-  declare _version: number;
-  declare readonly $typeArguments$List: readonly RuntimeType[] | undefined;
+  readonly #items: T[];
+  #version = 0;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(items?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null) {
     const adopted = adopting as T[] | undefined;
@@ -81,9 +81,23 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
 
     const storage = adopted ?? (items === null || items === undefined ? [] : Array.from(items));
 
-    Object.defineProperty(this, "_items", { value: storage });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "$typeArguments$List", { value: typeArguments ?? undefined });
+    this.#items = storage;
+    this.#typeArguments = typeArguments ?? undefined;
+  }
+
+  /** The backing array: read by the lowered `foreach` and the other runtime collections. */
+  get _items(): T[] {
+    return this.#items;
+  }
+
+  /** The enumeration version: read by the lowered `foreach` and the enumerators. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$List(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** A collection initializer or expression: the list takes `items` as its storage. */
@@ -133,11 +147,11 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   get count(): number {
-    return this._items.length;
+    return this.#items.length;
   }
 
   get length(): number {
-    return this._items.length;
+    return this.#items.length;
   }
 
   get isReadOnly(): boolean {
@@ -149,7 +163,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   get(index: number): T {
-    const items = this._items;
+    const items = this.#items;
 
     if (
       (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) &&
@@ -162,7 +176,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   set(index: number, value: T): void {
-    const items = this._items;
+    const items = this.#items;
 
     if (
       (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) &&
@@ -174,7 +188,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
     items[index] = value;
 
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 
@@ -198,35 +212,35 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
 
   /** `list[^n]`. */
   fromEnd(n: number): T {
-    return this.get(this._items.length - n);
+    return this.get(this.#items.length - n);
   }
 
   /** `list[start..end]`: a new list, with absolute indices (no negative JS semantics). */
   slice(start: number, end?: number): List<T> {
-    return this.getRange(start, (end ?? this._items.length) - start);
+    return this.getRange(start, (end ?? this.#items.length) - start);
   }
 
   getRange(index: number, count: number): List<T> {
-    checkRange(this._items.length, index, count);
+    checkRange(this.#items.length, index, count);
 
-    return List.of(this._items.slice(index, index + count), this.$typeArguments$List);
+    return List.of(this.#items.slice(index, index + count), this.#typeArguments);
   }
 
   add(item: T): void {
-    this._items.push(item);
+    this.#items.push(item);
 
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 
   /** Appends a snapshot of `items` (so `addRange(this)` doubles the list, as on .NET). */
   addRange(items: Iterable<T>): void {
-    this.insertRange(this._items.length, items);
+    this.insertRange(this.#items.length, items);
   }
 
   insert(index: number, item: T): void {
-    const items = this._items;
+    const items = this.#items;
 
     if (index >>> 0 > items.length) {
       throwInsertOOR();
@@ -241,7 +255,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
       throwArgumentNull("collection");
     }
 
-    const storage = this._items;
+    const storage = this.#items;
 
     if (index >>> 0 > storage.length) {
       throwIndexAtMostCount();
@@ -264,14 +278,14 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
       return false;
     }
 
-    this._items.splice(index, 1);
+    this.#items.splice(index, 1);
     this._bump();
 
     return true;
   }
 
   removeAt(index: number): void {
-    const items = this._items;
+    const items = this.#items;
 
     if (index >>> 0 >= items.length) {
       throwOOR();
@@ -282,10 +296,10 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   removeRange(index: number, count: number): void {
-    checkRange(this._items.length, index, count);
+    checkRange(this.#items.length, index, count);
 
     if (count > 0) {
-      this._items.splice(index, count);
+      this.#items.splice(index, count);
       this._bump();
     }
   }
@@ -293,7 +307,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   removeAll(match: (item: T) => boolean): number {
     requireDelegate(match, "match");
 
-    const items = this._items;
+    const items = this.#items;
     let kept = 0;
 
     for (let read = 0; read < items.length; read++) {
@@ -315,7 +329,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   clear(): void {
-    this._items.length = 0;
+    this.#items.length = 0;
     this._bump();
   }
 
@@ -324,7 +338,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   indexOf(item: T, index?: number): number {
-    const items = this._items;
+    const items = this.#items;
     const start = index ?? 0;
 
     if (start >>> 0 > items.length) {
@@ -345,7 +359,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   lastIndexOf(item: T): number {
-    const items = this._items;
+    const items = this.#items;
 
     if (isIdentityComparable(item)) {
       return items.lastIndexOf(item);
@@ -365,13 +379,13 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   find(match: (item: T) => boolean, defaultValue: unknown = null): unknown {
     const index = this.findIndex(match);
 
-    return index < 0 ? defaultValue : this._items[index];
+    return index < 0 ? defaultValue : this.#items[index];
   }
 
   findIndex(match: (item: T) => boolean): number {
     requireDelegate(match, "match");
 
-    return this._items.findIndex((item) => match(item));
+    return this.#items.findIndex((item) => match(item));
   }
 
   findLast(match: (item: T) => boolean): T | null;
@@ -379,13 +393,13 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   findLast(match: (item: T) => boolean, defaultValue: unknown = null): unknown {
     const index = this.findLastIndex(match);
 
-    return index < 0 ? defaultValue : this._items[index];
+    return index < 0 ? defaultValue : this.#items[index];
   }
 
   findLastIndex(match: (item: T) => boolean): number {
     requireDelegate(match, "match");
 
-    const items = this._items;
+    const items = this.#items;
 
     for (let position = items.length - 1; position >= 0; position--) {
       if (match(items[position] as T)) {
@@ -400,8 +414,8 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
     requireDelegate(match, "match");
 
     return List.of(
-      this._items.filter((item) => match(item)),
-      this.$typeArguments$List,
+      this.#items.filter((item) => match(item)),
+      this.#typeArguments,
     );
   }
 
@@ -412,21 +426,21 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   trueForAll(match: (item: T) => boolean): boolean {
     requireDelegate(match, "match");
 
-    return this._items.every((item) => match(item));
+    return this.#items.every((item) => match(item));
   }
 
   /** `ForEach`: a change made by `action` stops the walk with `InvalidOperationException`. */
   forEach(action: (item: T) => void): void {
     requireDelegate(action, "action");
 
-    const items = this._items;
+    const items = this.#items;
     const version =
-      typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__ ? this._version : 0;
+      typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__ ? this.#version : 0;
 
     for (let index = 0; index < items.length; index++) {
       if (
         (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) &&
-        this._version !== version
+        this.#version !== version
       ) {
         break;
       }
@@ -436,7 +450,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
 
     if (
       (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) &&
-      this._version !== version
+      this.#version !== version
     ) {
       throwModified();
     }
@@ -445,12 +459,12 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   convertAll<U>(converter: (item: T) => U): List<U> {
     requireDelegate(converter, "converter");
 
-    return List.of(this._items.map((item) => converter(item)));
+    return List.of(this.#items.map((item) => converter(item)));
   }
 
   /** The index of `item` in the sorted list, or the bitwise complement of its insertion point. */
   binarySearch(item: T, comparison?: ComparisonArgument<T>): number {
-    const items = this._items;
+    const items = this.#items;
 
     try {
       return binarySearch(items, 0, items.length, item, comparisonOf(comparison));
@@ -461,7 +475,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
 
   /** In place, stable; `Comparer<T>.Default` without an argument. */
   sort(comparison?: ComparisonArgument<T>): void {
-    const items = this._items;
+    const items = this.#items;
 
     if (items.length > 1) {
       sortInPlace(items, comparison);
@@ -471,37 +485,37 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   reverse(): void {
-    this._items.reverse();
+    this.#items.reverse();
     this._bump();
   }
 
   copyTo(array: T[], arrayIndex?: number): void {
-    copyInto(this._items, array, arrayIndex ?? 0);
+    copyInto(this.#items, array, arrayIndex ?? 0);
   }
 
   /** `ToArray()`: a detached shallow copy (FR-055). */
   toArray(): T[] {
-    return this._items.slice();
+    return this.#items.slice();
   }
 
   /** The backing array itself (FR-056). */
   asJsArray(): T[] {
-    return this._items;
+    return this.#items;
   }
 
   /** The backing array itself, typed read-only (FR-056). */
   asReadOnlyJsArray(): readonly T[] {
-    return this._items;
+    return this.#items;
   }
 
   /** The backing array itself, typed as a length-keeping view (FR-056). */
   asSpan(): Span<T> {
-    return this._items;
+    return this.#items;
   }
 
   /** The backing array itself, typed read-only (FR-056). */
   asReadOnlySpan(): ReadonlyArray<T> {
-    return this._items;
+    return this.#items;
   }
 
   /** Initializer elements after a capacity / copy constructor: add semantics, chainable. */
@@ -514,11 +528,11 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   }
 
   toJSON(): T[] {
-    return this._items.slice();
+    return this.#items.slice();
   }
 
   toString(): string {
-    return collectionTypeName("System.Collections.Generic.List`1", ["T"], this.$typeArguments$List);
+    return collectionTypeName("System.Collections.Generic.List`1", ["T"], this.#typeArguments);
   }
 
   [Symbol.iterator](): IterableIterator<T> {
@@ -528,7 +542,7 @@ export class List<T> implements IList<T>, IReadOnlyList<T> {
   /** Bumps the enumeration version (FR-058: removed with the checks). */
   protected _bump(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

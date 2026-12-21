@@ -24,10 +24,10 @@ let ImmutableDictionaryBuilder$rt:
  * storage with an immutable version (W4-11).
  */
 export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
-  declare readonly _dictionary: Dictionary<K, V>;
-  declare _version: number;
-  declare readonly _valueComparer: IEqualityComparer<V> | null;
-  declare readonly $typeArguments$ImmutableDictionaryBuilder: readonly RuntimeType[] | undefined;
+  readonly #dictionary: Dictionary<K, V>;
+  #version: number;
+  readonly #valueComparer: IEqualityComparer<V> | null;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /**
    * `ToBuilder()` / `CreateBuilder<K, V>([keyComparer[, valueComparer]])`: a
@@ -52,14 +52,30 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
       dictionary.set(key, value);
     }
 
-    Object.defineProperty(this, "_dictionary", { value: dictionary });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "_valueComparer", {
-      value: valueComparer ?? immutable?._valueComparer ?? null,
-    });
-    Object.defineProperty(this, "$typeArguments$ImmutableDictionaryBuilder", {
-      value: typeArguments ?? immutable?.$typeArguments$ImmutableDictionary,
-    });
+    this.#dictionary = dictionary;
+    this.#version = 0;
+    this.#valueComparer = valueComparer ?? immutable?._valueComparer ?? null;
+    this.#typeArguments = typeArguments ?? immutable?.$typeArguments$ImmutableDictionary;
+  }
+
+  /** Read by the other runtime collection classes (`_dictionary`). */
+  get _dictionary(): Dictionary<K, V> {
+    return this.#dictionary;
+  }
+
+  /** Read by the other runtime collection classes (`_valueComparer`). */
+  get _valueComparer(): IEqualityComparer<V> | null {
+    return this.#valueComparer;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableDictionaryBuilder(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   static get $runtimeType(): CollectionType<ImmutableDictionaryBuilder<unknown, unknown>> {
@@ -87,7 +103,7 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
   }
 
   get count(): number {
-    return this._dictionary.count;
+    return this.#dictionary.count;
   }
 
   get isReadOnly(): boolean {
@@ -95,27 +111,27 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
   }
 
   get keyComparer(): IEqualityComparer<K> {
-    return this._dictionary._store.comparer ?? defaultEqualityComparerFor<K>();
+    return this.#dictionary._store.comparer ?? defaultEqualityComparerFor<K>();
   }
 
   get valueComparer(): IEqualityComparer<V> {
-    return this._valueComparer ?? defaultEqualityComparerFor<V>();
+    return this.#valueComparer ?? defaultEqualityComparerFor<V>();
   }
 
   get keys(): KeyCollection<K> {
-    return this._dictionary.keys;
+    return this.#dictionary.keys;
   }
 
   get values(): ValueCollection<V> {
-    return this._dictionary.values;
+    return this.#dictionary.values;
   }
 
   get(key: K): V {
-    return this._dictionary.get(key);
+    return this.#dictionary.get(key);
   }
 
   set(key: K, value: V): void {
-    this._dictionary.set(key, value);
+    this.#dictionary.set(key, value);
     this.modified();
   }
 
@@ -137,10 +153,10 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
 
   /** A present key holding a value equal by the value comparer is a no-op; a different value throws, as `ImmutableDictionary.add`. */
   add(key: K, value: V): void {
-    const [found, held] = this._dictionary.tryGetValue(key, undefined);
+    const [found, held] = this.#dictionary.tryGetValue(key, undefined);
 
     if (!found) {
-      this._dictionary.add(key, value);
+      this.#dictionary.add(key, value);
     } else if (!this.valueComparer.equals(held, value)) {
       throwImmutableDuplicateKey(key);
     }
@@ -149,7 +165,7 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
   }
 
   remove(key: K): boolean {
-    const removed = this._dictionary.remove(key);
+    const removed = this.#dictionary.remove(key);
 
     this.modified();
 
@@ -157,31 +173,31 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
   }
 
   clear(): void {
-    this._dictionary.clear();
+    this.#dictionary.clear();
     this.modified();
   }
 
   containsKey(key: K): boolean {
-    return this._dictionary.containsKey(key);
+    return this.#dictionary.containsKey(key);
   }
 
   containsValue(value: V): boolean {
-    return this._dictionary.containsValue(value);
+    return this.#dictionary.containsValue(value);
   }
 
   tryGetValue<D>(
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    return this._dictionary.tryGetValue(key, missingValue);
+    return this.#dictionary.tryGetValue(key, missingValue);
   }
 
   getValueOrDefault<D>(key: K, defaultValue: D): V | D {
-    return this._dictionary.getValueOrDefault(key, defaultValue);
+    return this.#dictionary.getValueOrDefault(key, defaultValue);
   }
 
   toJSON(): Record<string, V> {
-    return this._dictionary.toJSON();
+    return this.#dictionary.toJSON();
   }
 
   /** .NET's ``System.Collections.Immutable.ImmutableDictionary`2+Builder[TKey,TValue]`` text. */
@@ -189,18 +205,18 @@ export class ImmutableDictionaryBuilder<K, V> implements IDictionary<K, V> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableDictionary`2+Builder",
       ["TKey", "TValue"],
-      this.$typeArguments$ImmutableDictionaryBuilder,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<readonly [K, V]> {
-    return new BuilderIterator(this, this._dictionary[Symbol.iterator]());
+    return new BuilderIterator(this, this.#dictionary[Symbol.iterator]());
   }
 
   /** Bumps the version on every mutating call, a no-op included (.NET 10). */
   private modified(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

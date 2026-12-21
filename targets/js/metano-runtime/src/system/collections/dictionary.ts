@@ -52,11 +52,11 @@ function openDescriptor(): CollectionType<Dictionary<unknown, unknown>> {
 }
 
 export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<K, V> {
-  declare readonly _store: HashCore<K, V>;
-  declare _version: number;
-  declare _keys: KeyCollection<K> | undefined;
-  declare _values: ValueCollection<V> | undefined;
-  declare readonly $typeArguments$Dictionary: readonly RuntimeType[] | undefined;
+  readonly #store: HashCore<K, V>;
+  #version: number;
+  #keys: KeyCollection<K> | undefined;
+  #values: ValueCollection<V> | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Hand-written TS: `entries` are added (a duplicate key throws). */
   constructor(
@@ -64,17 +64,28 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
     comparer?: IEqualityComparer<K> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ) {
-    Object.defineProperty(this, "_store", { value: new HashCore<K, V>(comparer) });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "_keys", { value: undefined, writable: true });
-    Object.defineProperty(this, "_values", { value: undefined, writable: true });
-    Object.defineProperty(this, "$typeArguments$Dictionary", {
-      value: typeArguments ?? undefined,
-    });
+    this.#store = new HashCore<K, V>(comparer);
+    this.#version = 0;
+    this.#typeArguments = typeArguments ?? undefined;
 
     if (entries !== null && entries !== undefined) {
       this.initAdd(entries);
     }
+  }
+
+  /** Read by the other runtime collection classes (`_store`). */
+  get _store(): HashCore<K, V> {
+    return this.#store;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$Dictionary(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `{ { k, v } }`: add semantics, a duplicate key throws. */
@@ -127,7 +138,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   get count(): number {
-    return this._store.size;
+    return this.#store.size;
   }
 
   get isReadOnly(): boolean {
@@ -136,21 +147,21 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   /** A live view of the keys, created once (`dict.keys === dict.keys`, as on .NET). */
   get keys(): KeyCollection<K> {
-    this._keys ??= new KeyCollection<K>(this);
+    this.#keys ??= new KeyCollection<K>(this);
 
-    return this._keys;
+    return this.#keys;
   }
 
   /** A live view of the values, created once. */
   get values(): ValueCollection<V> {
-    this._values ??= new ValueCollection<V>(this);
+    this.#values ??= new ValueCollection<V>(this);
 
-    return this._values;
+    return this.#values;
   }
 
   /** One lookup; a second only when the value read is `undefined` (a miss or a stored `undefined`). */
   get(key: K): V {
-    const store = this._store;
+    const store = this.#store;
     const value = store.get(requireKey(key));
 
     if (value === undefined && !store.has(key)) {
@@ -162,7 +173,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   /** The indexer write: inserts a new key (invalidating enumerations) or overwrites. */
   set(key: K, value: V): void {
-    if (this._store.set(requireKey(key), value)) {
+    if (this.#store.set(requireKey(key), value)) {
       this._bump();
     }
   }
@@ -192,7 +203,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   tryAdd(key: K, value: V): boolean {
-    const store = this._store;
+    const store = this.#store;
 
     if (store.has(requireKey(key))) {
       return false;
@@ -205,19 +216,19 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   }
 
   remove(key: K): boolean {
-    return this._store.delete(requireKey(key));
+    return this.#store.delete(requireKey(key));
   }
 
   clear(): void {
-    this._store.clear();
+    this.#store.clear();
   }
 
   containsKey(key: K): boolean {
-    return this._store.has(requireKey(key));
+    return this.#store.has(requireKey(key));
   }
 
   containsValue(value: V): boolean {
-    for (const stored of this._store.values()) {
+    for (const stored of this.#store.values()) {
       if (elementEquals(stored, value)) {
         return true;
       }
@@ -231,7 +242,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
     key: K,
     missingValue: D,
   ): readonly [found: true, value: V] | readonly [found: false, value: D] {
-    const store = this._store;
+    const store = this.#store;
     const value = store.get(requireKey(key));
 
     return value !== undefined || store.has(key) ? [true, value as V] : [false, missingValue];
@@ -245,7 +256,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   /** An interop copy as a native `Map`. */
   toMap(): Map<K, V> {
-    return new Map(this._store);
+    return new Map(this.#store);
   }
 
   /** Initializer entries after a capacity / copy / comparer constructor: add semantics, chainable. */
@@ -270,7 +281,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
   toJSON(): Record<string, V> {
     const result: Record<string, V> = {};
 
-    for (const [key, value] of this._store) {
+    for (const [key, value] of this.#store) {
       result[String(key)] = value;
     }
 
@@ -281,7 +292,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
     return collectionTypeName(
       "System.Collections.Generic.Dictionary`2",
       ["TKey", "TValue"],
-      this.$typeArguments$Dictionary,
+      this.#typeArguments,
     );
   }
 
@@ -292,7 +303,7 @@ export class Dictionary<K, V> implements IDictionary<K, V>, IReadOnlyDictionary<
 
   private _bump(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

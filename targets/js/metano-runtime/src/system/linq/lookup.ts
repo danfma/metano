@@ -8,27 +8,27 @@ import { groupingsOf } from "./grouping.ts";
 import type { Grouping } from "./types.ts";
 
 export class Lookup<K, T> implements Iterable<Grouping<K, T>> {
-  declare readonly _buckets: HashCore<K, T[]>;
+  readonly #buckets: HashCore<K, T[]>;
 
   constructor(buckets: HashCore<K, T[]>) {
-    Object.defineProperty(this, "_buckets", { value: buckets });
+    this.#buckets = buckets;
   }
 
   /** The number of distinct keys. */
   get count(): number {
-    return this._buckets.size;
+    return this.#buckets.size;
   }
 
   /** The elements under `key`, in source order; an empty sequence when the key is absent. */
   get(key: K): Iterable<T> {
-    return this._buckets.get(key) ?? [];
+    return this.#buckets.get(key) ?? [];
   }
 
   contains(key: K): boolean {
-    return this._buckets.has(key);
+    return this.#buckets.has(key);
   }
 
   [Symbol.iterator](): Iterator<Grouping<K, T>> {
-    return groupingsOf(this._buckets);
+    return groupingsOf(this.#buckets);
   }
 }

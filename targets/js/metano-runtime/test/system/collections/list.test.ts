@@ -76,8 +76,9 @@ describe("List construction", () => {
     expect(error.message).toBe("Non-negative number required. (Parameter 'capacity')");
   });
 
-  test("the type-argument slot is defined, undefined without descriptors", () => {
-    expect(Object.hasOwn(List.of([1]), "$typeArguments$List")).toBe(true);
+  test("the type-argument slot is a prototype accessor, undefined without descriptors", () => {
+    expect(Object.hasOwn(List.of([1]), "$typeArguments$List")).toBe(false);
+    expect("$typeArguments$List" in List.of([1])).toBe(true);
     expect(List.of([1]).$typeArguments$List).toBeUndefined();
     expect(List.of([1], [Int32Type]).$typeArguments$List).toEqual([Int32Type]);
   });

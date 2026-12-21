@@ -32,9 +32,9 @@ let empty: ImmutableHashSet<unknown> | undefined;
  * `except` that change nothing, `withComparer` of the same comparer.
  */
 export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
-  declare readonly _storage: ImmutableHashStorage<T, true>;
-  declare readonly _count: number;
-  declare readonly $typeArguments$ImmutableHashSet: readonly RuntimeType[] | undefined;
+  readonly #storage: ImmutableHashStorage<T, true>;
+  readonly #count: number;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Internal: the factories and mutators build every instance (C# has no public constructor). */
   constructor(
@@ -42,9 +42,19 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
     count: number,
     typeArguments: readonly RuntimeType[] | undefined,
   ) {
-    Object.defineProperty(this, "_storage", { value: storage });
-    Object.defineProperty(this, "_count", { value: count });
-    Object.defineProperty(this, "$typeArguments$ImmutableHashSet", { value: typeArguments });
+    this.#storage = storage;
+    this.#count = count;
+    this.#typeArguments = typeArguments;
+  }
+
+  /** Read by the other runtime collection classes (`_storage`). */
+  get _storage(): ImmutableHashStorage<T, true> {
+    return this.#storage;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableHashSet(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `ImmutableHashSet<T>.Empty`: one instance (default comparer), built on first read. */
@@ -84,8 +94,8 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
 
     if (
       items instanceof ImmutableHashSet &&
-      canReuseCollectionTypeArguments(items.$typeArguments$ImmutableHashSet, typeArguments) &&
-      items._storage.comparer === normalizedComparer(comparer)
+      canReuseCollectionTypeArguments(items.#typeArguments, typeArguments) &&
+      items.#storage.comparer === normalizedComparer(comparer)
     ) {
       // `instanceof` cannot narrow the element type: an `ImmutableHashSet` passed as `Iterable<T>` holds `T`s.
       return items as ImmutableHashSet<T>;
@@ -95,7 +105,7 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
       items,
       normalizedComparer(comparer),
       collectionCopyTypeArguments(
-        items instanceof ImmutableHashSet ? items.$typeArguments$ImmutableHashSet : undefined,
+        items instanceof ImmutableHashSet ? items.#typeArguments : undefined,
         typeArguments,
       ),
     );
@@ -146,20 +156,20 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
   }
 
   get count(): number {
-    return this._count;
+    return this.#count;
   }
 
   get isEmpty(): boolean {
-    return this._count === 0;
+    return this.#count === 0;
   }
 
   /** The argument comparer, or `defaultEqualityComparer` (`EqualityComparer<T>.Default`). */
   get keyComparer(): IEqualityComparer<T> {
-    return this._storage.comparer ?? defaultEqualityComparerFor<T>();
+    return this.#storage.comparer ?? defaultEqualityComparerFor<T>();
   }
 
   contains(item: T): boolean {
-    return this._storage.find(item, this._count) >= 0;
+    return this.#storage.find(item, this.#count) >= 0;
   }
 
   /**
@@ -168,9 +178,9 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
    * (D30) is not read.
    */
   tryGetValue(equalValue: T, _defaultValue?: unknown): readonly [boolean, T] {
-    const position = this._storage.find(equalValue, this._count);
+    const position = this.#storage.find(equalValue, this.#count);
 
-    return position < 0 ? [false, equalValue] : [true, this._storage.entryAt(position)[0]];
+    return position < 0 ? [false, equalValue] : [true, this.#storage.entryAt(position)[0]];
   }
 
   add(item: T): ImmutableHashSet<T> {
@@ -179,14 +189,14 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
     }
 
     return new ImmutableHashSet(
-      this._storage.append(this._count, item, true),
-      this._count + 1,
-      this.$typeArguments$ImmutableHashSet,
+      this.#storage.append(this.#count, item, true),
+      this.#count + 1,
+      this.#typeArguments,
     );
   }
 
   remove(item: T): ImmutableHashSet<T> {
-    const position = this._storage.find(item, this._count);
+    const position = this.#storage.find(item, this.#count);
 
     if (position < 0) {
       return this;
@@ -201,13 +211,13 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
 
   /** `Clear`: the receiver when empty, else the empty set with this set's comparer. */
   clear(): ImmutableHashSet<T> {
-    if (this._count === 0) {
+    if (this.#count === 0) {
       return this;
     }
 
-    return this._storage.comparer === null
-      ? ImmutableHashSet.empty(this.$typeArguments$ImmutableHashSet)
-      : ImmutableHashSet.build([], this._storage.comparer, this.$typeArguments$ImmutableHashSet);
+    return this.#storage.comparer === null
+      ? ImmutableHashSet.empty(this.#typeArguments)
+      : ImmutableHashSet.build([], this.#storage.comparer, this.#typeArguments);
   }
 
   union(other: Iterable<T>): ImmutableHashSet<T> {
@@ -256,11 +266,11 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
   withComparer(comparer: IEqualityComparer<T> | null): ImmutableHashSet<T> {
     const target = normalizedComparer(comparer);
 
-    if (target === this._storage.comparer) {
+    if (target === this.#storage.comparer) {
       return this;
     }
 
-    return ImmutableHashSet.build(this, target, this.$typeArguments$ImmutableHashSet);
+    return ImmutableHashSet.build(this, target, this.#typeArguments);
   }
 
   isSubsetOf(other: Iterable<T>): boolean {
@@ -289,7 +299,7 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
 
   /** A detached copy in enumeration order. */
   toArray(): T[] {
-    return this._storage.visible(this._count).map(([item]) => item);
+    return this.#storage.visible(this.#count).map(([item]) => item);
   }
 
   toJSON(): T[] {
@@ -301,33 +311,33 @@ export class ImmutableHashSet<T> implements IImmutableSet<T>, IReadOnlySet<T> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableHashSet`1",
       ["T"],
-      this.$typeArguments$ImmutableHashSet,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<T> {
-    return new ImmutableHashSetIterator(this._storage.entries, this._count);
+    return new ImmutableHashSetIterator(this.#storage.entries, this.#count);
   }
 
   /** Always a copy of the elements `keep` accepts (except for an empty set). */
   private copyKeeping(keep: (item: T) => boolean): ImmutableHashSet<T> {
-    return this._count === 0 ? this : this.copyOf(this.toArray().filter(keep));
+    return this.#count === 0 ? this : this.copyOf(this.toArray().filter(keep));
   }
 
   private copyOf(items: readonly T[]): ImmutableHashSet<T> {
     return new ImmutableHashSet(
       ImmutableHashStorage.of(
-        this._storage.comparer,
+        this.#storage.comparer,
         items.map((item) => [item, true] as const),
       ),
       items.length,
-      this.$typeArguments$ImmutableHashSet,
+      this.#typeArguments,
     );
   }
 
   /** `other` as a set with this set's comparer, so it is deduplicated by this set's rule. */
   private distinct(items: Iterable<T>): ImmutableHashSet<T> {
-    return ImmutableHashSet.from(items, this._storage.comparer);
+    return ImmutableHashSet.from(items, this.#storage.comparer);
   }
 }
 

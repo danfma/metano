@@ -41,24 +41,39 @@ function openDescriptor(): CollectionType<HashSet<unknown>> {
 }
 
 export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
-  declare readonly _store: HashCore<T, T>;
-  declare _version: number;
-  declare readonly $typeArguments$HashSet: readonly RuntimeType[] | undefined;
+  readonly #store: HashCore<T, T>;
+  #version: number;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   constructor(
     items?: Iterable<T> | null,
     comparer?: IEqualityComparer<T> | null,
     typeArguments?: readonly RuntimeType[] | null,
   ) {
-    Object.defineProperty(this, "_store", { value: new HashCore<T, T>(comparer) });
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
-    Object.defineProperty(this, "$typeArguments$HashSet", { value: typeArguments ?? undefined });
+    this.#store = new HashCore<T, T>(comparer);
+    this.#version = 0;
+    this.#typeArguments = typeArguments ?? undefined;
 
     if (items !== null && items !== undefined) {
       for (const item of items) {
-        this._store.set(item, item);
+        this.#store.set(item, item);
       }
     }
+  }
+
+  /** Read by the other runtime collection classes (`_store`). */
+  get _store(): HashCore<T, T> {
+    return this.#store;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$HashSet(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** A collection initializer or expression; duplicates collapse. */
@@ -102,7 +117,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   get count(): number {
-    return this._store.size;
+    return this.#store.size;
   }
 
   get isReadOnly(): boolean {
@@ -111,7 +126,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** `true` when `item` was added; only an addition invalidates a running enumeration. */
   add(item: T): boolean {
-    const added = this._store.set(item, item);
+    const added = this.#store.set(item, item);
 
     if (added) {
       this._bump();
@@ -121,15 +136,15 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   remove(item: T): boolean {
-    return this._store.delete(item);
+    return this.#store.delete(item);
   }
 
   contains(item: T): boolean {
-    return this._store.has(item);
+    return this.#store.has(item);
   }
 
   clear(): void {
-    this._store.clear();
+    this.#store.clear();
   }
 
   /** `TryGetValue(equalValue, out actualValue)`: the stored element equal to `equalValue`. */
@@ -137,8 +152,8 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
     equalValue: T,
     missingValue: D,
   ): readonly [found: true, value: T] | readonly [found: false, value: D] {
-    return this._store.has(equalValue)
-      ? [true, this._store.findKey(equalValue) as T]
+    return this.#store.has(equalValue)
+      ? [true, this.#store.findKey(equalValue) as T]
       : [false, missingValue];
   }
 
@@ -149,8 +164,8 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
 
     let removed = 0;
 
-    for (const item of Array.from(this._store.keys())) {
-      if (match(item) && this._store.delete(item)) {
+    for (const item of Array.from(this.#store.keys())) {
+      if (match(item) && this.#store.delete(item)) {
         removed++;
       }
     }
@@ -167,16 +182,16 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   intersectWith(other: Iterable<T>): void {
     const kept = this._distinct(requireOther(other));
 
-    for (const item of Array.from(this._store.keys())) {
+    for (const item of Array.from(this.#store.keys())) {
       if (!kept.contains(item)) {
-        this._store.delete(item);
+        this.#store.delete(item);
       }
     }
   }
 
   exceptWith(other: Iterable<T>): void {
     for (const item of Array.from(requireOther(other))) {
-      this._store.delete(item);
+      this.#store.delete(item);
     }
   }
 
@@ -188,7 +203,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
     }
 
     for (const item of this._distinct(other)) {
-      if (!this._store.delete(item)) {
+      if (!this.#store.delete(item)) {
         this.add(item);
       }
     }
@@ -224,7 +239,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** A detached copy, in enumeration order (FR-055). */
   toArray(): T[] {
-    return Array.from(this._store.keys());
+    return Array.from(this.#store.keys());
   }
 
   /** Initializer elements after a capacity / copy / comparer constructor, chainable. */
@@ -241,11 +256,7 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
   }
 
   toString(): string {
-    return collectionTypeName(
-      "System.Collections.Generic.HashSet`1",
-      ["T"],
-      this.$typeArguments$HashSet,
-    );
+    return collectionTypeName("System.Collections.Generic.HashSet`1", ["T"], this.#typeArguments);
   }
 
   [Symbol.iterator](): IterableIterator<T> {
@@ -254,14 +265,14 @@ export class HashSet<T> implements ISet<T>, IReadOnlySet<T> {
 
   /** `items` as a set with this set's comparer, deduplicated by its rule. */
   private _distinct(items: Iterable<T>): HashSet<T> {
-    return items instanceof HashSet && items._store.comparer === this._store.comparer
+    return items instanceof HashSet && items.#store.comparer === this.#store.comparer
       ? items
-      : new HashSet<T>(items, this._store.comparer);
+      : new HashSet<T>(items, this.#store.comparer);
   }
 
   private _bump(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

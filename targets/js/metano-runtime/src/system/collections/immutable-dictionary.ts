@@ -39,12 +39,12 @@ let empty: ImmutableDictionary<unknown, unknown> | undefined;
 export class ImmutableDictionary<K, V>
   implements IImmutableDictionary<K, V>, IReadOnlyDictionary<K, V>
 {
-  declare readonly _storage: ImmutableHashStorage<K, V>;
-  declare readonly _count: number;
-  declare readonly _valueComparer: IEqualityComparer<V> | null;
-  declare _keys: KeyCollection<K> | undefined;
-  declare _values: ValueCollection<V> | undefined;
-  declare readonly $typeArguments$ImmutableDictionary: readonly RuntimeType[] | undefined;
+  readonly #storage: ImmutableHashStorage<K, V>;
+  readonly #count: number;
+  readonly #valueComparer: IEqualityComparer<V> | null;
+  #keys: KeyCollection<K> | undefined;
+  #values: ValueCollection<V> | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Internal: the factories and mutators build every instance (C# has no public constructor). */
   constructor(
@@ -53,12 +53,25 @@ export class ImmutableDictionary<K, V>
     valueComparer: IEqualityComparer<V> | null,
     typeArguments: readonly RuntimeType[] | undefined,
   ) {
-    Object.defineProperty(this, "_storage", { value: storage });
-    Object.defineProperty(this, "_count", { value: count });
-    Object.defineProperty(this, "_valueComparer", { value: valueComparer });
-    Object.defineProperty(this, "_keys", { value: undefined, writable: true });
-    Object.defineProperty(this, "_values", { value: undefined, writable: true });
-    Object.defineProperty(this, "$typeArguments$ImmutableDictionary", { value: typeArguments });
+    this.#storage = storage;
+    this.#count = count;
+    this.#valueComparer = valueComparer;
+    this.#typeArguments = typeArguments;
+  }
+
+  /** Read by the other runtime collection classes (`_storage`). */
+  get _storage(): ImmutableHashStorage<K, V> {
+    return this.#storage;
+  }
+
+  /** Read by the other runtime collection classes (`_valueComparer`). */
+  get _valueComparer(): IEqualityComparer<V> | null {
+    return this.#valueComparer;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableDictionary(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `ImmutableDictionary<K, V>.Empty`: one instance (default comparers), built on first read. */
@@ -117,9 +130,9 @@ export class ImmutableDictionary<K, V>
 
     if (
       entries instanceof ImmutableDictionary &&
-      canReuseCollectionTypeArguments(entries.$typeArguments$ImmutableDictionary, typeArguments) &&
-      entries._storage.comparer === normalizedComparer(keyComparer) &&
-      entries._valueComparer === normalizedComparer(valueComparer)
+      canReuseCollectionTypeArguments(entries.#typeArguments, typeArguments) &&
+      entries.#storage.comparer === normalizedComparer(keyComparer) &&
+      entries.#valueComparer === normalizedComparer(valueComparer)
     ) {
       // `instanceof` cannot narrow the type arguments: an `ImmutableDictionary` passed as entries holds `[K, V]`s.
       return entries as ImmutableDictionary<K, V>;
@@ -129,9 +142,7 @@ export class ImmutableDictionary<K, V>
       keyComparer,
       valueComparer,
       collectionCopyTypeArguments(
-        entries instanceof ImmutableDictionary
-          ? entries.$typeArguments$ImmutableDictionary
-          : undefined,
+        entries instanceof ImmutableDictionary ? entries.#typeArguments : undefined,
         typeArguments,
       ),
     ).addRange(entries);
@@ -210,27 +221,27 @@ export class ImmutableDictionary<K, V>
   }
 
   get count(): number {
-    return this._count;
+    return this.#count;
   }
 
   get isEmpty(): boolean {
-    return this._count === 0;
+    return this.#count === 0;
   }
 
   get keyComparer(): IEqualityComparer<K> {
-    return this._storage.comparer ?? defaultEqualityComparerFor<K>();
+    return this.#storage.comparer ?? defaultEqualityComparerFor<K>();
   }
 
   get valueComparer(): IEqualityComparer<V> {
-    return this._valueComparer ?? defaultEqualityComparerFor<V>();
+    return this.#valueComparer ?? defaultEqualityComparerFor<V>();
   }
 
   get keys(): KeyCollection<K> {
-    return (this._keys ??= new KeyCollection<K>(this));
+    return (this.#keys ??= new KeyCollection<K>(this));
   }
 
   get values(): ValueCollection<V> {
-    return (this._values ??= new ValueCollection<V>(this));
+    return (this.#values ??= new ValueCollection<V>(this));
   }
 
   get(key: K): V {
@@ -248,8 +259,8 @@ export class ImmutableDictionary<K, V>
   }
 
   containsValue(value: V): boolean {
-    return this._storage
-      .visible(this._count)
+    return this.#storage
+      .visible(this.#count)
       .some(([, candidate]) => this.valuesEqual(candidate, value));
   }
 
@@ -319,7 +330,7 @@ export class ImmutableDictionary<K, V>
       return this;
     }
 
-    const entries = this._storage.visible(this._count);
+    const entries = this.#storage.visible(this.#count);
 
     entries[position] = [this.entryAt(position)[0], value];
 
@@ -344,7 +355,7 @@ export class ImmutableDictionary<K, V>
       return this;
     }
 
-    const entries = this._storage.visible(this._count);
+    const entries = this.#storage.visible(this.#count);
 
     entries.splice(position, 1);
 
@@ -363,14 +374,14 @@ export class ImmutableDictionary<K, V>
 
   /** `Clear`: the empty dictionary with this one's comparers. */
   clear(): ImmutableDictionary<K, V> {
-    if (this._storage.comparer === null && this._valueComparer === null) {
-      return ImmutableDictionary.empty(this.$typeArguments$ImmutableDictionary);
+    if (this.#storage.comparer === null && this.#valueComparer === null) {
+      return ImmutableDictionary.empty(this.#typeArguments);
     }
 
     return ImmutableDictionary.create(
-      this._storage.comparer,
-      this._valueComparer,
-      this.$typeArguments$ImmutableDictionary,
+      this.#storage.comparer,
+      this.#valueComparer,
+      this.#typeArguments,
     );
   }
 
@@ -381,33 +392,26 @@ export class ImmutableDictionary<K, V>
   ): ImmutableDictionary<K, V> {
     const keys = normalizedComparer(keyComparer);
     const values =
-      valueComparer === undefined ? this._valueComparer : normalizedComparer(valueComparer);
+      valueComparer === undefined ? this.#valueComparer : normalizedComparer(valueComparer);
 
-    if (keys === this._storage.comparer && values === this._valueComparer) {
+    if (keys === this.#storage.comparer && values === this.#valueComparer) {
       return this;
     }
 
-    if (keys === this._storage.comparer) {
-      return new ImmutableDictionary(
-        this._storage,
-        this._count,
-        values,
-        this.$typeArguments$ImmutableDictionary,
-      );
+    if (keys === this.#storage.comparer) {
+      return new ImmutableDictionary(this.#storage, this.#count, values, this.#typeArguments);
     }
 
-    return ImmutableDictionary.create<K, V>(
-      keys,
-      values,
-      this.$typeArguments$ImmutableDictionary,
-    ).addRange(this._storage.visible(this._count));
+    return ImmutableDictionary.create<K, V>(keys, values, this.#typeArguments).addRange(
+      this.#storage.visible(this.#count),
+    );
   }
 
   /** `String(key)` → value. */
   toJSON(): Record<string, V> {
     const json: Record<string, V> = {};
 
-    for (const [key, value] of this._storage.visible(this._count)) {
+    for (const [key, value] of this.#storage.visible(this.#count)) {
       json[String(key)] = value;
     }
 
@@ -419,33 +423,33 @@ export class ImmutableDictionary<K, V>
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableDictionary`2",
       ["TKey", "TValue"],
-      this.$typeArguments$ImmutableDictionary,
+      this.#typeArguments,
     );
   }
 
   [Symbol.iterator](): Iterator<readonly [K, V]> {
-    return new ImmutableDictionaryIterator(this._storage.entries, this._count);
+    return new ImmutableDictionaryIterator(this.#storage.entries, this.#count);
   }
 
   private find(key: K): number {
-    return this._storage.find(key, this._count);
+    return this.#storage.find(key, this.#count);
   }
 
   private entryAt(position: number): readonly [K, V] {
-    return this._storage.entryAt(position);
+    return this.#storage.entryAt(position);
   }
 
   private valuesEqual(a: V, b: V): boolean {
-    return this._valueComparer === null ? elementEquals(a, b) : this._valueComparer.equals(a, b);
+    return this.#valueComparer === null ? elementEquals(a, b) : this.#valueComparer.equals(a, b);
   }
 
   /** W4-11: a new key appends in place when this version owns the store's tip, else after a copy. */
   private appended(key: K, value: V): ImmutableDictionary<K, V> {
     return new ImmutableDictionary(
-      this._storage.append(this._count, key, value),
-      this._count + 1,
-      this._valueComparer,
-      this.$typeArguments$ImmutableDictionary,
+      this.#storage.append(this.#count, key, value),
+      this.#count + 1,
+      this.#valueComparer,
+      this.#typeArguments,
     );
   }
 
@@ -455,10 +459,10 @@ export class ImmutableDictionary<K, V>
     }
 
     return new ImmutableDictionary(
-      ImmutableHashStorage.of(this._storage.comparer, entries),
+      ImmutableHashStorage.of(this.#storage.comparer, entries),
       entries.length,
-      this._valueComparer,
-      this.$typeArguments$ImmutableDictionary,
+      this.#valueComparer,
+      this.#typeArguments,
     );
   }
 }

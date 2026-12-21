@@ -18,8 +18,8 @@ let ImmutableListBuilder$rt: CollectionType<ImmutableListBuilder<unknown>> | und
  * copies, so a builder never shares storage with an immutable version (W4-11).
  */
 export class ImmutableListBuilder<T> extends ImmutableListBuilderCore<T> {
-  declare _version: number;
-  declare readonly $typeArguments$ImmutableListBuilder: readonly RuntimeType[] | undefined;
+  #version: number;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** `ToBuilder()` / `CreateBuilder<T>()`: a copy of `source`, whose type arguments it keeps when `source` is an `ImmutableList`. */
   constructor(source?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null) {
@@ -28,11 +28,19 @@ export class ImmutableListBuilder<T> extends ImmutableListBuilderCore<T> {
     const inherited =
       source instanceof ImmutableList ? source.$typeArguments$ImmutableList : undefined;
 
-    Object.defineProperty(this, "_version", { value: 0, writable: true });
+    this.#version = 0;
 
-    Object.defineProperty(this, "$typeArguments$ImmutableListBuilder", {
-      value: typeArguments ?? inherited,
-    });
+    this.#typeArguments = typeArguments ?? inherited;
+  }
+
+  /** The enumeration version, read by the enumerators of the runtime collections. */
+  get _version(): number {
+    return this.#version;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableListBuilder(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   static get $runtimeType(): CollectionType<ImmutableListBuilder<unknown>> {
@@ -64,7 +72,7 @@ export class ImmutableListBuilder<T> extends ImmutableListBuilderCore<T> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableList`1+Builder",
       ["T"],
-      this.$typeArguments$ImmutableListBuilder,
+      this.#typeArguments,
     );
   }
 
@@ -129,7 +137,7 @@ export class ImmutableListBuilder<T> extends ImmutableListBuilderCore<T> {
 
   protected modified(): void {
     if (typeof __METANO_CHECKS__ === "undefined" || __METANO_CHECKS__) {
-      this._version++;
+      this.#version++;
     }
   }
 }

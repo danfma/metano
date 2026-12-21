@@ -38,12 +38,17 @@ let empty: ImmutableArray<unknown> | undefined;
  * names (`startIndex`, `start`, `length`) and its own `toString()` text.
  */
 export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
-  declare readonly $typeArguments$ImmutableArray: readonly RuntimeType[] | undefined;
+  readonly #typeArguments: readonly RuntimeType[] | undefined;
 
   /** Internal: the factories and mutators build every instance. */
   constructor(items: T[], count: number, typeArguments: readonly RuntimeType[] | undefined) {
     super(items, count);
-    Object.defineProperty(this, "$typeArguments$ImmutableArray", { value: typeArguments });
+    this.#typeArguments = typeArguments;
+  }
+
+  /** The type-argument slot that `getRuntimeType` and the reflection helpers read. */
+  get $typeArguments$ImmutableArray(): readonly RuntimeType[] | undefined {
+    return this.#typeArguments;
   }
 
   /** `ImmutableArray<T>.Empty`, `ImmutableArray.Create<T>()`: one instance, built on first read. */
@@ -140,7 +145,7 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
 
   /** The indexer: `IndexOutOfRangeException` (`Index was outside the bounds of the array.`), a negative index included. */
   get(index: number): T {
-    if (index >>> 0 >= this._count) {
+    if (index >>> 0 >= this.count) {
       throwIndexOutsideArray();
     }
 
@@ -151,7 +156,7 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
   indexOf(
     item: T,
     index = 0,
-    count: number = this._count - index,
+    count: number = this.count - index,
     comparer?: IEqualityComparer<T> | null,
   ): number {
     return this.search(item, index, count, comparer, "startIndex");
@@ -175,18 +180,18 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
     count?: number,
     comparer?: IEqualityComparer<T> | null,
   ): number {
-    if (this._count === 0 && count === undefined && (index === undefined || index === 0)) {
+    if (this.count === 0 && count === undefined && (index === undefined || index === 0)) {
       return -1;
     }
 
-    const start = index ?? this._count - 1;
+    const start = index ?? this.count - 1;
     const length = count ?? start + 1;
 
     if (start === 0 && length === 0) {
       return -1;
     }
 
-    if (start < 0 || start >= this._count) {
+    if (start < 0 || start >= this.count) {
       throwArgumentOutOfRange("startIndex");
     }
 
@@ -199,7 +204,7 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
 
   /** The receiver for an empty source, as .NET's. */
   insertRange(index: number, items: Iterable<T>): ImmutableArray<T> {
-    if (index < 0 || index > this._count) {
+    if (index < 0 || index > this.count) {
       throwArgumentOutOfRange("index");
     }
 
@@ -251,7 +256,7 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
       throwNegative("length");
     }
 
-    if (this._count - index < length) {
+    if (this.count - index < length) {
       throwInvalidRange();
     }
 
@@ -302,7 +307,7 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
       throwNegativeDestinationIndex(arrayIndex);
     }
 
-    if (array.length - arrayIndex < this._count) {
+    if (array.length - arrayIndex < this.count) {
       throwArrayTooSmall();
     }
 
@@ -314,12 +319,12 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
     return collectionTypeName(
       "System.Collections.Immutable.ImmutableArray`1",
       ["T"],
-      this.$typeArguments$ImmutableArray,
+      this.#typeArguments,
     );
   }
 
   protected derive(items: T[], count: number): ImmutableArray<T> {
-    return new ImmutableArray(items, count, this.$typeArguments$ImmutableArray);
+    return new ImmutableArray(items, count, this.#typeArguments);
   }
 
   protected self(): ImmutableArray<T> {
@@ -328,11 +333,11 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
 
   /** `start` inside `0..count` (`startName`), then `length` within the rest (`length`), as .NET's checks. */
   private checkSpan(start: number, length: number, startName: string): void {
-    if (start < 0 || start > this._count) {
+    if (start < 0 || start > this.count) {
       throwArgumentOutOfRange(startName);
     }
 
-    if (length < 0 || start + length > this._count) {
+    if (length < 0 || start + length > this.count) {
       throwArgumentOutOfRange("length");
     }
   }
@@ -341,7 +346,7 @@ export class ImmutableArray<T> extends ImmutableListCore<T, ImmutableArray<T>> {
   private isInOrder(comparison: ComparisonArgument<T> | undefined): boolean {
     const compare = comparisonOf(comparison);
 
-    for (let index = 1; index < this._count; index++) {
+    for (let index = 1; index < this.count; index++) {
       if (compare(at(this._items, index - 1), at(this._items, index)) > 0) {
         return false;
       }
