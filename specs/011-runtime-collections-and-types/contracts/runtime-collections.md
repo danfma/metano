@@ -278,7 +278,7 @@ Every factory and constructor takes one trailing optional `typeArguments?: reado
 ```ts
 export class List<T> implements IList<T>, IReadOnlyList<T> {
   declare readonly _items: T[];
-  declare _version: number;
+  declare readonly _version: number;
   declare readonly $typeArguments$List: readonly RuntimeType[] | undefined;
 
   constructor(items?: Iterable<T> | null, typeArguments?: readonly RuntimeType[] | null); // copies items in one pass
@@ -1310,7 +1310,7 @@ The builders, `ImmutableArray` and `SortedListView` gain a class literal (the la
 | `Queue` / `Stack` | ≤ 1.5 ns over `push` / `a[head++]` / `pop` / `at(-1)` | estimated, confirmed in 011c (`Queue` over budget on Node.js in R1: hand-in R2's, W4-37) |
 | record keys, sorted and immutable classes | recorded per release; `SortedSet` / `SortedDictionary`: time per op at 1e5 ≤ 2.5× at 1e3; `SortedList`: reads only; immutable: 1e4 repeated `Add` ≤ 50 ms | no native equivalent |
 | `Queue.dequeue` | amortized O(1), interleaved with `enqueue` too | an array and a head index whose consumed prefix is dropped once it is half the array (R2; 2.x's `shift` was O(n)) |
-| Checks off (FR-058) | in the bun / esbuild bundle, no store to or read of `_version` and no `#version` increment or comparison: only the `get _version()` prototype getter and the `#version = 0` initialization remain, and `get` / `set` do not call the out-of-range throw function | inline `typeof __METANO_CHECKS__` guard, default on |
+| Checks off (FR-058) | in the bun, esbuild, Rollup and Vite bundles, no store to or read of `_version` and no `#version` increment or comparison (Vite lowers the field to WeakMap helpers): only the `get _version()` prototype getter, the only member that keeps the literal `_version` name, and the field's `= 0` initialization remain, and `get` / `set` do not call the out-of-range throw function | inline `typeof __METANO_CHECKS__` guard, default on |
 | `List` alone, minified + gz | ≤ 4586 B | NFR-008, raised by W4-25 (d) to the measured size + 10% (bun 4169 B / esbuild 4113 B; research R13's 1.67 KB had no FR-013 exceptions): FR-016's exception classes (about 0.97 KB) plus `elementEquals` / `defaultEquals` (about 0.5 KB), shared when several collections are used; slimming the exceptions is a follow-up |
 | `Dictionary` / `HashSet` / `Queue` / `Stack` alone | ≤ 4506 / 4283 / 3128 / 2947 B | NFR-008, W4-25 (d): measured + 10%, same reason |
 | `List` + `Dictionary` + `HashSet` together | ≤ 7112 B | NFR-008, W4-25 (d): measured bun 6465 B / esbuild 6357 B + 10%; the shared cost counted once |

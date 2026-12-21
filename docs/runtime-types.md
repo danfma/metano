@@ -124,7 +124,7 @@ if (type.kind === "collection") {
 
 ## Collections keep their state in `#private` fields
 
-The runtime collections (`List`, `Dictionary`, `HashSet`, the immutable, sorted and read-only classes and their builders) store their state in ES `#private` fields (spec 011 FR-002, #959). A `#private` member exists only on an object the class's constructor ran for, so a member call whose receiver is not one throws `TypeError`: wrapping a collection directly in a `Proxy` (for example Vue's `reactive(list)`) or in `Object.create(instance)` breaks every method. Wrap the collection in a reactive container instead (`reactive({ list })`, a signal holding the list), and mutate it through the list itself. A subclass (`class Names extends List<string> {}`) is a real instance and works.
+The runtime collections (`List`, `Dictionary`, `HashSet`, the immutable, sorted and read-only classes and their builders) store their state in ES `#private` fields (spec 011 FR-002, #959). A `#private` member exists only on an object the class's constructor ran for, so a member call whose receiver is not one throws `TypeError`: wrapping a collection directly in a `Proxy` (for example Vue's `reactive(list)`) or in `Object.create(instance)` breaks the methods that access the storage (a few, such as `FixedSizeList.add`, throw their .NET exception without touching it). Keep the collection out of the proxy instead: in Vue use `shallowReactive({ list })`, `shallowRef(list)` or `reactive({ list: markRaw(list) })` (a plain `reactive({ list })` is deeply reactive and still wraps `list` in a `Proxy`), in Solid a signal holding the list, and mutate it through the list itself. A subclass (`class Names extends List<string> {}`) is a real instance and works.
 
 ## Boxed values
 

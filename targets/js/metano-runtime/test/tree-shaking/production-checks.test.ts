@@ -35,14 +35,27 @@ const ENTRY = readFileSync(join(import.meta.dir, "entries/list-checks.js"), "utf
 /*
  * `List` keeps its version in a `#private` field, which no bundle can name with `._version`
  * (the minifiers also rename it, `#n`): a bundle that still tracks it increments the field
- * (`this.#n++`) or compares it. Only the field's declaration (`#n=0`) and the
- * `get _version()` accessor may remain, so no `#name` is ever incremented, decremented or
- * compared in a bundle of this entry, whatever spacing the minifier prints. Vite's default
- * build target lowers `#private` to WeakMap helpers, whose increment reads `)._++`.
+ * (`this.#n++`), reassigns it from itself, or compares it. Only the field's declaration and
+ * its initialization in the constructor (`this.#n=0`) and the `get _version()` accessor may
+ * remain. `PRIVATE_FIELD_CHANGE_OR_COMPARISON` matches, whatever spacing the minifier
+ * prints, a `#name` that is incremented, decremented, compound-assigned, compared with `==`
+ * or `===` (either operand side), or reassigned from itself plus or minus something.
+ * Vite's default build target lowers `#private` to WeakMap helpers, whose version access
+ * reads `)._` (`)._++`), so the same operators are matched after `)._`.
  */
 const PRIVATE_FIELD_INCREMENT = /#\w+\s*\+\+|\)\._\s*\+\+/;
-const PRIVATE_FIELD_CHANGE_OR_COMPARISON =
-  /#\w+\s*(\+\+|--|[+-]=|[!=]==?)|(\+\+|--)\s*(this\s*\.\s*)?#\w+|\)\._\s*(\+\+|--)/;
+
+const PRIVATE_FIELD_CHANGE_OR_COMPARISON = new RegExp(
+  [
+    /#\w+\s*(\+\+|--|[+-]=|[!=]==?)/,
+    /(\+\+|--)\s*(this\s*\.\s*)?#\w+/,
+    /\)\._\s*(\+\+|--|[+-]=|[!=]==?)/,
+    /[!=]==?\s*(?:this\s*\.\s*)?#\w+/,
+    /#\w+\s*=\s*(?:this\s*\.\s*)?#\w+\s*[+-]/,
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+);
 
 const CHECKS_OFF = { __METANO_CHECKS__: "false" } as const;
 
