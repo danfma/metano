@@ -4,20 +4,20 @@ using Metano.Compiler.TypeScript.AST;
 namespace Metano.Compiler.TypeScript.Transformation;
 
 /// <summary>
-/// The imports of the fast paths of other packages (<see cref="TsPackageFunctionReference"/>,
+/// The imports of the module functions of other packages (<see cref="TsPackageFunctionReference"/>,
 /// spec 013 FR-032), whose local names are decided last, on the finished module.
 /// </summary>
 public sealed partial class ImportCollector
 {
     /// <summary>
-    /// What the alias of a package's fast path ends in. Nothing else mints it: runtime
+    /// What the alias of a package's function ends in. Nothing else mints it: runtime
     /// helpers take <c>$rt</c>, shadowed names <c>$1</c>, renamed fast paths and
     /// parameters a bare <c>$</c>.
     /// </summary>
     private const string PackageAliasSuffix = "$pkg";
 
     /// <summary>
-    /// <paramref name="imports"/> plus one import per fast path the file calls. Each binds
+    /// <paramref name="imports"/> plus one import per package function the file calls. Each binds
     /// its own name where the finished module spells that name for nothing else, and an
     /// alias where it does (<c>import { twiceX as twiceX$pkg }</c>): a declaration,
     /// parameter or local, another import, or the text of a template. The alias joins
@@ -85,13 +85,15 @@ public sealed partial class ImportCollector
 
     /// <summary>
     /// Every identifier the printed statements spell, except the deferred names, whose
-    /// bindings are the import lines. Reading the text sees what no walk of the tree does:
-    /// the names inside an <c>[Emit]</c> or mapping template and <c>Js.Code</c>. A property
-    /// or a word of a string counts too, which costs an alias and never a wrong binding.
+    /// bindings are the import lines, and the names of members: a class or interface
+    /// member and a property read behind a dot bind nothing. Reading the text sees what
+    /// no walk of the tree does: the names inside an <c>[Emit]</c> or mapping template and
+    /// <c>Js.Code</c>. A word of a string or an object key counts too, which costs an alias
+    /// and never a wrong binding.
     /// </summary>
     private HashSet<string> NamesSpelledIn(IReadOnlyList<TsTopLevel> statements)
     {
-        var module = new TsSourceFile(_currentFileName, statements);
+        var module = new TsSourceFile(_currentFileName, [.. statements.Select(WithoutMemberNames)]);
 
         var text = new Printer(moduleSpecifiers: _context.ModuleSpecifiers).PrintWithDeferredNames(
             module
@@ -103,6 +105,35 @@ public sealed partial class ImportCollector
             .ToHashSet(Ordinal);
     }
 
-    [GeneratedRegex(@"[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$]*")]
+    private static TsTopLevel WithoutMemberNames(TsTopLevel statement) =>
+        statement switch
+        {
+            TsClass declared => declared with { Members = [.. declared.Members.Select(Unnamed)] },
+            TsInterface declared => declared with
+            {
+                Properties = [.. declared.Properties.Select(p => p with { Name = "_" })],
+                Methods = declared.Methods?.Select(m => m with { Name = "_" }).ToList(),
+            },
+            TsNamespaceDeclaration declared => declared with
+            {
+                Members = declared.Members?.Select(WithoutMemberNames).ToList(),
+            },
+            _ => statement,
+        };
+
+    private static TsClassMember Unnamed(TsClassMember member) =>
+        member switch
+        {
+            TsFieldMember field => field with { Name = "_" },
+            TsGetterMember getter => getter with { Name = "_" },
+            TsSetterMember setter => setter with { Name = "_" },
+            TsMethodMember method => method with { Name = "_" },
+            _ => member,
+        };
+
+    /// <summary>An identifier that no dot precedes (a spread's <c>...</c> aside).</summary>
+    [GeneratedRegex(
+        @"(?<![\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$])(?<!(?<!\.)\.)[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$]*"
+    )]
     private static partial Regex IdentifierToken();
 }

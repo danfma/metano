@@ -4365,7 +4365,10 @@ public sealed partial class IrExpressionExtractor
                 : null,
             IsForeignMember: SymbolHelper.IsForeignMember(symbol, _semantic.Compilation),
             IsCompileTimeConstant: symbol is IFieldSymbol { IsConst: true },
-            IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer
+            IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer,
+            IsModuleFunction: isDeclaringTypeNoContainer
+                && symbol is IMethodSymbol moduleFunction
+                && moduleFunction.IsExportedModuleFunction(_target)
         )
         {
             Span = _memberUseSite is { } site
@@ -5010,7 +5013,8 @@ public sealed partial class IrExpressionExtractor
             EmittedName: emittedName,
             IsDeclaringTypeExternal: helperContainer.IsAmbient(),
             IsDeclaringTypeNoContainer: true,
-            IsDeclaringTypeExtensionContainer: helperContainer.IsEmittedExtensionContainer(_target)
+            IsDeclaringTypeExtensionContainer: helperContainer.IsEmittedExtensionContainer(_target),
+            IsModuleFunction: true
         );
 
         return new IrCallExpression(

@@ -756,10 +756,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             typeNamesBySymbol,
             ir.BclExports,
             ir.ExternalImports,
-            ir.CrossAssemblyOrigins,
             compilation,
             ReportDiagnostic,
-            typeMappingContext,
             moduleFunctionClaims
         );
 
@@ -3641,10 +3639,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         IReadOnlyDictionary<string, string> typeNamesBySymbol,
         IReadOnlyDictionary<string, IrBclExport> bclExports,
         IReadOnlyDictionary<string, IrExternalImport> externalImports,
-        IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
         Compilation compilation,
         Action<MetanoDiagnostic> reportDiagnostic,
-        TypeMappingContext typeMappingContext,
         TsModuleFunctionClaims moduleFunctionClaims
     )
     {
@@ -3758,43 +3754,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             }
         }
 
-        // Cross-assembly [NoContainer] static classes shipped from a
-        // referenced [TranspileAssembly] + [EmitPackage] library. The
-        // consumer's flatten lowers their static-method calls to bare
-        // identifiers (`UI.Foo(x)` → `foo(x)`), but the type itself is
-        // not in `transpilableTypesDict` (own-assembly only). Without
-        // this scan, the consumer file emits the call but never imports
-        // the function — `tsc` errors. The per-assembly filter mirrors
-        // `CSharpSourceFrontend.EnumerateTranspilableReferencedAssemblies`.
-        // (#178)
-        var emitTargetValue = (int)TargetLanguage.TypeScript.ToEmitTarget();
-        foreach (var reference in compilation.References)
-        {
-            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol asm)
-                continue;
-            if (SymbolEqualityComparer.Default.Equals(asm, compilation.Assembly))
-                continue;
-
-            var hasTranspileAssembly = asm.GetAttributes()
-                .Any(a =>
-                    a.AttributeClass?.Name is "TranspileAssemblyAttribute" or "TranspileAssembly"
-                );
-            if (!hasTranspileAssembly)
-                continue;
-
-            var packageInfo = SymbolHelper.GetEmitPackageInfo(asm, emitTargetValue);
-            if (packageInfo is null)
-                continue;
-
-            CollectTopLevelNoContainerExports(
-                asm.GlobalNamespace,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
-        }
-
         return (
             exports,
             synthesizedAliasesByFile.ToDictionary(
@@ -3803,108 +3762,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 StringComparer.Ordinal
             )
         );
-    }
-
-    private static void CollectTopLevelNoContainerExports(
-        INamespaceSymbol namespaceSymbol,
-        SymbolHelper.EmitPackageInfo packageInfo,
-        IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
-        Dictionary<string, NoContainerExport> exports,
-        TypeMappingContext typeMappingContext
-    )
-    {
-        foreach (var type in namespaceSymbol.GetTypeMembers())
-            VisitCrossAssemblyType(
-                type,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
-
-        foreach (var nestedNs in namespaceSymbol.GetNamespaceMembers())
-            CollectTopLevelNoContainerExports(
-                nestedNs,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
-    }
-
-    private static void VisitCrossAssemblyType(
-        INamedTypeSymbol type,
-        SymbolHelper.EmitPackageInfo packageInfo,
-        IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
-        Dictionary<string, NoContainerExport> exports,
-        TypeMappingContext typeMappingContext
-    )
-    {
-        if (
-            type.DeclaredAccessibility == Accessibility.Public
-            && SymbolHelper.IsContainerless(type)
-        )
-        {
-            var originKey = type.GetCrossAssemblyOriginKey();
-
-            if (crossAssemblyOrigins.TryGetValue(originKey, out var typeOrigin))
-            {
-                // Stage the version hint so the import collector's
-                // ConfirmCrossPackageDependency can promote this package into
-                // #dependencies when it emits the function import (resolving the
-                // owning type as a *type* never happens for a flattened
-                // [NoContainer] facade, so the type-ref resolver path that
-                // normally stages the hint is bypassed here). Mirror that
-                // resolver's fallback: prefer the explicit
-                // [EmitPackage(Version=...)], else the source assembly's MSBuild
-                // identity version.
-                if (typeOrigin.VersionHint is { Length: > 0 } versionHint)
-                    typeMappingContext.CrossPackageVersionHints[packageInfo.Name] = versionHint;
-                else if (type.ContainingAssembly is { } sourceAsm)
-                    typeMappingContext.CrossPackageVersionHints[packageInfo.Name] =
-                        RoslynTypeQueries.FormatAssemblyVersion(sourceAsm);
-
-                // Full-namespace layout (D1, ADR-0025) minus the producer's declared
-                // exports subpath root (spec 008).
-                var subPath = PathNaming.ComputeExportedSubPath(
-                    packageInfo.SubpathRoot,
-                    typeOrigin.Namespace ?? ""
-                );
-
-                var origin = new TsTypeOrigin(packageInfo.Name, subPath);
-                var stub = new IrTranspilableTypeRef(
-                    Key: originKey,
-                    TsName: SymbolHelper.GetNameOverride(type, TargetLanguage.TypeScript)
-                        ?? type.Name,
-                    Namespace: typeOrigin.Namespace ?? "",
-                    FileName: SymbolHelper.ToKebabCase(
-                        SymbolHelper.GetNameOverride(type, TargetLanguage.TypeScript) ?? type.Name
-                    ),
-                    IsStringEnum: false
-                );
-
-                foreach (var member in type.GetMembers().OfType<IMethodSymbol>())
-                {
-                    if (!SymbolHelper.IsExportedModuleFunction(member, TargetLanguage.TypeScript))
-                        continue;
-
-                    var fnName = IrToTsNamingPolicy.ToFunctionName(member);
-                    // First-wins: own-assembly entries already registered take priority.
-                    if (exports.ContainsKey(fnName))
-                        continue;
-                    exports.Add(fnName, new NoContainerExport(stub, origin));
-                }
-            }
-        }
-
-        foreach (var nested in type.GetTypeMembers())
-            VisitCrossAssemblyType(
-                nested,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
     }
 
     /// <summary>

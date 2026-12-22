@@ -562,24 +562,6 @@ public sealed partial class ImportCollector(
 
         void ImportErasableExport(string name, NoContainerExport erasableExport)
         {
-            // Cross-assembly entry — route through the originating
-            // [EmitPackage] subpath instead of a project-relative file path.
-            if (erasableExport.CrossPackageOrigin is { } crossOrigin)
-            {
-                // An import line is actually being emitted for this package —
-                // promote the resolver's staged version hint into a real
-                // package.json dependency (mirrors the cross-package origin
-                // loop above). Without this the [NoContainer] facade's package
-                // is dropped from #dependencies.
-                _typeMappingContext.ConfirmCrossPackageDependency(crossOrigin.PackageName);
-
-                var crossPath = crossOrigin.ModuleSpecifier;
-
-                AddLocal(new TsPackageModule(crossPath), name, typeOnly: false);
-
-                return;
-            }
-
             // Same emit target — no import needed.
             var erasableOwner = erasableExport.Owner;
 

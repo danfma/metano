@@ -755,16 +755,11 @@ public sealed class TypeScriptTransformContext(
 /// <summary>
 /// Bundle keyed by a flattened <c>[NoContainer]</c> function name (the
 /// camelCased member identifier the consumer file references). Carries
-/// the owning type's transpilable shape (namespace / file name) for
-/// own-assembly resolution and an optional <see cref="TsTypeOrigin"/>
-/// for cross-assembly entries — the latter routes the consumer's import
-/// line through the originating <c>[EmitPackage]</c> instead of a
-/// project-relative path.
+/// the owning type's transpilable shape (namespace / file name). Only this
+/// project's functions are registered: a call into a referenced package
+/// carries its package (<c>TsPackageFunctionReference</c>).
 /// </summary>
-public sealed record NoContainerExport(
-    IrTranspilableTypeRef Owner,
-    TsTypeOrigin? CrossPackageOrigin = null
-);
+public sealed record NoContainerExport(IrTranspilableTypeRef Owner);
 
 /// <summary>
 /// Thread-safe emitted-TypeScript <c>MS0002</c> backstop shared across

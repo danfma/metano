@@ -21,8 +21,10 @@ public static partial class IrToTsExpressionBridge
     /// property is a module variable of the container's file (#314), and a static
     /// method of an extension container is a function of it (#554): both carry the
     /// owner, so another file imports the name from that module rather than from any
-    /// same-named function of the package. A containerless function keeps its bare
-    /// name, which the package-wide function registry resolves.
+    /// same-named function of the package. A containerless function of a referenced
+    /// package carries that package (<see cref="TsPackageFunctionReference"/>), since
+    /// two packages may export one name. One declared in this project keeps its bare
+    /// name, which the project's function registry resolves.
     /// </summary>
     private static TsExpression ModuleMemberReference(
         IrMemberOrigin origin,
@@ -37,8 +39,12 @@ public static partial class IrToTsExpressionBridge
             ? TypeScriptNaming.EscapeIfReserved(memberName)
             : memberName;
 
-        return origin.IsTranspiledDataMember || origin.IsDeclaringTypeExtensionContainer
-            ? ModuleExportReference(name, container)
+        if (origin.IsTranspiledDataMember || origin.IsDeclaringTypeExtensionContainer)
+            return ModuleExportReference(name, container);
+
+        return
+            origin.IsModuleFunction && IrToTsTypeMapper.TryResolveOrigin(container) is { } package
+            ? new TsPackageFunctionReference(name, package)
             : new TsIdentifier(name);
     }
 
@@ -47,9 +53,8 @@ public static partial class IrToTsExpressionBridge
     /// package, as a reference that carries its origin
     /// (<see cref="TsPackageFunctionReference"/>): the import collector imports it
     /// from the package by that origin, under an alias where the file already takes
-    /// the name, and never through the name-keyed function registry, which keeps
-    /// only the plain function names and dispatchers. <c>null</c> when
-    /// the access is not a flattened module member of another package.
+    /// the name. <c>null</c> when the access is not a flattened module member of
+    /// another package.
     /// </summary>
     private static TsExpression? CrossPackageFastPathReference(
         IrMemberAccess access,
