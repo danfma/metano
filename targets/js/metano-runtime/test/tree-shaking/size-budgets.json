@@ -69,6 +69,32 @@
       "$comment": "Re-measured for stage 011d (W5-9 R6): bun 213 B / esbuild 211 B + 10% = 235 B (was 205 B; +default/create: () => 0 on Int32Type)."
     },
     {
+      "name": "registeredClassType + one library class descriptor",
+      "entry": "entries/registered-class-type.js",
+      "maxGzip": 263,
+      "mustContain": [
+        "Lib.Command"
+      ],
+      "mustNotContain": [
+        "[object Temporal.PlainDate]",
+        "plainImplementers"
+      ],
+      "$comment": "#966, measured size + 10%: bun 239 B / esbuild 236 B. A downstream descriptor read pulls the constructor registry alone, none of getRuntimeType."
+    },
+    {
+      "name": "constructor self-registration prologue + one class descriptor",
+      "entry": "entries/constructor-self-registration.js",
+      "maxGzip": 327,
+      "mustContain": [
+        "App.Command"
+      ],
+      "mustNotContain": [
+        "[object Temporal.PlainDate]",
+        "plainImplementers"
+      ],
+      "$comment": "#966, measured size + 10%: bun 297 B / esbuild 296 B; the entry carries the base class and its descriptor too. The guarded pre-super() prologue pulls the constructor registry alone, none of getRuntimeType."
+    },
+    {
       "name": "box + Boxed (a boxed enum)",
       "entry": "entries/box-enum.js",
       "maxGzip": 490,

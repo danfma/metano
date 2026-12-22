@@ -592,6 +592,8 @@ This amendment supersedes #701's "byte-identical output" / "current classificati
   | one exception class (`throw new InvalidOperationException()`, literal getter) | ≤ 0.65 KB (raised from 0.5 KB in stage 011a: the real class with its full contract literal measured 0.58–0.60 KB) |
   | `isType` + `getRuntimeType` + one class descriptor | ≤ 2648 B (#960: raised from 2584 B after `ownRuntimeType`'s `registered` lookup and `$typeName` `name`/`namespace` derivation; was 2584 B in #915 and 2294 B in stage 011d) |
   | one primitive descriptor (`Int32Type` with `isInt32`) | ≤ 235 B (re-measured for stage 011d, W5-9 R6: bun 213 B / esbuild 211 B + 10%; +`default`/`create: () => 0` on `Int32Type`) |
+  | `registeredClassType` + one library class descriptor | ≤ 263 B (#966: measured bun 239 B / esbuild 236 B + 10%) |
+  | constructor self-registration prologue + one class descriptor | ≤ 327 B (#966: measured bun 297 B / esbuild 296 B + 10%) |
   | LINQ `where` + `select` + `toArray` | ≤ 0.5 KB |
   | `box` + `Boxed` (a boxed enum) | ≤ 490 B (stage 011b B3, maintainer decisions: measured bun 485 B / esbuild 486 B; the flags text decomposes in value order through BigInt bit tests, exact for every underlying width on one code path, which costs 55 B over the 32-bit form; flags formatting alone is ~130 B) |
   | `toException` (the typed-catch normalization, FR-015 / FR-052) | to be measured (the larger `toException` now sits in every typed catch; FR-043 re-measures the exception budget) |
