@@ -178,14 +178,13 @@ a branded type's constructors get no factories.
 
 Generated code only binds a type whose source the compiler can read — the
 current project or a project reference. A type read from a DLL or an npm
-package only keeps the dispatcher call. For a class that is correct, just
-slower, unless the group is one `MS0063` reports. For a branded companion it
-can run another overload than the one C# bound whenever the dispatcher cannot
-tell the argument types apart at runtime (a branded value beside its
-primitive, `long` beside `ulong`, `int` beside `double`), and the consumer's
-compilation reports nothing: `MS0063` is reported where the type is declared.
-Prefer a project reference for a library whose branded types overload static
-methods.
+package only keeps the dispatcher call. The dispatcher is a fallback, not an
+equivalent: it chooses by the values it receives, so it can run another
+overload than the one C# bound whenever it cannot tell the argument types apart
+at runtime (`long` beside `ulong`, `int` beside `double`, a branded value
+beside its primitive), or lack one altogether (a group `MS0063` reports). The
+consumer's compilation reports nothing: `MS0063` is reported where the type is
+declared. Prefer a project reference for a library that overloads such types.
 
 ### Overloads the dispatcher cannot reach
 

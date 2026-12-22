@@ -23,7 +23,7 @@ public class ArrayDefaultDescriptorTests
         using var recording = ExtractionDiagnostics.Open(diagnostics.Add);
         var mapped = IrToTsExpressionBridge.Map(creation, IrToTsBridgeContext.For(null));
 
-        var emitted = Metano.Compiler.TypeScript.DeferredHelperNames.Resolve(
+        var emitted = Metano.Compiler.TypeScript.DeferredNames.Resolve(
             new Metano.Compiler.TypeScript.Printer().PrintExpressionFragment(mapped),
             null
         );

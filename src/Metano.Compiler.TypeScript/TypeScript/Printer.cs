@@ -29,8 +29,8 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     private string _importerFileKey = "";
 
     /// <summary>
-    /// Prints a whole module: rendering keeps every runtime helper name in
-    /// its deferred form (<see cref="DeferredHelperNames"/>) and this pass
+    /// Prints a whole module: rendering keeps every name bound by import in
+    /// its deferred form (<see cref="DeferredNames"/>) and this pass
     /// resolves each wrap to the file's alias — the local binding the import
     /// line emitted for a colliding helper (issue #484) — or back to the
     /// plain name. Resolving here (not during rendering) is what lets one
@@ -38,19 +38,19 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// </summary>
     public string Print(TsSourceFile file)
     {
-        var rendered = PrintWithDeferredHelperNames(file);
+        var rendered = PrintWithDeferredNames(file);
 
-        return DeferredHelperNames.Resolve(rendered, file.RuntimeHelperAliases);
+        return DeferredNames.Resolve(rendered, file.DeferredNameAliases);
     }
 
     /// <summary>
-    /// Renders the file with every runtime helper name still in its deferred
+    /// Renders the file with every deferred name still in that
     /// form. The fragment bakers (<c>IrToTsStatementBridge.WrapLoop</c>
     /// headers, raw statement bodies) call it so the deferred names survive
     /// into the raw statement text and <see cref="Print"/> — which knows the
     /// file's aliases — resolves them.
     /// </summary>
-    internal string PrintWithDeferredHelperNames(TsSourceFile file)
+    internal string PrintWithDeferredNames(TsSourceFile file)
     {
         _sb.Clear();
         _importerFileKey = ModulePath.Of(file.FileName);
@@ -74,14 +74,14 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// <see cref="Print"/> resolves the wrap to the file's alias when the
     /// name collided (issue #484), or back to the plain name otherwise.
     /// </summary>
-    private static string HelperName(string name) => DeferredHelperNames.Wrap(name);
+    private static string HelperName(string name) => DeferredNames.Wrap(name);
 
     /// <summary>
     /// Renders a single <see cref="TsType"/> to text. Used by bridges
     /// that need to embed a type fragment inside a synthesized raw
     /// statement (e.g., the <c>[ObjectArgs]</c> destructuring header).
     /// Helper-bound type names come out in their deferred form
-    /// (<see cref="DeferredHelperNames"/>) — the caller must embed the text
+    /// (<see cref="DeferredNames"/>) — the caller must embed the text
     /// in a statement that reaches <see cref="Print"/>, which resolves them.
     /// </summary>
     public string PrintType(string indent, TsType type)
@@ -95,10 +95,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// Renders a single <see cref="TsExpression"/> to text. Used by
     /// bridges that need to embed an expression fragment inside a
     /// synthesized raw statement. Runtime helper names come out in their
-    /// deferred form (<see cref="DeferredHelperNames"/>) — the caller must
+    /// deferred form (<see cref="DeferredNames"/>) — the caller must
     /// embed the text in a statement that reaches <see cref="Print"/>, which
     /// resolves them; resolving manually would need
-    /// <c>DeferredHelperNames.Resolve(text, null)</c>.
+    /// <c>DeferredNames.Resolve(text, null)</c>.
     /// </summary>
     public string PrintExpressionFragment(TsExpression expression)
     {
@@ -1493,7 +1493,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsCommentStatement comment:
-                PrintIndentedLines(comment.Lines.Select(DeferredHelperNames.Verbatim));
+                PrintIndentedLines(comment.Lines.Select(DeferredNames.Verbatim));
                 break;
 
             case TsThrowStatement throwStmt:
@@ -1654,7 +1654,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
             switch (part)
             {
                 case TsInlineCodeText text:
-                    _sb.Write(DeferredHelperNames.Verbatim(text.Text));
+                    _sb.Write(DeferredNames.Verbatim(text.Text));
                     break;
                 case TsInlineCodeHole hole:
                     PrintOperand(hole.Expression, TsOperandSlot.InlineCodeHole);
@@ -1702,7 +1702,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsPackageFunctionReference packageFunction:
-                _sb.Write(DeferredHelperNames.Wrap(packageFunction.DeferredKey));
+                _sb.Write(DeferredNames.Wrap(DeferredNames.KeyOf(packageFunction)));
                 break;
 
             case TsLiteral lit:
@@ -2047,7 +2047,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// adjacent tag/expression delimiters.
     /// </summary>
     private static string EscapeJsxText(string value) =>
-        DeferredHelperNames.Verbatim(
+        DeferredNames.Verbatim(
             value
                 .Replace("&", "&amp;")
                 .Replace("<", "&lt;")
@@ -2063,7 +2063,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// rather than backslash escapes; a stray <c>&lt;</c> is escaped for HTML safety.
     /// </summary>
     private static string EscapeJsxAttribute(string value) =>
-        DeferredHelperNames.Verbatim(
+        DeferredNames.Verbatim(
             value.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;")
         );
 
@@ -2103,7 +2103,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
 
     /// <summary>
     /// Writes a template's literal chunk with the helper names it declares in
-    /// <c>RuntimeImports</c> deferred (<see cref="DeferredHelperNames"/>) so
+    /// <c>RuntimeImports</c> deferred (<see cref="DeferredNames"/>) so
     /// the file-level pass resolves each to the alias or the plain name. Only
     /// declared names are touched — the rest of the chunk is compiler-authored
     /// text — and the boundaries never accept a name arriving through a
@@ -2111,11 +2111,11 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// </summary>
     private void WriteTemplateLiteral(string chunk, IReadOnlyList<string> runtimeImports)
     {
-        var text = DeferredHelperNames.Verbatim(chunk);
+        var text = DeferredNames.Verbatim(chunk);
 
         var deferred = runtimeImports.Aggregate(text, (current, helper) =>
             Regex.Replace(current, $@"(?<![\w$.]){Regex.Escape(helper)}(?![\w$])", _ =>
-                DeferredHelperNames.Wrap(helper)
+                DeferredNames.Wrap(helper)
             )
         );
 

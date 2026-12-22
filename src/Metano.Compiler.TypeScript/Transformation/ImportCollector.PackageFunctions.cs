@@ -54,7 +54,7 @@ public sealed partial class ImportCollector
             var localName = LocalNameOf(function, taken);
 
             if (localName != function.Name)
-                allAliases[function.DeferredKey] = localName;
+                allAliases[DeferredNames.KeyOf(function)] = localName;
 
             functionImports.Add(ImportOf(function, localName));
         }
@@ -93,12 +93,12 @@ public sealed partial class ImportCollector
     {
         var module = new TsSourceFile(_currentFileName, statements);
 
-        var text = new Printer(
-            moduleSpecifiers: _context.ModuleSpecifiers
-        ).PrintWithDeferredHelperNames(module);
+        var text = new Printer(moduleSpecifiers: _context.ModuleSpecifiers).PrintWithDeferredNames(
+            module
+        );
 
         return IdentifierToken()
-            .Matches(DeferredHelperNames.WithoutDeferredNames(text))
+            .Matches(DeferredNames.WithoutDeferredNames(text))
             .Select(match => match.Value)
             .ToHashSet(Ordinal);
     }

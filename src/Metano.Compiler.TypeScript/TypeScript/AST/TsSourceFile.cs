@@ -4,12 +4,12 @@ namespace Metano.Compiler.TypeScript.AST;
 /// A generated TypeScript file. FileName is a relative path including namespace folders
 /// (e.g. "Orzano/Shared/Money.ts"). Namespace is the dot-separated C# namespace.
 /// <para>
-/// <see cref="RuntimeHelperAliases"/> maps the <c>metano-runtime</c> helper names whose
-/// plain import collided with a user declaration or import (issue #484) to the unique
-/// alias the module binds them under (<c>isInt32</c> → <c>isInt32$rt</c>). The printer
-/// resolves every <see cref="TsRuntimeHelperReference"/> through it; <c>null</c> when
-/// no name collided. It also maps the fast paths of other packages the file binds under an
-/// alias (<see cref="TsPackageFunctionReference.DeferredKey"/> → <c>twiceX$pkg</c>).
+/// <see cref="DeferredNameAliases"/> maps a deferred name whose plain import collided
+/// with a user declaration or import to the unique alias the module binds it under: a
+/// <c>metano-runtime</c> helper (<c>isInt32</c> → <c>isInt32$rt</c>, issue #484) or the
+/// fast path of another package (<c>twiceX</c> → <c>twiceX$pkg</c>, #961). The printer
+/// resolves every <see cref="TsRuntimeHelperReference"/> and
+/// <see cref="TsPackageFunctionReference"/> through it; <c>null</c> when no name collided.
 /// </para>
 /// <para>
 /// <see cref="HasModuleSideEffects"/> is <c>true</c> when the module runs code when merely
@@ -27,7 +27,7 @@ public sealed record TsSourceFile(
     string FileName,
     IReadOnlyList<TsTopLevel> Statements,
     string Namespace = "",
-    IReadOnlyDictionary<string, string>? RuntimeHelperAliases = null,
+    IReadOnlyDictionary<string, string>? DeferredNameAliases = null,
     bool HasModuleSideEffects = false,
     bool IsPackageInternal = false
 );

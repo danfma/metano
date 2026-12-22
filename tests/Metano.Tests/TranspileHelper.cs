@@ -100,21 +100,18 @@ public static class TranspileHelper
     }
 
     /// <summary>
-    /// Global invariant for every transpiled output: a deferred runtime helper
-    /// name (<see cref="DeferredHelperNames"/>) must never reach the printed
+    /// Global invariant for every transpiled output: a deferred
+    /// name (<see cref="DeferredNames"/>) must never reach the printed
     /// text — <see cref="Printer.Print"/> resolves each wrap to the file's
     /// alias or the plain name, so a marker in the output means a print path
     /// bypassed the resolution pass. Sources that spell a marker character are
     /// exempt: verbatim text keeps it.
     /// </summary>
-    private static void ThrowOnDeferredHelperNameLeak(string fileName, string content)
+    private static void ThrowOnDeferredNameLeak(string fileName, string content)
     {
-        if (
-            content.IndexOf(DeferredHelperNames.Open) >= 0
-            || content.IndexOf(DeferredHelperNames.Close) >= 0
-        )
+        if (content.IndexOf(DeferredNames.Open) >= 0 || content.IndexOf(DeferredNames.Close) >= 0)
             throw new InvalidOperationException(
-                $"{fileName} leaked an unresolved deferred runtime helper name; "
+                $"{fileName} leaked an unresolved deferred name; "
                     + "every print must go through Printer.Print."
             );
     }
@@ -125,7 +122,7 @@ public static class TranspileHelper
         {
             var text = tree.ToString();
 
-            return text.Any(DeferredHelperNames.IsMarker)
+            return text.Any(DeferredNames.IsMarker)
                 || text.Contains("\\uE00", StringComparison.OrdinalIgnoreCase);
         });
 
@@ -259,7 +256,7 @@ public static class TranspileHelper
             var printed = printer.Print(file);
 
             if (!SpellsMarker(compilation))
-                ThrowOnDeferredHelperNameLeak(file.FileName, printed);
+                ThrowOnDeferredNameLeak(file.FileName, printed);
 
             result[file.FileName] = printed;
         }

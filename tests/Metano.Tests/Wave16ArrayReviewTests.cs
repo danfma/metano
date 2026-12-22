@@ -75,7 +75,7 @@ public class Wave16ArrayReviewTests
             creation
         );
 
-        var emitted = Metano.Compiler.TypeScript.DeferredHelperNames.Resolve(
+        var emitted = Metano.Compiler.TypeScript.DeferredNames.Resolve(
             new Metano.Compiler.TypeScript.Printer().PrintExpressionFragment(
                 IrToTsExpressionBridge.Map(ir, IrToTsBridgeContext.For(null))
             ),

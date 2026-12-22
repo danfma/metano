@@ -3149,10 +3149,6 @@ public static partial class IrToTsExpressionBridge
                 fastPath,
                 moduleExport.OwnerTypeName
             ),
-            TsTypeReference packageExport => new TsPackageFunctionReference(
-                fastPath,
-                packageExport.Origin
-            ),
             _ => new TsIdentifier(fastPath),
         };
 

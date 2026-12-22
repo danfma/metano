@@ -302,7 +302,7 @@ the `CrossPackageDependencies` promotion) follows the origin, so a fast-path-onl
 the package and merges into the package's other import line, while `NoContainerFunctionExports`
 keeps registering only plain functions and dispatchers. The name it binds is decided last, on the
 finished module, with the mechanism that aliases runtime helpers as `$rt` (#484): the printer emits
-the reference deferred (`DeferredHelperNames`, keyed by name and module, since two packages may
+the reference deferred (`DeferredNames`, keyed by name and module, since two packages may
 export one name), and `ImportCollector.WithPackageFunctionImports` prints the lowered statements,
 reads every identifier their text spells outside the deferred names, adds the names the other
 imports bind, and imports the fast path as itself when it is free or as `twiceX$pkg` when it is
@@ -314,8 +314,8 @@ equals the name costs an alias, never a wrong binding. The dispatcher has no suc
 name the first reference wins for the calls that keep it (pre-existing). Both incremental caches key on
 the declarations of the referenced projects (`DeclarationSurfaceHasher`), since a producer's
 parameter rename changes the name its consumers import. A metadata-only reference still keeps the
-dispatchers (DECIDED-24), and a C# 14 extension block's member keeps the dispatcher until block
-overload groups exist. The module
+dispatchers (DECIDED-24). A C# 14 extension block's member has no overload groups yet, so
+overloading one is `MS0001` where the block is emitted. The module
 dispatcher's branch builder copies the class one over `IrModuleFunction`s until
 `TsDispatcherShape` lands: follow-up issue to file.
 

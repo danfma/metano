@@ -1779,7 +1779,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             );
             return new TsSourceFile(relativePath, statements, group.Namespace)
             {
-                RuntimeHelperAliases = collected.RuntimeHelperAliases,
+                DeferredNameAliases = collected.DeferredNameAliases,
                 HasModuleSideEffects = statements.Any(statement =>
                     statement is TsTopLevelStatement { RunsOnImport: true }
                 ),
@@ -1821,7 +1821,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             group.Namespace
         )
         {
-            RuntimeHelperAliases = collected.RuntimeHelperAliases,
+            DeferredNameAliases = collected.DeferredNameAliases,
         };
     }
 

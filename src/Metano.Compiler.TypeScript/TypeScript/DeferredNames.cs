@@ -4,25 +4,26 @@ using System.Text.RegularExpressions;
 namespace Metano.Compiler.TypeScript;
 
 /// <summary>
-/// The deferred spelling of a runtime helper reference, and of a fast path imported from
-/// another package (<see cref="AST.TsPackageFunctionReference"/>). Wrapping exists only
-/// because the fragment bakers (<c>IrToTsStatementBridge.WrapLoop</c> headers
-/// and <see cref="Printer.PrintExpressionFragment"/>) stringify before the
-/// import collector has decided a module's helper aliases — every wrap
-/// carries the plain name inside private-use markers the printer never
-/// otherwise emits, and the final <see cref="Printer.Print"/> pass resolves
-/// each one to the file's alias (issue #484) or back to the plain name.
+/// The deferred spelling of a name a module binds by import and only knows the local
+/// name of once it is finished: a <c>metano-runtime</c> helper, a fast path imported
+/// from another package (<see cref="AST.TsPackageFunctionReference"/>), and the marker
+/// characters of user text themselves (<see cref="Verbatim"/>). Fragment bakers
+/// (<c>IrToTsStatementBridge.WrapLoop</c> headers and
+/// <see cref="Printer.PrintExpressionFragment"/>) stringify before the import collector
+/// has decided the aliases, so every such name carries private-use markers, and the
+/// final <see cref="Printer.Print"/> pass resolves each to the file's alias
+/// (issue #484) or back to the plain name.
 /// </summary>
-internal static partial class DeferredHelperNames
+internal static partial class DeferredNames
 {
-    /// <summary>Opens a deferred helper name; private-use, never in emitted source.</summary>
-    internal const char Open = '';
+    /// <summary>Opens a deferred name; private-use, never in emitted source.</summary>
+    internal const char Open = '\uE000';
 
-    /// <summary>Closes a deferred helper name; private-use, never in emitted source.</summary>
-    internal const char Close = '';
+    /// <summary>Closes a deferred name; private-use, never in emitted source.</summary>
+    internal const char Close = '\uE001';
 
     /// <summary>Ends the name in a key that also carries its module; private-use.</summary>
-    private const char ModuleSeparator = '';
+    private const char ModuleSeparator = '\uE002';
 
     /// <summary>The deferred form of <paramref name="name"/> for fragment output.</summary>
     internal static string Wrap(string name) => $"{Open}{name}{Close}";
@@ -32,6 +33,13 @@ internal static partial class DeferredHelperNames
     /// two packages may export <paramref name="name"/>.
     /// </summary>
     internal static string KeyOf(string name, string module) => $"{name}{ModuleSeparator}{module}";
+
+    /// <summary>
+    /// What the deferred name and the file's alias table know a package function by: two
+    /// packages may export the same name, and each has its own local binding.
+    /// </summary>
+    internal static string KeyOf(AST.TsPackageFunctionReference function) =>
+        KeyOf(function.Name, function.Origin.ModuleSpecifier);
 
     /// <summary>
     /// <paramref name="text"/> with every deferred name left out: what the module spells
