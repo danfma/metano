@@ -592,6 +592,10 @@ public class CrossPackageModuleFastPathTests
             public sealed class Source<T>(T value)
             {
                 public T Value { get; } = value;
+
+                public Nest MakeNest() => new();
+
+                public sealed class Nest { }
             }
 
             [NoContainer]
@@ -632,6 +636,7 @@ public class CrossPackageModuleFastPathTests
                     + Echo(new[] { new { A = 1 } })
                     + Echo(MakeSource(new { A = 1 }))
                     + Echo(MakeList(new { A = 1 }))
+                    + Echo(MakeSource(new { A = 1 }).MakeNest())
                     + Echo("x")
                     + Echo(1, 2)
                     + new Widget().Tag(new { A = 1 })
@@ -666,6 +671,8 @@ public class CrossPackageModuleFastPathTests
         await Assert.That(use).Contains("echo([throwError(");
         await Assert.That(use).Contains("echo(makeSource(throwError(");
         await Assert.That(use).Contains("echo(makeList(throwError(");
+        // A type nested in a generic one carries the anonymous type through its container.
+        await Assert.That(Regex.IsMatch(use, @"echo\(makeSource\([^+]*\.makeNest\(\)\)")).IsTrue();
         await Assert.That(use).Contains("echoValue<string>(\"x\")");
         await Assert.That(use).Contains("echoValueTimes<number>(1, 2)");
         await Assert.That(use).Contains("tag(new Widget(), throwError(");

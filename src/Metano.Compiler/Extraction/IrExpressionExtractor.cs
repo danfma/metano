@@ -4919,15 +4919,13 @@ public sealed partial class IrExpressionExtractor
         if (extensionCallee.ReducedFrom is not { } unreduced)
             return extensionCallee;
 
+        // The reduced form keeps every type parameter of the declaration, the
+        // ones the receiver infers included, so the arities always match.
         var typeArguments = extensionCallee.TypeArguments;
 
-        if (
-            unreduced.TypeParameters.Length == 0
-            || unreduced.TypeParameters.Length != typeArguments.Length
-        )
-            return unreduced;
-
-        return unreduced.OriginalDefinition.Construct([.. typeArguments]);
+        return typeArguments.IsEmpty
+            ? unreduced
+            : unreduced.OriginalDefinition.Construct([.. typeArguments]);
     }
 
     /// <summary>

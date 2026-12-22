@@ -202,7 +202,8 @@ internal static class DispatchedMethodCalls
     /// (DECIDED-15): two or more declared overloads, an inherited dispatcher,
     /// or one member anchored on a dispatched root. A C# 14 extension block's
     /// member is declared on the block's synthetic type, which the groups do
-    /// not cover — its call keeps the dispatcher until its claims exist.
+    /// not cover: its call keeps the plain name, and overloading one is an
+    /// error (<c>MS0001</c>) where the block is emitted.
     /// </summary>
     private static bool IsDispatchedGroupMethod(
         IMethodSymbol method,

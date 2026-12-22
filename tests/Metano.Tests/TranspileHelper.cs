@@ -100,23 +100,31 @@ public static class TranspileHelper
     }
 
     /// <summary>
-    /// Global invariant for every transpiled output: a deferred runtime helper
-    /// name (<see cref="DeferredHelperNames"/>) must never reach the printed
+    /// Global invariant for every transpiled output: a deferred
+    /// name (<see cref="DeferredNames"/>) must never reach the printed
     /// text — <see cref="Printer.Print"/> resolves each wrap to the file's
     /// alias or the plain name, so a marker in the output means a print path
-    /// bypassed the resolution pass.
+    /// bypassed the resolution pass. Sources that spell a marker character are
+    /// exempt: verbatim text keeps it.
     /// </summary>
-    private static void ThrowOnDeferredHelperNameLeak(string fileName, string content)
+    private static void ThrowOnDeferredNameLeak(string fileName, string content)
     {
-        if (
-            content.IndexOf(DeferredHelperNames.Open) >= 0
-            || content.IndexOf(DeferredHelperNames.Close) >= 0
-        )
+        if (content.IndexOf(DeferredNames.Open) >= 0 || content.IndexOf(DeferredNames.Close) >= 0)
             throw new InvalidOperationException(
-                $"{fileName} leaked an unresolved deferred runtime helper name; "
+                $"{fileName} leaked an unresolved deferred name; "
                     + "every print must go through Printer.Print."
             );
     }
+
+    /// <summary>Whether a source spells a marker character, as itself or as an escape.</summary>
+    private static bool SpellsMarker(CSharpCompilation compilation) =>
+        compilation.SyntaxTrees.Any(tree =>
+        {
+            var text = tree.ToString();
+
+            return text.Any(DeferredNames.IsMarker)
+                || text.Contains("\\uE00", StringComparison.OrdinalIgnoreCase);
+        });
 
     private static SyntaxTree ParseSource(string csharpSource)
     {
@@ -243,10 +251,15 @@ public static class TranspileHelper
         var printer = new Printer(moduleSpecifiers: transformer.ModuleSpecifiers);
         var result = new Dictionary<string, string>();
 
+        var spellsMarker = SpellsMarker(compilation);
+
         foreach (var file in files)
         {
             var printed = printer.Print(file);
-            ThrowOnDeferredHelperNameLeak(file.FileName, printed);
+
+            if (!spellsMarker)
+                ThrowOnDeferredNameLeak(file.FileName, printed);
+
             result[file.FileName] = printed;
         }
 

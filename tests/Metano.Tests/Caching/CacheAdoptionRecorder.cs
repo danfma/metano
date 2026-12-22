@@ -1,5 +1,6 @@
 using Metano.Annotations;
 using Metano.Compiler;
+using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 
@@ -17,6 +18,11 @@ internal sealed class CacheAdoptionRecorder(TypeScriptTarget inner) : ITranspile
     public string Name => inner.Name;
 
     public TargetLanguage Language => inner.Language;
+
+    public bool SupportsReifiedTypeParameters =>
+        ((ITranspilerTarget)inner).SupportsReifiedTypeParameters;
+
+    public OverloadGroupingPolicy? GroupingPolicy => ((ITranspilerTarget)inner).GroupingPolicy;
 
     public string ConfigurationFingerprint => inner.ConfigurationFingerprint;
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.TypeScript;
@@ -644,8 +645,57 @@ public class CrossPackageFastPathBindingTests
     }
 
     /// <summary>
+    /// Text copied verbatim keeps the exact value of the same characters: an escape
+    /// would change <c>String.raw</c> and a regular expression's source. Node evaluates
+    /// the emitted expression, since Bun's own transpiler escapes a non-ASCII
+    /// character there.
+    /// </summary>
+    [Test]
+    [Arguments("Emit", "\\uE000")]
+    [Arguments("Emit", "\\uE001")]
+    [Arguments("Emit", "\\uE002")]
+    [Arguments("Code", "\\uE000")]
+    [Arguments("Code", "\\uE001")]
+    [Arguments("Code", "\\uE002")]
+    public async Task MarkerCharacterOfVerbatimText_KeepsItsValue(string form, string marker)
+    {
+        var raw = $"String.raw`{marker}`.length + /{marker}/.source.length";
+        var read = form == "Emit" ? "Raw.Length()" : $"Metano.Interop.Js.Code<int>(\"{raw}\")";
+
+        var files = Transpile(
+            Consumer(
+                $$"""
+                public static class Raw
+                {
+                    [Emit("{{raw}}")]
+                    public static int Length() => throw new NotSupportedException();
+                }
+
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        var number = 1.5;
+
+                        return {{read}} + ":" + Extras.Twice(21) + ":" + number.ToString("F2");
+                    }
+                }
+                """
+            ),
+            Producer
+        );
+
+        var character = (char)Convert.ToInt32(marker[2..], 16);
+        var emitted = $"String.raw`{character}`.length + /{character}/.source.length";
+
+        await Assert.That(files["app/use.ts"]).Contains(emitted);
+        await Assert.That(await EvaluateWithNode(emitted)).IsEqualTo("2");
+        await Assert.That(await Run(files, Producer)).EndsWith(":42:1.50");
+    }
+
+    /// <summary>
     /// JSX text and attributes have no backslash escapes, so the same characters print
-    /// there as character references, which the JSX compiler reads back.
+    /// there as themselves.
     /// </summary>
     [Test]
     [Arguments("\\uE000")]
@@ -700,11 +750,10 @@ public class CrossPackageFastPathBindingTests
             ("react", jsxRuntime)
         );
 
-        var reference = $"&#x{marker[2..].ToLowerInvariant()};";
         var code = Convert.ToInt32(marker[2..], 16);
 
-        await Assert.That(files["app/panel.tsx"]).Contains($"\"a{reference}\"");
-        await Assert.That(files["app/panel.tsx"]).Contains($">b{reference}");
+        await Assert.That(files["app/panel.tsx"]).Contains($"\"a{(char)code}\"");
+        await Assert.That(files["app/panel.tsx"]).Contains($">b{(char)code}");
         await Assert.That(actual).IsEqualTo($"{code}:{code}:42:1.50");
     }
 
@@ -1009,6 +1058,24 @@ public class CrossPackageFastPathBindingTests
 
         await Assert.That(files["app/use.ts"]).Contains("$pkg } from \"pkg-a/pkg-a\";");
         await Assert.That(await Run(files, producer)).IsEqualTo(expected);
+    }
+
+    private static async Task<string> EvaluateWithNode(string expression)
+    {
+        var start = new ProcessStartInfo("node", ["--print", expression])
+        {
+            RedirectStandardOutput = true,
+        };
+
+        using var process = Process.Start(start)
+            ?? throw new InvalidOperationException("node did not start");
+
+        var output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        return process.ExitCode == 0
+            ? output.Trim()
+            : throw new InvalidOperationException($"node exited with code {process.ExitCode}");
     }
 
     private static string CachedProducer(string first, string second) =>

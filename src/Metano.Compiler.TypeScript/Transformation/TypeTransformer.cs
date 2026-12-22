@@ -1779,7 +1779,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             );
             return new TsSourceFile(relativePath, statements, group.Namespace)
             {
-                RuntimeHelperAliases = collected.RuntimeHelperAliases,
+                DeferredNameAliases = collected.DeferredNameAliases,
                 HasModuleSideEffects = statements.Any(statement =>
                     statement is TsTopLevelStatement { RunsOnImport: true }
                 ),
@@ -1821,7 +1821,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             group.Namespace
         )
         {
-            RuntimeHelperAliases = collected.RuntimeHelperAliases,
+            DeferredNameAliases = collected.DeferredNameAliases,
         };
     }
 
@@ -2438,10 +2438,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             .SelectMany(g => g.Types)
             .Distinct(SymbolEqualityComparer.Default)
             .Cast<INamedTypeSymbol>();
+
         var sigIndex = GroupClosureHasher.BuildSignatureHashIndex(allTypes);
         var graph = IrTypeDependencyGraph.Build(ir);
-        var dispatchedConstructions = DispatchedConstructionFingerprint.Of(allTypes);
-        var runtimeTypes = runtimeTypesFingerprint;
 
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -2451,13 +2450,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             var closure = GroupClosureHasher.HashGroupClosure(fqns, graph, sigIndex);
             var constructorFacts = constructorAccessFacts.FingerprintOf(group.Types);
 
-            var parts = new[]
-            {
-                closure,
-                constructorFacts,
-                dispatchedConstructions,
-                runtimeTypes,
-            }.Where(part => part.Length > 0);
+            var parts = new[] { closure, constructorFacts, runtimeTypesFingerprint }.Where(part =>
+                part.Length > 0
+            );
 
             result[GroupKey(group)] = string.Join("|", parts);
         }
@@ -2491,14 +2486,15 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     }
 
     /// <summary>
-    /// The configuration fingerprint plus the identity of every referenced package
-    /// (name and <c>SubpathRoot</c>) and every dependency version a group can record.
-    /// Group closure hashes cover only the current assembly's types, so without this a
-    /// producer that changes its <c>SubpathRoot</c> would leave consumer groups reused
-    /// with stale cross-package specifiers (spec 008), and one that bumps its version
-    /// would leave them restoring the old version into <c>package.json</c> (#299). The
-    /// fast paths of the referenced packages' module functions join it for the same
-    /// reason (<see cref="ReferencedFastPathFingerprint"/>, #961).
+    /// The inputs that discard the whole group cache when they change: the configuration,
+    /// the identity of every referenced package (name and <c>SubpathRoot</c>), every
+    /// dependency version a group can record, every reference, the declarations of the
+    /// current assembly and what the reified type analysis learned from its bodies. A group's closure hash covers the types its signatures depend on,
+    /// while a body also spells what it calls: fast-path names, parameter names and default
+    /// values declared in another file or in a referenced project
+    /// (<see cref="DeclarationSurfaceHasher"/>). Without the package entries a producer that
+    /// changes its <c>SubpathRoot</c> or version would leave consumer groups reused with
+    /// stale specifiers (spec 008) or dependencies (#299).
     /// </summary>
     private string GroupCacheFingerprint() =>
         _groupCacheFingerprint ??= BuildGroupCacheFingerprint();
@@ -2516,7 +2512,19 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             + "runtime-types-v1;"
             + $"referencedPackages={string.Join(",", referencedPackages)};"
             + $"dependencyVersions={string.Join(",", DependencyVersionCandidates())};"
-            + $"referencedFastPaths={ReferencedFastPathFingerprint.Of(compilation, Context.ModuleFunctionClaims)}";
+            + $"references={ReferenceFingerprint()};"
+            + $"reified={ir.ReifiedTypeAnalysis.Fingerprint()};"
+            + $"declarations={DeclarationSurfaceHasher.Hash(compilation)}";
+    }
+
+    private string ReferenceFingerprint()
+    {
+        var references = CacheKeyBuilder
+            .ComputeReferenceFingerprints(compilation)
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .Select(entry => $"{entry.Key}={entry.Value}");
+
+        return FileMetadataExtractor.Sha256(string.Join("\n", references));
     }
 
     /// <summary>

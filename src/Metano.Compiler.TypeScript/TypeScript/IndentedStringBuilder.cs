@@ -130,7 +130,7 @@ public sealed class IndentedStringBuilder
             '\r' => "\\r",
             '\t' => "\\t",
             _ when char.IsControl(c) || c is '\u2028' or '\u2029' => UnicodeEscape(c),
-            _ when DeferredHelperNames.IsMarker(c) => UnicodeEscape(c),
+            _ when DeferredNames.IsMarker(c) => UnicodeEscape(c),
             _ => c.ToString(),
         };
 

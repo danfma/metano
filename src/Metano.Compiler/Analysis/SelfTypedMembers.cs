@@ -39,6 +39,12 @@ public sealed class SelfTypedMembers
         _target = target;
     }
 
+    /// <summary>The self-typed statics of this compilation, for a cache key.</summary>
+    internal IEnumerable<IMethodSymbol> Members => _members;
+
+    /// <summary>The ones <see cref="Forwards"/> answers for, for a cache key.</summary>
+    internal IEnumerable<IMethodSymbol> Forwarding => _forwarding;
+
     /// <summary>Whether <paramref name="method"/> is a self-typed static of this compilation.</summary>
     public bool Contains(IMethodSymbol method) => _members.Contains(method.OriginalDefinition);
 

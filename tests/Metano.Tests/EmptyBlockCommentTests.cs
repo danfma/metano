@@ -462,11 +462,11 @@ public class EmptyBlockCommentTests
     }
 
     [Test]
-    public async Task HelperMarkerCharacters_AreDroppedFromAComment()
+    public async Task HelperMarkerCharacters_SurviveInAComment()
     {
         var ts = Transpile("public void Run()\n{\n    // a\uE000b\uE001c\n}");
 
-        await Assert.That(ts).Contains("    // abc\n");
+        await Assert.That(ts).Contains("    // a\uE000b\uE001c\n");
     }
 
     [Test]

@@ -135,8 +135,8 @@ public sealed partial class ImportCollector(
     };
 
     /// <summary>
-    /// The module's import lines plus the <c>metano-runtime</c> helper aliases
-    /// the file must print its helper calls through (empty when no helper name
+    /// The module's import lines plus the deferred name aliases
+    /// the file must print its helpers and package functions through (empty when no deferred name
     /// collides with a user binding or import — see
     /// <see cref="AliasCollidingRuntimeHelpers"/>). Also inserts into
     /// <paramref name="statements"/> the module constants that bind a shadowed

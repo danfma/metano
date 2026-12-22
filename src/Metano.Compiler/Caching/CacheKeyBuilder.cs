@@ -9,7 +9,8 @@ namespace Metano.Compiler.Caching;
 /// Computes the cache fingerprint for a transpilation run. Builds source-file
 /// SHA-256 hashes from the Roslyn syntax trees, reference fingerprints from
 /// the metadata reference file paths (size + last-write-time tuple — fast and
-/// good enough to spot a swap or rebuild), and on-disk output hashes by
+/// good enough to spot a swap or rebuild) and from the declarations of the
+/// project references, and on-disk output hashes by
 /// re-hashing the files the previous run pinned in the cache. Output reads
 /// stream through <see cref="SHA256.HashData(Stream)"/> so a 50 MB generated
 /// file does not balloon into a managed string.
@@ -53,6 +54,16 @@ public static class CacheKeyBuilder
                 $"{info.Length.ToString(CultureInfo.InvariantCulture)}:"
                 + info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
         }
+
+        // Two compilations may share an assembly name, so their hashes share the entry.
+        foreach (
+            var named in ProjectReferencesOf(compilation, []).GroupBy(p => p.AssemblyName ?? "")
+        )
+        {
+            var hashes = named.Select(DeclarationSurfaceHasher.Hash).Order(StringComparer.Ordinal);
+            fingerprints[$"project:{named.Key}"] = string.Join(",", hashes);
+        }
+
         return fingerprints;
     }
 
@@ -199,6 +210,29 @@ public static class CacheKeyBuilder
                 return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// The referenced projects, transitively: they load as source, so they have no
+    /// file to fingerprint.
+    /// </summary>
+    private static IEnumerable<Compilation> ProjectReferencesOf(
+        Compilation compilation,
+        HashSet<Compilation> visited
+    )
+    {
+        foreach (var reference in compilation.References.OfType<CompilationReference>())
+        {
+            var project = reference.Compilation;
+
+            if (!visited.Add(project))
+                continue;
+
+            yield return project;
+
+            foreach (var transitive in ProjectReferencesOf(project, visited))
+                yield return transitive;
+        }
     }
 
     private static string ResolveOutputPath(string outputDir, string relativePath) =>

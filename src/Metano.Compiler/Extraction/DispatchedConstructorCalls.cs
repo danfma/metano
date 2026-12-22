@@ -13,8 +13,9 @@ namespace Metano.Compiler.Extraction;
 /// constructors) whose IR is available, declared in this compilation or in a
 /// project reference, which loads as source; a type read from metadata only
 /// (a DLL or a package) keeps the dispatcher call, since its claimed names are
-/// unknown and the dispatcher is correct, only slower — except for an
-/// overload a <c>[Name]</c> pins (FR-019). Which shapes a target
+/// unknown — except for an overload a <c>[Name]</c> pins (FR-019). The dispatcher
+/// is a fallback, not an equivalent: it chooses by the values it gets, so it may
+/// run another overload than C# resolved, or cannot reach one at all (MS0063). Which shapes a target
 /// emits with selectors and factories is the target's call, asked through
 /// <see cref="IrExtractionContext.EmitsConstructorSelectors"/>.
 /// </summary>

@@ -30,9 +30,12 @@ The cache file lives at `<outputDir>/.metano-cache.json`. Shape:
 {
   "formatVersion": 2,
   "target": "TypeScript",
-  "configurationFingerprint": "target=namespaceBarrels=False;stripInterfacePrefix=False;filePrefix=",
+  "configurationFingerprint": "compiler=<version>;overflow=False;nullable=Enable;parse=Preview:;target=namespaceBarrels=False;stripInterfacePrefix=False;filePrefix=;properties=[]",
   "sourceHashes":           { "<absolute .cs path>": "<sha256-hex>" },
-  "referenceFingerprints":  { "<absolute .dll path>": "<length>:<lastWriteTimeUtc.ticks>" },
+  "referenceFingerprints":  {
+    "<absolute .dll path>": "<length>:<lastWriteTimeUtc.ticks>",
+    "project:<assembly>": "<sha256-hex>[,<sha256-hex>]"
+  },
   "outputHashes":           { "<relative output path>": "<sha256-hex>" }
 }
 ```
@@ -58,11 +61,27 @@ byte-identical.
 > `src/Metano.Build/build/Metano.Build.targets` (since 3.0.0,
 > `src/Metano.Build.Targets/Metano.Build.TypeScript.targets`, ADR-0029).
 
+> **Amendment (PR 967 follow-up).** A project reference loads as source,
+> so it has no assembly file to fingerprint and its changes used to be a
+> cache hit. `referenceFingerprints` now holds a `project:<assembly>` entry
+> per referenced project, transitively: a hash of its declarations
+> (`DeclarationSurfaceHasher`: the compilation options, every token outside
+> executable bodies, the `#nullable` directives where they occur, and these
+> facts of a body: the text of `[Inline]` members and explicit interface
+> implementations, and whether a member uses `yield` or `field`). Two
+> referenced projects of one assembly name share the entry, both hashes
+> listed. A body-only edit of a referenced project that changes none of those
+> is still a hit. The transpiled project's own compilation options (overflow
+> checking, nullable context, language version, preprocessor symbols) lead the
+> configuration fingerprint after the compiler release: they change what
+> unchanged sources mean.
+
 `TranspilerHost.RunAsync` short-circuits the pipeline when **all** of
 the following match the cached fingerprint:
 
 1. The set of `.cs` files Roslyn parsed and each file's SHA-256.
-2. Every metadata reference's `length:lastWriteTimeUtc` tuple.
+2. Every metadata reference's `length:lastWriteTimeUtc` tuple, and every
+   project reference's declaration hash.
 3. Every previously emitted output file still exists on disk with a
    SHA-256 matching the cached value.
 
@@ -99,8 +118,8 @@ without an AST, is the work PR 3b takes on.
 ### Why `length:ticks` for reference fingerprints
 
 Hashing a 50 MB BCL .dll on every run would dominate the cold-start
-budget. The mtime+length tuple flips on a recompile of the
-referenced project, on a NuGet upgrade, and on a manual swap — the
+budget. The mtime+length tuple flips on a recompile of a
+referenced assembly, on a NuGet upgrade, and on a manual swap — the
 three real change cases. Drift cases are file-system-clock skew
 across machines (each machine maintains its own cache) and an
 identical-length write that preserves mtime (extremely rare; opt-out
