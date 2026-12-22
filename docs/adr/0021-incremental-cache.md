@@ -58,11 +58,21 @@ byte-identical.
 > `src/Metano.Build/build/Metano.Build.targets` (since 3.0.0,
 > `src/Metano.Build.Targets/Metano.Build.TypeScript.targets`, ADR-0029).
 
+> **Amendment (PR 967 follow-up).** A project reference loads as source,
+> so it has no assembly file to fingerprint and its changes used to be a
+> cache hit. `referenceFingerprints` now holds a `project:<assembly>` entry
+> per referenced project, transitively: a hash of its declarations
+> (`DeclarationSurfaceHasher`: every token outside executable bodies, plus
+> what the compiler reads from a body, namely `[Inline]` members, explicit
+> interface implementations, `yield` and `field`). A body-only edit of a
+> referenced project is still a hit.
+
 `TranspilerHost.RunAsync` short-circuits the pipeline when **all** of
 the following match the cached fingerprint:
 
 1. The set of `.cs` files Roslyn parsed and each file's SHA-256.
-2. Every metadata reference's `length:lastWriteTimeUtc` tuple.
+2. Every metadata reference's `length:lastWriteTimeUtc` tuple, and every
+   project reference's declaration hash.
 3. Every previously emitted output file still exists on disk with a
    SHA-256 matching the cached value.
 

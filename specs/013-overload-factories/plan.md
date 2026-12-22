@@ -164,7 +164,7 @@ decision is `DispatchedConstructorCalls` (dispatched set, source IR: DECIDED-24)
 target emits with selectors come through the `IrExtractionContext.EmitsConstructorSelectors` port
 (TypeScript: `TsConstructorSelectorShapes`; Dart sets none, so it keeps its source arguments until
 **013g**); bound arguments keep C#'s evaluation order (`IrSelectedOverload.EvaluationOrder`); the
-per-group cache key folds in every dispatched set's shape (`DispatchedConstructionFingerprint`),
+group cache keys on the assembly's declarations (`DeclarationSurfaceHasher`),
 since a body's `new` now depends on the callee's claimed names; bound arguments come from `IArgumentOperation` (`ExtractBoundArguments`), so 013e
 can reuse them for DECIDED-32. FR-011's widening reads per-overload facts
 (`ConstructorAccessFacts.OutsideCallOfFactory`); FR-049 rule 3 still widens the constructor
@@ -311,8 +311,8 @@ inlined body brings in, a parameter the lowering renamed — and nothing outside
 so a group served from the cache matches a clean build. A property or a word of a string that
 equals the name costs an alias, never a wrong binding. The dispatcher has no such protection: a
 `[NoContainer]` function resolves by its bare name, so of two packages exporting one dispatcher
-name the first reference wins for the calls that keep it (pre-existing). The group cache keys on the
-referenced fast paths and their signatures (`ReferencedFastPathFingerprint`), since a producer's
+name the first reference wins for the calls that keep it (pre-existing). Both incremental caches key on
+the declarations of the referenced projects (`DeclarationSurfaceHasher`), since a producer's
 parameter rename changes the name its consumers import. A metadata-only reference still keeps the
 dispatchers (DECIDED-24), and a C# 14 extension block's member keeps the dispatcher until block
 overload groups exist. The module

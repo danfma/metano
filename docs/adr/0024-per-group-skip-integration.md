@@ -100,6 +100,15 @@ A summary line —
 `Per-group cache: 17/18 group(s) reused from cache.` — fires when
 the skip activates.
 
+> **Amendment (PR 967 follow-up).** A group's closure follows signatures,
+> while a body also spells what it calls: fast-path names, parameter names
+> and default values declared in another file or project. The
+> configuration fingerprint of the group cache therefore folds in every
+> reference fingerprint and the declaration hash of the current assembly
+> (ADR-0021 amendment), so a changed declaration discards the whole group
+> cache and only body edits reuse groups. This replaced the narrower
+> inputs for dispatched constructors and referenced module fast paths.
+
 ### Why ITranspilerTarget.Transform now takes outputDir + filePrefix
 
 The TypeScript target needs to know **where** the cache lives and
