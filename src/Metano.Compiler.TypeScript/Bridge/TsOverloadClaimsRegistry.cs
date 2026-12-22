@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Frozen;
-using Metano.Annotations;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
@@ -61,14 +59,6 @@ public sealed class TsOverloadClaimsRegistry(
         Lazy<TsCompanionPlan?>
     > _companionPlans = new(SymbolEqualityComparer.Default);
 
-    private readonly Lazy<FrozenSet<string>> _consumerBoundNames = new(() =>
-        ConsumerBoundNamesOf(context)
-    );
-
-    private readonly Lazy<FrozenDictionary<string, string?>> _crossPackageExportOwners = new(() =>
-        CrossPackageExportOwnersOf(context)
-    );
-
     /// <summary>
     /// Whether a class needs a claim pass: it declares an overload group or a
     /// conversion operator, whose fixed name the pass checks (baseline
@@ -100,10 +90,7 @@ public sealed class TsOverloadClaimsRegistry(
         {
             var claim = _context.ModuleFunctionClaims.ClaimOf(root);
 
-            if (claim is null || !CanSpellFastPath(type, claim.FastPath))
-                return null;
-
-            return claim.FastPath;
+            return claim is not null && CanImportFastPath(type) ? claim.FastPath : null;
         }
 
         if (type.TypeKind == TypeKind.Interface)
@@ -340,222 +327,16 @@ public sealed class TsOverloadClaimsRegistry(
         );
 
     /// <summary>
-    /// Whether a call in this compilation can spell <paramref name="fastPath"/>,
-    /// a module function of <paramref name="type"/> the barrel claimed, as a bare
-    /// name imported from the producer. A function of this assembly always can.
-    /// A referenced producer's fast path is spelled only when its name stands
-    /// for nothing else here: it is not a name this compilation binds itself
-    /// (an own module function, variable, extension helper, <c>[Import]</c>
-    /// facade, type, type guard or a <c>using</c> alias), no annotation of this
-    /// or a referenced assembly spells it at its call sites
-    /// (<see cref="HandWrittenBareNames"/>), no body of the file being emitted
-    /// binds it (<see cref="FileLocalBindings"/>), the producer is a
-    /// package whose origin this transform resolves, and no other referenced
-    /// package exports the same bare name — that package's plain function or
-    /// fast path, in whichever order the references come. Otherwise the call
-    /// keeps the producer's dispatcher, as it did before fast paths crossed
-    /// packages, instead of binding to the wrong function or importing one name
-    /// twice (TS2300). The dispatcher is no safer than it was: it is imported by
-    /// its bare name, so where two packages export that name the first
-    /// reference still wins.
+    /// Whether a call in this compilation can import a module function of
+    /// <paramref name="type"/> under its fast path: always for a function of this
+    /// assembly, and for a referenced producer's when this transform resolves the
+    /// package it is emitted to. What else the calling file names like the fast path
+    /// is no reason to keep the dispatcher: the import binds an alias there
+    /// (<see cref="TsPackageFunctionReference"/>).
     /// </summary>
-    private bool CanSpellFastPath(INamedTypeSymbol type, string fastPath)
-    {
-        if (
-            SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _context.CurrentAssembly)
-        )
-            return true;
-
-        if (_consumerBoundNames.Value.Contains(fastPath) || FileLocalBindings.Shadow(fastPath))
-            return false;
-
-        if (
-            IrToTsTypeMapper.UsingAliases is { } scope
-            && scope.AliasToCanonical.ContainsKey(fastPath)
-        )
-            return false;
-
-        var ownerKey = OwnerKeyOf(type);
-
-        if (_context.TypeMapping is not { } typeMapping)
-            return false;
-
-        if (!typeMapping.CrossAssemblyOrigins.ContainsKey(ownerKey))
-            return false;
-
-        return !_crossPackageExportOwners.Value.TryGetValue(fastPath, out var owner)
-            || string.Equals(owner, ownerKey, StringComparison.Ordinal);
-    }
-
-    private static string OwnerKeyOf(INamedTypeSymbol type) =>
-        type.OriginalDefinition.AsDeclared().GetCrossAssemblyOriginKey();
-
-    /// <summary>
-    /// Every top-level name the files of this assembly bind for something of
-    /// their own, import under a fixed name or spell because an annotation does.
-    /// </summary>
-    private static FrozenSet<string> ConsumerBoundNamesOf(TypeScriptTransformContext context)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal) { "Temporal" };
-
-        names.UnionWith(context.NoContainerFunctionExports.Keys);
-        names.UnionWith(context.ExtensionHelperFunctions.Keys);
-        names.UnionWith(context.ModuleFunctionClaims.CurrentTakenNames);
-        names.UnionWith(context.ExternalImportMap.Keys);
-        names.UnionWith(HandWrittenBareNames.VisibleTo(context.Compilation));
-
-        foreach (var external in context.ExternalImportMap.Values)
-        {
-            names.Add(external.Name);
-
-            if (external.EmittedName is { Length: > 0 } emitted)
-                names.Add(emitted);
-        }
-
-        foreach (var export in context.BclExportMap.Values)
-        {
-            if (export.ExportedName is { Length: > 0 } exported)
-                names.Add(exported);
-        }
-
-        foreach (var type in TypeGuardBuilder.EnumerateAssemblyTypes(context.CurrentAssembly))
-        {
-            if (
-                SymbolHelper.IsContainerless(type)
-                || SymbolHelper.HasIgnore(type, TargetLanguage.TypeScript)
-            )
-                continue;
-
-            names.Add(context.ResolveTsName(type));
-
-            if (context.GuardableTypeKeys.Contains(type.GetCrossAssemblyOriginKey()))
-            {
-                names.Add("is" + context.ResolveOwnTsName(type));
-                names.Add("is" + context.ResolveTsName(type));
-            }
-        }
-
-        names.RemoveWhere(string.IsNullOrEmpty);
-
-        return names.ToFrozenSet(StringComparer.Ordinal);
-    }
-
-    /// <summary>
-    /// Maps each bare name a referenced <c>[EmitPackage]</c> package exports to
-    /// the one type that owns it, or to <c>null</c> when two different types
-    /// claim it. A project reference exports its claimed dispatchers and fast
-    /// paths, a metadata-only one its plain function names; both export their
-    /// module variables, extension accessors and types.
-    /// </summary>
-    private static FrozenDictionary<string, string?> CrossPackageExportOwnersOf(
-        TypeScriptTransformContext context
-    )
-    {
-        var owners = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var emitTarget = (int)TargetLanguage.TypeScript.ToEmitTarget();
-
-        foreach (var reference in context.Compilation.References)
-        {
-            if (context.Compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol asm)
-                continue;
-
-            if (SymbolEqualityComparer.Default.Equals(asm, context.CurrentAssembly))
-                continue;
-
-            var transpiles = asm.GetAttributes()
-                .Any(attribute =>
-                    attribute.AttributeClass?.Name
-                        is "TranspileAssemblyAttribute"
-                            or "TranspileAssembly"
-                );
-
-            if (!transpiles || SymbolHelper.GetEmitPackageInfo(asm, emitTarget) is null)
-                continue;
-
-            RecordExportsOf(asm, owners, context);
-        }
-
-        return owners.ToFrozenDictionary(StringComparer.Ordinal);
-    }
-
-    private static void RecordExportsOf(
-        IAssemblySymbol asm,
-        Dictionary<string, string?> owners,
-        TypeScriptTransformContext context
-    )
-    {
-        var hasSource = ProjectReferenceSources.HasSource(asm);
-
-        foreach (
-            var staticType in TypeScriptTransformContext.EnumerateTopLevelStaticTypes(
-                asm.GlobalNamespace
-            )
-        )
-        {
-            if (
-                staticType.DeclaredAccessibility != Accessibility.Public
-                || !TsModuleFunctionClaims.IsModuleFunctionType(staticType)
-            )
-                continue;
-
-            var ownerKey = OwnerKeyOf(staticType);
-            var claimed = hasSource
-                ? context.ModuleFunctionClaims.ClaimedNamesOf(staticType)
-                : null;
-
-            foreach (var member in staticType.GetMembers().OfType<IMethodSymbol>())
-            {
-                if (!member.IsExportedModuleFunction(TargetLanguage.TypeScript))
-                    continue;
-
-                if (claimed is not null && claimed.TryGetValue(member.AsDeclared(), out var claim))
-                {
-                    Record(owners, claim.Dispatcher, ownerKey);
-                    Record(owners, claim.FastPath, ownerKey);
-                }
-                else
-                {
-                    Record(owners, IrToTsNamingPolicy.ToFunctionName(member), ownerKey);
-                }
-            }
-
-            foreach (var member in staticType.GetMembers())
-            {
-                if (
-                    IrModuleVariableExtractor.IsModuleState(member, TargetLanguage.TypeScript)
-                    && member.DeclaredAccessibility == Accessibility.Public
-                )
-                    Record(owners, ModuleVariableValidator.EmittedName(member), ownerKey);
-            }
-
-            foreach (
-                var name in TypeScriptTransformContext.ExportedExtensionAccessorNames(staticType)
-            )
-                Record(owners, name, ownerKey);
-        }
-
-        foreach (var type in TypeGuardBuilder.EnumerateAssemblyTypes(asm))
-        {
-            if (
-                type.DeclaredAccessibility != Accessibility.Public
-                || SymbolHelper.IsContainerless(type)
-                || SymbolHelper.HasIgnore(type, TargetLanguage.TypeScript)
-                || type.IsAmbient()
-            )
-                continue;
-
-            var emittedName = SymbolHelper.GetNameOverride(type, TargetLanguage.TypeScript)
-                ?? TypeScriptTransformContext.EscapedOwnName(type);
-
-            Record(owners, emittedName, OwnerKeyOf(type));
-        }
-    }
-
-    private static void Record(Dictionary<string, string?> owners, string name, string ownerKey)
-    {
-        if (!owners.TryGetValue(name, out var existing))
-            owners[name] = ownerKey;
-        else if (!string.Equals(existing, ownerKey, StringComparison.Ordinal))
-            owners[name] = null;
-    }
+    private bool CanImportFastPath(INamedTypeSymbol type) =>
+        SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _context.CurrentAssembly)
+        || _context.TypeMapping?.CrossAssemblyOrigins.ContainsKey(
+            type.OriginalDefinition.AsDeclared().GetCrossAssemblyOriginKey()
+        ) == true;
 }

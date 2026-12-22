@@ -48,6 +48,9 @@ public sealed partial class ImportCollector(
     private const string TemporalBindingName = "Temporal";
     private const string TemporalNamespacePrefix = $"{TemporalBindingName}.";
 
+    /// <summary>What the alias of a colliding runtime helper ends in (#484).</summary>
+    private const string RuntimeAliasSuffix = "$rt";
+
     /// <summary>The root <c>metano-runtime</c> module as an import source.</summary>
     private static readonly TsPackageModule RuntimeModule = new(RuntimeModuleName);
 
@@ -418,10 +421,7 @@ public sealed partial class ImportCollector(
             // reach this loop, so their package stays out of dependencies.)
             _typeMappingContext.ConfirmCrossPackageDependency(origin.PackageName);
 
-            var importPath =
-                origin.SubPath.Length > 0
-                    ? $"{origin.PackageName}/{origin.SubPath}"
-                    : origin.PackageName;
+            var importPath = origin.ModuleSpecifier;
 
             // Default imports never merge — emit them as their own line.
             if (origin.IsDefault)
@@ -479,10 +479,7 @@ public sealed partial class ImportCollector(
         {
             _typeMappingContext.ConfirmCrossPackageDependency(aliased.Origin.PackageName);
 
-            var importPath =
-                aliased.Origin.SubPath.Length > 0
-                    ? $"{aliased.Origin.PackageName}/{aliased.Origin.SubPath}"
-                    : aliased.Origin.PackageName;
+            var importPath = aliased.Origin.ModuleSpecifier;
 
             imports.Add(
                 aliased.Origin.IsDefault
@@ -576,10 +573,7 @@ public sealed partial class ImportCollector(
                 // is dropped from #dependencies.
                 _typeMappingContext.ConfirmCrossPackageDependency(crossOrigin.PackageName);
 
-                var crossPath =
-                    crossOrigin.SubPath.Length > 0
-                        ? $"{crossOrigin.PackageName}/{crossOrigin.SubPath}"
-                        : crossOrigin.PackageName;
+                var crossPath = crossOrigin.ModuleSpecifier;
 
                 AddLocal(new TsPackageModule(crossPath), name, typeOnly: false);
 
@@ -909,10 +903,14 @@ public sealed partial class ImportCollector(
 
         BindModuleDeclaredAliases(stampedImports, sink.ReferenceAliases, statements);
 
-        return new CollectedImports(
-            MergeImportsByPath(WithReferenceAliases(stampedImports, sink.ReferenceAliases)),
-            helperAliases
+        var (completeImports, deferredAliases) = WithPackageFunctionImports(
+            WithReferenceAliases(stampedImports, sink.ReferenceAliases),
+            statements,
+            helperAliases,
+            sink
         );
+
+        return new CollectedImports(MergeImportsByPath(completeImports), deferredAliases);
     }
 
     /// <summary>
@@ -1272,17 +1270,17 @@ public sealed partial class ImportCollector(
             if (!occupied.Contains(helper))
                 continue;
 
-            aliases[helper] = UniqueAlias(helper, reservedNames);
+            aliases[helper] = UniqueAlias(helper, RuntimeAliasSuffix, reservedNames);
         }
 
         return aliases;
     }
 
-    private static string UniqueAlias(string helper, ISet<string> reservedNames)
+    private static string UniqueAlias(string name, string suffix, ISet<string> reservedNames)
     {
         for (var attempt = 1; ; attempt++)
         {
-            var candidate = attempt is 1 ? $"{helper}$rt" : $"{helper}$rt{attempt}";
+            var candidate = attempt is 1 ? $"{name}{suffix}" : $"{name}{suffix}{attempt}";
 
             if (reservedNames.Add(candidate))
                 return candidate;
@@ -2287,6 +2285,9 @@ public sealed partial class ImportCollector(
                 }
 
                 break;
+            case TsPackageFunctionReference packageFunction:
+                sink.PackageFunctions.Add(packageFunction);
+                break;
             case TsIdentifier bareId when sink.IsLocallyBound(bareId.Name):
                 // A parameter, local, loop variable or caught value: never an export.
                 break;
@@ -2702,6 +2703,9 @@ internal sealed class ImportCollectionSink(
 
     /// <summary>The alias each shadowed imported name is read under (W10-1b).</summary>
     public Dictionary<string, string> ReferenceAliases { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The fast paths of other packages the file calls (FR-032).</summary>
+    public HashSet<TsPackageFunctionReference> PackageFunctions { get; } = [];
 
     /// <summary>Whether a value position uses the polyfill's <c>Temporal</c>.</summary>
     public bool UsesTemporalValue { get; private set; }

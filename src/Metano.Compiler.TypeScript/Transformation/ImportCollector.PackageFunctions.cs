@@ -1,0 +1,102 @@
+using System.Text.RegularExpressions;
+using Metano.Compiler.TypeScript.AST;
+
+namespace Metano.Compiler.TypeScript.Transformation;
+
+/// <summary>
+/// The imports of the fast paths of other packages (<see cref="TsPackageFunctionReference"/>,
+/// spec 013 FR-032), whose local names are decided last, on the finished module.
+/// </summary>
+public sealed partial class ImportCollector
+{
+    /// <summary>
+    /// What the alias of a package's fast path ends in. Nothing else mints it: runtime
+    /// helpers take <c>$rt</c>, shadowed names <c>$1</c>, renamed fast paths and
+    /// parameters a bare <c>$</c>.
+    /// </summary>
+    private const string PackageAliasSuffix = "$pkg";
+
+    /// <summary>
+    /// <paramref name="imports"/> plus one import per fast path the file calls. Each binds
+    /// its own name where the finished module spells that name for nothing else, and an
+    /// alias where it does (<c>import { twiceX as twiceX$pkg }</c>): a declaration,
+    /// parameter or local, another import, or the text of a template. The alias joins
+    /// <paramref name="aliases"/>, which the printer resolves the references through. Two
+    /// packages that export one name bind it apart, in specifier order.
+    /// </summary>
+    private (
+        List<TsImport> Imports,
+        IReadOnlyDictionary<string, string> Aliases
+    ) WithPackageFunctionImports(
+        List<TsImport> imports,
+        IReadOnlyList<TsTopLevel> statements,
+        IReadOnlyDictionary<string, string> aliases,
+        ImportCollectionSink sink
+    )
+    {
+        if (sink.PackageFunctions.Count is 0)
+            return (imports, aliases);
+
+        var taken = NamesSpelledIn(statements);
+        taken.UnionWith(imports.SelectMany(LocalNames));
+
+        var functionImports = new List<TsImport>();
+        var allAliases = new Dictionary<string, string>(aliases, Ordinal);
+
+        var functions = sink
+            .PackageFunctions.OrderBy(function => function.Origin.ModuleSpecifier, Ordinal)
+            .ThenBy(function => function.Name, Ordinal);
+
+        foreach (var function in functions)
+        {
+            _typeMappingContext.ConfirmCrossPackageDependency(function.Origin.PackageName);
+
+            var import = new TsImport(
+                [function.Name],
+                new TsPackageModule(function.Origin.ModuleSpecifier)
+            );
+
+            if (!taken.Add(function.Name))
+            {
+                var alias = UniqueAlias(function.Name, PackageAliasSuffix, taken);
+
+                allAliases[function.DeferredKey] = alias;
+
+                import = import with
+                {
+                    Aliases = new Dictionary<string, string>(Ordinal) { [function.Name] = alias },
+                };
+            }
+
+            functionImports.Add(import);
+        }
+
+        var firstLocal = imports.FindIndex(import => import.From is not TsPackageModule);
+        var insertAt = firstLocal < 0 ? imports.Count : firstLocal;
+
+        return ([.. imports[..insertAt], .. functionImports, .. imports[insertAt..]], allAliases);
+    }
+
+    /// <summary>
+    /// Every identifier the printed statements spell, except the deferred names, whose
+    /// bindings are the import lines. Reading the text sees what no walk of the tree does:
+    /// the names inside an <c>[Emit]</c> or mapping template and <c>Js.Code</c>. A property
+    /// or a word of a string counts too, which costs an alias and never a wrong binding.
+    /// </summary>
+    private HashSet<string> NamesSpelledIn(IReadOnlyList<TsTopLevel> statements)
+    {
+        var module = new TsSourceFile(_currentFileName, statements);
+
+        var text = new Printer(
+            moduleSpecifiers: _context.ModuleSpecifiers
+        ).PrintWithDeferredHelperNames(module);
+
+        return IdentifierToken()
+            .Matches(DeferredHelperNames.WithoutDeferredNames(text))
+            .Select(match => match.Value)
+            .ToHashSet(Ordinal);
+    }
+
+    [GeneratedRegex(@"[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$]*")]
+    private static partial Regex IdentifierToken();
+}

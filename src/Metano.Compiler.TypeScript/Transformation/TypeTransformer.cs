@@ -1713,7 +1713,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         var previousFileScope = ModuleLocalNaming.FileScope;
         var previousConstructorScope = ConstructorScopeAliases.FileScope;
         var previousDeclaredNames = RuntimeTypeEmitter.FileDeclaredNames;
-        var previousLocalBindings = FileLocalBindings.FileScope;
 
         try
         {
@@ -1728,7 +1727,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             ModuleLocalNaming.FileScope = fileScope;
             ConstructorScopeAliases.FileScope = ConstructorScopeNamesOf(group.Types, irCache);
             RuntimeTypeEmitter.FileDeclaredNames = FileDeclaredNamesOf(group.Types, fileScope);
-            FileLocalBindings.FileScope = FileLocalBindings.Of(group.Types);
 
             var classTargets = new List<PendingClassDecoration>();
 
@@ -1794,7 +1792,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             ModuleLocalNaming.FileScope = previousFileScope;
             ConstructorScopeAliases.FileScope = previousConstructorScope;
             RuntimeTypeEmitter.FileDeclaredNames = previousDeclaredNames;
-            FileLocalBindings.FileScope = previousLocalBindings;
         }
     }
 

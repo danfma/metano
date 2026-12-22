@@ -297,24 +297,21 @@ current assembly, but `TsModuleFunctionClaims` lazily runs the same shape-only c
 referenced *source* assembly (`ProjectReferenceSources.CompilationOf`; a retargeted copy, #947,
 resolves to the producer's declared symbols through `AsDeclared`), so the consumer reproduces the
 producer's exact barrel — `$` renames included, never re-reported. A cross-package fast path is
-emitted as `TsTypeReference(fastPath, origin)`, never as a bare name: the import (and the
-`CrossPackageDependencies` promotion) follows the origin, so a fast-path-only import promotes the
-package and merges into the package's other import line, while `NoContainerFunctionExports` keeps
-registering only plain functions and dispatchers (a fast path never competes for a name with
-another package's plain function). `TsOverloadClaimsRegistry.CanSpellFastPath` binds a
-producer's fast path only when its name stands for nothing else in the consumer: not a name the
-consumer binds (own module function or variable, extension helper, `[Import]` facade, type,
-type guard, `using` alias, taken in the current barrel), not a name another referenced
-package exports (its plain function, fast path, variable, accessor or type), in whichever order
-the references come, not a name an `[Import]` or `[Emit]` of this or any referenced assembly
-spells at its call sites, `[EmitPackage]` or not (`HandWrittenBareNames`: no barrel lists those),
-and not a name a body of the calling file binds (`FileLocalBindings`: the shadow renames cover
-neither a local function's, operator's, extension block's or `[ObjectArgs]` method's parameter nor
-an extension call). Otherwise that call keeps the producer's dispatcher, so its fast path never
-binds to the wrong function or imports one name twice (TS2300). The dispatcher itself is no safer
-than before: a `[NoContainer]` function resolves by its bare name, so of two packages exporting
-one dispatcher name the first reference wins, and the call may reach the other package's function
-(pre-existing, pinned by `CrossPackageModuleFastPathTests`). The group cache keys on the
+emitted as `TsPackageFunctionReference(fastPath, origin)`, never as a bare name: the import (and
+the `CrossPackageDependencies` promotion) follows the origin, so a fast-path-only import promotes
+the package and merges into the package's other import line, while `NoContainerFunctionExports`
+keeps registering only plain functions and dispatchers. The name it binds is decided last, on the
+finished module, with the mechanism that aliases runtime helpers as `$rt` (#484): the printer emits
+the reference deferred (`DeferredHelperNames`, keyed by name and module, since two packages may
+export one name), and `ImportCollector.WithPackageFunctionImports` prints the lowered statements,
+reads every identifier their text spells outside the deferred names, adds the names the other
+imports bind, and imports the fast path as itself when it is free or as `twiceX$pkg` when it is
+not. Reading the text covers what no walk of the tree does — templates, `Js.Code`, a binding an
+inlined body brings in, a parameter the lowering renamed — and nothing outside the file takes part,
+so a group served from the cache matches a clean build. A property or a word of a string that
+equals the name costs an alias, never a wrong binding. The dispatcher has no such protection: a
+`[NoContainer]` function resolves by its bare name, so of two packages exporting one dispatcher
+name the first reference wins for the calls that keep it (pre-existing). The group cache keys on the
 referenced fast paths and their signatures (`ReferencedFastPathFingerprint`), since a producer's
 parameter rename changes the name its consumers import. A metadata-only reference still keeps the
 dispatchers (DECIDED-24), and a C# 14 extension block's member keeps the dispatcher until block

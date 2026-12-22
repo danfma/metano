@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.TypeScript;
 using Metano.Compiler.TypeScript.Transformation;
@@ -6,11 +7,11 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Metano.Tests;
 
 /// <summary>
-/// #961 (spec 013 FR-032): a fast path imported from another package keeps the
-/// dispatcher wherever its bare name already stands for something the export
-/// tables do not list — an <c>[Import]</c> or <c>[Emit]</c> of any referenced
-/// assembly, or a binding of the calling file — and a cached consumer follows the
-/// names its producer claims.
+/// #961 (spec 013 FR-032): a fast path of another package is imported under its own
+/// name, and under a <c>$pkg</c> alias where the generated file already spells that
+/// name for something else — an import, a local, a parameter, or the text of a
+/// template. Each case runs the output and compares it with what .NET prints. A cached
+/// consumer follows the names its producer claims, and matches a clean build.
 /// </summary>
 public class CrossPackageFastPathBindingTests
 {
@@ -58,12 +59,53 @@ public class CrossPackageFastPathBindingTests
         }
         """;
 
+    /// <summary>A producer whose fast paths take the names of JavaScript globals.</summary>
+    private const string GlobalNamedProducer = """
+        using Metano.Annotations;
+
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("pkg-a")]
+
+        namespace PkgA;
+
+        [NoContainer]
+        public static class Extras
+        {
+            public static int Parse(int @int) => @int * 2;
+
+            public static int Parse(string @float) => 99;
+
+            public static int Encode(int uRI) => uRI * 2;
+
+            public static int Encode(string s) => 7;
+
+            public static int Local(int storage) => storage * 2;
+
+            public static int Local(string s) => 7;
+
+            public static int Set(int timeout) => timeout * 2;
+
+            public static int Set(string name) => 7;
+
+            public static int Inner(int width) => width * 2;
+
+            public static int Inner(string s) => 7;
+        }
+        """;
+
+    private const string CallingUse =
+        "public static class Use { public static int Run() => Extras.Twice(21); }";
+
     private static readonly IReadOnlyDictionary<string, string> ExtLib = new Dictionary<
         string,
         string
     >
     {
-        ["index.ts"] = "export function twiceX(x: number): number { return x + 2000; }\n",
+        ["index.ts"] = """
+            export function twiceX(x: number): number { return x + 2000; }
+
+            export class padV { readonly value = 7; }
+            """,
     };
 
     [Test]
@@ -112,50 +154,8 @@ public class CrossPackageFastPathBindingTests
         );
 
         await Assert.That(files["app/use.ts"]).Contains("import { twiceX } from \"ext-lib\";");
-        await Assert.That(files["app/use.ts"]).Contains("twice(21)");
+        await Assert.That(files["app/use.ts"]).Contains("twiceX$pkg(21)");
         await Assert.That(await Run(files, Producer)).IsEqualTo("2001:42");
-    }
-
-    [Test]
-    public async Task EmitTemplate_KeepsTheGlobalItSpells()
-    {
-        const string producer = """
-            using Metano.Annotations;
-
-            [assembly: TranspileAssembly]
-            [assembly: EmitPackage("pkg-a")]
-
-            namespace PkgA;
-
-            [NoContainer]
-            public static class Extras
-            {
-                public static int Parse(int @int) => @int * 2;
-
-                public static int Parse(string s) => 7;
-            }
-            """;
-
-        var files = Transpile(
-            Consumer(
-                """
-                public static class Js
-                {
-                    [Emit("parseInt($0)")]
-                    public static int Number(string text) => throw new NotSupportedException();
-                }
-
-                public static class Use
-                {
-                    public static string Run() => Js.Number("21") + ":" + Extras.Parse(1);
-                }
-                """
-            ),
-            producer
-        );
-
-        await Assert.That(files["app/use.ts"]).Contains("import { parse } from \"pkg-a/pkg-a\";");
-        await Assert.That(await Run(files, producer)).IsEqualTo("21:2");
     }
 
     [Test]
@@ -298,6 +298,421 @@ public class CrossPackageFastPathBindingTests
     }
 
     /// <summary>
+    /// A body inlined from another file brings its bindings into the calling file, and
+    /// only the lowered module shows the name they were renamed to.
+    /// </summary>
+    [Test]
+    [Arguments(
+        "[Inline] public static int Go(int q) => Ap(twiceX => Extras.Twice(twiceX(q)));",
+        "Helpers.Go(1)"
+    )]
+    [Arguments(
+        "[Inline] public static int Go => Ap(twiceX => Extras.Twice(twiceX(1)));",
+        "Helpers.Go"
+    )]
+    public async Task BindingOfAnInlinedBody_NeverTakesTheCall(string member, string call)
+    {
+        var files = Transpile(
+            Consumer(
+                $$"""
+                public static class Helpers
+                {
+                    {{member}}
+
+                    public static int Ap(Func<Func<int, int>, int> f) => f(x => 21);
+                }
+
+                public static class Use
+                {
+                    public static int Run() => {{call}};
+                }
+                """
+            ),
+            RenamedFastPathProducer
+        );
+
+        await Assert.That(files["app/use.ts"]).Contains("twiceX$$pkg(");
+        await Assert.That(await Run(files, RenamedFastPathProducer)).IsEqualTo("42");
+    }
+
+    [Test]
+    [Arguments("xs.Select(Shortcuts.Go).First()")]
+    [Arguments("xs.Select(padV => padV.Pad(21)).First()")]
+    public async Task ParameterOfAnExtensionDelegate_NeverTakesTheCall(string call)
+    {
+        var files = Transpile(
+            Consumer(
+                $$"""
+                public static class Shortcuts
+                {
+                    [Inline]
+                    public static int Go(this int padV) => padV.Pad(21);
+                }
+
+                public static class Use
+                {
+                    public static int Run()
+                    {
+                        var xs = new[] { 21 };
+
+                        return {{call}};
+                    }
+                }
+                """
+            ),
+            Producer
+        );
+
+        await Assert.That(files["app/use.ts"]).Contains("padV$pkg(padV, 21)");
+        await Assert.That(await Run(files, Producer)).IsEqualTo("42");
+    }
+
+    /// <summary>
+    /// The text of a template or of <c>Js.Code</c> reads a global the fast path is named
+    /// after; <c>$pkg</c> keeps the global readable.
+    /// </summary>
+    [Test]
+    [Arguments(
+        """
+            [assembly: MapMethod(typeof(PkgB.Numbers), "Parse", JsTemplate = "parseInt($0)")]
+            """,
+        "PkgB.Numbers.Parse(\"59\")",
+        "59:2"
+    )]
+    [Arguments(
+        """
+            [assembly: MapProperty(typeof(PkgB.Numbers), "Answer", JsTemplate = "parseInt('59')")]
+            """,
+        "PkgB.Numbers.Answer",
+        "59:2"
+    )]
+    public async Task MappingTemplateOfAnotherAssembly_KeepsTheGlobalItSpells(
+        string mapping,
+        string read,
+        string expected
+    )
+    {
+        var bindings = $$"""
+            using Metano.Annotations;
+
+            {{mapping.Trim()}}
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-b")]
+
+            namespace PkgB;
+
+            public static class Numbers
+            {
+                public static int Parse(string text) => int.Parse(text);
+
+                public static int Answer => 59;
+            }
+            """;
+
+        await AssertPrints(
+            $$"""{{read}} + ":" + Extras.Parse(1)""",
+            expected,
+            GlobalNamedProducer,
+            bindings
+        );
+    }
+
+    [Test]
+    [Arguments("[Emit(\"parseInt($0)\")]", "Number(\"21\")", "Parse(1)", "21:2")]
+    [Arguments(
+        "[Emit(\"[...parseInt($0).toString()].length\")]",
+        "Number(\"21\")",
+        "Parse(1)",
+        "2:2"
+    )]
+    [Arguments("[Emit(\"[...encodeURI($0)].length\")]", "Number(\" \")", "Encode(1)", "3:2")]
+    public async Task EmitTemplate_KeepsTheGlobalItSpells(
+        string annotation,
+        string read,
+        string call,
+        string expected
+    )
+    {
+        var facade = $$"""
+            public static class Raw
+            {
+                {{annotation}}
+                public static int Number(string text) => throw new NotSupportedException();
+            }
+            """;
+
+        await AssertPrints(
+            $$"""Raw.{{read}} + ":" + Extras.{{call}}""",
+            expected,
+            GlobalNamedProducer,
+            consumerTypes: facade
+        );
+    }
+
+    [Test]
+    public async Task InlineJsCode_KeepsTheGlobalItSpells() =>
+        await AssertPrints(
+            """Metano.Interop.Js.Code<int>("parseInt('59')") + ":" + Extras.Parse(1)""",
+            "59:2",
+            GlobalNamedProducer
+        );
+
+    /// <summary>
+    /// An ambient (<c>[External]</c>) class is a name the runtime provides, which no
+    /// declaration or import of the consumer lists.
+    /// </summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task AmbientClassOfAnotherAssembly_KeepsTheGlobalItNames(bool declaresPackage)
+    {
+        var bindings = $$"""
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            {{(declaresPackage ? "[assembly: TranspileAssembly, EmitPackage(\"pkg-b\")]" : "")}}
+
+            namespace PkgB;
+
+            [External, Name("localStorage")]
+            public static class Storage
+            {
+                [Name("getItem")]
+                public static string Get(string key) => throw new System.NotSupportedException();
+            }
+            """;
+
+        await AssertPrints(
+            """PkgB.Storage.Get("k") + ":" + Extras.Local(1)""",
+            "stored k:2",
+            GlobalNamedProducer,
+            bindings
+        );
+    }
+
+    /// <summary>
+    /// A containerless ambient class spells its members as bare globals, whether the
+    /// consumer declares it or an assembly that transpiles nothing does.
+    /// </summary>
+    [Test]
+    [Arguments("double ParseFloat(string s)", "ParseFloat(\"2.5\")", "Parse(\"x\")", "2.5:99")]
+    [Arguments("int ParseInt(string s)", "ParseInt(\"59\")", "Parse(1)", "59:2")]
+    [Arguments("[Name(\"parseInt\")] int Number(string s)", "Number(\"59\")", "Parse(1)", "59:2")]
+    [Arguments("int SetTimeout(Action run, int ms)", "SetTimeout(() => { }, 30)", "Set(1)", "30:2")]
+    [Arguments("int InnerWidth", "InnerWidth", "Inner(1)", "640:2")]
+    [Arguments("[Name(\"innerWidth\")] int Width", "Width", "Inner(1)", "640:2")]
+    public async Task AmbientMember_KeepsTheGlobalItNames(
+        string member,
+        string read,
+        string call,
+        string expected
+    )
+    {
+        var signature = Regex.Replace(member, @"^(\[.*\] )?", "$1public static ");
+
+        var globals = $$"""
+            [Metano.Annotations.TypeScript.External, NoContainer]
+            public static class Globals
+            {
+                {{signature}} => throw new NotSupportedException();
+            }
+            """;
+
+        var bindings = $$"""
+            using System;
+            using Metano.Annotations;
+
+            namespace PkgB;
+
+            {{globals}}
+            """;
+
+        await AssertPrints(
+            $$"""PkgB.Globals.{{read}} + ":" + Extras.{{call}}""",
+            expected,
+            GlobalNamedProducer,
+            bindings
+        );
+
+        await AssertPrints(
+            $$"""Globals.{{read}} + ":" + Extras.{{call}}""",
+            expected,
+            GlobalNamedProducer,
+            consumerTypes: globals
+        );
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ImportedType_KeepsItsModule(bool declaredByTheConsumer)
+    {
+        const string facade = """
+            [Import("padV", "ext-lib"), Name("padV")]
+            public class Pad
+            {
+                [Name("value")]
+                public int Value => throw new NotSupportedException();
+            }
+            """;
+
+        const string bindings = $$"""
+            using System;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-b")]
+
+            namespace PkgB;
+
+            {{facade}}
+            """;
+
+        var type = declaredByTheConsumer ? "Pad" : "PkgB.Pad";
+
+        await AssertPrints(
+            $$"""new {{type}}().Value + ":" + 21.Pad(21)""",
+            "7:42",
+            Producer,
+            declaredByTheConsumer ? null : bindings,
+            declaredByTheConsumer ? facade : ""
+        );
+    }
+
+    [Test]
+    public async Task TypeGuardOfAnotherPackage_KeepsItsModule()
+    {
+        const string producer = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-a")]
+
+            namespace PkgA;
+
+            [NoContainer]
+            public static class Extras
+            {
+                public static int Is(int foo) => foo * 2;
+
+                public static int Is(string s) => 7;
+            }
+            """;
+
+        const string guarded = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-b")]
+
+            namespace PkgB;
+
+            [PlainObject, GenerateGuard]
+            public record Foo(int Id);
+            """;
+
+        var files = Transpile(
+            Consumer(
+                """
+                public static class Use
+                {
+                    public static bool IsFoo(object o) => o is PkgB.Foo;
+
+                    public static string Run() =>
+                        IsFoo(new PkgB.Foo(1)) + ":" + IsFoo("text") + ":" + Extras.Is(1);
+                }
+                """
+            ),
+            producer,
+            guarded
+        );
+
+        await Assert
+            .That(files["app/use.ts"])
+            .Contains("import { isFoo as isFoo$pkg } from \"pkg-a/pkg-a\";");
+
+        await Assert.That(await Run(files, producer, guarded)).IsEqualTo("True:False:2");
+    }
+
+    /// <summary>One file that calls the same fast path of two packages binds each apart.</summary>
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task SameFastPathOfTwoPackages_BindsEachUnderItsOwnName(bool firstPackageFirst)
+    {
+        const string other = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-b")]
+
+            namespace PkgB;
+
+            [NoContainer]
+            public static class Extras
+            {
+                public static int Twice(int x) => x * 3;
+
+                public static int Twice(string s) => s.Length * 3;
+            }
+            """;
+
+        var consumer = Consumer(
+            """
+            public static class Use
+            {
+                public static string Run()
+                {
+                    Func<int, int> other = PkgB.Extras.Twice;
+
+                    return PkgB.Extras.Twice(21) + ":" + PkgA.Extras.Twice(21) + ":" + other(1);
+                }
+            }
+            """
+        );
+
+        var files = firstPackageFirst
+            ? Transpile(consumer, Producer, other)
+            : Transpile(consumer, other, Producer);
+
+        await Assert.That(files["app/use.ts"]).Contains("import { twiceX } from \"pkg-a/pkg-a\";");
+
+        await Assert
+            .That(files["app/use.ts"])
+            .Contains("import { twiceX as twiceX$pkg } from \"pkg-b/pkg-b\";");
+
+        await Assert.That(await Run(files, Producer, other)).IsEqualTo("63:42:3");
+    }
+
+    /// <summary>
+    /// The alias must be free too: a consumer may spell <c>twiceX$pkg</c> itself.
+    /// </summary>
+    [Test]
+    public async Task AliasTheFileAlreadySpells_TakesTheNextOne()
+    {
+        var files = Transpile(
+            Consumer(
+                """
+                public static class Use
+                {
+                    [Emit("(twiceX => twiceX)($0)")]
+                    private static int Same(int x) => throw new NotSupportedException();
+
+                    [Name("twiceX$pkg")]
+                    private static int Own(int x) => Extras.Twice(Same(x)) + 1;
+
+                    public static int Run() => Own(21);
+                }
+                """
+            ),
+            Producer
+        );
+
+        await Assert.That(files["app/use.ts"]).Contains("twiceX as twiceX$pkg2");
+        await Assert.That(await Run(files, Producer)).IsEqualTo("43");
+    }
+
+    /// <summary>
     /// A consumer's cached group is transformed again when its producer renames the
     /// parameter a fast path is named after: the group's closure covers the
     /// consumer's own types, so the key folds in the referenced fast paths.
@@ -327,6 +742,88 @@ public class CrossPackageFastPathBindingTests
         }
     }
 
+    /// <summary>
+    /// The name a fast path binds follows the calling file alone, so a facade another
+    /// file gains or loses never changes it: an incremental build, which leaves the
+    /// calling file cached, matches a clean one.
+    /// </summary>
+    [Test]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    public async Task GroupCache_MatchesACleanBuild_WhenAnotherFileChangesItsFacades(
+        bool facadeBefore,
+        bool facadeAfter
+    )
+    {
+        var incrementalDir = Directory.CreateTempSubdirectory("metano-961-").FullName;
+        var cleanDir = Directory.CreateTempSubdirectory("metano-961-").FullName;
+
+        try
+        {
+            TransformWithCache(incrementalDir, Producer, FacadeBesideUse(facadeBefore));
+
+            var incremental = TransformWithCache(
+                incrementalDir,
+                Producer,
+                FacadeBesideUse(facadeAfter)
+            );
+
+            var clean = TransformWithCache(cleanDir, Producer, FacadeBesideUse(facadeAfter));
+
+            await Assert.That(incremental).IsEqualTo(clean);
+            await Assert.That(clean).Contains("import { twiceX } from \"pkg-a/pkg-a\";");
+        }
+        finally
+        {
+            Directory.Delete(incrementalDir, recursive: true);
+            Directory.Delete(cleanDir, recursive: true);
+        }
+    }
+
+    private static string FacadeBesideUse(bool declaresFacade) =>
+        $$"""
+            [NoContainer]
+            public static class Facade
+            {
+                {{(declaresFacade ? "[Import(\"twiceX\", \"ext-lib\")]" : "")}}
+                public static int {{(declaresFacade ? "TwiceX" : "Plain")}}(int x) =>
+                    throw new NotSupportedException();
+            }
+
+            {{CallingUse}}
+            """;
+
+    /// <summary>
+    /// Transpiles <c>Use.Run() => <paramref name="expression"/></c>, runs it and asserts
+    /// <paramref name="expected"/>, what .NET prints. The fast paths of
+    /// <paramref name="producer"/> are imported under an alias.
+    /// </summary>
+    private static async Task AssertPrints(
+        string expression,
+        string expected,
+        string producer,
+        string? bindings = null,
+        string consumerTypes = ""
+    )
+    {
+        var files = Transpile(
+            Consumer(
+                $$"""
+                {{consumerTypes}}
+
+                public static class Use
+                {
+                    public static string Run() => {{expression}};
+                }
+                """
+            ),
+            bindings is null ? [producer] : [producer, bindings]
+        );
+
+        await Assert.That(files["app/use.ts"]).Contains("$pkg } from \"pkg-a/pkg-a\";");
+        await Assert.That(await Run(files, producer)).IsEqualTo(expected);
+    }
+
     private static string CachedProducer(string first, string second) =>
         $$"""
             using Metano.Annotations;
@@ -348,6 +845,7 @@ public class CrossPackageFastPathBindingTests
     private static string Consumer(string types) =>
         $$"""
             using System;
+            using System.Linq;
             using Metano.Annotations;
             using PkgA;
 
@@ -386,20 +884,33 @@ public class CrossPackageFastPathBindingTests
             : throw new InvalidOperationException(string.Join("\n", errors));
     }
 
-    private static Task<string> Run(IReadOnlyDictionary<string, string> files, string producer)
+    /// <summary>
+    /// Runs <c>Use.Run()</c> against the packages <paramref name="producers"/> emit
+    /// (<c>pkg-a</c>, then <c>pkg-b</c>) and <c>ext-lib</c>.
+    /// </summary>
+    private static Task<string> Run(
+        IReadOnlyDictionary<string, string> files,
+        params string[] producers
+    )
     {
         const string driver = """
             import { Use } from './app/use.ts';
 
+            Object.defineProperty(globalThis, 'localStorage', {
+              configurable: true,
+              value: { getItem: (key: string) => 'stored ' + key },
+            });
+
+            Object.assign(globalThis, { innerWidth: 640, setTimeout: (_: unknown, ms: number) => ms });
+
             console.log(String(Use.run()));
             """;
 
-        return Support.BunTestRunner.Run(
-            files,
-            driver,
-            ("pkg-a", TranspileHelper.Transpile(producer)),
-            ("ext-lib", ExtLib)
-        );
+        var packages = producers
+            .Zip(["pkg-a", "pkg-b"], (source, name) => (name, TranspileHelper.Transpile(source)))
+            .Select(package => (package.name, (IReadOnlyDictionary<string, string>)package.Item2));
+
+        return Support.BunTestRunner.Run(files, driver, [.. packages, ("ext-lib", ExtLib)]);
     }
 
     /// <summary>
@@ -407,12 +918,13 @@ public class CrossPackageFastPathBindingTests
     /// <paramref name="cacheDir"/>, writes the files there the way the host would, and
     /// returns <c>app/use.ts</c> as written.
     /// </summary>
-    private static string TransformWithCache(string cacheDir, string producer)
+    private static string TransformWithCache(
+        string cacheDir,
+        string producer,
+        string consumerTypes = CallingUse
+    )
     {
-        var compilation = CompileConsumer(
-            Consumer("public static class Use { public static int Run() => Extras.Twice(21); }"),
-            producer
-        );
+        var compilation = CompileConsumer(Consumer(consumerTypes), producer);
 
         var (ir, _) = TranspileHelper.NewTransformerWithIr(compilation);
         var printer = new Printer();

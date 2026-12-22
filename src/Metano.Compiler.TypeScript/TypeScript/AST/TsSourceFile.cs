@@ -8,7 +8,8 @@ namespace Metano.Compiler.TypeScript.AST;
 /// plain import collided with a user declaration or import (issue #484) to the unique
 /// alias the module binds them under (<c>isInt32</c> → <c>isInt32$rt</c>). The printer
 /// resolves every <see cref="TsRuntimeHelperReference"/> through it; <c>null</c> when
-/// no name collided.
+/// no name collided. It also maps the fast paths of other packages the file binds under an
+/// alias (<see cref="TsPackageFunctionReference.DeferredKey"/> → <c>twiceX$pkg</c>).
 /// </para>
 /// <para>
 /// <see cref="HasModuleSideEffects"/> is <c>true</c> when the module runs code when merely

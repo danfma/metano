@@ -1701,6 +1701,10 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 _sb.Write(HelperName(helper.Name));
                 break;
 
+            case TsPackageFunctionReference packageFunction:
+                _sb.Write(DeferredHelperNames.Wrap(packageFunction.DeferredKey));
+                break;
+
             case TsLiteral lit:
                 _sb.Write(lit.Raw);
                 break;

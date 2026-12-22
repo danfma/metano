@@ -14,8 +14,8 @@ namespace Metano.Tests;
 /// module function or extension method of a project-referenced package binds to
 /// the fast path its barrel claimed, imported from the package, instead of the
 /// variadic dispatcher. A producer read from metadata only keeps the
-/// dispatcher, and a fast-path name another function or declaration holds never
-/// binds to the wrong target.
+/// dispatcher, and a fast path whose name the calling file already takes is
+/// imported under an alias.
 /// </summary>
 public class CrossPackageModuleFastPathTests
 {
@@ -321,6 +321,105 @@ public class CrossPackageModuleFastPathTests
             .IsEqualTo("42:6:101");
     }
 
+    /// <summary>
+    /// A project reached through another one: the consumer and the library in between
+    /// each see their own retargeted copy of it, the second one when a body inlined from
+    /// that library is extracted. Overloaded methods and module functions bind their fast
+    /// paths through both.
+    /// </summary>
+    [Test]
+    public async Task RetargetedProjectReferenceOfAReference_BindsTheFastPaths()
+    {
+        const string baseLibrary = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("base-lib")]
+
+            namespace BaseLib;
+
+            [NoContainer]
+            public static class Extras
+            {
+                public static int Twice(int x) => x * 2;
+
+                public static int Twice(string s) => s.Length * 2;
+            }
+
+            public class Box
+            {
+                public int Put(int count) => count;
+
+                public int Put(string text) => text.Length;
+            }
+            """;
+
+        const string middleLibrary = """
+            using Metano.Annotations;
+            using BaseLib;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("middle-lib")]
+
+            namespace MiddleLib;
+
+            public static class Shortcuts
+            {
+                [Inline]
+                public static int Go(int q) => Extras.Twice(q) + new Box().Put("abc");
+            }
+            """;
+
+        const string consumer = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static int Run() =>
+                    MiddleLib.Shortcuts.Go(20)
+                    + BaseLib.Extras.Twice("ab")
+                    + new BaseLib.Box().Put(5);
+            }
+            """;
+
+        var basePackage = TranspileHelper.CompileLibraryToBeRetargeted(baseLibrary);
+
+        var middle = TranspileHelper
+            .CompileConsumer(middleLibrary, basePackage)
+            .WithAssemblyName("MiddleLib");
+
+        var compilation = TranspileHelper.CompileConsumer(consumer, basePackage, middle);
+
+        foreach (var seenBy in new[] { compilation, middle })
+        {
+            var copy = seenBy.GetAssemblyOrModuleSymbol(
+                seenBy.References.Single(reference => reference.Display == "TestLibrary")
+            );
+
+            await Assert.That(copy is ISourceAssemblySymbol).IsFalse();
+        }
+
+        var (ir, transformer) = TranspileHelper.NewTransformerWithIr(compilation);
+        var printer = new Printer(moduleSpecifiers: transformer.ModuleSpecifiers);
+
+        var use = printer.Print(
+            transformer.TransformAll().Single(file => file.FileName == "app/use.ts")
+        );
+
+        await Assert
+            .That(ir.Diagnostics.Concat(transformer.Diagnostics).Select(d => d.Message))
+            .IsEmpty();
+
+        await Assert.That(use).Contains("twiceX($q)");
+        await Assert.That(use).Contains(".putText(\"abc\")");
+        await Assert.That(use).Contains("twiceS(\"ab\")");
+        await Assert.That(use).Contains(".putCount(5)");
+    }
+
     [Test]
     public async Task RetargetedProjectReference_BindsTheFastPathsLikeTheSourceOne()
     {
@@ -397,7 +496,7 @@ public class CrossPackageModuleFastPathTests
 
     /// <summary>
     /// The consumer declares its own functions under the names the producer's
-    /// fast paths claimed: the call keeps the producer's dispatcher, so it
+    /// fast paths claimed: the producer's are imported under an alias, so a call
     /// binds neither to the consumer's function nor to a second import of the
     /// name (TS2300).
     /// </summary>
@@ -450,9 +549,9 @@ public class CrossPackageModuleFastPathTests
 
         var use = files["app/use.ts"];
 
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).Contains("for_<BenchRow, number>(src,");
-        await Assert.That(use).Contains("show(true, \"a\", \"b\")");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
+        await Assert.That(use).Contains("for_SourceKeyItem$pkg<BenchRow, number>(src,");
+        await Assert.That(use).Contains("showWhenThenOtherwise$pkg(true, \"a\", \"b\")");
         await Assert.That(use).DoesNotContain("twiceX(21)");
 
         await Assert
@@ -821,9 +920,12 @@ public class CrossPackageModuleFastPathTests
             .IsEmpty();
 
         await Assert.That(use).Contains("twiceX(1)");
-        await Assert.That(use).Contains("twice(21)");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
         await Assert.That(ImportedNames(use, "pkg-b/pkg-b")).IsEquivalentTo(["twiceX"]);
-        await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).IsEquivalentTo(["twice"]);
+
+        await Assert
+            .That(ImportedNames(use, "pkg-a/pkg-a"))
+            .IsEquivalentTo(["twiceX as twiceX$pkg"]);
 
         var libAFiles = TranspileHelper.Transpile(libASource);
         var libBFiles = TranspileHelper.Transpile(libBSource);
@@ -854,17 +956,14 @@ public class CrossPackageModuleFastPathTests
     }
 
     /// <summary>
-    /// Neither package's fast path can be spelled, so the call keeps the dispatcher.
-    /// That is not always the right function: a <c>[NoContainer]</c> function of a
-    /// referenced package is resolved by its bare name, and when two packages export
-    /// <c>twice</c> the first reference wins (<see cref="FirstReferencedTwice"/>).
-    /// This documents that existing behavior, which predates the fast paths; .NET
-    /// answers 42 in either order.
+    /// The fast path is imported by the package that declares it, so the order of the
+    /// references does not matter. The dispatcher <c>twice</c> resolves by its bare name,
+    /// where the first reference wins.
     /// </summary>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task TwoNoContainerPackages_BothClaimingSameFastPath_KeepTheFirstReferencedDispatcher(
+    public async Task TwoNoContainerPackages_BothClaimingSameFastPath_CallTheDeclaringPackage(
         bool pkgAFirst
     )
     {
@@ -939,8 +1038,8 @@ public class CrossPackageModuleFastPathTests
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
 
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).DoesNotContain("twiceX");
+        await Assert.That(use).Contains("twiceX(21)");
+        await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).IsEquivalentTo(["twiceX"]);
 
         var libAFiles = TranspileHelper.Transpile(libASource);
         var libBFiles = TranspileHelper.Transpile(libBSource);
@@ -967,26 +1066,13 @@ public class CrossPackageModuleFastPathTests
             ("pkg-b", libBFiles)
         );
 
-        await Assert.That(actual).IsEqualTo(FirstReferencedTwice(pkgAFirst));
-    }
-
-    /// <summary>
-    /// What the emitted <c>twice(21)</c> answers when <c>pkg-a</c> and <c>pkg-b</c> both
-    /// export it: <c>pkg-a</c>'s 42, the C# answer, only when it is referenced first;
-    /// otherwise <c>pkg-b</c>'s 63, a known wrong value.
-    /// </summary>
-    private static string FirstReferencedTwice(bool pkgAFirst)
-    {
-        const string calledFunction = "42";
-        const string wrongPackageFunction = "63";
-
-        return pkgAFirst ? calledFunction : wrongPackageFunction;
+        await Assert.That(actual).IsEqualTo("42");
     }
 
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task TwoExtensionPackages_FastPathVsStandaloneHelper_KeepDispatcherWithoutMS0070(
+    public async Task TwoExtensionPackages_FastPathVsStandaloneHelper_AliasTheFastPathWithoutMS0070(
         bool pkgAFirst
     )
     {
@@ -1062,10 +1148,9 @@ public class CrossPackageModuleFastPathTests
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
 
-        await Assert.That(use).Contains("padding(a, 1, 2)");
+        await Assert.That(use).Contains("paddingHV$pkg(a, 1, 2)");
         await Assert.That(use).Contains("paddingHV(b, 1, 2)");
-        await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).DoesNotContain("paddingHV");
-        await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).Contains("padding");
+        await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).Contains("paddingHV as paddingHV$pkg");
         await Assert.That(ImportedNames(use, "pkg-b/pkg-b")).Contains("paddingHV");
 
         var libAFiles = TranspileHelper.Transpile(libASource);
@@ -1101,7 +1186,7 @@ public class CrossPackageModuleFastPathTests
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task TwoExtensionPackages_BothClaimingSameFastPath_KeepDispatchersWithoutMS0070(
+    public async Task TwoExtensionPackages_BothClaimingSameFastPath_BindEachWithoutMS0070(
         bool pkgAFirst
     )
     {
@@ -1185,10 +1270,8 @@ public class CrossPackageModuleFastPathTests
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
 
-        await Assert.That(useA).Contains("padding(a, 1, 2)");
-        await Assert.That(useA).DoesNotContain("paddingHV");
-        await Assert.That(useB).Contains("padding(b, 1, 2)");
-        await Assert.That(useB).DoesNotContain("paddingHV");
+        await Assert.That(useA).Contains("paddingHV(a, 1, 2)");
+        await Assert.That(useB).Contains("paddingHV(b, 1, 2)");
 
         var libAFiles = TranspileHelper.Transpile(libASource);
         var libBFiles = TranspileHelper.Transpile(libBSource);
@@ -1222,7 +1305,7 @@ public class CrossPackageModuleFastPathTests
     }
 
     [Test]
-    public async Task ConsumerImportFacade_PreservesExtLibAndKeepsProducerDispatchers()
+    public async Task ConsumerImportFacade_PreservesExtLibAndAliasesProducerFastPaths()
     {
         const string producer = """
             using Metano.Annotations;
@@ -1291,10 +1374,12 @@ public class CrossPackageModuleFastPathTests
             .IsEmpty();
 
         await Assert.That(use).Contains("import { padV, twiceX } from \"ext-lib\";");
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).Contains("pad(21, 2)");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("twiceX");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("padV");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
+        await Assert.That(use).Contains("padV$pkg(21, 2)");
+
+        await Assert
+            .That(use)
+            .Contains("import { padV as padV$pkg, twiceX as twiceX$pkg } from \"metanui-ui/ui\";");
 
         var libFiles = TranspileHelper.Transpile(producer);
         var extLibFiles = new Dictionary<string, string>
@@ -1331,7 +1416,7 @@ public class CrossPackageModuleFastPathTests
     }
 
     [Test]
-    public async Task ConsumerTypeGuard_LeavesGuardUntouchedAndKeepsProducerDispatchers()
+    public async Task ConsumerTypeGuardOfAnotherFile_LeavesTheProducerFastPathAlone()
     {
         const string modProducer = """
             using Metano.Annotations;
@@ -1420,12 +1505,10 @@ public class CrossPackageModuleFastPathTests
 
         await Assert.That(files["app/foo.ts"]).Contains("export function isFoo(");
         await Assert.That(files["app/bar.ts"]).Contains("export function isBar(");
-        await Assert.That(useMod).Contains("is(21)");
-        await Assert.That(useExt).Contains("is(7)");
-        await Assert.That(useMod).DoesNotContain("isFoo(21)");
-        await Assert.That(useExt).DoesNotContain("isBar(7)");
-        await Assert.That(ImportedNames(useMod, "metanui-ui/ui")).DoesNotContain("isFoo");
-        await Assert.That(ImportedNames(useExt, "metanui-ext/ui-ext")).DoesNotContain("isBar");
+        await Assert.That(useMod).Contains("isFoo(21)");
+        await Assert.That(useExt).Contains("isBar(7)");
+        await Assert.That(ImportedNames(useMod, "metanui-ui/ui")).Contains("isFoo");
+        await Assert.That(ImportedNames(useExt, "metanui-ext/ui-ext")).Contains("isBar");
 
         var modFiles = TranspileHelper.Transpile(modProducer);
         var extFiles = TranspileHelper.Transpile(extProducer);
@@ -1458,7 +1541,7 @@ public class CrossPackageModuleFastPathTests
     }
 
     [Test]
-    public async Task ConsumerExtensionHelper_NeverCausesMS0021AndKeepsProducerDispatchers()
+    public async Task ConsumerExtensionHelper_NeverCausesMS0021AndAliasesProducerFastPaths()
     {
         const string producer = """
             using Metano.Annotations;
@@ -1521,8 +1604,8 @@ public class CrossPackageModuleFastPathTests
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
 
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).Contains("pad(21, 2)");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
+        await Assert.That(use).Contains("padV$pkg(21, 2)");
         await Assert.That(use).DoesNotContain("twiceX(21)");
         await Assert.That(use).DoesNotContain("padV(21, 2)");
 
@@ -1544,7 +1627,7 @@ public class CrossPackageModuleFastPathTests
     }
 
     [Test]
-    public async Task ConsumerModuleVariable_NeverCausesMS0021AndKeepsProducerDispatchers()
+    public async Task ConsumerModuleVariable_NeverCausesMS0021AndAliasesProducerFastPaths()
     {
         const string producer = """
             using Metano.Annotations;
@@ -1610,10 +1693,12 @@ public class CrossPackageModuleFastPathTests
 
         await Assert.That(files["app/state.ts"]).Contains("export let twiceX");
         await Assert.That(files["app/state.ts"]).Contains("export let padV");
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).Contains("pad(21, 2)");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("twiceX");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("padV");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
+        await Assert.That(use).Contains("padV$pkg(21, 2)");
+
+        await Assert
+            .That(use)
+            .Contains("import { padV as padV$pkg, twiceX as twiceX$pkg } from \"metanui-ui/ui\";");
 
         var libFiles = TranspileHelper.Transpile(producer);
         var (exitCode, output) = await Support.StrictTypeCheck.Run(files, ("metanui-ui", libFiles));
@@ -1633,7 +1718,7 @@ public class CrossPackageModuleFastPathTests
     }
 
     [Test]
-    public async Task ConsumerRenamedClass_BindsConsumerClassAndKeepsProducerDispatchers()
+    public async Task ConsumerRenamedClass_BindsConsumerClassAndAliasesProducerFastPaths()
     {
         const string producer = """
             using Metano.Annotations;
@@ -1705,10 +1790,12 @@ public class CrossPackageModuleFastPathTests
 
         await Assert.That(use).Contains("new twiceX()");
         await Assert.That(use).Contains("new padV()");
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).Contains("pad(21, 2)");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("twiceX");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("padV");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
+        await Assert.That(use).Contains("padV$pkg(21, 2)");
+
+        await Assert
+            .That(use)
+            .Contains("import { padV as padV$pkg, twiceX as twiceX$pkg } from \"metanui-ui/ui\";");
 
         var libFiles = TranspileHelper.Transpile(producer);
         var (exitCode, output) = await Support.StrictTypeCheck.Run(files, ("metanui-ui", libFiles));
@@ -1728,7 +1815,7 @@ public class CrossPackageModuleFastPathTests
     }
 
     [Test]
-    public async Task ConsumerPrivateStaticHelper_IsNotHijackedAndKeepsProducerDispatchers()
+    public async Task ConsumerPrivateStaticHelper_IsNotHijackedAndAliasesProducerFastPaths()
     {
         const string producer = """
             using Metano.Annotations;
@@ -1787,10 +1874,12 @@ public class CrossPackageModuleFastPathTests
 
         await Assert.That(use).Contains("function twiceX(");
         await Assert.That(use).Contains("function padV(");
-        await Assert.That(use).Contains("twice(21)");
-        await Assert.That(use).Contains("pad(21, 2)");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("twiceX");
-        await Assert.That(ImportedNames(use, "metanui-ui/ui")).DoesNotContain("padV");
+        await Assert.That(use).Contains("twiceX$pkg(21)");
+        await Assert.That(use).Contains("padV$pkg(21, 2)");
+
+        await Assert
+            .That(use)
+            .Contains("import { padV as padV$pkg, twiceX as twiceX$pkg } from \"metanui-ui/ui\";");
 
         var libFiles = TranspileHelper.Transpile(producer);
         var (exitCode, output) = await Support.StrictTypeCheck.Run(files, ("metanui-ui", libFiles));

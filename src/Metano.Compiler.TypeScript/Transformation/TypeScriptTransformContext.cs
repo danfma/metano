@@ -316,68 +316,6 @@ public sealed class TypeScriptTransformContext(
         }
     }
 
-    /// <summary>
-    /// The names of the public extension accessors <paramref name="staticType"/>
-    /// exports for other files to import: the getter helpers of its classic
-    /// extension properties and the helpers of its C# 14 extension blocks' methods,
-    /// operators, properties and indexers.
-    /// </summary>
-    internal static IEnumerable<string> ExportedExtensionAccessorNames(INamedTypeSymbol staticType)
-    {
-        foreach (var member in staticType.GetMembers())
-        {
-            switch (member)
-            {
-                case IPropertySymbol
-                {
-                    DeclaredAccessibility: Accessibility.Public,
-                    IsIndexer: false,
-                    Parameters.Length: > 0,
-                } property:
-                    yield return ResolvePropertyHelperName(property);
-
-                    break;
-
-                case INamedTypeSymbol { IsExtension: true } block:
-                    foreach (var name in ExtensionBlockHelperNames(block))
-                        yield return name;
-
-                    break;
-            }
-        }
-    }
-
-    private static IEnumerable<string> ExtensionBlockHelperNames(INamedTypeSymbol block)
-    {
-        foreach (var member in block.GetMembers())
-        {
-            if (!member.IsExportedExtensionBlockMember(TargetLanguage.TypeScript))
-                continue;
-
-            switch (member)
-            {
-                case IMethodSymbol { MethodKind: MethodKind.Ordinary } method:
-                    yield return IrToTsNamingPolicy.ToFunctionName(method);
-
-                    break;
-
-                case IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } op
-                    when ExtensionOperatorFunctionNameOf(op) is { } operatorName:
-                    yield return operatorName;
-
-                    break;
-
-                case IPropertySymbol property:
-                    yield return ResolvePropertyHelperName(property);
-
-                    if (property.SetMethod is not null)
-                        yield return ResolvePropertySetterHelperName(property);
-
-                    break;
-            }
-        }
-    }
-
     /// <summary>The class a registered member belongs to, named for a diagnostic.</summary>
     private static string OwnerNameOf(ISymbol member) =>
         member.DeclaringClass()?.Name ?? "<global>";

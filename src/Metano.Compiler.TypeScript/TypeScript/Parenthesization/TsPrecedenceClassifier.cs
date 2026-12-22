@@ -22,6 +22,7 @@ internal static class TsPrecedenceClassifier
             or TsModuleExportReference
             or TsAliasedReference
             or TsRuntimeHelperReference
+            or TsPackageFunctionReference
             or TsStringLiteral
             or TsTemplateLiteral
             or TsArrayLiteral

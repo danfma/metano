@@ -1,5 +1,4 @@
 using Metano.Annotations;
-using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 
@@ -16,11 +15,12 @@ namespace Metano.Compiler.Extraction;
 /// anchored one) whose IR is available, declared in this compilation or in a
 /// project reference, which loads as source; a type read from metadata only
 /// (a DLL or a package) keeps the dispatcher call, since its claimed names
-/// are unknown and the dispatcher is slower but reaches the same overload —
-/// except for an overload a <c>[Name]</c> pins, whose names its metadata
-/// determines (FR-019, the dispatcher may drop it, MS0063), and for a module
-/// function whose dispatcher name two referenced packages export, which binds
-/// to the first reference (FR-032). A <c>base.M</c>
+/// are unknown — except for an overload a <c>[Name]</c> pins, whose names its
+/// metadata determines (FR-019). The dispatcher is a fallback, not an
+/// equivalent: it chooses by the values it gets, so it may run another overload
+/// than C# resolved, drop one (MS0063), or, for a module function whose
+/// dispatcher name two referenced packages export, belong to the first
+/// reference (FR-032). A <c>base.M</c>
 /// call keeps its own gate (<see
 /// cref="IrExpressionExtractor.TryExtractBaseOverloadCall"/>), which binds
 /// metadata-only bases too, since their root names come from metadata
@@ -239,12 +239,10 @@ internal static class DispatchedMethodCalls
 
     /// <summary>
     /// A declaring type with syntax: declared in this compilation or in a
-    /// project reference, which loads as source (DECIDED-24). A retargeted
-    /// project reference (#947) is no source assembly and may carry no syntax
-    /// of its own, so its declaring compilation's symbol is the one asked; a
-    /// type read from a built image has neither.
+    /// project reference, which loads as source (DECIDED-24). The retargeted copy
+    /// of a project reference (#947) answers with the syntax of the type it copies;
+    /// a type read from a built image has none.
     /// </summary>
     private static bool HasSourceIr(INamedTypeSymbol type) =>
-        ProjectReferenceSources.HasSource(type.ContainingAssembly)
-        && !type.OriginalDefinition.AsDeclared().DeclaringSyntaxReferences.IsEmpty;
+        !type.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty;
 }

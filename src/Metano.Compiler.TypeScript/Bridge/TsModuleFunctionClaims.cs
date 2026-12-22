@@ -67,15 +67,6 @@ public sealed class TsModuleFunctionClaims
     public IReadOnlyList<MetanoDiagnostic> Findings { get; }
 
     /// <summary>
-    /// Every top-level name the barrel of the assembly being transformed took:
-    /// each emitted module function and dispatcher (private ones included),
-    /// each module variable, each static <c>[Import]</c> binding and each
-    /// claimed fast path. A name here is bound in the files of this assembly,
-    /// so another package's function of that name cannot be spelled bare.
-    /// </summary>
-    public IReadOnlySet<string> CurrentTakenNames => _current.TakenNames;
-
-    /// <summary>
     /// The dispatcher and fast path the barrel claimed for a dispatched
     /// module-function overload; <c>null</c> when this compilation cannot
     /// see the declaring type, the overload is not a claimed one, or the
@@ -213,8 +204,7 @@ public sealed class TsModuleFunctionClaims
     /// </summary>
     private sealed record AssemblyClaims(
         FrozenDictionary<OverloadKey, ClaimedNames> ByOverload,
-        FrozenDictionary<INamedTypeSymbol, FrozenDictionary<IMethodSymbol, ClaimedNames>> ByType,
-        FrozenSet<string> TakenNames
+        FrozenDictionary<INamedTypeSymbol, FrozenDictionary<IMethodSymbol, ClaimedNames>> ByType
     );
 
     /// <summary>
@@ -309,11 +299,7 @@ public sealed class TsModuleFunctionClaims
                 .ToFrozenDictionary(SymbolEqualityComparer.Default);
 
             return (
-                new AssemblyClaims(
-                    byOverload.ToFrozenDictionary(),
-                    frozenByType,
-                    _taken.ToFrozenSet(StringComparer.Ordinal)
-                ),
+                new AssemblyClaims(byOverload.ToFrozenDictionary(), frozenByType),
                 _findings.ToList().AsReadOnly()
             );
         }

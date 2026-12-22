@@ -3126,11 +3126,7 @@ public static partial class IrToTsExpressionBridge
             return new TsIdentifier(fastPath);
 
         if (CrossPackageFastPathReference(access, fastPath) is { } packageFastPath)
-        {
-            return context.ShadowedImports.IsEmpty
-                ? packageFastPath
-                : AliasedModuleMemberIfShadowed(packageFastPath, context);
-        }
+            return packageFastPath;
 
         // The access maps first, so its own lowerings — the containerless
         // flatten that turns `Greets.Twice` into the bare imported helper —
@@ -3153,7 +3149,10 @@ public static partial class IrToTsExpressionBridge
                 fastPath,
                 moduleExport.OwnerTypeName
             ),
-            TsTypeReference packageExport => new TsTypeReference(fastPath, packageExport.Origin),
+            TsTypeReference packageExport => new TsPackageFunctionReference(
+                fastPath,
+                packageExport.Origin
+            ),
             _ => new TsIdentifier(fastPath),
         };
 
