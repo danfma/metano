@@ -579,6 +579,128 @@ public class CrossPackageFastPathBindingTests
         );
     }
 
+    /// <summary>
+    /// A user character that marks a deferred name in the printer's text (U+E000 to
+    /// U+E002) stays data: the package call and the runtime helper after it resolve.
+    /// </summary>
+    [Test]
+    [Arguments("\\uE000")]
+    [Arguments("\\uE001")]
+    [Arguments("\\uE002")]
+    public async Task MarkerCharacterOfALiteral_NeverStartsADeferredName(string marker)
+    {
+        var files = Transpile(
+            Consumer(
+                $$"""
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        const string s = "{{marker}}";
+                        const char c = '{{marker}}';
+                        var n = 1;
+                        var interpolated = $"{n}{{marker}}{n}";
+                        var number = 1.5;
+
+                        return s.Length + ":" + (s[0] == c) + ":" + (int)interpolated[1] + ":"
+                            + Extras.Twice(21) + ":" + number.ToString("F2");
+                    }
+                }
+                """
+            ),
+            Producer
+        );
+
+        var code = Convert.ToInt32(marker[2..], 16);
+
+        await Assert.That(await Run(files, Producer)).IsEqualTo($"1:True:{code}:42:1.50");
+    }
+
+    /// <summary>The same characters inside the opaque text of a template.</summary>
+    [Test]
+    [Arguments("Raw.Length()")]
+    [Arguments("Metano.Interop.Js.Code<int>(\"'\\uE000'.length\")")]
+    public async Task MarkerCharacterOfATemplate_NeverStartsADeferredName(string read)
+    {
+        var files = Transpile(
+            Consumer(
+                $$"""
+                public static class Raw
+                {
+                    [Emit("'\uE000'.length")]
+                    public static int Length() => throw new NotSupportedException();
+                }
+
+                public static class Use
+                {
+                    public static string Run() => {{read}} + ":" + Extras.Twice(21);
+                }
+                """
+            ),
+            Producer
+        );
+
+        await Assert.That(await Run(files, Producer)).IsEqualTo("1:42");
+    }
+
+    /// <summary>
+    /// A runtime helper's call prints deferred, so only its import line shows the module
+    /// binds the name the fast path also has.
+    /// </summary>
+    [Test]
+    [Arguments("int int32", "(o is int)", "True", "isInt32")]
+    [Arguments("int @double", "number.ToString(\"F2\")", "1.50", "formatDouble")]
+    public async Task RuntimeHelperOfTheSameName_KeepsItsModule(
+        string parameter,
+        string read,
+        string expected,
+        string helper
+    )
+    {
+        var method = helper.StartsWith("is", StringComparison.Ordinal) ? "Is" : "Format";
+
+        var producer = $$"""
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-a")]
+
+            namespace PkgA;
+
+            [NoContainer]
+            public static class Extras
+            {
+                public static int {{method}}({{parameter}}) => 2;
+
+                public static int {{method}}(string s) => 7;
+            }
+            """;
+
+        var files = Transpile(
+            Consumer(
+                $$"""
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        object o = 1;
+                        var number = 1.5;
+
+                        return {{read}} + ":" + Extras.{{method}}(1) + ":" + (o != null);
+                    }
+                }
+                """
+            ),
+            producer
+        );
+
+        await Assert
+            .That(files["app/use.ts"])
+            .Contains($"import {{ {helper} as {helper}$pkg }} from \"pkg-a/pkg-a\";");
+
+        await Assert.That(await Run(files, producer)).IsEqualTo($"{expected}:2:True");
+    }
+
     [Test]
     public async Task TypeGuardOfAnotherPackage_KeepsItsModule()
     {

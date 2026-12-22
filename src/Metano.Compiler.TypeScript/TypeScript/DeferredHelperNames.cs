@@ -47,6 +47,22 @@ internal static partial class DeferredHelperNames
             .Replace(Close.ToString(), "")
             .Replace(ModuleSeparator.ToString(), "");
 
+    /// <summary>Whether <paramref name="c"/> is a character this class marks names with.</summary>
+    internal static bool IsMarker(char c) => c is Open or Close or ModuleSeparator;
+
+    /// <summary>
+    /// <paramref name="text"/>, the opaque text of a template or of <c>Js.Code</c>, with each
+    /// marker character as the escape a JS string reads back as that character.
+    /// </summary>
+    internal static string EscapeMarkers(string text) =>
+        text.Any(IsMarker)
+            ? string.Concat(
+                text.Select(c =>
+                    IsMarker(c) ? IndentedStringBuilder.UnicodeEscape(c) : c.ToString()
+                )
+            )
+            : text;
+
     /// <summary>
     /// Replaces every wrapped name in <paramref name="text"/> with the
     /// file's alias, or the plain name when the module has no alias for it.

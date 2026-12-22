@@ -51,24 +51,12 @@ public sealed partial class ImportCollector
         {
             _typeMappingContext.ConfirmCrossPackageDependency(function.Origin.PackageName);
 
-            var import = new TsImport(
-                [function.Name],
-                new TsPackageModule(function.Origin.ModuleSpecifier)
-            );
+            var localName = LocalNameOf(function, taken);
 
-            if (!taken.Add(function.Name))
-            {
-                var alias = UniqueAlias(function.Name, PackageAliasSuffix, taken);
+            if (localName != function.Name)
+                allAliases[function.DeferredKey] = localName;
 
-                allAliases[function.DeferredKey] = alias;
-
-                import = import with
-                {
-                    Aliases = new Dictionary<string, string>(Ordinal) { [function.Name] = alias },
-                };
-            }
-
-            functionImports.Add(import);
+            functionImports.Add(ImportOf(function, localName));
         }
 
         var firstLocal = imports.FindIndex(import => import.From is not TsPackageModule);
@@ -76,6 +64,24 @@ public sealed partial class ImportCollector
 
         return ([.. imports[..insertAt], .. functionImports, .. imports[insertAt..]], allAliases);
     }
+
+    /// <summary>
+    /// The name <paramref name="function"/> binds in the file, which joins
+    /// <paramref name="taken"/>: its own, or an alias when that is taken.
+    /// </summary>
+    private static string LocalNameOf(TsPackageFunctionReference function, ISet<string> taken) =>
+        taken.Add(function.Name)
+            ? function.Name
+            : UniqueAlias(function.Name, PackageAliasSuffix, taken);
+
+    private static TsImport ImportOf(TsPackageFunctionReference function, string localName) =>
+        new(
+            [function.Name],
+            new TsPackageModule(function.Origin.ModuleSpecifier),
+            Aliases: localName == function.Name
+                ? null
+                : new Dictionary<string, string>(Ordinal) { [function.Name] = localName }
+        );
 
     /// <summary>
     /// Every identifier the printed statements spell, except the deferred names, whose

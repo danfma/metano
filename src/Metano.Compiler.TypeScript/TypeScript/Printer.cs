@@ -1654,7 +1654,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
             switch (part)
             {
                 case TsInlineCodeText text:
-                    _sb.Write(text.Text);
+                    _sb.Write(DeferredHelperNames.EscapeMarkers(text.Text));
                     break;
                 case TsInlineCodeHole hole:
                     PrintOperand(hole.Expression, TsOperandSlot.InlineCodeHole);
@@ -2107,7 +2107,9 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// </summary>
     private void WriteTemplateLiteral(string chunk, IReadOnlyList<string> runtimeImports)
     {
-        var deferred = runtimeImports.Aggregate(chunk, (current, helper) =>
+        var text = DeferredHelperNames.EscapeMarkers(chunk);
+
+        var deferred = runtimeImports.Aggregate(text, (current, helper) =>
             Regex.Replace(current, $@"(?<![\w$.]){Regex.Escape(helper)}(?![\w$])", _ =>
                 DeferredHelperNames.Wrap(helper)
             )

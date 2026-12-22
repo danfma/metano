@@ -118,8 +118,9 @@ public sealed class IndentedStringBuilder
     internal static string UnicodeEscape(char unit) => $"\\u{(int)unit:x4}";
 
     /// <summary>
-    /// The escape every JS string form shares: the backslash and the control
-    /// or line-terminator characters. Each caller escapes its own delimiter.
+    /// The escape every JS string form shares: the backslash, the control or
+    /// line-terminator characters and the marks of a deferred name, which the final
+    /// print would read as its own. Each caller escapes its own delimiter.
     /// </summary>
     private static string EscapeNonDelimiterChar(char c) =>
         c switch
@@ -129,6 +130,7 @@ public sealed class IndentedStringBuilder
             '\r' => "\\r",
             '\t' => "\\t",
             _ when char.IsControl(c) || c is '\u2028' or '\u2029' => UnicodeEscape(c),
+            _ when DeferredHelperNames.IsMarker(c) => UnicodeEscape(c),
             _ => c.ToString(),
         };
 
