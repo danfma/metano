@@ -2488,8 +2488,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// <summary>
     /// The inputs that discard the whole group cache when they change: the configuration,
     /// the identity of every referenced package (name and <c>SubpathRoot</c>), every
-    /// dependency version a group can record, every reference and the declarations of the
-    /// current assembly. A group's closure hash covers the types its signatures depend on,
+    /// dependency version a group can record, every reference, the declarations of the
+    /// current assembly and what the reified type analysis learned from its bodies. A group's closure hash covers the types its signatures depend on,
     /// while a body also spells what it calls: fast-path names, parameter names and default
     /// values declared in another file or in a referenced project
     /// (<see cref="DeclarationSurfaceHasher"/>). Without the package entries a producer that

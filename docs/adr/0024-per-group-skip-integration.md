@@ -89,7 +89,7 @@ normal printer.
 3. Load the on-disk group cache if `CacheOutputDir` is set.
 4. Per group, inside the existing `Parallel.For`:
    - **Hit** when the configuration fingerprint matches (see the amendment
-     above), the cached entry's closure hash matches AND the
+     below), the cached entry's closure hash matches AND the
      on-disk file still exists. Build the stub, store the raw
      content, increment the skip counter, return.
    - **Miss** runs `TransformGroup` as before. Extract the
@@ -132,9 +132,9 @@ default (`null`) keeps any third-party target compiling.
 ## Consequences
 
 (+) PR 3a's whole-build path stays as the fast lane; PR 3c wins
-   when PR 3a misses but only one type changed — a single editor
-   save now regenerates one file, the other N-1 reuse the disk
-   content.
+   when PR 3a misses but only a body changed — such a save now
+   regenerates one file, the other N-1 reuse the disk content (see
+   the amendment above for what discards the whole group cache).
 (+) Watch mode (#18 / ADR-0022) inherits the per-group skip
    automatically — the same `TranspilerHost.RunAsync` runs on
    every tick.

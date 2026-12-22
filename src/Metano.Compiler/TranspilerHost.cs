@@ -371,8 +371,21 @@ public static class TranspilerHost
         ITranspilerTarget target,
         TranspileOptions options,
         Compilation compilation
-    ) =>
-        $"{CompilerRelease.CurrentFingerprintSegment}{CompilationOptionsText.Of(compilation)};target={target.ConfigurationFingerprint};filePrefix={options.FilePrefix ?? string.Empty};properties={System.Text.Json.JsonSerializer.Serialize(options.Properties?.OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase).Select(property => new[] { property.Key.ToUpperInvariant(), property.Value }) ?? [])}";
+    )
+    {
+        var properties = System.Text.Json.JsonSerializer.Serialize(
+            options
+                .Properties?.OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(property => new[] { property.Key.ToUpperInvariant(), property.Value })
+                ?? []
+        );
+
+        return $"{CompilerRelease.CurrentFingerprintSegment}"
+            + $"{CompilationOptionsText.Of(compilation)};"
+            + $"target={target.ConfigurationFingerprint};"
+            + $"filePrefix={options.FilePrefix ?? string.Empty};"
+            + $"properties={properties}";
+    }
 
     private static void WriteCacheIfEnabled(
         TranspileOptions options,

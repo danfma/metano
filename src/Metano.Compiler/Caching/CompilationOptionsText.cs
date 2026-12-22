@@ -8,7 +8,7 @@ namespace Metano.Compiler.Caching;
 /// key: overflow checking, the nullable context, the language version and the
 /// preprocessor symbols.
 /// </summary>
-public static class CompilationOptionsText
+internal static class CompilationOptionsText
 {
     public static string Of(Compilation compilation)
     {

@@ -178,74 +178,6 @@ public class FastPathCacheTests
         );
     }
 
-    private static SourceFile[] CallerBesideBox(string call, string body) =>
-        [
-            Caller("", call),
-            new(
-                "Box.cs",
-                $$"""
-                namespace App;
-
-                public class Box<T>
-                {
-                    public bool Has(object o) => {{body}};
-                }
-
-                public class Seen<T>
-                {
-                    public bool Has(object o) => o is T;
-                }
-                """
-            ),
-        ];
-
-    private static SourceFile[] CallerBesideZero(string call, string member) =>
-        [
-            Caller("", call),
-            new(
-                "Kit.cs",
-                $$"""
-                namespace App;
-
-                public struct Cell<T>
-                {
-                    public T Value;
-                }
-
-                public class Kit
-                {
-                    {{member}}
-                }
-
-                public class Seen
-                {
-                    public object? Zero<T>() => default(Cell<T>);
-                }
-                """
-            ),
-        ];
-
-    private static SourceFile[] CallerOfSelfTyped(string call, string body) =>
-        [
-            Caller("", call),
-            new(
-                "Base.cs",
-                $$"""
-                namespace App;
-
-                public abstract class Base<TSelf>
-                    where TSelf : Base<TSelf>, new()
-                {
-                    public static TSelf? Make() => {{body}};
-
-                    public static TSelf Other() => new TSelf();
-                }
-
-                public class Derived : Base<Derived> { }
-                """
-            ),
-        ];
-
     [Test]
     public async Task APreprocessorSymbolOfTheProject_ReachesTheCachedCaller()
     {
@@ -258,6 +190,7 @@ public class FastPathCacheTests
             #endif
             public int Add(string s) => 2;
             """;
+
         var sources = new Sources(CallerInAssembly("new Kit().Add(5)", Members));
 
         await AssertIncrementalMatchesClean(sources, sources with { Symbols = ["FOO"] });
@@ -349,6 +282,74 @@ public class FastPathCacheTests
                 {
                     {{members}}
                 }
+                """
+            ),
+        ];
+
+    private static SourceFile[] CallerBesideBox(string call, string body) =>
+        [
+            Caller("", call),
+            new(
+                "Box.cs",
+                $$"""
+                namespace App;
+
+                public class Box<T>
+                {
+                    public bool Has(object o) => {{body}};
+                }
+
+                public class Seen<T>
+                {
+                    public bool Has(object o) => o is T;
+                }
+                """
+            ),
+        ];
+
+    private static SourceFile[] CallerBesideZero(string call, string member) =>
+        [
+            Caller("", call),
+            new(
+                "Kit.cs",
+                $$"""
+                namespace App;
+
+                public struct Cell<T>
+                {
+                    public T Value;
+                }
+
+                public class Kit
+                {
+                    {{member}}
+                }
+
+                public class Seen
+                {
+                    public object? Zero<T>() => default(Cell<T>);
+                }
+                """
+            ),
+        ];
+
+    private static SourceFile[] CallerOfSelfTyped(string call, string body) =>
+        [
+            Caller("", call),
+            new(
+                "Base.cs",
+                $$"""
+                namespace App;
+
+                public abstract class Base<TSelf>
+                    where TSelf : Base<TSelf>, new()
+                {
+                    public static TSelf? Make() => {{body}};
+
+                    public static TSelf Other() => new TSelf();
+                }
+
+                public class Derived : Base<Derived> { }
                 """
             ),
         ];

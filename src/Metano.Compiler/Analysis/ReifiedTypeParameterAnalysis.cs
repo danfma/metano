@@ -2196,22 +2196,6 @@ public sealed class ReifiedTypeAnalysisResult
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private static IEnumerable<string> Entries<TKey, TValue>(
-        string kind,
-        IReadOnlyDictionary<TKey, TValue> facts,
-        Func<TValue, string> describe
-    )
-        where TKey : ISymbol =>
-        facts.Select(fact => $"{kind}:{KeyOf(fact.Key)}={describe(fact.Value)}");
-
-    private static string NamesOf(IReadOnlyList<ITypeParameterSymbol> parameters) =>
-        string.Join(",", parameters.Select(parameter => parameter.Name));
-
-    /// <summary>A local function has no documentation id; its display text has to do.</summary>
-    private static string KeyOf(ISymbol symbol) =>
-        symbol.GetDocumentationCommentId()
-        ?? $"{symbol.ContainingSymbol.GetDocumentationCommentId()}/{symbol.ToDisplayString()}";
-
     public bool IsUnreifiable(ISymbol member) =>
         _unreifiableMembers.Contains(member.OriginalDefinition);
 
@@ -2358,4 +2342,20 @@ public sealed class ReifiedTypeAnalysisResult
 
         return (IrTypeParameterScope.None, -1, null);
     }
+
+    private static IEnumerable<string> Entries<TKey, TValue>(
+        string kind,
+        IReadOnlyDictionary<TKey, TValue> facts,
+        Func<TValue, string> describe
+    )
+        where TKey : ISymbol =>
+        facts.Select(fact => $"{kind}:{KeyOf(fact.Key)}={describe(fact.Value)}");
+
+    private static string NamesOf(IReadOnlyList<ITypeParameterSymbol> parameters) =>
+        string.Join(",", parameters.Select(parameter => parameter.Name));
+
+    /// <summary>A local function has no documentation id; its display text has to do.</summary>
+    private static string KeyOf(ISymbol symbol) =>
+        symbol.GetDocumentationCommentId()
+        ?? $"{symbol.ContainingSymbol.GetDocumentationCommentId()}/{symbol.ToDisplayString()}";
 }

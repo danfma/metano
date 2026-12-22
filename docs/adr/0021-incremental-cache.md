@@ -118,8 +118,8 @@ without an AST, is the work PR 3b takes on.
 ### Why `length:ticks` for reference fingerprints
 
 Hashing a 50 MB BCL .dll on every run would dominate the cold-start
-budget. The mtime+length tuple flips on a recompile of the
-referenced project, on a NuGet upgrade, and on a manual swap — the
+budget. The mtime+length tuple flips on a recompile of a
+referenced assembly, on a NuGet upgrade, and on a manual swap — the
 three real change cases. Drift cases are file-system-clock skew
 across machines (each machine maintains its own cache) and an
 identical-length write that preserves mtime (extremely rare; opt-out
