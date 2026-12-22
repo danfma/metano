@@ -9,8 +9,9 @@
 import type { RuntimeType } from "./reflection/runtime-type.ts";
 
 /**
- * Whether `actual` and `expected` name the same construction: the same descriptor, or two
- * built separately whose parts match in turn (a nullable's inner type, a tuple's elements,
+ * Whether `actual` and `expected` name the same construction: the same descriptor, two
+ * descriptors of one primitive (`DecimalType` and `DecimalDefaultType`), or two built
+ * separately whose parts match in turn (a nullable's inner type, a tuple's elements,
  * the type arguments of one collection kind or generic class). A class nested in generic
  * types also matches when either side reads `UnknownType` at a container position: a site
  * where a container's type parameter has no descriptor specializes over `UnknownType`
@@ -41,9 +42,10 @@ export function isSameConstruction(actual: RuntimeType, expected: RuntimeType): 
       return expected.kind === "tuple" && partsMatch(actual.elements, expected.elements, 0);
     case "nullable":
       return expected.kind === "nullable" && isSameConstruction(actual.inner(), expected.inner());
+    case "primitive":
+      return expected.kind === "primitive" && actual.primitive === expected.primitive;
     case "interface":
     case "plainObject":
-    case "primitive":
     case "enum":
     case "stringEnum":
     case "array":
