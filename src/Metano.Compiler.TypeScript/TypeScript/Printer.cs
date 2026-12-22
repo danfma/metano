@@ -2105,8 +2105,8 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// Writes a template's literal chunk with the helper names it declares in
     /// <c>RuntimeImports</c> deferred (<see cref="DeferredNames"/>) so
     /// the file-level pass resolves each to the alias or the plain name. Only
-    /// declared names are touched — the rest of the chunk is compiler-authored
-    /// text — and the boundaries never accept a name arriving through a
+    /// declared names are touched — the rest of the chunk is template text, the
+    /// compiler's or the user's — and the boundaries never accept a name arriving through a
     /// property access, so an <c>a.intDiv</c> member never rewrites.
     /// </summary>
     private void WriteTemplateLiteral(string chunk, IReadOnlyList<string> runtimeImports)

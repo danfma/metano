@@ -536,6 +536,7 @@ public static class IrToTsStatementBridge
             "frag.ts",
             [new TsFunction("frag", [], new TsVoidType(), body)]
         );
+
         var printed = new Printer().PrintWithDeferredNames(file);
         var start = printed.IndexOf('{') + 1;
         var end = printed.LastIndexOf('}');
@@ -566,6 +567,7 @@ public static class IrToTsStatementBridge
             "frag.ts",
             [new TsFunction("frag", [], new TsVoidType(), [new TsExpressionStatement(expr)])]
         );
+
         var printed = new Printer().PrintWithDeferredNames(file);
         // Extract the expression statement from inside the function body.
         var start = printed.IndexOf('{') + 1;

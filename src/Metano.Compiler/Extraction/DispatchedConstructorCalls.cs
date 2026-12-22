@@ -15,7 +15,7 @@ namespace Metano.Compiler.Extraction;
 /// (a DLL or a package) keeps the dispatcher call, since its claimed names are
 /// unknown — except for an overload a <c>[Name]</c> pins (FR-019). The dispatcher
 /// is a fallback, not an equivalent: it chooses by the values it gets, so it may
-/// run another overload than C# resolved, or drop one (MS0063). Which shapes a target
+/// run another overload than C# resolved, or cannot reach one at all (MS0063). Which shapes a target
 /// emits with selectors and factories is the target's call, asked through
 /// <see cref="IrExtractionContext.EmitsConstructorSelectors"/>.
 /// </summary>

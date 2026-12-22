@@ -1073,7 +1073,9 @@ public class CrossPackageFastPathBindingTests
         var output = await process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync();
 
-        return output.Trim();
+        return process.ExitCode == 0
+            ? output.Trim()
+            : throw new InvalidOperationException($"node exited with code {process.ExitCode}");
     }
 
     private static string CachedProducer(string first, string second) =>

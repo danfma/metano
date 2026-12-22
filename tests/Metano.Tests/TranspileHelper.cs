@@ -251,11 +251,13 @@ public static class TranspileHelper
         var printer = new Printer(moduleSpecifiers: transformer.ModuleSpecifiers);
         var result = new Dictionary<string, string>();
 
+        var spellsMarker = SpellsMarker(compilation);
+
         foreach (var file in files)
         {
             var printed = printer.Print(file);
 
-            if (!SpellsMarker(compilation))
+            if (!spellsMarker)
                 ThrowOnDeferredNameLeak(file.FileName, printed);
 
             result[file.FileName] = printed;

@@ -7,7 +7,7 @@ namespace Metano.Compiler.TypeScript.AST;
 /// <see cref="DeferredNameAliases"/> maps a deferred name whose plain import collided
 /// with a user declaration or import to the unique alias the module binds it under: a
 /// <c>metano-runtime</c> helper (<c>isInt32</c> → <c>isInt32$rt</c>, issue #484) or the
-/// fast path of another package (<c>twiceX</c> → <c>twiceX$pkg</c>, #961). The printer
+/// fast path of another package (its <c>DeferredNames.KeyOf</c> → <c>twiceX$pkg</c>, #961). The printer
 /// resolves every <see cref="TsRuntimeHelperReference"/> and
 /// <see cref="TsPackageFunctionReference"/> through it; <c>null</c> when no name collided.
 /// </para>

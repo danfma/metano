@@ -2404,9 +2404,10 @@ Product requirements added after the migration (normative; each one is traced by
   statement MUST keep its comments inside the emitted block, in source order: an empty `try`,
   `catch` (also as an arm of a catch chain), `finally`, `if` / `else`, loop body, nested,
   `checked` / `unchecked` or `using` block, and an empty method, constructor, accessor, local
-  function or lambda body. `//`, `/* */`, `///` and `/** */` comments are kept as written (the
-  private-use characters U+E000–U+E002 the printer marks deferred names with included); the continuation
-  lines of a multi-line comment are indented again with the block, keeping their layout.
+  function or lambda body. `//`, `/* */`, `///` and `/** */` comments are kept as written, the
+  private-use characters U+E000–U+E002 included, which the printer uses to mark deferred names; the
+  continuation lines of a multi-line comment are indented again with the block, keeping their
+  layout.
   Preprocessor directives and the text they disable are not comments. Comments of a block that
   holds a statement, and comments outside the braces (`catch { } // note`), are not emitted. A
   kept comment's words never count as code (identifier reads, the disposal-helpers dependency).
