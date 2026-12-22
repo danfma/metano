@@ -32,6 +32,7 @@ public class CompilationOptionsCacheTests
         var other = Compile("public class Other { }", "Twin");
 
         var before = FingerprintOf(Compile(Source, "Twin"), other);
+
         var after = FingerprintOf(
             Compile("public class Kit { public int N() => 1; }", "Twin"),
             other

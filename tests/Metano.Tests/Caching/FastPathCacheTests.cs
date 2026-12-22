@@ -288,6 +288,7 @@ public class FastPathCacheTests
     {
         var operands = string.Join(" + ", Enumerable.Repeat("\"a\"", 20_000));
         var constant = $"public const string S = {operands};";
+
         var sources = new Sources(
             CallerOfPackage("new Kit().Add(1)")
                 .Append(new("Deep.cs", $"namespace App; public class Deep {{ {constant} }}"))
