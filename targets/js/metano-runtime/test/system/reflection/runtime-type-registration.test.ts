@@ -576,4 +576,47 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     expect(registeredClassType(read)).toBe(read);
     expect(getRuntimeType(new Reread())).toBe(read);
   });
+
+  test("registeredClassType does not run an earlier thunk that throws (#966)", () => {
+    class Thrown {}
+
+    const descriptor = classOf(Thrown, "Lib.Thrown");
+
+    registerRuntimeType(Thrown, () => {
+      throw new Error("earlier thunk");
+    });
+
+    expect(registeredClassType(descriptor)).toBe(descriptor);
+    expect(getRuntimeType(new Thrown())).toBe(descriptor);
+  });
+
+  test("an earlier thunk may call registeredClassType itself (#966)", () => {
+    class Reentrant {}
+
+    const descriptor = classOf(Reentrant, "Lib.Reentrant");
+
+    registerRuntimeType(Reentrant, () => registeredClassType(descriptor));
+
+    expect(getRuntimeType(new Reentrant())).toBe(descriptor);
+    expect(registeredClassType(descriptor)).toBe(descriptor);
+  });
+
+  test("a self-registered thunk is replaced by the descriptor once (#966)", () => {
+    class SelfRegistered {}
+
+    const descriptor = classOf(SelfRegistered, "Lib.SelfRegistered");
+    registerRuntimeType(SelfRegistered, () => descriptor);
+    const writes = spyOn(WeakMap.prototype, "set");
+
+    try {
+      registeredClassType(descriptor);
+      registeredClassType(descriptor);
+
+      expect(writes).toHaveBeenCalledTimes(1);
+    } finally {
+      writes.mockRestore();
+    }
+
+    expect(getRuntimeType(new SelfRegistered())).toBe(descriptor);
+  });
 });

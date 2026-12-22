@@ -3,7 +3,11 @@ import type { ClassType, RuntimeType } from "./runtime-type.ts";
 /** A class value, abstract or not: what `instanceof` tests and what a descriptor names. */
 export type Constructor = abstract new (...args: never[]) => unknown;
 
-const registered = new WeakMap<Constructor, () => RuntimeType>();
+/**
+ * A registration is the thunk {@link registerRuntimeType} was given, or the descriptor itself,
+ * as {@link registeredClassType} stores it: comparing one runs no code somebody else registered.
+ */
+const registered = new WeakMap<Constructor, RuntimeType | (() => RuntimeType)>();
 
 /**
  * Declares the descriptor of `ctor`, so `GetType()` on its instances answers it. Idempotent: the
@@ -24,27 +28,19 @@ export function registerRuntimeType(ctor: Constructor, getDescriptor: () => Runt
  * read of a referenced library class's descriptor (`typeof(Lib.Command)`, a reified type argument,
  * a folded struct `GetType()`, or a questioned collection slot) binds the library constructor to
  * its descriptor before any `GetType()` meets an instance, without the library class itself naming
- * its descriptor. A read of the descriptor the constructor already answers writes and allocates
- * nothing.
+ * its descriptor. It never calls an earlier registration. It writes and allocates nothing once
+ * `descriptor` is the stored registration.
  *
  * `descriptor` must be the class's own, open descriptor: a specialization shares the constructor,
  * so registering one would make `GetType()` answer it for every instance. A module-scope read
  * (a static or module field initialized with `typeof(Lib.Foo)`) registers at module load.
  */
 export function registeredClassType<T>(descriptor: ClassType<T>): ClassType<T> {
-  if (registered.get(descriptor.ctor)?.() !== descriptor) {
-    bindDescriptor(descriptor);
+  if (registered.get(descriptor.ctor) !== descriptor) {
+    registered.set(descriptor.ctor, descriptor);
   }
 
   return descriptor;
-}
-
-/**
- * Apart from {@link registeredClassType} so that its repeated reads build no closure: a function
- * that captures its parameter allocates a context on every call, taken branch or not.
- */
-function bindDescriptor<T>(descriptor: ClassType<T>): void {
-  registerRuntimeType(descriptor.ctor, () => descriptor);
 }
 
 /**
@@ -58,8 +54,10 @@ export function ownRuntimeType(candidate: unknown): RuntimeType | undefined {
     return undefined;
   }
 
+  const registration = registered.get(candidate as unknown as Constructor);
+
   return (
-    registered.get(candidate as unknown as Constructor)?.() ??
+    (typeof registration === "function" ? registration() : registration) ??
     (Object.hasOwn(candidate, "$runtimeType")
       ? (candidate as unknown as { readonly $runtimeType: RuntimeType }).$runtimeType
       : undefined)
