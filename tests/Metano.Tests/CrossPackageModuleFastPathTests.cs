@@ -253,9 +253,11 @@ public class CrossPackageModuleFastPathTests
         var (files, transformer) = TranspileWithTransformer(Library, consumer);
 
         await Assert.That(files["app/use.ts"]).Contains("paddingHV(grid, 1, 2)");
+
         await Assert
             .That(ImportedNames(files["app/use.ts"], "metanui-ui/ui"))
             .DoesNotContain("padding");
+
         await Assert.That(transformer.CrossPackageDependencies["metanui-ui"]).IsEqualTo("^3.2.0");
     }
 
@@ -345,11 +347,14 @@ public class CrossPackageModuleFastPathTests
         await Assert
             .That(viaRetargeted.Files["app/use.ts"])
             .Contains("for_SourceKeyItem<BenchRow, number>(src,");
+
         await Assert.That(viaRetargeted.Files["app/use.ts"]).Contains("twiceX(21)");
         await Assert.That(viaRetargeted.Files["app/use.ts"]).Contains("paddingHV(grid, 1, 2)");
+
         await Assert
             .That(viaRetargeted.Files["app/use.ts"])
             .IsEqualTo(viaSource.Files["app/use.ts"]);
+
         await Assert
             .That(viaRetargeted.Diagnostics.Select(d => (d.Code, d.Message)))
             .IsEquivalentTo(viaSource.Diagnostics.Select(d => (d.Code, d.Message)));
@@ -442,12 +447,14 @@ public class CrossPackageModuleFastPathTests
             Library,
             consumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert.That(use).Contains("twice(21)");
         await Assert.That(use).Contains("for_<BenchRow, number>(src,");
         await Assert.That(use).Contains("show(true, \"a\", \"b\")");
         await Assert.That(use).DoesNotContain("twiceX(21)");
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
@@ -553,6 +560,7 @@ public class CrossPackageModuleFastPathTests
             library,
             strictConsumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert.That(use).Contains("echo(throwError(");
@@ -567,6 +575,7 @@ public class CrossPackageModuleFastPathTests
         await Assert.That(use).DoesNotContain("tag(new Widget(), \"x\")");
         await Assert.That(use).DoesNotContain("echoValue<never");
         await Assert.That(use).DoesNotContain("tagV<never");
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
@@ -575,11 +584,13 @@ public class CrossPackageModuleFastPathTests
             library,
             tupleConsumer
         );
+
         var useTuple = tupleFiles["app/use-tuple.ts"];
 
         await Assert.That(useTuple).Contains("echo([throwError(");
         await Assert.That(useTuple).Contains("echoValue<string>(\"x\")");
         await Assert.That(useTuple).DoesNotContain("echoValue<[");
+
         await Assert
             .That(tupleDiagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
@@ -642,6 +653,7 @@ public class CrossPackageModuleFastPathTests
         await Assert.That(use).Contains("describeLabelValues<number>(w, \"l\", ...items)");
         await Assert.That(use).Contains("describeLabelValues<number>(w, \"l\")");
         await Assert.That(ImportedNames(use, "acme-lib/lib")).DoesNotContain("describe");
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
@@ -712,6 +724,7 @@ public class CrossPackageModuleFastPathTests
         await Assert.That(use).Contains("describeLabelValues<number>(w, \"l\", 1, 2)");
         await Assert.That(use).DoesNotContain("describe(");
         await Assert.That(use).DoesNotContain("describe<");
+
         await Assert
             .That(ImportedNames(use, "./probe.js"))
             .IsEquivalentTo(["describeProbeTimes", "describeLabelValues"]);
@@ -840,10 +853,18 @@ public class CrossPackageModuleFastPathTests
         await Assert.That(actual).IsEqualTo("101:42");
     }
 
+    /// <summary>
+    /// Neither package's fast path can be spelled, so the call keeps the dispatcher.
+    /// That is not always the right function: a <c>[NoContainer]</c> function of a
+    /// referenced package is resolved by its bare name, and when two packages export
+    /// <c>twice</c> the first reference wins (<see cref="FirstReferencedTwice"/>).
+    /// This documents that existing behavior, which predates the fast paths; .NET
+    /// answers 42 in either order.
+    /// </summary>
     [Test]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task TwoNoContainerPackages_BothClaimingSameFastPath_KeepDispatcherWithoutMS0070(
+    public async Task TwoNoContainerPackages_BothClaimingSameFastPath_KeepTheFirstReferencedDispatcher(
         bool pkgAFirst
     )
     {
@@ -913,9 +934,11 @@ public class CrossPackageModuleFastPathTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.ImportedNameClash))
             .IsEmpty();
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(use).Contains("twice(21)");
         await Assert.That(use).DoesNotContain("twiceX");
 
@@ -944,7 +967,20 @@ public class CrossPackageModuleFastPathTests
             ("pkg-b", libBFiles)
         );
 
-        await Assert.That(actual).IsEqualTo(pkgAFirst ? "42" : "63");
+        await Assert.That(actual).IsEqualTo(FirstReferencedTwice(pkgAFirst));
+    }
+
+    /// <summary>
+    /// What the emitted <c>twice(21)</c> answers when <c>pkg-a</c> and <c>pkg-b</c> both
+    /// export it: <c>pkg-a</c>'s 42, the C# answer, only when it is referenced first;
+    /// otherwise <c>pkg-b</c>'s 63, a known wrong value.
+    /// </summary>
+    private static string FirstReferencedTwice(bool pkgAFirst)
+    {
+        const string calledFunction = "42";
+        const string wrongPackageFunction = "63";
+
+        return pkgAFirst ? calledFunction : wrongPackageFunction;
     }
 
     [Test]
@@ -1021,9 +1057,11 @@ public class CrossPackageModuleFastPathTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.ImportedNameClash))
             .IsEmpty();
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(use).Contains("padding(a, 1, 2)");
         await Assert.That(use).Contains("paddingHV(b, 1, 2)");
         await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).DoesNotContain("paddingHV");
@@ -1142,9 +1180,11 @@ public class CrossPackageModuleFastPathTests
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.ImportedNameClash))
             .IsEmpty();
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(useA).Contains("padding(a, 1, 2)");
         await Assert.That(useA).DoesNotContain("paddingHV");
         await Assert.That(useB).Contains("padding(b, 1, 2)");
@@ -1243,11 +1283,13 @@ public class CrossPackageModuleFastPathTests
             producer,
             consumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(use).Contains("import { padV, twiceX } from \"ext-lib\";");
         await Assert.That(use).Contains("twice(21)");
         await Assert.That(use).Contains("pad(21, 2)");
@@ -1354,11 +1396,13 @@ public class CrossPackageModuleFastPathTests
 
         var modCompilation = TranspileHelper.CompileLibrary(modProducer, "UiMod");
         var extCompilation = TranspileHelper.CompileLibrary(extProducer, "UiExt");
+
         var consumerCompilation = TranspileHelper.CompileConsumer(
             consumer,
             modCompilation,
             extCompilation
         );
+
         var (ir, transformer) = TranspileHelper.NewTransformerWithIr(consumerCompilation);
         var printer = new Printer(moduleSpecifiers: transformer.ModuleSpecifiers);
 
@@ -1373,6 +1417,7 @@ public class CrossPackageModuleFastPathTests
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(files["app/foo.ts"]).Contains("export function isFoo(");
         await Assert.That(files["app/bar.ts"]).Contains("export function isBar(");
         await Assert.That(useMod).Contains("is(21)");
@@ -1465,14 +1510,17 @@ public class CrossPackageModuleFastPathTests
             producer,
             consumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.ExtensionHelperNameClash))
             .IsEmpty();
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(use).Contains("twice(21)");
         await Assert.That(use).Contains("pad(21, 2)");
         await Assert.That(use).DoesNotContain("twiceX(21)");
@@ -1549,14 +1597,17 @@ public class CrossPackageModuleFastPathTests
             producer,
             consumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert
             .That(diagnostics.Where(d => d.Code == DiagnosticCodes.ExtensionHelperNameClash))
             .IsEmpty();
+
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(files["app/state.ts"]).Contains("export let twiceX");
         await Assert.That(files["app/state.ts"]).Contains("export let padV");
         await Assert.That(use).Contains("twice(21)");
@@ -1645,11 +1696,13 @@ public class CrossPackageModuleFastPathTests
             producer,
             consumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(use).Contains("new twiceX()");
         await Assert.That(use).Contains("new padV()");
         await Assert.That(use).Contains("twice(21)");
@@ -1725,11 +1778,13 @@ public class CrossPackageModuleFastPathTests
             producer,
             consumer
         );
+
         var use = files["app/use.ts"];
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(use).Contains("function twiceX(");
         await Assert.That(use).Contains("function padV(");
         await Assert.That(use).Contains("twice(21)");
@@ -1877,6 +1932,7 @@ public class CrossPackageModuleFastPathTests
     {
         var pattern =
             $@"import\s+(?:type\s+)?\{{([^}}]*)\}}\s+from\s+""{Regex.Escape(module)}""\s*;";
+
         var names = new List<string>();
 
         foreach (Match match in Regex.Matches(file, pattern, RegexOptions.Singleline))

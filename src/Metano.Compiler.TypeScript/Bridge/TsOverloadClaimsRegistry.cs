@@ -346,12 +346,18 @@ public sealed class TsOverloadClaimsRegistry(
     /// A referenced producer's fast path is spelled only when its name stands
     /// for nothing else here: it is not a name this compilation binds itself
     /// (an own module function, variable, extension helper, <c>[Import]</c>
-    /// facade, type, type guard or a <c>using</c> alias), the producer is a
+    /// facade, type, type guard or a <c>using</c> alias), no annotation of this
+    /// or a referenced assembly spells it at its call sites
+    /// (<see cref="HandWrittenBareNames"/>), no body of the file being emitted
+    /// binds it (<see cref="FileLocalBindings"/>), the producer is a
     /// package whose origin this transform resolves, and no other referenced
     /// package exports the same bare name — that package's plain function or
     /// fast path, in whichever order the references come. Otherwise the call
-    /// keeps the producer's dispatcher, correct if slower, instead of binding
-    /// to the wrong function or importing one name twice (TS2300).
+    /// keeps the producer's dispatcher, as it did before fast paths crossed
+    /// packages, instead of binding to the wrong function or importing one name
+    /// twice (TS2300). The dispatcher is no safer than it was: it is imported by
+    /// its bare name, so where two packages export that name the first
+    /// reference still wins.
     /// </summary>
     private bool CanSpellFastPath(INamedTypeSymbol type, string fastPath)
     {
@@ -360,7 +366,7 @@ public sealed class TsOverloadClaimsRegistry(
         )
             return true;
 
-        if (_consumerBoundNames.Value.Contains(fastPath))
+        if (_consumerBoundNames.Value.Contains(fastPath) || FileLocalBindings.Shadow(fastPath))
             return false;
 
         if (
@@ -386,7 +392,7 @@ public sealed class TsOverloadClaimsRegistry(
 
     /// <summary>
     /// Every top-level name the files of this assembly bind for something of
-    /// their own or import under a fixed name.
+    /// their own, import under a fixed name or spell because an annotation does.
     /// </summary>
     private static FrozenSet<string> ConsumerBoundNamesOf(TypeScriptTransformContext context)
     {
@@ -396,6 +402,7 @@ public sealed class TsOverloadClaimsRegistry(
         names.UnionWith(context.ExtensionHelperFunctions.Keys);
         names.UnionWith(context.ModuleFunctionClaims.CurrentTakenNames);
         names.UnionWith(context.ExternalImportMap.Keys);
+        names.UnionWith(HandWrittenBareNames.VisibleTo(context.Compilation));
 
         foreach (var external in context.ExternalImportMap.Values)
         {

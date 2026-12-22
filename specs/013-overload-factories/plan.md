@@ -304,10 +304,19 @@ registering only plain functions and dispatchers (a fast path never competes for
 another package's plain function). `TsOverloadClaimsRegistry.CanSpellFastPath` binds a
 producer's fast path only when its name stands for nothing else in the consumer: not a name the
 consumer binds (own module function or variable, extension helper, `[Import]` facade, type,
-type guard, `using` alias, taken in the current barrel) and not a name another referenced
+type guard, `using` alias, taken in the current barrel), not a name another referenced
 package exports (its plain function, fast path, variable, accessor or type), in whichever order
-the references come. Otherwise that call keeps the producer's dispatcher, so it never binds to
-the wrong function or imports one name twice (TS2300). A metadata-only reference still keeps the
+the references come, not a name an `[Import]` or `[Emit]` of this or any referenced assembly
+spells at its call sites, `[EmitPackage]` or not (`HandWrittenBareNames`: no barrel lists those),
+and not a name a body of the calling file binds (`FileLocalBindings`: the shadow renames cover
+neither a local function's, operator's, extension block's or `[ObjectArgs]` method's parameter nor
+an extension call). Otherwise that call keeps the producer's dispatcher, so its fast path never
+binds to the wrong function or imports one name twice (TS2300). The dispatcher itself is no safer
+than before: a `[NoContainer]` function resolves by its bare name, so of two packages exporting
+one dispatcher name the first reference wins, and the call may reach the other package's function
+(pre-existing, pinned by `CrossPackageModuleFastPathTests`). The group cache keys on the
+referenced fast paths and their signatures (`ReferencedFastPathFingerprint`), since a producer's
+parameter rename changes the name its consumers import. A metadata-only reference still keeps the
 dispatchers (DECIDED-24), and a C# 14 extension block's member keeps the dispatcher until block
 overload groups exist. The module
 dispatcher's branch builder copies the class one over `IrModuleFunction`s until

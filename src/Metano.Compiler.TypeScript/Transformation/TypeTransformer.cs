@@ -1713,6 +1713,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         var previousFileScope = ModuleLocalNaming.FileScope;
         var previousConstructorScope = ConstructorScopeAliases.FileScope;
         var previousDeclaredNames = RuntimeTypeEmitter.FileDeclaredNames;
+        var previousLocalBindings = FileLocalBindings.FileScope;
 
         try
         {
@@ -1727,6 +1728,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             ModuleLocalNaming.FileScope = fileScope;
             ConstructorScopeAliases.FileScope = ConstructorScopeNamesOf(group.Types, irCache);
             RuntimeTypeEmitter.FileDeclaredNames = FileDeclaredNamesOf(group.Types, fileScope);
+            FileLocalBindings.FileScope = FileLocalBindings.Of(group.Types);
 
             var classTargets = new List<PendingClassDecoration>();
 
@@ -1792,6 +1794,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             ModuleLocalNaming.FileScope = previousFileScope;
             ConstructorScopeAliases.FileScope = previousConstructorScope;
             RuntimeTypeEmitter.FileDeclaredNames = previousDeclaredNames;
+            FileLocalBindings.FileScope = previousLocalBindings;
         }
     }
 
@@ -2496,7 +2499,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// Group closure hashes cover only the current assembly's types, so without this a
     /// producer that changes its <c>SubpathRoot</c> would leave consumer groups reused
     /// with stale cross-package specifiers (spec 008), and one that bumps its version
-    /// would leave them restoring the old version into <c>package.json</c> (#299).
+    /// would leave them restoring the old version into <c>package.json</c> (#299). The
+    /// fast paths of the referenced packages' module functions join it for the same
+    /// reason (<see cref="ReferencedFastPathFingerprint"/>, #961).
     /// </summary>
     private string GroupCacheFingerprint() =>
         _groupCacheFingerprint ??= BuildGroupCacheFingerprint();
@@ -2513,7 +2518,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         return $"{CacheConfigurationFingerprint ?? string.Empty};"
             + "runtime-types-v1;"
             + $"referencedPackages={string.Join(",", referencedPackages)};"
-            + $"dependencyVersions={string.Join(",", DependencyVersionCandidates())}";
+            + $"dependencyVersions={string.Join(",", DependencyVersionCandidates())};"
+            + $"referencedFastPaths={ReferencedFastPathFingerprint.Of(compilation, Context.ModuleFunctionClaims)}";
     }
 
     /// <summary>

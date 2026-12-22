@@ -16,9 +16,11 @@ namespace Metano.Compiler.Extraction;
 /// anchored one) whose IR is available, declared in this compilation or in a
 /// project reference, which loads as source; a type read from metadata only
 /// (a DLL or a package) keeps the dispatcher call, since its claimed names
-/// are unknown and the dispatcher is correct, only slower — except for an
-/// overload a <c>[Name]</c> pins, whose names its metadata determines (FR-019,
-/// the dispatcher may drop it, MS0063). A <c>base.M</c>
+/// are unknown and the dispatcher is slower but reaches the same overload —
+/// except for an overload a <c>[Name]</c> pins, whose names its metadata
+/// determines (FR-019, the dispatcher may drop it, MS0063), and for a module
+/// function whose dispatcher name two referenced packages export, which binds
+/// to the first reference (FR-032). A <c>base.M</c>
 /// call keeps its own gate (<see
 /// cref="IrExpressionExtractor.TryExtractBaseOverloadCall"/>), which binds
 /// metadata-only bases too, since their root names come from metadata

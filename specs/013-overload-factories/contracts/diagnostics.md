@@ -4,7 +4,8 @@
 `MS0068` and `MS0069` in [diagnostic-catalog.md](../../001-project-baseline-evolution/baseline/diagnostic-catalog.md);
 `MS0066` is the last code allocated before it (spec 012). The climb's dead end reuses `MS0003`.
 Direct call sites that cannot be resolved (a metadata-only reference, `dynamic`, unresolved
-symbols) report nothing: they fall back to the dispatcher, which is correct, only slower (FR-019).
+symbols) report nothing: they fall back to the dispatcher, which is correct, only slower (FR-019),
+except a module function whose dispatcher name two referenced packages export: the first reference wins (FR-032).
 
 | Code | Name | Severity | Location |
 |---|---|---|---|
