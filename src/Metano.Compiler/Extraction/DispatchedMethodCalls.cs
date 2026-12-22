@@ -139,13 +139,43 @@ internal static class DispatchedMethodCalls
     /// <summary>
     /// A generic call whose type arguments carry no type the backend can
     /// spell — an error type from unresolved code, or an anonymous one, which
-    /// no emitted declaration names — keeps the dispatcher (spec 013 FR-018).
+    /// no emitted declaration names, however deeply it is nested
+    /// (<c>List&lt;Anon&gt;</c>, <c>Anon[]</c>, <c>(Anon, int)</c>) — keeps the
+    /// dispatcher (spec 013 FR-018).
     /// </summary>
-    private static bool HasUnresolvedTypeArguments(IMethodSymbol method) =>
-        method.TypeArguments.Any(type =>
-            type.TypeKind == TypeKind.Error
-            || (type is INamedTypeSymbol named && named.IsAnonymousType)
-        );
+    private static bool HasUnresolvedTypeArguments(IMethodSymbol method)
+    {
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+
+        return method.TypeArguments.Any(type => ContainsUnresolvedType(type, visited));
+    }
+
+    private static bool ContainsUnresolvedType(ITypeSymbol type, HashSet<ITypeSymbol> visited)
+    {
+        if (!visited.Add(type))
+            return false;
+
+        return type switch
+        {
+            { TypeKind: TypeKind.Error } => true,
+            INamedTypeSymbol named => named.IsAnonymousType
+                || named.TypeArguments.Any(argument => ContainsUnresolvedType(argument, visited))
+                || (
+                    named.ContainingType is { } container
+                    && ContainsUnresolvedType(container, visited)
+                ),
+            IArrayTypeSymbol array => ContainsUnresolvedType(array.ElementType, visited),
+            IPointerTypeSymbol pointer => ContainsUnresolvedType(pointer.PointedAtType, visited),
+            IFunctionPointerTypeSymbol functionPointer => ContainsUnresolvedType(
+                functionPointer.Signature.ReturnType,
+                visited
+            )
+                || functionPointer.Signature.Parameters.Any(parameter =>
+                    ContainsUnresolvedType(parameter.Type, visited)
+                ),
+            _ => false,
+        };
+    }
 
     /// <summary>
     /// Whether a call to <paramref name="method"/> keeps the dispatcher

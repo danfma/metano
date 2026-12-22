@@ -34,7 +34,7 @@ public static class ProjectReferenceSources
     internal static void Register(Compilation compilation) => RegisterReferencesOf(compilation, []);
 
     /// <summary>Whether <paramref name="assembly"/> is compiled from source.</summary>
-    public static bool HasSource(IAssemblySymbol assembly) => CompilationOf(assembly) is not null;
+    public static bool HasSource(IAssemblySymbol? assembly) => CompilationOf(assembly) is not null;
 
     /// <summary>
     /// The compilation whose source declares <paramref name="assembly"/>, or <c>null</c> for a

@@ -33,7 +33,6 @@ public sealed class TsModuleFunctionClaims
 {
     private readonly Compilation _compilation;
     private readonly IAssemblySymbol? _currentAssembly;
-    private readonly IrTypeOriginResolver? _shapeOriginResolver;
     private readonly AssemblyClaims _current;
 
     /// <summary>
@@ -50,14 +49,12 @@ public sealed class TsModuleFunctionClaims
     private TsModuleFunctionClaims(
         Compilation compilation,
         IAssemblySymbol? currentAssembly,
-        IrTypeOriginResolver? shapeOriginResolver,
         AssemblyClaims current,
         IReadOnlyList<MetanoDiagnostic> findings
     )
     {
         _compilation = compilation;
         _currentAssembly = currentAssembly;
-        _shapeOriginResolver = shapeOriginResolver;
         _current = current;
         Findings = findings;
     }
@@ -68,6 +65,15 @@ public sealed class TsModuleFunctionClaims
     /// transform reports them.
     /// </summary>
     public IReadOnlyList<MetanoDiagnostic> Findings { get; }
+
+    /// <summary>
+    /// Every top-level name the barrel of the assembly being transformed took:
+    /// each emitted module function and dispatcher (private ones included),
+    /// each module variable, each static <c>[Import]</c> binding and each
+    /// claimed fast path. A name here is bound in the files of this assembly,
+    /// so another package's function of that name cannot be spelled bare.
+    /// </summary>
+    public IReadOnlySet<string> CurrentTakenNames => _current.TakenNames;
 
     /// <summary>
     /// The dispatcher and fast path the barrel claimed for a dispatched
@@ -111,35 +117,6 @@ public sealed class TsModuleFunctionClaims
     }
 
     /// <summary>
-    /// The barrel <paramref name="declared"/> belongs to: this assembly's,
-    /// a referenced source assembly's, or <c>null</c> for a type read from
-    /// metadata only. <paramref name="declared"/> is already the declaring
-    /// compilation's own symbol, which is what the barrel indexes.
-    /// </summary>
-    private AssemblyClaims? ClaimsOf(INamedTypeSymbol declared)
-    {
-        var assembly = declared.ContainingAssembly;
-
-        if (assembly is null)
-            return null;
-
-        if (SymbolEqualityComparer.Default.Equals(assembly, _currentAssembly))
-            return _current;
-
-        if (!ProjectReferenceSources.HasSource(assembly))
-            return null;
-
-        return _referenced
-            .GetOrAdd(assembly, producer => new Lazy<AssemblyClaims>(() =>
-                ComputeAssembly(
-                    ProjectReferenceSources.CompilationOf(producer)?.Assembly ?? producer,
-                    _shapeOriginResolver
-                ).Claims
-            ))
-            .Value;
-    }
-
-    /// <summary>
     /// One pass per transform: <paramref name="compilation"/> resolves an
     /// overload's declaring type and <paramref name="assembly"/> enumerates
     /// the module-function types in barrel order. Each emitted member is
@@ -157,13 +134,7 @@ public sealed class TsModuleFunctionClaims
     {
         var (claims, findings) = ComputeAssembly(assembly, shapeOriginResolver);
 
-        return new TsModuleFunctionClaims(
-            compilation,
-            assembly,
-            shapeOriginResolver,
-            claims,
-            findings
-        );
+        return new TsModuleFunctionClaims(compilation, assembly, claims, findings);
     }
 
     private static (
@@ -208,6 +179,33 @@ public sealed class TsModuleFunctionClaims
         TypeTransformer.IsModuleShapedStaticClass(type);
 
     /// <summary>
+    /// The barrel <paramref name="declared"/> belongs to: this assembly's,
+    /// a referenced source assembly's, or <c>null</c> for a type read from
+    /// metadata only. <paramref name="declared"/> is already the declaring
+    /// compilation's own symbol, which is what the barrel indexes.
+    /// </summary>
+    private AssemblyClaims? ClaimsOf(INamedTypeSymbol declared)
+    {
+        var assembly = declared.ContainingAssembly;
+
+        if (assembly is null)
+            return null;
+
+        if (SymbolEqualityComparer.Default.Equals(assembly, _currentAssembly))
+            return _current;
+
+        if (ProjectReferenceSources.CompilationOf(assembly) is not { } producerCompilation)
+            return null;
+
+        // The claim pass reads declarations only, never a parameter's origin.
+        return _referenced
+            .GetOrAdd(producerCompilation.Assembly, producer => new Lazy<AssemblyClaims>(() =>
+                ComputeAssembly(producer, shapeOriginResolver: null).Claims
+            ))
+            .Value;
+    }
+
+    /// <summary>
     /// The claims of one assembly's barrel, indexed both ways a consumer
     /// asks: by overload for a call site, by type and member for the
     /// registries. Both indexes come from the same claims, so they cover the
@@ -215,7 +213,8 @@ public sealed class TsModuleFunctionClaims
     /// </summary>
     private sealed record AssemblyClaims(
         FrozenDictionary<OverloadKey, ClaimedNames> ByOverload,
-        FrozenDictionary<INamedTypeSymbol, FrozenDictionary<IMethodSymbol, ClaimedNames>> ByType
+        FrozenDictionary<INamedTypeSymbol, FrozenDictionary<IMethodSymbol, ClaimedNames>> ByType,
+        FrozenSet<string> TakenNames
     );
 
     /// <summary>
@@ -310,7 +309,11 @@ public sealed class TsModuleFunctionClaims
                 .ToFrozenDictionary(SymbolEqualityComparer.Default);
 
             return (
-                new AssemblyClaims(byOverload.ToFrozenDictionary(), frozenByType),
+                new AssemblyClaims(
+                    byOverload.ToFrozenDictionary(),
+                    frozenByType,
+                    _taken.ToFrozenSet(StringComparer.Ordinal)
+                ),
                 _findings.ToList().AsReadOnly()
             );
         }

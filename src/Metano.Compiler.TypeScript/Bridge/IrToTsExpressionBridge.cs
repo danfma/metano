@@ -1024,11 +1024,11 @@ public static partial class IrToTsExpressionBridge
         // (`b.addX.bind(b)`, spec 013 FR-018); a static one renames through
         // the same variable the containerless flatten reads, so a module
         // function stays bare.
-        var memberName =
-            ma.Overload is { } groupOverload
-            && TsOverloadCallSites.MethodFastPathOf(groupOverload) is { } groupFastPath
-                ? groupFastPath
-                : AccessedMemberName(ma);
+        var groupFastPath = ma.Overload is { } groupOverload
+            ? TsOverloadCallSites.MethodFastPathOf(groupOverload)
+            : null;
+
+        var memberName = groupFastPath ?? AccessedMemberName(ma);
 
         var receiverContext = context.CallTargetReportedByInvocation is null
             ? context
@@ -1099,10 +1099,16 @@ public static partial class IrToTsExpressionBridge
             && FlattensToModuleMember(containerless)
             && ma.Target is IrTypeReference container
         )
-            return AliasedModuleMemberIfShadowed(
-                ModuleMemberReference(containerless, memberName, container),
-                context
-            );
+        {
+            // A fast path of another package's function carries that package.
+            var flattened =
+                groupFastPath is not null
+                && CrossPackageFastPathReference(ma, groupFastPath) is { } fastPathReference
+                    ? fastPathReference
+                    : ModuleMemberReference(containerless, memberName, container);
+
+            return AliasedModuleMemberIfShadowed(flattened, context);
+        }
 
         return new TsPropertyAccess(loweredTarget, memberName);
     }
@@ -3118,6 +3124,13 @@ public static partial class IrToTsExpressionBridge
     {
         if (call.Target is not IrMemberAccess access)
             return new TsIdentifier(fastPath);
+
+        if (CrossPackageFastPathReference(access, fastPath) is { } packageFastPath)
+        {
+            return context.ShadowedImports.IsEmpty
+                ? packageFastPath
+                : AliasedModuleMemberIfShadowed(packageFastPath, context);
+        }
 
         // The access maps first, so its own lowerings — the containerless
         // flatten that turns `Greets.Twice` into the bare imported helper —

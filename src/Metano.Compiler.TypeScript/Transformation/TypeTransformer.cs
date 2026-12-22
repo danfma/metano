@@ -3780,8 +3780,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 packageInfo,
                 crossAssemblyOrigins,
                 exports,
-                typeMappingContext,
-                moduleFunctionClaims
+                typeMappingContext
             );
         }
 
@@ -3800,8 +3799,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         SymbolHelper.EmitPackageInfo packageInfo,
         IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
         Dictionary<string, NoContainerExport> exports,
-        TypeMappingContext typeMappingContext,
-        TsModuleFunctionClaims moduleFunctionClaims
+        TypeMappingContext typeMappingContext
     )
     {
         foreach (var type in namespaceSymbol.GetTypeMembers())
@@ -3810,8 +3808,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 packageInfo,
                 crossAssemblyOrigins,
                 exports,
-                typeMappingContext,
-                moduleFunctionClaims
+                typeMappingContext
             );
 
         foreach (var nestedNs in namespaceSymbol.GetNamespaceMembers())
@@ -3820,8 +3817,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 packageInfo,
                 crossAssemblyOrigins,
                 exports,
-                typeMappingContext,
-                moduleFunctionClaims
+                typeMappingContext
             );
     }
 
@@ -3830,8 +3826,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         SymbolHelper.EmitPackageInfo packageInfo,
         IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
         Dictionary<string, NoContainerExport> exports,
-        TypeMappingContext typeMappingContext,
-        TsModuleFunctionClaims moduleFunctionClaims
+        TypeMappingContext typeMappingContext
     )
     {
         if (
@@ -3877,31 +3872,16 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                     IsStringEnum: false
                 );
 
-                // The barrel the producer's own transform declared: a project
-                // reference loads as source, so its claims name the dispatcher
-                // and each fast path of a dispatched group (spec 013 FR-032);
-                // a metadata-only one claims nothing and exports the plain
-                // function name, keeping the dispatcher (DECIDED-24). The
-                // claims are indexed by the declaring compilation's symbols,
-                // which a retargeted copy (#947) maps back to.
-                var barrelClaims = moduleFunctionClaims.ClaimedNamesOf(type);
-
                 foreach (var member in type.GetMembers().OfType<IMethodSymbol>())
                 {
                     if (!SymbolHelper.IsExportedModuleFunction(member, TargetLanguage.TypeScript))
                         continue;
 
-                    var names = barrelClaims.TryGetValue(member.AsDeclared(), out var claim)
-                        ? new[] { claim.Dispatcher, claim.FastPath }.Distinct().ToArray()
-                        : [IrToTsNamingPolicy.ToFunctionName(member)];
-
-                    foreach (var name in names)
-                    {
-                        // First-wins: own-assembly entries already registered take priority.
-                        if (exports.ContainsKey(name))
-                            continue;
-                        exports.Add(name, new NoContainerExport(stub, origin));
-                    }
+                    var fnName = IrToTsNamingPolicy.ToFunctionName(member);
+                    // First-wins: own-assembly entries already registered take priority.
+                    if (exports.ContainsKey(fnName))
+                        continue;
+                    exports.Add(fnName, new NoContainerExport(stub, origin));
                 }
             }
         }
@@ -3912,8 +3892,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 packageInfo,
                 crossAssemblyOrigins,
                 exports,
-                typeMappingContext,
-                moduleFunctionClaims
+                typeMappingContext
             );
     }
 

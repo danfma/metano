@@ -266,11 +266,9 @@ containers — claiming dispatchers and module variables first and reporting `MS
 exported dispatcher (its own branch builder over `IrModuleFunction`s, until the deferred
 `TsDispatcherShape` unification), the export registry registers the dispatcher with its fast
 paths (replacing MS0020 for same-class overloads), and own-assembly call sites — static or
-extension syntax — import and call the claimed names. A module-function group declared by a
-project-referenced producer keeps the dispatcher: the barrel claims enumerate the current
-assembly only, so the consumer cannot re-run the producer's claim pass — the dispatcher name is
-stable and always exported, so the fallback stays loud; the producer-pipeline barrel claims that
-would close it are a follow-up issue for the orchestrator. Direct calls stay target-side: Dart renders source calls and
+extension syntax — import and call the claimed names. *(Superseded by #961: a module-function group declared by a
+project-referenced producer first kept the dispatcher because the barrel claims enumerated the
+current assembly only; the consumer now re-runs the producer's claim pass, see below.)* Direct calls stay target-side: Dart renders source calls and
 arguments until it claims names (013g), and a C# 14 extension block's member, whose synthetic
 type the groups do not cover, keeps the dispatcher. Regenerated in this slice: the
 `overload-virtual` and `overload-abstract-methods` goldens (bodies calling dispatched groups now
@@ -296,15 +294,22 @@ the single-function clash unchanged; a member whose barrel claim is missing (a t
 enumeration does not cover) stays single and reports MS0001. Module functions and extensions of
 a project-referenced producer bind their fast paths too (#961): `Findings` stay scoped to the
 current assembly, but `TsModuleFunctionClaims` lazily runs the same shape-only claim pass over each
-referenced *source* assembly (`ProjectReferenceSources.HasSource`; a retargeted copy, #947, resolves
-to the producer's declared symbols through `AsDeclared`), so the consumer reproduces the producer's
-exact barrel — `$` renames included, never re-reported — and `VisitCrossAssemblyType` registers each
-claimed fast path beside its dispatcher so the import (and the `CrossPackageDependencies`
-promotion) follows the fast path alone. A fast-path name the consumer's own functions already hold
-(own `[NoContainer]` export or extension helper, or another package's) is not bound: that call keeps
-the producer's dispatcher (`TsOverloadClaimsRegistry.CanSpellFastPath`), so it never binds to the
-wrong function or imports one name twice (TS2300). A metadata-only reference still keeps the
-dispatchers (DECIDED-24). The module
+referenced *source* assembly (`ProjectReferenceSources.CompilationOf`; a retargeted copy, #947,
+resolves to the producer's declared symbols through `AsDeclared`), so the consumer reproduces the
+producer's exact barrel — `$` renames included, never re-reported. A cross-package fast path is
+emitted as `TsTypeReference(fastPath, origin)`, never as a bare name: the import (and the
+`CrossPackageDependencies` promotion) follows the origin, so a fast-path-only import promotes the
+package and merges into the package's other import line, while `NoContainerFunctionExports` keeps
+registering only plain functions and dispatchers (a fast path never competes for a name with
+another package's plain function). `TsOverloadClaimsRegistry.CanSpellFastPath` binds a
+producer's fast path only when its name stands for nothing else in the consumer: not a name the
+consumer binds (own module function or variable, extension helper, `[Import]` facade, type,
+type guard, `using` alias, taken in the current barrel) and not a name another referenced
+package exports (its plain function, fast path, variable, accessor or type), in whichever order
+the references come. Otherwise that call keeps the producer's dispatcher, so it never binds to
+the wrong function or imports one name twice (TS2300). A metadata-only reference still keeps the
+dispatchers (DECIDED-24), and a C# 14 extension block's member keeps the dispatcher until block
+overload groups exist. The module
 dispatcher's branch builder copies the class one over `IrModuleFunction`s until
 `TsDispatcherShape` lands: follow-up issue to file.
 
