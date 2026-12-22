@@ -15,9 +15,12 @@ namespace Metano.Compiler.Extraction;
 /// anchored one) whose IR is available, declared in this compilation or in a
 /// project reference, which loads as source; a type read from metadata only
 /// (a DLL or a package) keeps the dispatcher call, since its claimed names
-/// are unknown and the dispatcher is correct, only slower — except for an
-/// overload a <c>[Name]</c> pins, whose names its metadata determines (FR-019,
-/// the dispatcher may drop it, MS0063). A <c>base.M</c>
+/// are unknown — except for an overload a <c>[Name]</c> pins, whose names its
+/// metadata determines (FR-019). The dispatcher is a fallback, not an
+/// equivalent: it chooses by the values it gets, so it may run another overload
+/// than C# resolved, drop one (MS0063), or, for a module function whose
+/// dispatcher name two referenced packages export, belong to the first
+/// reference (FR-032). A <c>base.M</c>
 /// call keeps its own gate (<see
 /// cref="IrExpressionExtractor.TryExtractBaseOverloadCall"/>), which binds
 /// metadata-only bases too, since their root names come from metadata
@@ -70,7 +73,7 @@ internal static class DispatchedMethodCalls
         )
             return null;
 
-        if (HasUnresolvedTypeArguments(definition))
+        if (HasUnresolvedTypeArguments(method))
             return null;
 
         return IsDispatchedGroupMethod(definition, context.GroupingPolicy)
@@ -138,13 +141,43 @@ internal static class DispatchedMethodCalls
     /// <summary>
     /// A generic call whose type arguments carry no type the backend can
     /// spell — an error type from unresolved code, or an anonymous one, which
-    /// no emitted declaration names — keeps the dispatcher (spec 013 FR-018).
+    /// no emitted declaration names, however deeply it is nested
+    /// (<c>List&lt;Anon&gt;</c>, <c>Anon[]</c>, <c>(Anon, int)</c>) — keeps the
+    /// dispatcher (spec 013 FR-018).
     /// </summary>
-    private static bool HasUnresolvedTypeArguments(IMethodSymbol method) =>
-        method.TypeArguments.Any(type =>
-            type.TypeKind == TypeKind.Error
-            || (type is INamedTypeSymbol named && named.IsAnonymousType)
-        );
+    private static bool HasUnresolvedTypeArguments(IMethodSymbol method)
+    {
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+
+        return method.TypeArguments.Any(type => ContainsUnresolvedType(type, visited));
+    }
+
+    private static bool ContainsUnresolvedType(ITypeSymbol type, HashSet<ITypeSymbol> visited)
+    {
+        if (!visited.Add(type))
+            return false;
+
+        return type switch
+        {
+            { TypeKind: TypeKind.Error } => true,
+            INamedTypeSymbol named => named.IsAnonymousType
+                || named.TypeArguments.Any(argument => ContainsUnresolvedType(argument, visited))
+                || (
+                    named.ContainingType is { } container
+                    && ContainsUnresolvedType(container, visited)
+                ),
+            IArrayTypeSymbol array => ContainsUnresolvedType(array.ElementType, visited),
+            IPointerTypeSymbol pointer => ContainsUnresolvedType(pointer.PointedAtType, visited),
+            IFunctionPointerTypeSymbol functionPointer => ContainsUnresolvedType(
+                functionPointer.Signature.ReturnType,
+                visited
+            )
+                || functionPointer.Signature.Parameters.Any(parameter =>
+                    ContainsUnresolvedType(parameter.Type, visited)
+                ),
+            _ => false,
+        };
+    }
 
     /// <summary>
     /// Whether a call to <paramref name="method"/> keeps the dispatcher
@@ -206,7 +239,9 @@ internal static class DispatchedMethodCalls
 
     /// <summary>
     /// A declaring type with syntax: declared in this compilation or in a
-    /// project reference, which loads as source (DECIDED-24).
+    /// project reference, which loads as source (DECIDED-24). The retargeted copy
+    /// of a project reference (#947) answers with the syntax of the type it copies;
+    /// a type read from a built image has none.
     /// </summary>
     private static bool HasSourceIr(INamedTypeSymbol type) =>
         !type.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty;

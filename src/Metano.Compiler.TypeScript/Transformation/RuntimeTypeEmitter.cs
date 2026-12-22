@@ -1316,6 +1316,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             or TsStringLiteral
             or TsIdentifier
             or TsRuntimeHelperReference
+            or TsPackageFunctionReference
             or TsAliasedReference
             or TsArrayHole
             or TsArrowFunction

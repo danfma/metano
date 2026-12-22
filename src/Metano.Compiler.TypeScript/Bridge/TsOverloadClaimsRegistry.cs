@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Metano.Compiler.Extraction;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.AST;
 using Metano.Compiler.TypeScript.Transformation;
@@ -86,7 +87,11 @@ public sealed class TsOverloadClaimsRegistry(
         // barrel-scope claim pass names (spec 013 FR-032) — not as class
         // members.
         if (TsModuleFunctionClaims.IsModuleFunctionType(type))
-            return _context.ModuleFunctionClaims.ClaimOf(root)?.FastPath;
+        {
+            var claim = _context.ModuleFunctionClaims.ClaimOf(root);
+
+            return claim is not null && CanImportFastPath(type) ? claim.FastPath : null;
+        }
 
         if (type.TypeKind == TypeKind.Interface)
             return InterfaceFastPathsOf(type).NameAt(root.MemberName, root.Ordinal);
@@ -320,4 +325,18 @@ public sealed class TsOverloadClaimsRegistry(
         || (ir.Members ?? []).Any(member =>
             member is IrMethodDeclaration { OverloadName: not null }
         );
+
+    /// <summary>
+    /// Whether a call in this compilation can import a module function of
+    /// <paramref name="type"/> under its fast path: always for a function of this
+    /// assembly, and for a referenced producer's when this transform resolves the
+    /// package it is emitted to. What else the calling file names like the fast path
+    /// is no reason to keep the dispatcher: the import binds an alias there
+    /// (<see cref="TsPackageFunctionReference"/>).
+    /// </summary>
+    private bool CanImportFastPath(INamedTypeSymbol type) =>
+        SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _context.CurrentAssembly)
+        || _context.TypeMapping?.CrossAssemblyOrigins.ContainsKey(
+            type.OriginalDefinition.AsDeclared().GetCrossAssemblyOriginKey()
+        ) == true;
 }

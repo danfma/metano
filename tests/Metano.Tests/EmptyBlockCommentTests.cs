@@ -481,7 +481,7 @@ public class EmptyBlockCommentTests
             """
         );
 
-        await Assert.That(ts).Contains("return \"\uE002\uE003\";");
+        await Assert.That(ts).Contains("return \"\\ue002\uE003\";");
     }
 
     [Test]

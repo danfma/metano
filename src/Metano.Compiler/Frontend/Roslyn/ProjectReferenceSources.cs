@@ -34,13 +34,13 @@ public static class ProjectReferenceSources
     internal static void Register(Compilation compilation) => RegisterReferencesOf(compilation, []);
 
     /// <summary>Whether <paramref name="assembly"/> is compiled from source.</summary>
-    internal static bool HasSource(IAssemblySymbol assembly) => CompilationOf(assembly) is not null;
+    public static bool HasSource(IAssemblySymbol? assembly) => CompilationOf(assembly) is not null;
 
     /// <summary>
     /// The compilation whose source declares <paramref name="assembly"/>, or <c>null</c> for a
     /// metadata reference.
     /// </summary>
-    internal static Compilation? CompilationOf(IAssemblySymbol? assembly) =>
+    public static Compilation? CompilationOf(IAssemblySymbol? assembly) =>
         assembly switch
         {
             null => null,
@@ -57,7 +57,7 @@ public static class ProjectReferenceSources
     /// <paramref name="symbol"/> as its declaring compilation sees it: itself unless it is a
     /// retargeted copy. A retargeted constructed symbol answers its definition.
     /// </summary>
-    internal static TSymbol AsDeclared<TSymbol>(this TSymbol symbol)
+    public static TSymbol AsDeclared<TSymbol>(this TSymbol symbol)
         where TSymbol : class, ISymbol
     {
         var assembly = symbol as IAssemblySymbol ?? symbol.ContainingAssembly;

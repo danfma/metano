@@ -1576,6 +1576,47 @@ public class DartOverloadNamingTests
         await DartToolchain.AssertAnalyzesAsync(files);
     }
 
+    [Test]
+    public async Task GenericExtensionOverloads_WithParamsAndExplicitTypeArguments_EmitValidDart()
+    {
+        var (files, diagnostics) = DartTranspileHelper.Transpile(
+            """
+            [Transpile]
+            public class Widget { }
+
+            [Transpile]
+            public static class Probe
+            {
+                public static int Describe<T>(this Widget w, T value, int times = 1) => times;
+
+                public static int Describe<T>(this Widget w, string label, params T[] values) =>
+                    label.Length + values.Length;
+            }
+
+            [Transpile]
+            public static class Use
+            {
+                public static int Run(Widget w) =>
+                    w.Describe(5)
+                    + w.Describe<int>("l", 1, 2)
+                    + w.Describe("l", "a", "b")
+                    + w.Describe<int>("l");
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+
+        var use = files["use.dart"];
+
+        await Assert.That(use).Contains("Probe.describeValueTimes(w, 5, 1)");
+        await Assert.That(use).Contains("Probe.describeLabelValues<int>(w, 'l', [1, 2])");
+        await Assert.That(use).Contains("Probe.describeLabelValues(w, 'l', ['a', 'b'])");
+        await Assert.That(use).Contains("Probe.describeLabelValues<int>(w, 'l', [])");
+
+        await DartToolchain.AssertAnalyzesAsync(files);
+    }
+
     private static string FirstLineOf(MetanoDiagnostic diagnostic) =>
         diagnostic
             .Location!.SourceTree!.GetText()

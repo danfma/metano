@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.Extraction;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Metano.Compiler.TypeScript.Transformation;
 using Microsoft.CodeAnalysis;
@@ -30,45 +32,59 @@ namespace Metano.Compiler.TypeScript.Bridge;
 public sealed class TsModuleFunctionClaims
 {
     private readonly Compilation _compilation;
-    private readonly FrozenDictionary<OverloadKey, ClaimedNames> _byOverload;
-    private readonly FrozenDictionary<
-        INamedTypeSymbol,
-        FrozenDictionary<IMethodSymbol, ClaimedNames>
-    > _byType;
+    private readonly IAssemblySymbol? _currentAssembly;
+    private readonly AssemblyClaims _current;
+
+    /// <summary>
+    /// The claims of each referenced source assembly, computed the first time
+    /// a call site or registry asks about one of its types. A project
+    /// reference loads as source (spec 013 DECIDED-24), so its barrel is
+    /// reproduced here from the same shape-only pass its own transform ran;
+    /// a metadata-only reference has none and keeps the dispatchers.
+    /// </summary>
+    private readonly ConcurrentDictionary<IAssemblySymbol, Lazy<AssemblyClaims>> _referenced = new(
+        SymbolEqualityComparer.Default
+    );
 
     private TsModuleFunctionClaims(
         Compilation compilation,
-        FrozenDictionary<OverloadKey, ClaimedNames> byOverload,
-        FrozenDictionary<INamedTypeSymbol, FrozenDictionary<IMethodSymbol, ClaimedNames>> byType,
+        IAssemblySymbol? currentAssembly,
+        AssemblyClaims current,
         IReadOnlyList<MetanoDiagnostic> findings
     )
     {
         _compilation = compilation;
-        _byOverload = byOverload;
-        _byType = byType;
+        _currentAssembly = currentAssembly;
+        _current = current;
         Findings = findings;
     }
 
-    /// <summary>The barrel names the claim pass found taken and renamed.</summary>
+    /// <summary>
+    /// The barrel names the claim pass found taken and renamed in the
+    /// assembly being transformed — never a referenced producer's, whose own
+    /// transform reports them.
+    /// </summary>
     public IReadOnlyList<MetanoDiagnostic> Findings { get; }
 
     /// <summary>
     /// The dispatcher and fast path the barrel claimed for a dispatched
     /// module-function overload; <c>null</c> when this compilation cannot
-    /// see the declaring type or the overload is not a claimed one.
+    /// see the declaring type, the overload is not a claimed one, or the
+    /// type is declared by a metadata-only reference.
     /// </summary>
     public ClaimedNames? ClaimOf(IrOverloadRef overload)
     {
         if (IrTypeKeys.Find(overload.DeclaringType, _compilation) is not { } declaringType)
             return null;
 
-        var key = new OverloadKey(
-            declaringType.OriginalDefinition,
-            overload.MemberName,
-            overload.Ordinal
-        );
+        var declared = declaringType.AsDeclared().OriginalDefinition;
 
-        return _byOverload.TryGetValue(key, out var claimed) ? claimed : null;
+        if (ClaimsOf(declared) is not { } claims)
+            return null;
+
+        var key = new OverloadKey(declared, overload.MemberName, overload.Ordinal);
+
+        return claims.ByOverload.TryGetValue(key, out var claimed) ? claimed : null;
     }
 
     /// <summary>
@@ -77,12 +93,19 @@ public sealed class TsModuleFunctionClaims
     /// beside it — the two equal when the function stands alone. The export
     /// registry and the extension-helper registry read this table instead
     /// of re-deriving the overload identity; it holds exactly the members
-    /// <see cref="ClaimOf"/> answers for, plus the standalone ones.
+    /// <see cref="ClaimOf"/> answers for, plus the standalone ones. A type
+    /// of a project reference answers from that producer's barrel; a
+    /// metadata-only one has none.
     /// </summary>
-    public IReadOnlyDictionary<IMethodSymbol, ClaimedNames> ClaimedNamesOf(INamedTypeSymbol type) =>
-        _byType.TryGetValue(type.OriginalDefinition, out var claims)
-            ? claims
+    public IReadOnlyDictionary<IMethodSymbol, ClaimedNames> ClaimedNamesOf(INamedTypeSymbol type)
+    {
+        var declared = type.AsDeclared().OriginalDefinition;
+
+        return
+            ClaimsOf(declared) is { } claims && claims.ByType.TryGetValue(declared, out var names)
+            ? names
             : FrozenDictionary<IMethodSymbol, ClaimedNames>.Empty;
+    }
 
     /// <summary>
     /// One pass per transform: <paramref name="compilation"/> resolves an
@@ -99,6 +122,16 @@ public sealed class TsModuleFunctionClaims
         IAssemblySymbol? assembly,
         IrTypeOriginResolver? shapeOriginResolver
     )
+    {
+        var (claims, findings) = ComputeAssembly(assembly, shapeOriginResolver);
+
+        return new TsModuleFunctionClaims(compilation, assembly, claims, findings);
+    }
+
+    private static (
+        AssemblyClaims Claims,
+        IReadOnlyList<MetanoDiagnostic> Findings
+    ) ComputeAssembly(IAssemblySymbol? assembly, IrTypeOriginResolver? shapeOriginResolver)
     {
         var extraction = new IrExtractionContext(
             shapeOriginResolver,
@@ -120,7 +153,7 @@ public sealed class TsModuleFunctionClaims
         var pass = new ClaimPass(importHosts, shapes);
         pass.Run();
 
-        return pass.Seal(compilation);
+        return pass.Seal();
     }
 
     /// <summary>
@@ -137,6 +170,44 @@ public sealed class TsModuleFunctionClaims
         TypeTransformer.IsModuleShapedStaticClass(type);
 
     /// <summary>
+    /// The barrel <paramref name="declared"/> belongs to: this assembly's,
+    /// a referenced source assembly's, or <c>null</c> for a type read from
+    /// metadata only. <paramref name="declared"/> is already the declaring
+    /// compilation's own symbol, which is what the barrel indexes.
+    /// </summary>
+    private AssemblyClaims? ClaimsOf(INamedTypeSymbol declared)
+    {
+        var assembly = declared.ContainingAssembly;
+
+        if (assembly is null)
+            return null;
+
+        if (SymbolEqualityComparer.Default.Equals(assembly, _currentAssembly))
+            return _current;
+
+        if (ProjectReferenceSources.CompilationOf(assembly) is not { } producerCompilation)
+            return null;
+
+        // The claim pass reads declarations only, never a parameter's origin.
+        return _referenced
+            .GetOrAdd(producerCompilation.Assembly, producer => new Lazy<AssemblyClaims>(() =>
+                ComputeAssembly(producer, shapeOriginResolver: null).Claims
+            ))
+            .Value;
+    }
+
+    /// <summary>
+    /// The claims of one assembly's barrel, indexed both ways a consumer
+    /// asks: by overload for a call site, by type and member for the
+    /// registries. Both indexes come from the same claims, so they cover the
+    /// same members.
+    /// </summary>
+    private sealed record AssemblyClaims(
+        FrozenDictionary<OverloadKey, ClaimedNames> ByOverload,
+        FrozenDictionary<INamedTypeSymbol, FrozenDictionary<IMethodSymbol, ClaimedNames>> ByType
+    );
+
+    /// <summary>
     /// The identity a call site's <see cref="IrOverloadRef"/> names an
     /// overload by: its declaring type, member name and declaration ordinal.
     /// </summary>
@@ -147,9 +218,8 @@ public sealed class TsModuleFunctionClaims
     );
 
     /// <summary>
-    /// The one claiming walk, run once per transform: it fills one claim
-    /// per emitted member, then <see cref="Seal"/> indexes them for the
-    /// immutable <see cref="TsModuleFunctionClaims"/>.
+    /// The one claiming walk, run once per assembly: it fills one claim
+    /// per emitted member, then <see cref="Seal"/> indexes them.
     /// </summary>
     private sealed class ClaimPass
     {
@@ -200,7 +270,7 @@ public sealed class TsModuleFunctionClaims
         /// call site, by type and member for the registries. Both indexes
         /// come from the same claims, so they cover the same members.
         /// </summary>
-        public TsModuleFunctionClaims Seal(Compilation compilation)
+        public (AssemblyClaims Claims, IReadOnlyList<MetanoDiagnostic> Findings) Seal()
         {
             var byOverload = new Dictionary<OverloadKey, ClaimedNames>();
 
@@ -228,10 +298,8 @@ public sealed class TsModuleFunctionClaims
                 )
                 .ToFrozenDictionary(SymbolEqualityComparer.Default);
 
-            return new TsModuleFunctionClaims(
-                compilation,
-                byOverload.ToFrozenDictionary(),
-                frozenByType,
+            return (
+                new AssemblyClaims(byOverload.ToFrozenDictionary(), frozenByType),
                 _findings.ToList().AsReadOnly()
             );
         }

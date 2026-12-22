@@ -19,4 +19,9 @@ namespace Metano.Compiler.TypeScript.AST;
 /// case where the source file's binding is exported as default — currently no
 /// Metano-emitted type uses default export, but the slot is plumbed for forward
 /// compatibility with <c>[Import(..., AsDefault = true)]</c>.</param>
-public sealed record TsTypeOrigin(string PackageName, string SubPath, bool IsDefault = false);
+public sealed record TsTypeOrigin(string PackageName, string SubPath, bool IsDefault = false)
+{
+    /// <summary>The specifier an import of this origin names (<c>pkg</c>, <c>pkg/sub</c>).</summary>
+    internal string ModuleSpecifier =>
+        SubPath.Length > 0 ? $"{PackageName}/{SubPath}" : PackageName;
+}

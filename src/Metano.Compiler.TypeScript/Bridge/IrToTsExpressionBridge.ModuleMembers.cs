@@ -41,4 +41,31 @@ public static partial class IrToTsExpressionBridge
             ? ModuleExportReference(name, container)
             : new TsIdentifier(name);
     }
+
+    /// <summary>
+    /// A claimed fast path of a containerless function declared in a referenced
+    /// package, as a reference that carries its origin
+    /// (<see cref="TsPackageFunctionReference"/>): the import collector imports it
+    /// from the package by that origin, under an alias where the file already takes
+    /// the name, and never through the name-keyed function registry, which keeps
+    /// only the plain function names and dispatchers. <c>null</c> when
+    /// the access is not a flattened module member of another package.
+    /// </summary>
+    private static TsExpression? CrossPackageFastPathReference(
+        IrMemberAccess access,
+        string fastPath
+    )
+    {
+        if (
+            access.Origin is not { } containerless
+            || !FlattensToModuleMember(containerless)
+            || access.Target is not IrTypeReference { Name: var ownerName } container
+            || ownerName.Contains('.')
+        )
+            return null;
+
+        return IrToTsTypeMapper.TryResolveOrigin(container) is { } origin
+            ? new TsPackageFunctionReference(fastPath, origin)
+            : null;
+    }
 }
