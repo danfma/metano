@@ -159,5 +159,14 @@ public sealed record IrQueryableMeta(
     IReadOnlyList<IrQueryableCapture>? Captures = null
 );
 
-/// <summary>One captured local referenced from inside a lambda body.</summary>
-public sealed record IrQueryableCapture(string Name, IrExpression Value, IrTypeRef? Type);
+/// <summary>
+/// One captured value referenced from inside a lambda body. With <see cref="MemberName"/>
+/// set, the capture is an object holding <see cref="Value"/> under that member alone: a
+/// member of a module-shaped class, which has no runtime object of its own.
+/// </summary>
+public sealed record IrQueryableCapture(
+    string Name,
+    IrExpression Value,
+    IrTypeRef? Type,
+    string? MemberName = null
+);

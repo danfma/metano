@@ -330,6 +330,199 @@ public class CrossPackageCallBindingTests
             .IsNotEmpty();
     }
 
+    private const string QueriedContainers = """
+        using Metano.Annotations;
+
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("pkg-a")]
+
+        namespace PkgA
+        {
+            [ExportedAsModule]
+            public static class Extras
+            {
+                public static int Counter = 10;
+
+                public static int Twice(int value) => value * 2;
+
+                public static int Twice(string value) => value.Length * 2;
+
+                public static int Thrice(int value) => value * 3;
+
+                [NoContainer]
+                public static class Deep
+                {
+                    public static int Next(int value) => value + 1;
+                }
+            }
+        }
+        """;
+
+    private const string Queries = """
+        public static IQueryable<int> Overload(IQueryable<int> items) =>
+            items.Select(x => Extras.Twice(x));
+
+        public static IQueryable<int> Single(IQueryable<int> items) =>
+            items.Select(x => Extras.Thrice(x));
+
+        public static IQueryable<int> Field(IQueryable<int> items) =>
+            items.Select(x => x + Extras.Counter);
+
+        public static IQueryable<int> Nested(IQueryable<int> items) =>
+            items.Select(x => Extras.Deep.Next(x));
+
+        public static IQueryable<int> Fused(IQueryable<int> items) =>
+            items
+                .Where(x => Extras.Twice(x) > 2)
+                .Where(x => Extras.Twice("ab") + Extras.Thrice(x) > 10);
+        """;
+
+    private const string QueryDriver = """
+        import { compileLambdaBody } from 'metano-runtime/system/linq';
+        import { Use } from './app/use.ts';
+
+        const stages = Symbol.for('metano-runtime/system/linq:stages');
+        const source = [1, 2, 3];
+
+        for (const query of [Use.overload, Use.single, Use.field, Use.nested]) {
+          const result = query(source) as any;
+          const tree = compileLambdaBody(result[stages][0].queryable);
+          console.log(JSON.stringify([Array.from(result), source.map(tree)]));
+        }
+
+        const fused = Use.fused(source) as any;
+        const predicate = compileLambdaBody(fused[stages][0].queryable);
+        console.log(JSON.stringify([Array.from(fused), source.filter(predicate)]));
+        """;
+
+    private const string QueryResults =
+        "[[2,4,6],[2,4,6]]\n"
+        + "[[3,6,9],[3,6,9]]\n"
+        + "[[11,12,13],[11,12,13]]\n"
+        + "[[2,3,4],[2,3,4]]\n"
+        + "[[3],[3]]";
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExpressionTreeOverAReferencedContainer_CallsWhatTheClosureCalls(bool images)
+    {
+        var consumer = $$"""
+            using System.Linq;
+            using Metano.Annotations;
+            using PkgA;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                {{Queries}}
+            }
+            """;
+
+        var (files, diagnostics) = TranspileAgainst(
+            consumer,
+            images,
+            [("pkg-a", QueriedContainers)]
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var library =
+            (IReadOnlyDictionary<string, string>)TranspileHelper.Transpile(QueriedContainers);
+        var output = await Support.BunTestRunner.Run(files, QueryDriver, [("pkg-a", library)]);
+
+        await Assert.That(output).IsEqualTo(QueryResults);
+    }
+
+    [Test]
+    public async Task ExpressionTreeOverAContainerOfTheProject_CallsWhatTheClosureCalls()
+    {
+        var source = $$"""
+            using System.Linq;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                [ExportedAsModule]
+                public static class Extras
+                {
+                    public static int Counter = 10;
+
+                    public static int Twice(int value) => value * 2;
+
+                    public static int Twice(string value) => value.Length * 2;
+
+                    public static int Thrice(int value) => value * 3;
+
+                    [NoContainer]
+                    public static class Deep
+                    {
+                        public static int Next(int value) => value + 1;
+                    }
+                }
+
+                public static class Use
+                {
+                    {{Queries}}
+                }
+            }
+            """;
+
+        var files = TranspileHelper.Transpile(source);
+        var output = await Support.BunTestRunner.Run(files, QueryDriver);
+
+        await Assert.That(output).IsEqualTo(QueryResults);
+    }
+
+    [Test]
+    public async Task ExpressionTreeOverAnEmitTemplateOfAContainer_IsLeftToTheClosure()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System.Linq;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                [ExportedAsModule]
+                public static class Extras
+                {
+                    [Emit("($0 * 7)")]
+                    public static int Seven(int value) => value * 7;
+                }
+
+                public static class Use
+                {
+                    public static IQueryable<int> Run(IQueryable<int> items) =>
+                        items.Select(x => Extras.Seven(x));
+                }
+            }
+            """
+        );
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { Use } from './app/use.ts';
+
+            const result = Use.run([1, 2]) as any;
+            const stage = result[Symbol.for('metano-runtime/system/linq:stages')][0];
+            console.log(JSON.stringify([Array.from(result), stage.queryable ?? null]));
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("[[7,14],null]");
+    }
+
     /// <summary>
     /// Transpiles <paramref name="consumer"/> against <paramref name="libraries"/> and
     /// prints what <c>Use.run()</c> returns when the output runs.

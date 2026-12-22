@@ -1987,11 +1987,26 @@ public static partial class IrToTsExpressionBridge
         if (meta.Captures is { Count: > 0 } captures)
         {
             var captureProps = captures
-                .Select(c => new TsObjectProperty(c.Name, Map(c.Value, context)))
+                .Select(c => new TsObjectProperty(c.Name, MapCaptureValue(c, context)))
                 .ToList();
             props.Add(new TsObjectProperty("captures", new TsObjectLiteral(captureProps)));
         }
         return new TsObjectLiteral(props);
+    }
+
+    private static TsExpression MapCaptureValue(
+        IrQueryableCapture capture,
+        IrToTsBridgeContext context
+    )
+    {
+        var value = Map(capture.Value, context);
+
+        if (capture.MemberName is not { } member)
+            return value;
+
+        var key = IrExprTreeNamingPolicy.MemberCasing(member, TargetLanguage.TypeScript);
+
+        return new TsObjectLiteral([new TsObjectProperty(key, value)]);
     }
 
     private static TsExpression MapExprTree(IrExprTreeNode node) =>

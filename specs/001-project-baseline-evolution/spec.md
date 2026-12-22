@@ -563,7 +563,13 @@ Product requirements added after the migration (normative; each one is traced by
 - **FR-058** (LINQ static call form, #619, #657): `Enumerable.X(xs, ...)` /
   `Queryable.X(xs, ...)` for a method that has a pipe operator MUST lower to the same pipe as
   `xs.X(...)`, including when nested in a chain. A static call that names an argument reports
-  MS0001. The legacy fluent `Enumerable.from(...)` mappings no longer exist.
+  MS0001. The legacy fluent `Enumerable.from(...)` mappings no longer exist. An expression tree
+  that reads a member of a containerless class or extension container through the class name
+  MUST reach the function or variable the closure reaches (#961): the class itself may have no
+  runtime object, so the capture is an object holding that member alone, named after the class,
+  member and overload, and the module imports the member as for the closure. A call of an
+  `[Emit]` template through such a class has no function to capture, so the lambda gets no tree
+  (MS0024 for an explicit `[Queryable]`).
 
 - **FR-059** (target-typed `default`, #627, #372, #612, #409): A `default` literal and
   `default(T)` MUST lower to the default value of the type the compiler converts them to, at

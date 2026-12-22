@@ -381,7 +381,7 @@ internal sealed partial class IrExpressionTreeExtractor
         if (TryFoldConstant(member, out var folded))
             return folded;
 
-        var target = Walk(member.Expression);
+        var target = WalkQualifier(member);
         if (target is null)
             return null;
         return new IrExprMember(target, member.Name.Identifier.ValueText);
@@ -395,7 +395,7 @@ internal sealed partial class IrExpressionTreeExtractor
         switch (inv.Expression)
         {
             case MemberAccessExpressionSyntax memberAccess:
-                target = Walk(memberAccess.Expression);
+                target = WalkQualifier(memberAccess);
                 if (target is null)
                     return null;
                 method = memberAccess.Name.Identifier.ValueText;
