@@ -644,6 +644,71 @@ public class CrossPackageFastPathBindingTests
     }
 
     /// <summary>
+    /// JSX text and attributes have no backslash escapes, so the same characters print
+    /// there as character references, which the JSX compiler reads back.
+    /// </summary>
+    [Test]
+    [Arguments("\\uE000")]
+    [Arguments("\\uE001")]
+    [Arguments("\\uE002")]
+    public async Task MarkerCharacterOfJsx_NeverStartsADeferredName(string marker)
+    {
+        var files = TranspileHelper.TranspileJsxWithLibrary(
+            Producer,
+            Consumer(
+                $$"""
+                public sealed record Panel : Metano.TypeScript.SolidJs.JsxComponent
+                {
+                    public double Number { get; init; } = 1.5;
+
+                    public override Metano.TypeScript.SolidJs.JsxElement Render() =>
+                        new Metano.TypeScript.SolidJs.Web.Html.Div
+                        {
+                            ClassName = "a{{marker}}",
+                            Children =
+                            [
+                                Text("b{{marker}}"),
+                                Text(Extras.Twice(21)),
+                                Text(Number.ToString("F2")),
+                            ],
+                        };
+                }
+                """
+            )
+        );
+
+        const string driver = """
+            import { Panel } from './app/panel.tsx';
+
+            const { class: name, children } = (Panel as any)({ number: 1.5 }).props;
+            const text = children.map((child: unknown) => String(child).trim()).join(':');
+
+            console.log(name.charCodeAt(1) + ':' + text.charCodeAt(1) + text.slice(2));
+            """;
+
+        // Bun compiles JSX to calls of this module; an element is its props here.
+        var jsxRuntime = new Dictionary<string, string>
+        {
+            ["jsx-dev-runtime.ts"] =
+                "export const jsxDEV = (tag: unknown, props: unknown) => ({ tag, props });\n",
+        };
+
+        var actual = await Support.BunTestRunner.Run(
+            files,
+            driver,
+            ("pkg-a", TranspileHelper.Transpile(Producer)),
+            ("react", jsxRuntime)
+        );
+
+        var reference = $"&#x{marker[2..].ToLowerInvariant()};";
+        var code = Convert.ToInt32(marker[2..], 16);
+
+        await Assert.That(files["app/panel.tsx"]).Contains($"\"a{reference}\"");
+        await Assert.That(files["app/panel.tsx"]).Contains($">b{reference}");
+        await Assert.That(actual).IsEqualTo($"{code}:{code}:42:1.50");
+    }
+
+    /// <summary>
     /// A runtime helper's call prints deferred, so only its import line shows the module
     /// binds the name the fast path also has.
     /// </summary>

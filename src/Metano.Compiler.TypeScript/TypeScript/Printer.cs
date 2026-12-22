@@ -2047,12 +2047,14 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// adjacent tag/expression delimiters.
     /// </summary>
     private static string EscapeJsxText(string value) =>
-        value
-            .Replace("&", "&amp;")
-            .Replace("<", "&lt;")
-            .Replace(">", "&gt;")
-            .Replace("{", "&#123;")
-            .Replace("}", "&#125;");
+        EscapeJsxMarkers(
+            value
+                .Replace("&", "&amp;")
+                .Replace("<", "&lt;")
+                .Replace(">", "&gt;")
+                .Replace("{", "&#123;")
+                .Replace("}", "&#125;")
+        );
 
     /// <summary>
     /// Escapes a double-quoted JSX attribute value. A JSX attribute string is NOT a
@@ -2061,7 +2063,15 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// rather than backslash escapes; a stray <c>&lt;</c> is escaped for HTML safety.
     /// </summary>
     private static string EscapeJsxAttribute(string value) =>
-        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;");
+        EscapeJsxMarkers(value.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;"));
+
+    /// <summary>
+    /// The marks of a deferred name (<see cref="DeferredHelperNames"/>) as character
+    /// references: JSX has no backslash escape, and written raw the final print would read
+    /// them as its own.
+    /// </summary>
+    private static string EscapeJsxMarkers(string value) =>
+        DeferredHelperNames.EscapeMarkers(value, marker => $"&#x{(int)marker:x4};");
 
     /// <summary>
     /// Renders a <see cref="TsTemplate"/> by walking the template string and emitting

@@ -55,12 +55,15 @@ internal static partial class DeferredHelperNames
     /// marker character as the escape a JS string reads back as that character.
     /// </summary>
     internal static string EscapeMarkers(string text) =>
+        EscapeMarkers(text, IndentedStringBuilder.UnicodeEscape);
+
+    /// <summary>
+    /// <paramref name="text"/> with each marker character as <paramref name="escape"/>
+    /// spells it.
+    /// </summary>
+    internal static string EscapeMarkers(string text, Func<char, string> escape) =>
         text.Any(IsMarker)
-            ? string.Concat(
-                text.Select(c =>
-                    IsMarker(c) ? IndentedStringBuilder.UnicodeEscape(c) : c.ToString()
-                )
-            )
+            ? string.Concat(text.Select(c => IsMarker(c) ? escape(c) : c.ToString()))
             : text;
 
     /// <summary>
