@@ -17,11 +17,22 @@ public static partial class IrToTsExpressionBridge
         || origin.IsDeclaringTypeExtensionContainer;
 
     /// <summary>
+    /// A function of a nested containerless class is declared in the companion
+    /// namespace of the class around it (<c>Outer.answer</c>), as its variables are,
+    /// so no bare name reaches it. A type the host provides keeps the bare name.
+    /// </summary>
+    private static bool IsNestedModuleFunction(IrMemberOrigin origin, IrTypeReference container) =>
+        origin.IsModuleFunction
+        && container is { IsAmbient: false }
+        && container.Name.Contains('.');
+
+    /// <summary>
     /// The flattened reference to a member of a module-shaped class. A field or
     /// property is a module variable of the container's file (#314), and a static
     /// method of an extension container is a function of it (#554): both carry the
     /// owner, so another file imports the name from that module rather than from any
-    /// same-named function of the package. A containerless function of a referenced
+    /// same-named function of the package. A function of a nested containerless class is
+    /// reached through its container. A top-level containerless function of a referenced
     /// package carries that package (<see cref="TsPackageFunctionReference"/>), since
     /// two packages may export one name. One declared in this project keeps its bare
     /// name, which the project's function registry resolves.
@@ -39,7 +50,11 @@ public static partial class IrToTsExpressionBridge
             ? TypeScriptNaming.EscapeIfReserved(memberName)
             : memberName;
 
-        if (origin.IsTranspiledDataMember || origin.IsDeclaringTypeExtensionContainer)
+        if (
+            origin.IsTranspiledDataMember
+            || origin.IsDeclaringTypeExtensionContainer
+            || IsNestedModuleFunction(origin, container)
+        )
             return ModuleExportReference(name, container);
 
         return

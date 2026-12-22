@@ -26,6 +26,26 @@ internal sealed class CompanionNamespace(string name, bool exported)
         nestedType.TypeKind is TypeKind.Enum ? _enums : _others;
 
     /// <summary>
+    /// The function and variable names the namespace declares more than once, which
+    /// TypeScript rejects: nested containerless classes declare their members in it,
+    /// under their own names and with no dispatcher.
+    /// </summary>
+    public IEnumerable<string> RepeatedValueNames() =>
+        _others
+            .Select(member =>
+                member switch
+                {
+                    TsFunction function => function.Name,
+                    TsTopLevelStatement { Inner: TsVariableDeclaration variable } => variable.Name,
+                    _ => null,
+                }
+            )
+            .OfType<string>()
+            .GroupBy(declared => declared, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key);
+
+    /// <summary>
     /// Adds the namespace to <paramref name="statements"/>, where the owner's own
     /// declarations start at <paramref name="ownerStart"/>.
     /// </summary>

@@ -296,8 +296,30 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 EmitOwnerMemberGuards(nestedType, companion.SinkFor(nestedType));
         }
 
+        ReportRepeatedCompanionMembers(parent, companion);
         companion.PlaceAround(statements, ownerStart);
         ExposeHoistedNestedTypes(parent, statements, moduleLocal);
+    }
+
+    private void ReportRepeatedCompanionMembers(
+        INamedTypeSymbol parent,
+        CompanionNamespace companion
+    )
+    {
+        foreach (var name in companion.RepeatedValueNames())
+        {
+            ReportDiagnostic(
+                new MetanoDiagnostic(
+                    MetanoDiagnosticSeverity.Error,
+                    DiagnosticCodes.UnsupportedFeature,
+                    $"'{name}' is declared twice in the namespace of '{parent.ToDisplayString()}': "
+                        + "the members of its nested [NoContainer] classes share it, and an "
+                        + "overloaded function there has no dispatcher. Rename one with [Name], or "
+                        + "declare the class at the top level.",
+                    parent.Locations.FirstOrDefault()
+                )
+            );
+        }
     }
 
     private void ReportNestedTypeOfBrandedType(INamedTypeSymbol nestedType) =>
@@ -3153,9 +3175,10 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// shape. The group key is the overload identity the extractor recorded
     /// on every member (<see cref="IrOverloadRef"/>), so the group and its
     /// claimed names are decided once for the whole module. A member whose
-    /// barrel claim is missing — a type the barrel enumeration does not
-    /// cover — stays single and reports MS0001, since a dispatcher without
-    /// claimed fast paths could not branch.
+    /// barrel claim is missing — a nested class, which the barrel enumeration
+    /// does not cover — stays single, since a dispatcher without claimed fast
+    /// paths could not branch; a repeated name is reported where the namespace
+    /// is built (<see cref="ReportRepeatedCompanionMembers"/>).
     /// </summary>
     private void EmitModuleFunctions(
         INamedTypeSymbol type,
@@ -3174,20 +3197,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 || Context.ModuleFunctionClaims.ClaimOf(overload) is null
             )
             {
-                if (fn.OverloadRef is { } unresolved)
-                {
-                    Context.ReportDiagnostic(
-                        new MetanoDiagnostic(
-                            MetanoDiagnosticSeverity.Warning,
-                            DiagnosticCodes.UnsupportedFeature,
-                            $"The dispatched module group '{unresolved.MemberName}' of "
-                                + $"'{unresolved.DeclaringType.MetadataName}' has no barrel claim; the "
-                                + "overloads are emitted as separate exports and calls keep the "
-                                + "runtime dispatcher (spec 013 FR-032)."
-                        )
-                    );
-                }
-
                 singles.Add(fn);
                 continue;
             }

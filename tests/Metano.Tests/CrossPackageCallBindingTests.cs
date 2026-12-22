@@ -174,6 +174,162 @@ public class CrossPackageCallBindingTests
         await Assert.That(output).IsEqualTo("block1");
     }
 
+    private const string NestedContainers = """
+        using Metano.Annotations;
+
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("pkg-a")]
+
+        namespace PkgA;
+
+        [NoContainer]
+        public static class Top
+        {
+            public static string Root() => "root";
+
+            [NoContainer]
+            public static class Under
+            {
+                public static string Foo() => "under";
+            }
+        }
+
+        public class Generic<T>
+        {
+            [NoContainer]
+            public static class Inside
+            {
+                public static string Bar() => "generic";
+            }
+        }
+
+        public static class Outer
+        {
+            public static class Middle
+            {
+                [NoContainer]
+                public static class Inner
+                {
+                    public static int Count = 5;
+
+                    public static string Baz() => "baz";
+
+                    public static string Again() => Baz();
+                }
+            }
+        }
+
+        public sealed record Box(int Value)
+        {
+            [NoContainer]
+            public static class Tools
+            {
+                public static string Qux() => "record";
+            }
+        }
+        """;
+
+    private const string NestedCalls =
+        "PkgA.Top.Root() + PkgA.Top.Under.Foo() + PkgA.Generic<int>.Inside.Bar() + PkgA.Box.Tools.Qux() "
+        + "+ Baz() + Again() + group() + Count";
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task MembersOfANestedContainerlessClass_AreReachedThroughTheirContainer(
+        bool images
+    )
+    {
+        var consumer = $$"""
+            using System;
+            using Metano.Annotations;
+            using static PkgA.Outer.Middle.Inner;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static string Run()
+                {
+                    Func<string> group = Baz;
+
+                    return {{NestedCalls}};
+                }
+            }
+            """;
+
+        var output = await RunUse(consumer, images, [("pkg-a", NestedContainers)]);
+
+        await Assert.That(output).IsEqualTo("rootundergenericrecordbazbazbaz5");
+    }
+
+    [Test]
+    public async Task MembersOfANestedContainerlessClassOfTheProject_AreReachedThroughIt()
+    {
+        var source =
+            NestedContainers.Replace("[assembly: EmitPackage(\"pkg-a\")]", "")
+            + """
+
+                public static class Use
+                {
+                    public static string Run() =>
+                        Outer.Middle.Inner.Baz() + Top.Under.Foo() + Generic<int>.Inside.Bar();
+                }
+                """;
+
+        var files = TranspileHelper.Transpile(source);
+
+        const string driver = """
+            import { Use } from './pkg-a/use.ts';
+
+            console.log(Use.run());
+            """;
+
+        var output = await Support.BunTestRunner.Run(files, driver);
+
+        await Assert.That(output).IsEqualTo("bazundergeneric");
+    }
+
+    [Test]
+    [Arguments(
+        "public static string Twice(int x) => \"\"; public static string Twice(string s) => s;",
+        ""
+    )]
+    [Arguments(
+        "public static string Twice(int x) => \"\";",
+        "[NoContainer] public static class Other { public static string Twice(int x) => \"\"; }"
+    )]
+    public async Task TwoNestedFunctionsOfOneName_AreAnError(string members, string sibling)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public static class Outer
+            {
+                [NoContainer]
+                public static class Inner
+                {
+                    {{members}}
+                }
+
+                {{sibling}}
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                diagnostics.Where(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Severity == MetanoDiagnosticSeverity.Error
+                )
+            )
+            .IsNotEmpty();
+    }
+
     /// <summary>
     /// Transpiles <paramref name="consumer"/> against <paramref name="libraries"/> and
     /// prints what <c>Use.run()</c> returns when the output runs.

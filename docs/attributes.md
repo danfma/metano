@@ -311,6 +311,12 @@ export function cube(x: number): number {
 No `MathHelpers` class in the output — just loose functions. Idiomatic in JS
 modules.
 
+A `[NoContainer]` class **nested** in another class declares its members in the
+namespace that merges with the containing class, so they are reached as
+`Outer.member`. That namespace has no overload dispatcher: two members that
+share a name there, overloads included, are an error (`MS0001`). Rename one
+with `[Name]` or declare the class at the top level.
+
 `[ExportedAsModule]` is obsolete and kept temporarily for existing callers.
 New code should use `[NoContainer]`. `[Module]` is accepted as an alias for the
 same module-shaping intent, but `[NoContainer]` is the clearest spelling when
