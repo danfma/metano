@@ -640,8 +640,11 @@ Product requirements added after the migration (normative; each one is traced by
   (the exported name, never an alias, imported as a value) instead of naming it: the scan of the
   template text is retired, and Metano's own BCL mappings use the placeholder. Two project
   types printed under one name that one file refers to MUST report `MS0070` at the second
-  reference (an import by alias is a follow-up). Traced by the "Import resolution" row of the
-  feature-support matrix.
+  reference (an import by alias is a follow-up). A referenced project is a package only with
+  both `[assembly: TranspileAssembly]` and `[assembly: EmitPackage]` for the target; a
+  reference to a transpiled type of any other referenced project, including one marked only
+  `[Transpile]`, MUST report `MS0007` (Error, #961) instead of printing a name with no import.
+  Traced by the "Import resolution" row of the feature-support matrix.
 
 - **FR-063** (side-effect modules, #356, #368): The generated `package.json#sideEffects` MUST
   list the modules that run code when merely imported (a `[ModuleEntryPoint]` module, a

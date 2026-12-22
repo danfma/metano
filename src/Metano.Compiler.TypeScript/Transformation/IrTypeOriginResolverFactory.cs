@@ -35,6 +35,7 @@ public static class IrTypeOriginResolverFactory
                 if (
                     containingAssembly is not null
                     && ctx.AssembliesNeedingEmitPackage.Contains(containingAssembly.Name)
+                    && named.IsTranspiledByItsProject()
                 )
                 {
                     ctx.CrossPackageMisses.Add(named.ToDisplayString());

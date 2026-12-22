@@ -523,6 +523,54 @@ public class CrossPackageCallBindingTests
         await Assert.That(output).IsEqualTo("[[7,14],null]");
     }
 
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task CallIntoAProjectThatIsNotAPackage_IsAnError(bool images, bool emitPackage)
+    {
+        var packageAttribute = emitPackage ? "[assembly: EmitPackage(\"pkg-a\")]" : "";
+        var library = $$"""
+            using Metano.Annotations;
+
+            {{packageAttribute}}
+
+            namespace PkgA
+            {
+                [Transpile]
+                public static class Loose
+                {
+                    public static int Twice(int value) => value * 2;
+                }
+            }
+            """;
+        const string consumer = """
+            using Metano.Annotations;
+            using PkgA;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static int Run() => Loose.Twice(21);
+            }
+            """;
+
+        var (_, diagnostics) = TranspileAgainst(consumer, images, [("pkg-a", library)]);
+
+        await Assert
+            .That(
+                diagnostics.Any(d =>
+                    d.Severity == MetanoDiagnosticSeverity.Error
+                    && d.Code == DiagnosticCodes.CrossPackageResolution
+                )
+            )
+            .IsTrue();
+    }
+
     /// <summary>
     /// Transpiles <paramref name="consumer"/> against <paramref name="libraries"/> and
     /// prints what <c>Use.run()</c> returns when the output runs.

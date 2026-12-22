@@ -1942,6 +1942,20 @@ public static partial class SymbolHelper
     private static bool IsDeclaredIn(INamedTypeSymbol type, IAssemblySymbol? assembly) =>
         SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
 
+    /// <summary>
+    /// Whether <paramref name="type"/> is transpiled by the project that declares it: its
+    /// assembly opted in as a whole, or its outermost type is marked <c>[Transpile]</c>.
+    /// </summary>
+    public static bool IsTranspiledByItsProject(this INamedTypeSymbol type)
+    {
+        var outermost = type;
+
+        while (outermost.ContainingType is { } container)
+            outermost = container;
+
+        return IsTranspiledPackageType(outermost);
+    }
+
     private static bool IsTranspiledPackageType(INamedTypeSymbol type) =>
         HasTranspile(type) || type.ContainingAssembly?.HasTranspileAssembly() == true;
 

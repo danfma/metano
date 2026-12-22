@@ -2603,7 +2603,8 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     ///   or <c>[Ignore]</c> contributes an
     ///   <see cref="IrTypeOrigin"/> keyed by
     ///   <see cref="SymbolHelper.GetCrossAssemblyOriginKey(ITypeSymbol)"/>.</item>
-    ///   <item>Otherwise the assembly's metadata name is collected so the
+    ///   <item>Otherwise — or when the assembly only marks types <c>[Transpile]</c> —
+    ///   the assembly's metadata name is collected so the
     ///   target can later raise <see cref="DiagnosticCodes.CrossPackageResolution"/>
     ///   (MS0007) at the consumer site.</item>
     /// </list>
@@ -2737,7 +2738,11 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                     a.AttributeClass?.Name is "TranspileAssemblyAttribute" or "TranspileAssembly"
                 );
             if (!hasTranspileAssembly)
+            {
+                if (onTranspilableWithoutEmitPackage is not null && MarksTypesForTranspiling(asm))
+                    onTranspilableWithoutEmitPackage(asm.Name);
                 continue;
+            }
 
             var packageInfo = SymbolHelper.GetEmitPackageInfo(asm, emitTargetValue);
             if (packageInfo is null)
@@ -2748,6 +2753,31 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
 
             yield return (asm, packageInfo);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="assembly"/>, without <c>[TranspileAssembly]</c>, marks a
+    /// public top-level type <c>[Transpile]</c>. Such a project is transpiled but is no
+    /// package a consumer imports from. Only an assembly that references the annotations
+    /// can, so the types of the others are not walked.
+    /// </summary>
+    private static bool MarksTypesForTranspiling(IAssemblySymbol assembly)
+    {
+        var referencesAnnotations = assembly.Modules.Any(module =>
+            module.ReferencedAssemblies.Any(identity => identity.Name == "Metano")
+        );
+
+        if (!referencesAnnotations)
+            return false;
+
+        var marked = false;
+        CollectTopLevelTypes(assembly.GlobalNamespace, type =>
+            marked |=
+                type.DeclaredAccessibility == Accessibility.Public
+                && SymbolHelper.HasTranspile(type)
+        );
+
+        return marked;
     }
 
     /// <summary>

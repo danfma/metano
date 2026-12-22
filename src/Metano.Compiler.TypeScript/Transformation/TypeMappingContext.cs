@@ -81,8 +81,8 @@ public sealed class TypeMappingContext(
         crossAssemblyOrigins;
 
     /// <summary>
-    /// Names of referenced assemblies that opted into transpilation but did not declare
-    /// <c>[EmitPackage]</c> for the active target. Carried from
+    /// Names of referenced assemblies whose transpiled types no consumer can import: they
+    /// lack <c>[TranspileAssembly]</c> or <c>[EmitPackage]</c> for the active target. Carried from
     /// <see cref="IrCompilation.AssembliesNeedingEmitPackage"/>.
     /// </summary>
     public IReadOnlySet<string> AssembliesNeedingEmitPackage { get; } =

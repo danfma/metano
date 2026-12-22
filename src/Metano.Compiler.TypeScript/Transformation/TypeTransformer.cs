@@ -1155,9 +1155,10 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                     MetanoDiagnosticSeverity.Error,
                     DiagnosticCodes.CrossPackageResolution,
                     $"Cannot resolve cross-package import for type '{miss}': its containing "
-                        + $"assembly declares [TranspileAssembly] but no [EmitPackage] for the "
-                        + $"JavaScript target. Add [assembly: EmitPackage(\"<package-name>\")] to "
-                        + $"the producing project so consumers can import this type."
+                        + "project is not a package for the JavaScript target. Add "
+                        + "[assembly: TranspileAssembly] and "
+                        + "[assembly: EmitPackage(\"<package-name>\")] to the producing project "
+                        + "so consumers can import this type."
                 )
             );
         }
