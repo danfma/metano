@@ -100,14 +100,18 @@ internal sealed class IrToTsClassEmitter(
         var extendsType = IrToTsClassBridge.BuildExtends(ir);
         var claims = ClaimAndReport(type, ir);
 
-        var hasSlot = ir.TypeArgumentSlot is { } typeArgSlot && ir.TypeParameters is { Count: > 0 };
+        var slotName = SlotNameOf(type);
+        var hasSlot = slotName is not null && ir.TypeParameters is { Count: > 0 };
+        var runtimeClassName = closedSelf?.RuntimeClassName ?? typeName;
         var classTypeParamNames = hasSlot ? ir.TypeParameters!.Select(tp => tp.Name).ToList() : [];
         var ctorLowering = hasSlot
-            ? lowering.WithTypeParameters(TsTypeParameterScope.ForCtorParam(classTypeParamNames))
+            ? lowering.WithTypeParameters(
+                TsTypeParameterScope.ForCtorParam(classTypeParamNames, runtimeClassName)
+            )
             : lowering;
         var instanceLowering = hasSlot
             ? lowering.WithTypeParameters(
-                TsTypeParameterScope.ForClassSlot(ir.TypeArgumentSlot!, classTypeParamNames)
+                TsTypeParameterScope.ForClassSlot(slotName!, classTypeParamNames, runtimeClassName)
             )
             : lowering;
 
@@ -248,14 +252,11 @@ internal sealed class IrToTsClassEmitter(
             classMembers.Add(BuildStructZeroFactory(type, ir, typeName));
         }
 
-        if (
-            hasSlot
-            && !ReportTypeArgumentSlotCollisionIfAny(type, ir.TypeArgumentSlot!, classMembers)
-        )
+        if (hasSlot && !ReportTypeArgumentSlotCollisionIfAny(type, slotName!, classMembers))
         {
             classMembers.Insert(
                 0,
-                IrToTsClassBridge.BuildSlotDeclaration(ir.TypeArgumentSlot!, ir.TypeParameters!)
+                IrToTsClassBridge.BuildSlotDeclaration(slotName!, ir.TypeParameters!)
             );
         }
 
@@ -271,7 +272,7 @@ internal sealed class IrToTsClassEmitter(
 
         statements.Add(
             new TsClass(
-                closedSelf?.RuntimeClassName ?? typeName,
+                runtimeClassName,
                 EmittedConstructor(ir, body.Constructor, explicitCtors),
                 body.Members,
                 Exported: closedSelf is null,
@@ -406,17 +407,14 @@ internal sealed class IrToTsClassEmitter(
                 _context.AmbiguousDispatch.ReportConstructors(
                     type,
                     constructor,
-                    new TypeCheckScope(ir.TypeParameters ?? [], BclOverrides)
-                    {
-                        RuntimeTypes = RuntimeTypeReachabilityResult.Unchecked,
-                    }
+                    new TypeCheckScope(ir.TypeParameters ?? [], BclOverrides).ForAnalysis()
                 );
 
                 ShadowedOverloadReporter.ReportConstructors(
                     type,
                     constructor,
                     ir.TypeParameters ?? [],
-                    ir.TypeArgumentSlot,
+                    SlotNameOf(type),
                     selectors.Claims,
                     lowering,
                     _context.ReportDiagnostic
@@ -437,6 +435,7 @@ internal sealed class IrToTsClassEmitter(
                 selectors,
                 implicitParameterlessBody,
                 groupAccessibility,
+                SlotNameOf(type),
                 lowering
             )
                 ?? EmitUnsupportedConstructor(
@@ -451,7 +450,7 @@ internal sealed class IrToTsClassEmitter(
             ctorParams,
             scoped => ResolveBaseCall(extendsType, ir, keepsBaseMessage, scoped),
             lowering,
-            ir.TypeArgumentSlot
+            SlotNameOf(type)
         );
     }
 
@@ -1138,10 +1137,7 @@ internal sealed class IrToTsClassEmitter(
             _context.AmbiguousDispatch.ReportMethods(
                 type,
                 irMethod,
-                new TypeCheckScope(ir.TypeParameters ?? [], BclOverrides)
-                {
-                    RuntimeTypes = RuntimeTypeReachabilityResult.Unchecked,
-                }
+                new TypeCheckScope(ir.TypeParameters ?? [], BclOverrides).ForAnalysis()
             );
 
             ShadowedOverloadReporter.ReportMethods(
@@ -1277,6 +1273,7 @@ internal sealed class IrToTsClassEmitter(
                 new TypeCheckScope(ir.TypeParameters ?? [], BclOverrides)
                 {
                     RuntimeTypes = _groupLowering.RuntimeTypes,
+                    DescriptorScope = _groupLowering.TypeParameters,
                 },
                 claims.FastPathNameOf,
                 _groupLowering
@@ -1436,6 +1433,13 @@ internal sealed class IrToTsClassEmitter(
     }
 
     /// <summary>
+    /// The <c>$typeArguments$&lt;Class&gt;</c> slot <paramref name="type"/>'s instances
+    /// hold their type arguments in; <c>null</c> when they carry none.
+    /// </summary>
+    private string? SlotNameOf(INamedTypeSymbol type) =>
+        _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type);
+
+    /// <summary>
     /// The struct's static <c>$default</c> factory: its C# zero value, taking the
     /// type-argument descriptors it reads (#851) in the declared order, its generic
     /// containers' first (#911).
@@ -1456,7 +1460,8 @@ internal sealed class IrToTsClassEmitter(
             typeParameters?.Select(tp => (TsType)new TsNamedType(tp.Name)).ToList()
         );
 
-        var hasSlot = ir.TypeArgumentSlot is not null && ir.TypeParameters is { Count: > 0 };
+        var slotName = SlotNameOf(type);
+        var hasSlot = slotName is not null && ir.TypeParameters is { Count: > 0 };
 
         // A struct whose zero value reads a type argument's default (#851) takes the
         // arguments here only: its construction stays unreified.
@@ -1495,7 +1500,7 @@ internal sealed class IrToTsClassEmitter(
                         new TsPropertyAccess(new TsIdentifier("Object"), "defineProperty"),
                         [
                             new TsIdentifier("instance"),
-                            new TsStringLiteral(ir.TypeArgumentSlot!),
+                            new TsStringLiteral(slotName!),
                             new TsObjectLiteral([
                                 new TsObjectProperty("value", SlotTypeArguments(type)),
                                 new TsObjectProperty("enumerable", new TsLiteral("false")),
@@ -1753,7 +1758,7 @@ internal sealed class IrToTsClassEmitter(
 
         var scope = enclosingTypeParameters is not null
             ? TsTypeParameterScope.ForCtorParam([.. enclosingTypeParameters.Select(tp => tp.Name)])
-            : null;
+            : TsTypeParameterScope.Empty;
 
         TsExpression DescriptorAt(IrTypeRef argument, int position) =>
             positions[position]
@@ -1795,6 +1800,7 @@ internal sealed class IrToTsClassEmitter(
         ConstructorSelectors selectors,
         IReadOnlyList<TsStatement>? implicitParameterlessBody,
         TsAccessibility groupAccessibility,
+        string? typeArgumentSlot,
         IrToTsBridgeContext lowering
     )
     {
@@ -1819,7 +1825,7 @@ internal sealed class IrToTsClassEmitter(
             implicitParameterlessBody,
             lowering,
             TsConstructorModifier.SignatureJSDocSelectorFor(owner, groupAccessibility),
-            owner.TypeArgumentSlot
+            typeArgumentSlot
         );
     }
 
@@ -1927,7 +1933,12 @@ internal sealed class IrToTsClassEmitter(
         }
 
         return ir.BaseType is IrCollectionTypeRef collection
-            ? CollectionTypeArgumentSlots.AppendToSuper(call, collection, lowering.RuntimeTypes)
+            ? CollectionTypeArgumentSlots.AppendToSuper(
+                call,
+                collection,
+                lowering.RuntimeTypes,
+                lowering.TypeParameters
+            )
             : call;
     }
 

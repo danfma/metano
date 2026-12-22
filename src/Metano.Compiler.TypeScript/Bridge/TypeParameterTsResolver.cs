@@ -20,7 +20,9 @@ internal enum TsTypeParameterScopeKind
 }
 
 /// <summary>
-/// One type parameter binding in the active TypeScript scope.
+/// One type parameter binding in the active TypeScript scope. A class's carries
+/// <paramref name="ClassName"/>, the class the module declares, which is not the
+/// type's public name for a closed family.
 /// </summary>
 internal sealed record TsTypeParameterBinding(
     string Name,
@@ -28,6 +30,7 @@ internal sealed record TsTypeParameterBinding(
     int Position,
     string? HiddenParameterName = null,
     string? SlotName = null,
+    string? ClassName = null,
     string TypeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
 );
 
@@ -74,7 +77,8 @@ internal sealed class TsTypeParameterScope
     /// </summary>
     public static TsTypeParameterScope ForClassSlot(
         string slotName,
-        IReadOnlyList<string> typeParameterNames
+        IReadOnlyList<string> typeParameterNames,
+        string? className = null
     ) =>
         FromBindings(
             typeParameterNames.Select(
@@ -83,7 +87,8 @@ internal sealed class TsTypeParameterScope
                         name,
                         TsTypeParameterScopeKind.ClassSlot,
                         index,
-                        SlotName: slotName
+                        SlotName: slotName,
+                        ClassName: className
                     )
             )
         );
@@ -94,6 +99,7 @@ internal sealed class TsTypeParameterScope
     /// </summary>
     public static TsTypeParameterScope ForCtorParam(
         IReadOnlyList<string> typeParameterNames,
+        string? className = null,
         string typeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
     ) =>
         FromBindings(
@@ -103,6 +109,7 @@ internal sealed class TsTypeParameterScope
                         name,
                         TsTypeParameterScopeKind.CtorParam,
                         index,
+                        ClassName: className,
                         TypeArgsParameterName: typeArgsParameterName
                     )
             )
@@ -131,10 +138,10 @@ internal static class TypeParameterTsResolver
     /// </summary>
     public static TsExpression? ResolveParameter(
         string typeParameterName,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     )
     {
-        if (scope?.TryGet(typeParameterName) is not { } binding)
+        if (scope.TryGet(typeParameterName) is not { } binding)
             return null;
 
         return binding.Scope switch
@@ -161,13 +168,14 @@ internal static class TypeParameterTsResolver
     }
 
     /// <summary>
-    /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>
-    /// when present, or the IR scope metadata carried on the reference itself,
-    /// returning <c>null</c> when the type parameter is not reified.
+    /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>. A method's
+    /// own parameter outside the scope names its hidden parameter; a class's has no spelling
+    /// without the binding of the class being emitted, so a site that passes a scope without
+    /// it is a compiler defect. Returns <c>null</c> when the type parameter is not reified.
     /// </summary>
     public static TsExpression? Resolve(
         IrTypeParameterRef typeParameter,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     )
     {
         if (ResolveParameter(typeParameter.Name, scope) is { } scoped)
@@ -176,17 +184,10 @@ internal static class TypeParameterTsResolver
         return typeParameter.Scope switch
         {
             IrTypeParameterScope.Method => new TsIdentifier($"{typeParameter.Name}$type"),
-            IrTypeParameterScope.ClassSlot => new TsElementAccess(
-                new TsPropertyAccess(
-                    new TsIdentifier("this"),
-                    typeParameter.DeclaringTypeName
-                        ?? throw new InvalidOperationException(
-                            $"ClassSlot reference for '{typeParameter.Name}' is missing a slot name."
-                        )
+            IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam =>
+                throw new InvalidOperationException(
+                    $"Class type parameter '{typeParameter.Name}' has no binding at this emission site."
                 ),
-                new TsLiteral(typeParameter.SlotIndex.ToString(CultureInfo.InvariantCulture))
-            ),
-            IrTypeParameterScope.CtorParam => DefaultingTypeArg(typeParameter.SlotIndex),
             _ => null,
         };
     }
@@ -201,7 +202,7 @@ internal static class TypeParameterTsResolver
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) => IrToTsRuntimeTypeReferences.Of(type, site, reachability, scope);
 
     /// <summary>
@@ -213,7 +214,7 @@ internal static class TypeParameterTsResolver
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) => IrToTsRuntimeTypeReferences.ReifiedArgumentOf(type, site, reachability, scope);
 
     /// <summary>

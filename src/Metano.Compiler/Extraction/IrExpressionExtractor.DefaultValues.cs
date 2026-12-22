@@ -205,11 +205,9 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Whether <paramref name="parameter"/>'s descriptor is in scope at
-    /// <paramref name="site"/>: reified there, outside a parameter's default value
-    /// (which runs before the trailing descriptor parameters are bound), and, for a
-    /// type's own parameter read from an instance member, read from a member of that
-    /// type itself, not of a type nested in it, whose <c>this</c> holds no slot of
-    /// the outer type.
+    /// <paramref name="site"/>: reified there, which a container's parameter never is in
+    /// a nested type, and outside a parameter's default value (which runs before the
+    /// trailing descriptor parameters are bound).
     /// </summary>
     private bool IsDescriptorInScopeAt(ITypeParameterSymbol parameter, SyntaxNode site)
     {
@@ -222,18 +220,7 @@ public sealed partial class IrExpressionExtractor
             .ReifiedTypeAnalysis.ResolveScope(parameter, enclosing, enclosing?.ContainingType)
             .Scope;
 
-        if (scope is IrTypeParameterScope.None)
-            return false;
-
-        if (scope is not (IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam))
-            return true;
-
-        var member = enclosing is null ? null : ReifiedSymbols.MemberOf(enclosing);
-
-        return SymbolEqualityComparer.Default.Equals(
-            member?.ContainingType?.OriginalDefinition,
-            parameter.DeclaringType?.OriginalDefinition
-        );
+        return scope is not IrTypeParameterScope.None;
     }
 
     /// <summary>

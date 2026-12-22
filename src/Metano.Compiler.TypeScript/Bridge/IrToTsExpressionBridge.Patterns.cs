@@ -467,8 +467,13 @@ public static partial class IrToTsExpressionBridge
         )
             return IrToTsRuntimeTestBridge.IsTypeCall(value, descriptor);
 
-        return IrToTsRuntimeTestBridge.Render(value, collection, staticType, context.RuntimeTypes)
-            ?? throw NoRuntimeTypeTest(collection);
+        return IrToTsRuntimeTestBridge.Render(
+            value,
+            collection,
+            staticType,
+            context.RuntimeTypes,
+            context.TypeParameters
+        ) ?? throw NoRuntimeTypeTest(collection);
     }
 
     /// <summary>
@@ -607,7 +612,8 @@ public static partial class IrToTsExpressionBridge
             or IrRuntimeTypeTest.ErasedShape => IrToTsRuntimeTypeReferences.Of(
                 testedType,
                 "checked cast",
-                context.RuntimeTypes
+                context.RuntimeTypes,
+                context.TypeParameters
             ),
             IrRuntimeTypeTest.Reified
             {

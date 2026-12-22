@@ -143,7 +143,7 @@ public static class IrClassExtractor
             ConstructedRoots = MultiplyConstructedInterfaces.RootsOf(type, context),
             StaticInitializer = IrStaticConstructorExtractor.Extract(type, context),
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(type),
-            TypeArgumentSlot = context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type),
+            CarriesTypeArguments = context.ReifiedTypeAnalysis.IsSlotReified(type),
             BaseTypeArguments = baseTypeArguments,
             HasParameterlessCtor = context.ReifiedTypeAnalysis.HasParameterlessCtor(type),
             Printing = IrRecordPrintingExtractor.Extract(type, semantics, context),

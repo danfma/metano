@@ -65,7 +65,8 @@ public class RuntimeTypeSingleClassificationTests
                 IrToTsRuntimeTypeReferences.Of(
                     Interface,
                     "a test",
-                    RuntimeTypeReachabilityResult.Empty
+                    RuntimeTypeReachabilityResult.Empty,
+                    TsTypeParameterScope.Empty
                 )
             )
             .Throws<InvalidOperationException>()
@@ -79,7 +80,12 @@ public class RuntimeTypeSingleClassificationTests
             Reached = new HashSet<SupertypeKey> { Interface.SupertypeKey },
         };
 
-        var descriptor = IrToTsRuntimeTypeReferences.Of(Interface, "a test", reachability)!;
+        var descriptor = IrToTsRuntimeTypeReferences.Of(
+            Interface,
+            "a test",
+            reachability,
+            TsTypeParameterScope.Empty
+        )!;
 
         await Assert.That(Print(descriptor)).IsEqualTo("IShape$runtimeType");
     }
@@ -170,7 +176,8 @@ public class RuntimeTypeSingleClassificationTests
                     new TsIdentifier("value"),
                     PlainObject,
                     ObjectType,
-                    RuntimeTypeReachabilityResult.Empty
+                    RuntimeTypeReachabilityResult.Empty,
+                    TsTypeParameterScope.Empty
                 )
             )
             .Throws<InvalidOperationException>()

@@ -130,7 +130,8 @@ internal static class CollectionTypeArgumentSlots
     public static TsExpression Append(
         TsExpression construction,
         IrCollectionTypeRef type,
-        RuntimeTypeReachabilityResult reachability
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
     )
     {
         var position = construction switch
@@ -149,7 +150,7 @@ internal static class CollectionTypeArgumentSlots
             _ => (int?)null,
         };
 
-        if (position is null || SlotOf(type, reachability) is not { } slot)
+        if (position is null || SlotOf(type, reachability, scope) is not { } slot)
             return construction;
 
         return construction switch
@@ -170,11 +171,12 @@ internal static class CollectionTypeArgumentSlots
     public static TsExpression AppendToMappedResult(
         TsExpression expression,
         IrCollectionTypeRef type,
-        RuntimeTypeReachabilityResult reachability
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
     ) =>
         expression is TsTemplate template
-            ? AppendToTemplate(template, type, reachability)
-            : Append(expression, type, reachability);
+            ? AppendToTemplate(template, type, reachability, scope)
+            : Append(expression, type, reachability, scope);
 
     /// <summary>
     /// A class deriving from a runtime collection closes its arguments:
@@ -183,9 +185,10 @@ internal static class CollectionTypeArgumentSlots
     public static TsBaseConstructorCall AppendToSuper(
         TsBaseConstructorCall call,
         IrCollectionTypeRef baseType,
-        RuntimeTypeReachabilityResult reachability
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
     ) =>
-        SlotOf(baseType, reachability) is { } slot
+        SlotOf(baseType, reachability, scope) is { } slot
             ? call with
             {
                 Arguments = Padded(call.Arguments, PositionOf(baseType.Kind, Member.New), slot),
@@ -201,7 +204,8 @@ internal static class CollectionTypeArgumentSlots
         TsExpression stageCall,
         IrLinqOperator terminal,
         IrCollectionTypeRef type,
-        RuntimeTypeReachabilityResult reachability
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
     )
     {
         var member = terminal switch
@@ -212,7 +216,7 @@ internal static class CollectionTypeArgumentSlots
             _ => (Member?)null,
         };
 
-        if (member is null || SlotOf(type, reachability) is not { } slot)
+        if (member is null || SlotOf(type, reachability, scope) is not { } slot)
             return stageCall;
 
         var position = PositionOf(type.Kind, member.Value);
@@ -242,7 +246,8 @@ internal static class CollectionTypeArgumentSlots
     public static TsTemplate AppendToTemplate(
         TsTemplate template,
         IrCollectionTypeRef type,
-        RuntimeTypeReachabilityResult reachability
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
     )
     {
         if (!template.Template.EndsWith(')'))
@@ -267,7 +272,7 @@ internal static class CollectionTypeArgumentSlots
 
         if (
             !Positions.ContainsKey((type.Kind, member))
-            || SlotOf(type, reachability) is not { } slot
+            || SlotOf(type, reachability, scope) is not { } slot
         )
             return template;
 
@@ -366,19 +371,21 @@ internal static class CollectionTypeArgumentSlots
     /// <summary>The <c>[Int32Type]</c> array of <paramref name="type"/>, <c>null</c> when none is passed.</summary>
     public static TsArrayLiteral? SlotOf(
         IrCollectionTypeRef type,
-        RuntimeTypeReachabilityResult reachability
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
     ) =>
         !RuntimeCollections.IsInterface(type.Kind) && reachability.AsksAbout(type.Kind)
             ? new TsArrayLiteral([
-                .. type.TypeArguments.Select(argument => Descriptor(argument, reachability)),
+                .. type.TypeArguments.Select(argument => Descriptor(argument, reachability, scope)),
             ])
             : null;
 
     /// <summary>The descriptor of a type argument, <c>UnknownType</c> where it has none.</summary>
     public static TsExpression Descriptor(
         IrTypeRef argument,
-        RuntimeTypeReachabilityResult reachability
-    ) => IrToTsRuntimeTypeReferences.SlotArgumentOf(argument, "type argument", reachability);
+        RuntimeTypeReachabilityResult reachability,
+        TsTypeParameterScope scope
+    ) => IrToTsRuntimeTypeReferences.SlotArgumentOf(argument, "type argument", reachability, scope);
 
     private static bool IsRuntimeClass(TsExpression callee, IrCollectionTypeRef type) =>
         callee is TsRuntimeHelperReference { Name: var name }

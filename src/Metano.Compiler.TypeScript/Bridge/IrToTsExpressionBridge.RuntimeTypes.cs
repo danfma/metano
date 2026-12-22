@@ -21,7 +21,8 @@ public static partial class IrToTsExpressionBridge
             ? CollectionTypeArgumentSlots.AppendToMappedResult(
                 expression,
                 collection,
-                context.RuntimeTypes
+                context.RuntimeTypes,
+                context.TypeParameters
             )
             : expression;
 
@@ -85,7 +86,12 @@ public static partial class IrToTsExpressionBridge
         && IrRuntimeTypeTest.Of(pattern.Type, pattern.InputType) switch
         {
             IrRuntimeTypeTest.NominalInterface or IrRuntimeTypeTest.Primitive =>
-                IrToTsRuntimeTypeReferences.Of(pattern.Type, "as", context.RuntimeTypes),
+                IrToTsRuntimeTypeReferences.Of(
+                    pattern.Type,
+                    "as",
+                    context.RuntimeTypes,
+                    context.TypeParameters
+                ),
             IrRuntimeTypeTest.Reified
             {
                 TypeParameter: { Scope: not IrTypeParameterScope.None } tp,
@@ -107,7 +113,12 @@ public static partial class IrToTsExpressionBridge
     {
         if (
             getType.ConstantType is { } constant
-            && IrToTsRuntimeTypeReferences.Of(constant, "GetType()", context.RuntimeTypes)
+            && IrToTsRuntimeTypeReferences.Of(
+                constant,
+                "GetType()",
+                context.RuntimeTypes,
+                context.TypeParameters
+            )
                 is { } folded
         )
             return IrToTsRuntimeTypeReferences.WithoutClosedTypes(folded);
@@ -155,7 +166,8 @@ public static partial class IrToTsExpressionBridge
                         IrToTsRuntimeTypeReferences.ArgumentOf(
                             argument,
                             "mapped type argument",
-                            context.RuntimeTypes
+                            context.RuntimeTypes,
+                            context.TypeParameters
                         )
                     ),
                 ],
@@ -188,7 +200,12 @@ public static partial class IrToTsExpressionBridge
         IrToTsBridgeContext context
     )
     {
-        var descriptor = IrToTsRuntimeTypeReferences.Of(plain, "GetType()", context.RuntimeTypes)!;
+        var descriptor = IrToTsRuntimeTypeReferences.Of(
+            plain,
+            "GetType()",
+            context.RuntimeTypes,
+            context.TypeParameters
+        )!;
 
         if (IsPureNonNull(receiver))
             return descriptor;

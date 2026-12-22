@@ -92,6 +92,15 @@ public sealed class ReifiedTypeParameterAnalysis
             SymbolEqualityComparer.Default
         );
 
+        /// <summary>
+        /// The reads of a container's type parameter from a nested type, by place and
+        /// parameter, with the member that reads (MS0054).
+        /// </summary>
+        private readonly Dictionary<
+            (Location Location, ITypeParameterSymbol Parameter),
+            ISymbol
+        > _containerReads = [];
+
         private HashSet<IMethodSymbol>? _closedGroupMembers;
 
         public Collector(Compilation compilation, bool assemblyWideTranspile, TargetLanguage target)
@@ -1066,9 +1075,26 @@ public sealed class ReifiedTypeParameterAnalysis
             bool Seeds(TriggerSite trigger) =>
                 seeds(trigger) && (reifiedByQuestions is not null || !trigger.IsZeroValue);
 
+            // A nested type holds no descriptor of its container's type arguments: a read
+            // there reifies nothing and is reported (MS0054).
+            bool MarkRead(ITypeParameterSymbol tp, ISymbol reader, Location location)
+            {
+                if (!ReifiedSymbols.IsContainerParameterOf(tp, reader))
+                    return Mark(ResolveTypeParameterOwner(tp, reader), tp);
+
+                _containerReads.TryAdd((location, tp), reader);
+
+                return false;
+            }
+
             // Seed from direct triggers.
             foreach (var trigger in _triggers.Where(Seeds))
-                Mark(trigger.Owner, trigger.TypeParameter);
+            {
+                if (trigger.IsZeroValue)
+                    Mark(trigger.Owner, trigger.TypeParameter);
+                else
+                    MarkRead(trigger.TypeParameter, trigger.EnclosingMember, trigger.Location);
+            }
 
             // Fixpoint propagation.
             var changed = true;
@@ -1185,9 +1211,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     {
                         foreach (var tp in ReifiedSymbols.CollectTypeParameters(argument))
                         {
-                            var owner = ResolveTypeParameterOwner(tp, call.Caller);
-
-                            if (Mark(owner, tp))
+                            if (MarkRead(tp, call.Caller, call.Location))
                                 changed = true;
                         }
                     }
@@ -1220,9 +1244,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     {
                         foreach (var tp in ReifiedSymbols.CollectTypeParameters(arg))
                         {
-                            var owner = ResolveTypeParameterOwner(tp, newEdge.Caller);
-
-                            if (Mark(owner, tp))
+                            if (MarkRead(tp, newEdge.Caller, newEdge.Location))
                                 changed = true;
                         }
                     }
@@ -1467,6 +1489,10 @@ public sealed class ReifiedTypeParameterAnalysis
                 if (
                     trigger.Owner is IFieldSymbol or IPropertySymbol
                     && trigger.Owner.IsStatic
+                    && !ReifiedSymbols.IsContainerParameterOf(
+                        trigger.TypeParameter,
+                        trigger.EnclosingMember
+                    )
                     && !SymbolEqualityComparer.Default.Equals(
                         trigger.Owner,
                         trigger.EnclosingMember
@@ -1485,6 +1511,7 @@ public sealed class ReifiedTypeParameterAnalysis
                 }
             }
 
+            ReportContainerReads(diagnostics);
             classifier.ReportCallSites(selfTyped, reifiedClassParams, diagnostics);
             classifier.ReportHidingStatics(selfTyped, diagnostics);
 
@@ -1520,6 +1547,27 @@ public sealed class ReifiedTypeParameterAnalysis
                     _target
                 ),
             };
+        }
+
+        private void ReportContainerReads(List<MetanoDiagnostic> diagnostics)
+        {
+            foreach (var ((location, parameter), reader) in _containerReads)
+            {
+                var member = ReifiedSymbols.MemberOf(reader);
+
+                diagnostics.Add(
+                    new MetanoDiagnostic(
+                        MetanoDiagnosticSeverity.Error,
+                        DiagnosticCodes.UnreifiableTypeParameter,
+                        $"'{member.ContainingType.Name}.{member.Name}' cannot read "
+                            + $"'{parameter.Name}', a type parameter of its containing type "
+                            + $"'{parameter.DeclaringType!.Name}': a nested type holds no "
+                            + "descriptor of its container's type arguments. Declare a type "
+                            + "parameter on the nested type, or pass the descriptor explicitly.",
+                        location
+                    )
+                );
+            }
         }
 
         private void ValidateReifiedCallSiteDescriptors(
@@ -2311,6 +2359,12 @@ public sealed class ReifiedTypeAnalysisResult
 
                 return (IrTypeParameterScope.None, -1, null);
             }
+
+            if (
+                enclosingMember is not null
+                && ReifiedSymbols.IsContainerParameterOf(tp, enclosingMember)
+            )
+                return (IrTypeParameterScope.None, -1, null);
 
             if (
                 rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor }

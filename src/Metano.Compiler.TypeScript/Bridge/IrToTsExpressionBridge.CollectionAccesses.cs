@@ -181,7 +181,8 @@ public static partial class IrToTsExpressionBridge
                     ? target.TypeArguments
                     : [sourceElementType],
             },
-            context.RuntimeTypes
+            context.RuntimeTypes,
+            context.TypeParameters
         );
 
     /// <summary>
@@ -534,7 +535,8 @@ public static partial class IrToTsExpressionBridge
                 TypeArguments: CollectionTypeArguments(initialization.Type, context)
             ),
             initialization.Type,
-            context.RuntimeTypes
+            context.RuntimeTypes,
+            context.TypeParameters
         );
     }
 

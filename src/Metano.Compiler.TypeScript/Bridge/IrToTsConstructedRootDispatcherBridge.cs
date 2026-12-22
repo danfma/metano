@@ -42,6 +42,7 @@ internal static class IrToTsConstructedRootDispatcherBridge
         var classScope = new TypeCheckScope(classTypeParameters, typeOverrides)
         {
             RuntimeTypes = context.RuntimeTypes,
+            DescriptorScope = context.TypeParameters,
         }.WithDelegateAritiesOf(implementations.Select(method => method.Parameters));
 
         var isAsync = IrToTsOverloadDispatcherBridge.DispatchesAsAsync(

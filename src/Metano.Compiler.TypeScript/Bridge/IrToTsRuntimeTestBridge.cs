@@ -47,7 +47,7 @@ internal static class IrToTsRuntimeTestBridge
         IrTypeRef type,
         IrTypeRef? staticType,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? typeParameterScope = null
+        TsTypeParameterScope typeParameterScope
     ) =>
         Render(
             value,
@@ -64,7 +64,7 @@ internal static class IrToTsRuntimeTestBridge
         IrTypeRef? staticType,
         IrRuntimeTypeTest test,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? typeParameterScope
+        TsTypeParameterScope typeParameterScope
     ) =>
         test switch
         {
@@ -216,7 +216,7 @@ internal static class IrToTsRuntimeTestBridge
         TsExpression value,
         IrTypeRef type,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? typeParameterScope = null
+        TsTypeParameterScope typeParameterScope
     )
     {
         if (
@@ -267,7 +267,9 @@ internal static class IrToTsRuntimeTestBridge
 
         var parameter = new TsIdentifier("v");
 
-        return Render(parameter, type, staticType: null, reachability) is { } test
+        return
+            Render(parameter, type, staticType: null, reachability, TsTypeParameterScope.Empty)
+                is { } test
             ? new TsArrowFunction(
                 [new TsParameter(parameter.Name, new TsNamedType("unknown"))],
                 [new TsReturnStatement(test)]
@@ -388,7 +390,13 @@ internal static class IrToTsRuntimeTestBridge
     public static TsExpression BoxedEnumDescriptor(
         IrTypeRef type,
         RuntimeTypeReachabilityResult reachability
-    ) => IrToTsRuntimeTypeReferences.Of(type, "boxed enum test", reachability)!;
+    ) =>
+        IrToTsRuntimeTypeReferences.Of(
+            type,
+            "boxed enum test",
+            reachability,
+            TsTypeParameterScope.Empty
+        )!;
 
     /// <summary>Whether <paramref name="type"/> is a numeric or string enum.</summary>
     public static bool IsEnum(IrTypeRef type) =>

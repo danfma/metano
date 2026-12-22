@@ -89,6 +89,36 @@ internal static class ReifiedSymbols
     }
 
     /// <summary>
+    /// Whether <paramref name="parameter"/> belongs to a type that the type of
+    /// <paramref name="reader"/>, a member or a type, is nested in: a nested type holds no
+    /// descriptor of its container's type arguments.
+    /// </summary>
+    public static bool IsContainerParameterOf(ITypeParameterSymbol parameter, ISymbol reader)
+    {
+        if (parameter.DeclaringType is not { } declaring)
+            return false;
+
+        var member = MemberOf(reader);
+
+        for (
+            var container = (member as INamedTypeSymbol ?? member.ContainingType)?.ContainingType;
+            container is not null;
+            container = container.ContainingType
+        )
+        {
+            if (
+                SymbolEqualityComparer.Default.Equals(
+                    container.OriginalDefinition,
+                    declaring.OriginalDefinition
+                )
+            )
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The member <paramref name="symbol"/> sits in: the symbol itself, or the member
     /// that declares the lambdas (and, with <paramref name="throughLocalFunctions"/>, the
     /// local functions) around it.

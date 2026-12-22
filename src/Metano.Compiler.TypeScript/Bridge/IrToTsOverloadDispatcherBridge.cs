@@ -396,6 +396,7 @@ public static class IrToTsOverloadDispatcherBridge
         var classScope = new TypeCheckScope(classTypeParameters, typeOverrides)
         {
             RuntimeTypes = context.RuntimeTypes,
+            DescriptorScope = context.TypeParameters,
         }.WithDelegateAritiesOf(group.Branches.Select(branch => branch.Parameters));
 
         var shadowed = new HashSet<IrMethodDeclaration>(
@@ -572,6 +573,7 @@ public static class IrToTsOverloadDispatcherBridge
         var classScope = new TypeCheckScope(classTypeParameters, context.TypeOverrides)
         {
             RuntimeTypes = context.RuntimeTypes,
+            DescriptorScope = context.TypeParameters,
         };
 
         return

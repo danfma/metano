@@ -19,7 +19,7 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// </summary>
 internal sealed class ClosedDescriptorTypeOverrides(
     RuntimeTypeReachabilityResult reachability,
-    TsTypeParameterScope? scope,
+    TsTypeParameterScope scope,
     IrToTsTypeOverrides? next
 ) : IrToTsTypeOverrides
 {

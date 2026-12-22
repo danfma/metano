@@ -111,10 +111,7 @@ internal static class IrToTsConstructorFactoryBridge
         var typeParameters = IrToTsTypeParameterMapper.Convert(type.TypeParameters);
         var parameters = FactoryParameters(overload, context);
 
-        if (
-            type.TypeArgumentSlot is not null
-            && type.TypeParameters is { Count: > 0 } classTypeParams
-        )
+        if (type.CarriesTypeArguments && type.TypeParameters is { Count: > 0 } classTypeParams)
             parameters = WithTypeArgsParameter(parameters, classTypeParams);
 
         var (accessibility, jsDoc) = VisibilityOf(overload, isWidened);
