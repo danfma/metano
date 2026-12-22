@@ -2726,6 +2726,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     )
     {
         var emitTargetValue = (int)target.ToEmitTarget();
+
         foreach (var reference in compilation.References)
         {
             if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol asm)
@@ -2737,10 +2738,12 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                 .Any(a =>
                     a.AttributeClass?.Name is "TranspileAssemblyAttribute" or "TranspileAssembly"
                 );
+
             if (!hasTranspileAssembly)
             {
                 if (onTranspilableWithoutEmitPackage is not null && MarksTypesForTranspiling(asm))
                     onTranspilableWithoutEmitPackage(asm.Name);
+
                 continue;
             }
 
@@ -2771,6 +2774,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             return false;
 
         var marked = false;
+
         CollectTopLevelTypes(assembly.GlobalNamespace, type =>
             marked |=
                 type.DeclaredAccessibility == Accessibility.Public

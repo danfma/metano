@@ -29,9 +29,11 @@ public static class IrTypeOriginResolverFactory
         {
             var key = named.OriginalDefinition;
             var stableKey = OriginKeyOf(named);
+
             if (!ctx.CrossAssemblyOrigins.TryGetValue(stableKey, out var origin))
             {
                 var containingAssembly = key.ContainingAssembly;
+
                 if (
                     containingAssembly is not null
                     && ctx.AssembliesNeedingEmitPackage.Contains(containingAssembly.Name)
@@ -40,6 +42,7 @@ public static class IrTypeOriginResolverFactory
                 {
                     ctx.CrossPackageMisses.Add(named.ToDisplayString());
                 }
+
                 return null;
             }
 

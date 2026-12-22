@@ -1989,6 +1989,7 @@ public static partial class IrToTsExpressionBridge
             var captureProps = captures
                 .Select(c => new TsObjectProperty(c.Name, MapCaptureValue(c, context)))
                 .ToList();
+
             props.Add(new TsObjectProperty("captures", new TsObjectLiteral(captureProps)));
         }
         return new TsObjectLiteral(props);

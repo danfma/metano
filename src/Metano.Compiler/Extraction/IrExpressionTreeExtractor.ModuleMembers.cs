@@ -54,12 +54,14 @@ internal sealed partial class IrExpressionTreeExtractor
         if (!_captures.TryGetValue(key, out var existing))
         {
             var value = WithoutSixtyFourBitConversion(_valueExtractor.Extract(member));
+
             existing = new IrQueryableCapture(
                 ModuleMemberCaptureName(key),
                 value,
                 Type: null,
                 MemberName: bound.Name
             );
+
             _captures[key] = existing;
             _captureOrder.Add(existing);
         }
@@ -76,11 +78,13 @@ internal sealed partial class IrExpressionTreeExtractor
         var container = member
             .ContainingType.ToDisplayString(QualifiedContainerName)
             .Replace('.', '$');
+
         var overloads = member
             .ContainingType.GetMembers(member.Name)
             .Select(overload => overload.ToDisplayString())
             .Order(StringComparer.Ordinal)
             .ToList();
+
         var name = $"{container}${member.Name}";
 
         return overloads.Count > 1 ? $"{name}${overloads.IndexOf(member.ToDisplayString())}" : name;
