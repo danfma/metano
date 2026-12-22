@@ -24,12 +24,27 @@ export function registerRuntimeType(ctor: Constructor, getDescriptor: () => Runt
  * read of a referenced library class's descriptor (`typeof(Lib.Command)`, a reified type argument,
  * a folded struct `GetType()`, or a questioned collection slot) binds the library constructor to
  * its descriptor before any `GetType()` meets an instance, without the library class itself naming
- * its descriptor.
+ * its descriptor. A read of the descriptor the constructor already answers writes and allocates
+ * nothing.
+ *
+ * `descriptor` must be the class's own, open descriptor: a specialization shares the constructor,
+ * so registering one would make `GetType()` answer it for every instance. A module-scope read
+ * (a static or module field initialized with `typeof(Lib.Foo)`) registers at module load.
  */
 export function registeredClassType<T>(descriptor: ClassType<T>): ClassType<T> {
-  registerRuntimeType(descriptor.ctor, () => descriptor);
+  if (registered.get(descriptor.ctor)?.() !== descriptor) {
+    bindDescriptor(descriptor);
+  }
 
   return descriptor;
+}
+
+/**
+ * Apart from {@link registeredClassType} so that its repeated reads build no closure: a function
+ * that captures its parameter allocates a context on every call, taken branch or not.
+ */
+function bindDescriptor<T>(descriptor: ClassType<T>): void {
+  registerRuntimeType(descriptor.ctor, () => descriptor);
 }
 
 /**
