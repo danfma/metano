@@ -16,10 +16,10 @@ namespace Metano.Compiler.TypeScript;
 /// </summary>
 internal static partial class DeferredNames
 {
-    /// <summary>Opens a deferred name; private-use, never in emitted source.</summary>
+    /// <summary>Opens a deferred name; private-use.</summary>
     internal const char Open = '\uE000';
 
-    /// <summary>Closes a deferred name; private-use, never in emitted source.</summary>
+    /// <summary>Closes a deferred name; private-use.</summary>
     internal const char Close = '\uE001';
 
     /// <summary>Ends the name in a key that also carries its module; private-use.</summary>
@@ -32,7 +32,7 @@ internal static partial class DeferredNames
     /// The key of a name whose module matters (<see cref="Wrap"/>, <see cref="Resolve"/>):
     /// two packages may export <paramref name="name"/>.
     /// </summary>
-    internal static string KeyOf(string name, string module) => $"{name}{ModuleSeparator}{module}";
+    private static string KeyOf(string name, string module) => $"{name}{ModuleSeparator}{module}";
 
     /// <summary>
     /// What the deferred name and the file's alias table know a package function by: two
@@ -59,12 +59,15 @@ internal static partial class DeferredNames
     /// </summary>
     internal static string Verbatim(string text) =>
         text.Any(IsMarker)
-            ? string.Concat(text.Select(c => IsMarker(c) ? Deferred(c) : c.ToString()))
+            ? string.Concat(text.Select(c => IsMarker(c) ? DeferredMarker(c) : c.ToString()))
             : text;
 
-    /// <summary>A marker character of user text: a deferred key with an empty name.</summary>
-    private static string Deferred(char marker) =>
-        Wrap(KeyOf(string.Empty, ((int)marker).ToString("x4", CultureInfo.InvariantCulture)));
+    /// <summary>
+    /// A marker character of user text: a deferred key with an empty name and the code
+    /// in decimal, digits only, so no name a module binds can match inside it.
+    /// </summary>
+    private static string DeferredMarker(char marker) =>
+        Wrap(KeyOf(string.Empty, ((int)marker).ToString(CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// Replaces every wrapped name in <paramref name="text"/> with the
@@ -101,27 +104,32 @@ internal static partial class DeferredNames
             }
 
             var key = rest[..end].ToString();
-            builder.Append(aliases?.GetValueOrDefault(key) ?? NameOf(key));
+            builder.Append(aliases?.GetValueOrDefault(key) ?? PlainTextOf(key));
             rest = rest[(end + 1)..];
         }
 
         return builder.ToString();
     }
 
-    private static string NameOf(string key)
+    private static string PlainTextOf(string key)
     {
         var separator = key.IndexOf(ModuleSeparator);
 
         return separator switch
         {
             < 0 => key,
-            0 => CharacterOf(key.AsSpan(1)),
+            0 => MarkerOf(key.AsSpan(1)) ?? Wrap(key),
             _ => key[..separator],
         };
     }
 
-    private static string CharacterOf(ReadOnlySpan<char> code) =>
-        ((char)int.Parse(code, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString();
+    /// <summary>The marker character <paramref name="code"/> names; <c>null</c> when none.</summary>
+    private static string? MarkerOf(ReadOnlySpan<char> code) =>
+        int.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+        && value <= char.MaxValue
+        && IsMarker((char)value)
+            ? ((char)value).ToString()
+            : null;
 
     [GeneratedRegex("\uE000[^\uE001]*\uE001")]
     private static partial Regex DeferredName();
