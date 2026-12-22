@@ -71,7 +71,7 @@
     {
       "name": "registeredClassType + one library class descriptor",
       "entry": "entries/registered-class-type.js",
-      "maxGzip": 289,
+      "maxGzip": 263,
       "mustContain": [
         "Lib.Command"
       ],
@@ -79,12 +79,12 @@
         "[object Temporal.PlainDate]",
         "plainImplementers"
       ],
-      "$comment": "#966, measured size + 10%: bun 262 B / esbuild 261 B. A downstream descriptor read pulls the constructor registry alone, none of getRuntimeType."
+      "$comment": "#966, measured size + 10%: bun 239 B / esbuild 236 B. A downstream descriptor read pulls the constructor registry alone, none of getRuntimeType."
     },
     {
       "name": "constructor self-registration prologue + one class descriptor",
       "entry": "entries/constructor-self-registration.js",
-      "maxGzip": 288,
+      "maxGzip": 327,
       "mustContain": [
         "App.Command"
       ],
@@ -92,7 +92,7 @@
         "[object Temporal.PlainDate]",
         "plainImplementers"
       ],
-      "$comment": "#966, measured size + 10%: bun 260 B / esbuild 261 B. The guarded pre-super() prologue pulls the constructor registry alone, none of getRuntimeType."
+      "$comment": "#966, measured size + 10%: bun 297 B / esbuild 296 B; the entry carries the base class and its descriptor too. The guarded pre-super() prologue pulls the constructor registry alone, none of getRuntimeType."
     },
     {
       "name": "box + Boxed (a boxed enum)",
