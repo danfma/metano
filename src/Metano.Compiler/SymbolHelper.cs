@@ -1950,7 +1950,7 @@ public static partial class SymbolHelper
     /// <c>[Import]</c> binding, and a containerless class whose members all lower at the call
     /// site, leave nothing to import.
     /// </summary>
-    public static bool NeedsImportFromItsProject(this INamedTypeSymbol type, TargetLanguage target)
+    public static bool NeedsImportFromItsProject(this INamedTypeSymbol type)
     {
         if (type.ContainingAssembly?.HasTranspileAssembly() == true)
             return true;
@@ -1964,22 +1964,26 @@ public static partial class SymbolHelper
             return false;
 
         return !outermost.IsContainerless()
-            || outermost.GetMembers().Any(member => IsEmittedModuleMember(member, target));
+            || outermost
+                .GetMembers()
+                .Concat(outermost.ExtensionBlockMembers())
+                .Any(IsEmittedModuleMember);
     }
 
     /// <summary>
-    /// Whether a member of a containerless class is declared in its module, so that another
-    /// file has to import it.
+    /// Whether a member of a containerless class, or of one of its extension blocks, is
+    /// declared in its module, so that another file has to import it.
     /// </summary>
-    private static bool IsEmittedModuleMember(ISymbol member, TargetLanguage target) =>
+    private static bool IsEmittedModuleMember(ISymbol member) =>
         member.DeclaredAccessibility == Accessibility.Public
         && !member.HasExternal()
         && !member.IsInlineMember()
         && member switch
         {
-            IMethodSymbol method => method.IsExportedModuleFunction(target),
+            IMethodSymbol method => method.MethodKind == MethodKind.Ordinary
+                && !method.IsInlinedAtCallSite(),
             IFieldSymbol field => !field.IsConst && !field.IsImplicitlyDeclared,
-            IPropertySymbol property => property.IsStatic,
+            IPropertySymbol => true,
             _ => false,
         };
 

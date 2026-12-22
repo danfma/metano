@@ -5433,11 +5433,14 @@ public sealed partial class IrExpressionExtractor
         var assembly = container.ContainingAssembly;
         if (assembly is null)
             return false;
+
         if (
             !SymbolEqualityComparer.Default.Equals(assembly, _semantic.Compilation.Assembly)
             && !HasAssemblyTranspileAttribute(assembly)
+            && !SymbolHelper.HasTranspile(container)
         )
             return false;
+
         return true;
     }
 

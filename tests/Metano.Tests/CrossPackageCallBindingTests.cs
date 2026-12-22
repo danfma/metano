@@ -584,6 +584,56 @@ public class CrossPackageCallBindingTests
     [Arguments(false, true)]
     [Arguments(true, false)]
     [Arguments(true, true)]
+    public async Task ExtensionCallIntoAProjectThatIsNotAPackage_IsAnError(bool images, bool block)
+    {
+        var member = block
+            ? "extension(int value) { public int Twice() => value * 2; }"
+            : "public static int Twice(this int value) => value * 2;";
+
+        var attributes = block ? "Transpile, NoContainer" : "Transpile";
+        var library = $$"""
+            using Metano.Annotations;
+
+            namespace PkgA
+            {
+                [{{attributes}}]
+                public static class Loose
+                {
+                    {{member}}
+                }
+            }
+            """;
+        const string consumer = """
+            using Metano.Annotations;
+            using PkgA;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static int Run() => 21.Twice();
+            }
+            """;
+
+        var (_, diagnostics) = TranspileAgainst(consumer, images, [("pkg-a", library)]);
+
+        await Assert
+            .That(
+                diagnostics.Any(d =>
+                    d.Severity == MetanoDiagnosticSeverity.Error
+                    && d.Code == DiagnosticCodes.CrossPackageResolution
+                )
+            )
+            .IsTrue();
+    }
+
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task CallIntoAProjectThatIsNotAPackage_IsAnError(bool images, bool emitPackage)
     {
         var packageAttribute = emitPackage ? "[assembly: EmitPackage(\"pkg-a\")]" : "";
