@@ -1493,7 +1493,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
                 break;
 
             case TsCommentStatement comment:
-                PrintIndentedLines(comment.Lines.Select(DeferredHelperNames.RemoveMarkers));
+                PrintIndentedLines(comment.Lines.Select(DeferredHelperNames.Verbatim));
                 break;
 
             case TsThrowStatement throwStmt:
@@ -1654,7 +1654,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
             switch (part)
             {
                 case TsInlineCodeText text:
-                    _sb.Write(DeferredHelperNames.EscapeMarkers(text.Text));
+                    _sb.Write(DeferredHelperNames.Verbatim(text.Text));
                     break;
                 case TsInlineCodeHole hole:
                     PrintOperand(hole.Expression, TsOperandSlot.InlineCodeHole);
@@ -2047,7 +2047,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// adjacent tag/expression delimiters.
     /// </summary>
     private static string EscapeJsxText(string value) =>
-        EscapeJsxMarkers(
+        DeferredHelperNames.Verbatim(
             value
                 .Replace("&", "&amp;")
                 .Replace("<", "&lt;")
@@ -2063,15 +2063,9 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// rather than backslash escapes; a stray <c>&lt;</c> is escaped for HTML safety.
     /// </summary>
     private static string EscapeJsxAttribute(string value) =>
-        EscapeJsxMarkers(value.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;"));
-
-    /// <summary>
-    /// The marks of a deferred name (<see cref="DeferredHelperNames"/>) as character
-    /// references: JSX has no backslash escape, and written raw the final print would read
-    /// them as its own.
-    /// </summary>
-    private static string EscapeJsxMarkers(string value) =>
-        DeferredHelperNames.EscapeMarkers(value, marker => $"&#x{(int)marker:x4};");
+        DeferredHelperNames.Verbatim(
+            value.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;")
+        );
 
     /// <summary>
     /// Renders a <see cref="TsTemplate"/> by walking the template string and emitting
@@ -2117,7 +2111,7 @@ public sealed class Printer(string indent = "  ", ModuleSpecifierRenderer? modul
     /// </summary>
     private void WriteTemplateLiteral(string chunk, IReadOnlyList<string> runtimeImports)
     {
-        var text = DeferredHelperNames.EscapeMarkers(chunk);
+        var text = DeferredHelperNames.Verbatim(chunk);
 
         var deferred = runtimeImports.Aggregate(text, (current, helper) =>
             Regex.Replace(current, $@"(?<![\w$.]){Regex.Escape(helper)}(?![\w$])", _ =>

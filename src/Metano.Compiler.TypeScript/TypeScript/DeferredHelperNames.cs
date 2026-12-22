@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Metano.Compiler.TypeScript;
@@ -38,33 +39,24 @@ internal static partial class DeferredHelperNames
     /// </summary>
     internal static string WithoutDeferredNames(string text) => DeferredName().Replace(text, " ");
 
-    /// <summary>
-    /// <paramref name="text"/> without the marker characters, for source text copied into
-    /// the output (a comment), which must not open or close a deferred name.
-    /// </summary>
-    internal static string RemoveMarkers(string text) =>
-        text.Replace(Open.ToString(), "")
-            .Replace(Close.ToString(), "")
-            .Replace(ModuleSeparator.ToString(), "");
-
     /// <summary>Whether <paramref name="c"/> is a character this class marks names with.</summary>
     internal static bool IsMarker(char c) => c is Open or Close or ModuleSeparator;
 
     /// <summary>
-    /// <paramref name="text"/>, the opaque text of a template or of <c>Js.Code</c>, with each
-    /// marker character as the escape a JS string reads back as that character.
+    /// <paramref name="text"/>, user text copied into the output as it is (a template,
+    /// <c>Js.Code</c>, a comment, JSX), with each marker character deferred, so
+    /// <see cref="Resolve"/> writes it back instead of reading it as a mark. An escape
+    /// would not do: it changes the value in <c>String.raw</c>, a regular expression or
+    /// a comment.
     /// </summary>
-    internal static string EscapeMarkers(string text) =>
-        EscapeMarkers(text, IndentedStringBuilder.UnicodeEscape);
-
-    /// <summary>
-    /// <paramref name="text"/> with each marker character as <paramref name="escape"/>
-    /// spells it.
-    /// </summary>
-    internal static string EscapeMarkers(string text, Func<char, string> escape) =>
+    internal static string Verbatim(string text) =>
         text.Any(IsMarker)
-            ? string.Concat(text.Select(c => IsMarker(c) ? escape(c) : c.ToString()))
+            ? string.Concat(text.Select(c => IsMarker(c) ? Deferred(c) : c.ToString()))
             : text;
+
+    /// <summary>A marker character of user text: a deferred key with an empty name.</summary>
+    private static string Deferred(char marker) =>
+        Wrap(KeyOf(string.Empty, ((int)marker).ToString("x4", CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// Replaces every wrapped name in <paramref name="text"/> with the
@@ -112,8 +104,16 @@ internal static partial class DeferredHelperNames
     {
         var separator = key.IndexOf(ModuleSeparator);
 
-        return separator < 0 ? key : key[..separator];
+        return separator switch
+        {
+            < 0 => key,
+            0 => CharacterOf(key.AsSpan(1)),
+            _ => key[..separator],
+        };
     }
+
+    private static string CharacterOf(ReadOnlySpan<char> code) =>
+        ((char)int.Parse(code, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString();
 
     [GeneratedRegex("\uE000[^\uE001]*\uE001")]
     private static partial Regex DeferredName();

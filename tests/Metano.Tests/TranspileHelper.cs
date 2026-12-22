@@ -104,7 +104,8 @@ public static class TranspileHelper
     /// name (<see cref="DeferredHelperNames"/>) must never reach the printed
     /// text — <see cref="Printer.Print"/> resolves each wrap to the file's
     /// alias or the plain name, so a marker in the output means a print path
-    /// bypassed the resolution pass.
+    /// bypassed the resolution pass. Sources that spell a marker character are
+    /// exempt: verbatim text keeps it.
     /// </summary>
     private static void ThrowOnDeferredHelperNameLeak(string fileName, string content)
     {
@@ -117,6 +118,16 @@ public static class TranspileHelper
                     + "every print must go through Printer.Print."
             );
     }
+
+    /// <summary>Whether a source spells a marker character, as itself or as an escape.</summary>
+    private static bool SpellsMarker(CSharpCompilation compilation) =>
+        compilation.SyntaxTrees.Any(tree =>
+        {
+            var text = tree.ToString();
+
+            return text.Any(DeferredHelperNames.IsMarker)
+                || text.Contains("\\uE00", StringComparison.OrdinalIgnoreCase);
+        });
 
     private static SyntaxTree ParseSource(string csharpSource)
     {
@@ -246,7 +257,10 @@ public static class TranspileHelper
         foreach (var file in files)
         {
             var printed = printer.Print(file);
-            ThrowOnDeferredHelperNameLeak(file.FileName, printed);
+
+            if (!SpellsMarker(compilation))
+                ThrowOnDeferredHelperNameLeak(file.FileName, printed);
+
             result[file.FileName] = printed;
         }
 
