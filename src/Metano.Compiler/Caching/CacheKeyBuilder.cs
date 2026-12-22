@@ -55,11 +55,13 @@ public static class CacheKeyBuilder
                 + info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
         }
 
-        foreach (var project in ProjectReferencesOf(compilation, []))
+        // Two compilations may share an assembly name, so their hashes share the entry.
+        foreach (
+            var named in ProjectReferencesOf(compilation, []).GroupBy(p => p.AssemblyName ?? "")
+        )
         {
-            fingerprints[$"project:{project.AssemblyName}"] = DeclarationSurfaceHasher.Hash(
-                project
-            );
+            var hashes = named.Select(DeclarationSurfaceHasher.Hash).Order(StringComparer.Ordinal);
+            fingerprints[$"project:{named.Key}"] = string.Join(",", hashes);
         }
 
         return fingerprints;

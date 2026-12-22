@@ -8,10 +8,15 @@ namespace Metano.Tests.Caching;
 internal sealed record SourceFile(string Name, string Source);
 
 /// <summary>A consumer project and, when it has one, the project it references.</summary>
-internal sealed record Sources(SourceFile[] Consumer, string? Producer = null);
+internal sealed record Sources(SourceFile[] Consumer, string? Producer = null)
+{
+    public string[] Symbols { get; init; } = [];
+
+    public bool Checked { get; init; }
+}
 
 /// <summary>What a host run left behind for the calling file.</summary>
-internal sealed record BuiltCaller(string Caller, bool ServedFromCache);
+internal sealed record BuiltCaller(string CallerText, bool ServedFromCache);
 
 /// <summary>
 /// An output directory the host transpiles into run after run, so the second run sees
@@ -67,12 +72,18 @@ internal sealed class IncrementalBuild : IDisposable
             sources.Consumer.Select(file =>
                 CSharpSyntaxTree.ParseText(
                     file.Source,
-                    new CSharpParseOptions(LanguageVersion.Preview),
+                    new CSharpParseOptions(
+                        LanguageVersion.Preview,
+                        preprocessorSymbols: sources.Symbols
+                    ),
                     path: Path.Combine(_root, file.Name)
                 )
             ),
             references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                checkOverflow: sources.Checked
+            )
         );
 
         var errors = compilation

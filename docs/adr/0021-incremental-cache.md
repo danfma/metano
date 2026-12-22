@@ -30,9 +30,12 @@ The cache file lives at `<outputDir>/.metano-cache.json`. Shape:
 {
   "formatVersion": 2,
   "target": "TypeScript",
-  "configurationFingerprint": "target=namespaceBarrels=False;stripInterfacePrefix=False;filePrefix=",
+  "configurationFingerprint": "compiler=<version>;overflow=False;nullable=Enable;parse=Preview:;target=namespaceBarrels=False;stripInterfacePrefix=False;filePrefix=;properties=[]",
   "sourceHashes":           { "<absolute .cs path>": "<sha256-hex>" },
-  "referenceFingerprints":  { "<absolute .dll path>": "<length>:<lastWriteTimeUtc.ticks>" },
+  "referenceFingerprints":  {
+    "<absolute .dll path>": "<length>:<lastWriteTimeUtc.ticks>",
+    "project:<assembly>": "<sha256-hex>[,<sha256-hex>]"
+  },
   "outputHashes":           { "<relative output path>": "<sha256-hex>" }
 }
 ```
@@ -62,10 +65,16 @@ byte-identical.
 > so it has no assembly file to fingerprint and its changes used to be a
 > cache hit. `referenceFingerprints` now holds a `project:<assembly>` entry
 > per referenced project, transitively: a hash of its declarations
-> (`DeclarationSurfaceHasher`: every token outside executable bodies, plus
-> what the compiler reads from a body, namely `[Inline]` members, explicit
-> interface implementations, `yield` and `field`). A body-only edit of a
-> referenced project is still a hit.
+> (`DeclarationSurfaceHasher`: the compilation options, every token outside
+> executable bodies, the `#nullable` directives where they occur, and these
+> facts of a body: the text of `[Inline]` members and explicit interface
+> implementations, and whether a member uses `yield` or `field`). Two
+> referenced projects of one assembly name share the entry, both hashes
+> listed. A body-only edit of a referenced project that changes none of those
+> is still a hit. The transpiled project's own compilation options (overflow
+> checking, nullable context, language version, preprocessor symbols) lead the
+> configuration fingerprint after the compiler release: they change what
+> unchanged sources mean.
 
 `TranspilerHost.RunAsync` short-circuits the pipeline when **all** of
 the following match the cached fingerprint:

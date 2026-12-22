@@ -88,7 +88,8 @@ normal printer.
 2. Compute the closure hash for every group (`HashGroupClosure`).
 3. Load the on-disk group cache if `CacheOutputDir` is set.
 4. Per group, inside the existing `Parallel.For`:
-   - **Hit** when the cached entry's closure hash matches AND the
+   - **Hit** when the configuration fingerprint matches (see the amendment
+     above), the cached entry's closure hash matches AND the
      on-disk file still exists. Build the stub, store the raw
      content, increment the skip counter, return.
    - **Miss** runs `TransformGroup` as before. Extract the
@@ -101,12 +102,23 @@ A summary line —
 the skip activates.
 
 > **Amendment (PR 967 follow-up).** A group's closure follows signatures,
-> while a body also spells what it calls: fast-path names, parameter names
-> and default values declared in another file or project. The
-> configuration fingerprint of the group cache therefore folds in every
-> reference fingerprint and the declaration hash of the current assembly
-> (ADR-0021 amendment), so a changed declaration discards the whole group
-> cache and only body edits reuse groups. This replaced the narrower
+> while a body also spells what it calls: fast-path names, parameter names,
+> default values and hidden type arguments that another file or project
+> decides. The configuration fingerprint of the group cache therefore folds
+> in, besides what it already held:
+>
+> - every reference fingerprint, project references included;
+> - the declaration hash of the current assembly, compilation options
+>   included (ADR-0021 amendment);
+> - the fingerprint of the reified type parameter analysis
+>   (`ReifiedTypeAnalysisResult.Fingerprint`). It is read from bodies (`o is T`,
+>   `default(T)`, `new TSelf()`), so no declaration or signature hash moves
+>   with it.
+>
+> A change in any of them discards the whole group cache. Per-group reuse
+> therefore survives only edits of comments and of bodies that change none of
+> them; an edit of an `[Inline]` body or of an explicit interface
+> implementation is a declaration change here. This replaced the earlier
 > inputs for dispatched constructors and referenced module fast paths.
 
 ### Why ITranspilerTarget.Transform now takes outputDir + filePrefix
@@ -142,13 +154,9 @@ default (`null`) keeps any third-party target compiling.
    when adding a new downstream stage.
 (−) Group cache is target-specific (different file name per
    target). Cross-target reuse is not in scope.
-(−) Per-group cache only invalidates when a closure member's hash
-   changes. Edits to types **outside** every group's closure
-   (orphaned types) leave the cache stale on disk; PR 3a's
-   reference-fingerprint check catches edits to BCL / foreign
-   assemblies, but a truly orphaned source file would not flip
-   the per-group cache. Acceptable today — orphaned types do not
-   emit and so do not appear in any group anyway.
+(−) A group is invalidated by its closure or by the run-wide
+   configuration fingerprint. The latter is coarse (see the amendment):
+   one declaration change anywhere re-transforms every group.
 
 ## Alternatives considered
 

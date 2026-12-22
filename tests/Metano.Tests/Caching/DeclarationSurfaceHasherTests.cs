@@ -14,7 +14,7 @@ public class DeclarationSurfaceHasherTests
     [Arguments("public Kit() { }", "public Kit() { System.Console.WriteLine(); }")]
     [Arguments("public int P { get { return 1; } }", "public int P { get { return 2; } }")]
     [Arguments("public int M() => 1;", "// a comment\npublic int M() => 1;")]
-    public async Task ABodyEdit_KeepsTheHash(string before, string after)
+    public async Task ABodyOrCommentEdit_KeepsTheHash(string before, string after)
     {
         await Assert.That(HashOf(after)).IsEqualTo(HashOf(before));
     }
@@ -34,24 +34,79 @@ public class DeclarationSurfaceHasherTests
         "[Metano.Annotations.Inline] public static int M() => 1;",
         "[Metano.Annotations.Inline] public static int M() => 2;"
     )]
-    [Arguments(
-        "void System.IDisposable.Dispose() => A(); void A() { } void B() { }",
-        "void System.IDisposable.Dispose() => B(); void A() { } void B() { }"
-    )]
     public async Task AChangeACallerReads_MovesTheHash(string before, string after)
     {
         await Assert.That(HashOf(after)).IsNotEqualTo(HashOf(before));
     }
 
-    private static string HashOf(string members) =>
+    [Test]
+    public async Task AnExplicitImplementationThatForwardsElsewhere_MovesTheHash()
+    {
+        const string Members =
+            "void System.IDisposable.Dispose() => {0}(); void A() {{ }} void B() {{ }}";
+
+        var toA = HashOfDisposable(string.Format(Members, "A"));
+        var toB = HashOfDisposable(string.Format(Members, "B"));
+
+        await Assert.That(toB).IsNotEqualTo(toA);
+    }
+
+    [Test]
+    [Arguments(
+        "public string A = null!;\n#nullable disable\npublic string B;",
+        "#nullable disable\npublic string A = null!;\npublic string B;"
+    )]
+    [Arguments(
+        "public void M()\n{\n#nullable disable\n}\npublic string B = null!;",
+        "#nullable disable\npublic void M()\n{\n}\npublic string B = null!;"
+    )]
+    public async Task AMovedNullableDirective_MovesTheHash(string before, string after)
+    {
+        await Assert.That(HashOf(after)).IsNotEqualTo(HashOf(before));
+    }
+
+    [Test]
+    public async Task AnInlineStaticClassDeclaredInParts_KeepsItsBodies()
+    {
+        const string Parts = """
+            [Metano.Annotations.Inline] public static partial class Part { }
+            public static partial class Part { public static int M() => 1; }
+            """;
+
+        var hash = HashOf(Parts.Replace("=> 1", "=> 2"));
+
+        await Assert.That(hash).IsNotEqualTo(HashOf(Parts));
+    }
+
+    [Test]
+    public async Task AVeryDeepExpression_IsHashed()
+    {
+        var operands = string.Join(" + ", Enumerable.Repeat("\"a\"", 20_000));
+
+        var hash = HashOf($"public const string S = {operands}; public string M() => {operands};");
+
+        await Assert.That(hash).IsNotEmpty();
+    }
+
+    private static string HashOfDisposable(string members) =>
         DeclarationSurfaceHasher.Hash(
             TranspileHelper.CompileLibrary(
                 $$"""
                 public class Kit : System.IDisposable
                 {
                     {{members}}
+                }
+                """
+            )
+        );
 
-                    {{(members.Contains("Dispose") ? "" : "public void Dispose() { }")}}
+    private static string HashOf(string members) =>
+        DeclarationSurfaceHasher.Hash(
+            TranspileHelper.CompileLibrary(
+                $$"""
+                public class Kit
+                {
+                    {{members}}
                 }
                 """
             )

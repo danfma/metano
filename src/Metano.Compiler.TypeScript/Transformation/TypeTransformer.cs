@@ -2438,9 +2438,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             .SelectMany(g => g.Types)
             .Distinct(SymbolEqualityComparer.Default)
             .Cast<INamedTypeSymbol>();
+
         var sigIndex = GroupClosureHasher.BuildSignatureHashIndex(allTypes);
         var graph = IrTypeDependencyGraph.Build(ir);
-        var runtimeTypes = runtimeTypesFingerprint;
 
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -2450,7 +2450,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             var closure = GroupClosureHasher.HashGroupClosure(fqns, graph, sigIndex);
             var constructorFacts = constructorAccessFacts.FingerprintOf(group.Types);
 
-            var parts = new[] { closure, constructorFacts, runtimeTypes }.Where(part =>
+            var parts = new[] { closure, constructorFacts, runtimeTypesFingerprint }.Where(part =>
                 part.Length > 0
             );
 
@@ -2513,6 +2513,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             + $"referencedPackages={string.Join(",", referencedPackages)};"
             + $"dependencyVersions={string.Join(",", DependencyVersionCandidates())};"
             + $"references={ReferenceFingerprint()};"
+            + $"reified={ir.ReifiedTypeAnalysis.Fingerprint()};"
             + $"declarations={DeclarationSurfaceHasher.Hash(compilation)}";
     }
 

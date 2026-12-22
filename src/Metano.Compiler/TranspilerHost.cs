@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Metano.Compiler.Caching;
 using Metano.Compiler.Diagnostics;
+using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler;
 
@@ -95,7 +96,7 @@ public static class TranspilerHost
         IReadOnlyDictionary<string, string>? sourceHashes = null;
         IReadOnlyDictionary<string, string>? referenceFingerprints = null;
         IReadOnlyDictionary<string, string>? assetSourceHashes = null;
-        var configFingerprint = BuildConfigFingerprint(target, options);
+        var configFingerprint = BuildConfigFingerprint(target, options, compilation);
 
         if (ShouldAttemptCache(options))
         {
@@ -363,13 +364,15 @@ public static class TranspilerHost
     /// The run-wide configuration fingerprint pinned into the incremental cache key
     /// (ADR-0021). It leads with the compiler release: a Metano upgrade with unchanged
     /// sources must regenerate the output, since the new compiler may emit different code
-    /// and target a different <c>metano-runtime</c> (#433).
+    /// and target a different <c>metano-runtime</c> (#433). The compilation options
+    /// follow it: they change what unchanged sources mean.
     /// </summary>
     private static string BuildConfigFingerprint(
         ITranspilerTarget target,
-        TranspileOptions options
+        TranspileOptions options,
+        Compilation compilation
     ) =>
-        $"{CompilerRelease.CurrentFingerprintSegment}target={target.ConfigurationFingerprint};filePrefix={options.FilePrefix ?? string.Empty};properties={System.Text.Json.JsonSerializer.Serialize(options.Properties?.OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase).Select(property => new[] { property.Key.ToUpperInvariant(), property.Value }) ?? [])}";
+        $"{CompilerRelease.CurrentFingerprintSegment}{CompilationOptionsText.Of(compilation)};target={target.ConfigurationFingerprint};filePrefix={options.FilePrefix ?? string.Empty};properties={System.Text.Json.JsonSerializer.Serialize(options.Properties?.OrderBy(property => property.Key, StringComparer.OrdinalIgnoreCase).Select(property => new[] { property.Key.ToUpperInvariant(), property.Value }) ?? [])}";
 
     private static void WriteCacheIfEnabled(
         TranspileOptions options,

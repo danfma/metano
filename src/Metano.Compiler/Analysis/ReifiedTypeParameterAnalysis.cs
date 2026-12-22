@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
 using Metano.Compiler.Extraction;
@@ -2169,6 +2171,46 @@ public sealed class ReifiedTypeAnalysisResult
 
         return args.Any(arg => arg is not IrUnknownTypeRef) ? args : null;
     }
+
+    /// <summary>
+    /// The hash of what a call or construction site reads from this result: which
+    /// hidden type arguments it passes, and to what. The facts come from bodies, so
+    /// no declaration or signature key moves with them, and an incremental cache has
+    /// to fold this in.
+    /// </summary>
+    public string Fingerprint()
+    {
+        var entries = Entries("method", _reifiedMethodParams, list => string.Join(",", list))
+            .Concat(Entries("class", _reifiedClassParams, list => string.Join(",", list)))
+            .Concat(Entries("slot", _classSlots, slot => slot))
+            .Concat(Entries("static-class", _staticClassReifiedParams, NamesOf))
+            .Concat(Entries("zero", ZeroValueParameters, NamesOf))
+            .Concat(_parameterlessCtors.Select(type => $"ctor:{KeyOf(type)}"))
+            .Concat(_unreifiableMembers.Select(member => $"unreifiable:{KeyOf(member)}"))
+            .Concat(SelfTyped.Members.Select(method => $"self:{KeyOf(method)}"))
+            .Concat(SelfTyped.Forwarding.Select(method => $"forwards:{KeyOf(method)}"))
+            .Order(StringComparer.Ordinal);
+
+        var bytes = Encoding.UTF8.GetBytes(string.Join("\n", entries));
+
+        return Convert.ToHexString(SHA256.HashData(bytes));
+    }
+
+    private static IEnumerable<string> Entries<TKey, TValue>(
+        string kind,
+        IReadOnlyDictionary<TKey, TValue> facts,
+        Func<TValue, string> describe
+    )
+        where TKey : ISymbol =>
+        facts.Select(fact => $"{kind}:{KeyOf(fact.Key)}={describe(fact.Value)}");
+
+    private static string NamesOf(IReadOnlyList<ITypeParameterSymbol> parameters) =>
+        string.Join(",", parameters.Select(parameter => parameter.Name));
+
+    /// <summary>A local function has no documentation id; its display text has to do.</summary>
+    private static string KeyOf(ISymbol symbol) =>
+        symbol.GetDocumentationCommentId()
+        ?? $"{symbol.ContainingSymbol.GetDocumentationCommentId()}/{symbol.ToDisplayString()}";
 
     public bool IsUnreifiable(ISymbol member) =>
         _unreifiableMembers.Contains(member.OriginalDefinition);
