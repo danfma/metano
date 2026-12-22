@@ -192,6 +192,61 @@ public class CrossPackageCallBindingTests
     ];
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ErasedBindingsOfAProjectThatIsNotAPackage_NeedNoImport(bool images)
+    {
+        const string library = """
+            using System;
+            using Metano.Annotations;
+            using Metano.Annotations.TypeScript;
+
+            namespace Dom
+            {
+                [Transpile, External, Name("Date")]
+                public class JsDate
+                {
+                    public int GetFullYear() => throw new NotSupportedException();
+                }
+
+                [Transpile, NoContainer]
+                public static class Constants
+                {
+                    public const int Answer = 42;
+
+                    [Inline]
+                    public static int Next => 43;
+
+                    [Emit("($0 * 2)")]
+                    public static int Twice(int value) => value * 2;
+                }
+            }
+            """;
+        const string consumer = """
+            using Metano.Annotations;
+            using Dom;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static int Year(JsDate date) => date.GetFullYear();
+
+                public static int Run() =>
+                    Constants.Answer + Constants.Next + Constants.Twice(1);
+            }
+            """;
+
+        var (_, diagnostics) = TranspileAgainst(consumer, images, [("dom", library)]);
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
     [Arguments(false, false)]
     [Arguments(false, true)]
     [Arguments(true, false)]

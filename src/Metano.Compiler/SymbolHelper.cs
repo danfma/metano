@@ -1943,18 +1943,45 @@ public static partial class SymbolHelper
         SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
 
     /// <summary>
-    /// Whether <paramref name="type"/> is transpiled by the project that declares it: its
-    /// assembly opted in as a whole, or its outermost type is marked <c>[Transpile]</c>.
+    /// Whether a reference to <paramref name="type"/> from another project needs an import
+    /// from a package of the project that declares it. A project with
+    /// <c>[TranspileAssembly]</c> is taken to emit every type. Without it, only a type
+    /// marked <c>[Transpile]</c> that is emitted needs one: an ambient <c>[External]</c> or
+    /// <c>[Import]</c> binding, and a containerless class whose members all lower at the call
+    /// site, leave nothing to import.
     /// </summary>
-    public static bool IsTranspiledByItsProject(this INamedTypeSymbol type)
+    public static bool NeedsImportFromItsProject(this INamedTypeSymbol type, TargetLanguage target)
     {
+        if (type.ContainingAssembly?.HasTranspileAssembly() == true)
+            return true;
+
         var outermost = type;
 
         while (outermost.ContainingType is { } container)
             outermost = container;
 
-        return IsTranspiledPackageType(outermost);
+        if (!HasTranspile(outermost) || outermost.HasExternal() || outermost.HasImport())
+            return false;
+
+        return !outermost.IsContainerless()
+            || outermost.GetMembers().Any(member => IsEmittedModuleMember(member, target));
     }
+
+    /// <summary>
+    /// Whether a member of a containerless class is declared in its module, so that another
+    /// file has to import it.
+    /// </summary>
+    private static bool IsEmittedModuleMember(ISymbol member, TargetLanguage target) =>
+        member.DeclaredAccessibility == Accessibility.Public
+        && !member.HasExternal()
+        && !member.IsInlineMember()
+        && member switch
+        {
+            IMethodSymbol method => method.IsExportedModuleFunction(target),
+            IFieldSymbol field => !field.IsConst && !field.IsImplicitlyDeclared,
+            IPropertySymbol property => property.IsStatic,
+            _ => false,
+        };
 
     private static bool IsTranspiledPackageType(INamedTypeSymbol type) =>
         HasTranspile(type) || type.ContainingAssembly?.HasTranspileAssembly() == true;

@@ -1,3 +1,4 @@
+using Metano.Annotations;
 using Metano.Compiler;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
@@ -37,7 +38,7 @@ public static class IrTypeOriginResolverFactory
                 if (
                     containingAssembly is not null
                     && ctx.AssembliesNeedingEmitPackage.Contains(containingAssembly.Name)
-                    && named.IsTranspiledByItsProject()
+                    && named.NeedsImportFromItsProject(TargetLanguage.TypeScript)
                 )
                 {
                     ctx.CrossPackageMisses.Add(named.ToDisplayString());

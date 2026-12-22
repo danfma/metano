@@ -425,7 +425,8 @@ A referenced project is a package only with `[assembly: TranspileAssembly]` and
 `[assembly: EmitPackage]`. Without `[EmitPackage]`, or with types marked
 `[Transpile]` and no `[TranspileAssembly]`, the transpiler has nothing to import
 from. You'll get one `MS0007` error per transpiled type that's referenced from
-that project.
+that project. Ambient bindings need no package: an `[External]` or `[Import]`
+type, or a containerless class whose members all lower at the call site.
 
 **Fix:** add both attributes to the producer.
 
