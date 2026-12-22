@@ -161,10 +161,7 @@ function createSpecialization(open: ClassValue, args: ReadonlyArray<RuntimeType>
 /** The chain of the class `ctor` closed over `args`. */
 function linkOf(ctor: object, args: ReadonlyArray<RuntimeType> | undefined): TypeArgumentLink {
   const base = Object.hasOwn(ctor, "$baseTypeArguments")
-    ? linkOf(
-        Object.getPrototypeOf(ctor),
-        (ctor as DeclaresBaseArguments).$baseTypeArguments(args),
-      )
+    ? linkOf(Object.getPrototypeOf(ctor), (ctor as DeclaresBaseArguments).$baseTypeArguments(args))
     : chainOf(Object.getPrototypeOf((ctor as ClassValue).prototype));
 
   return { of: ctor, args, base };
