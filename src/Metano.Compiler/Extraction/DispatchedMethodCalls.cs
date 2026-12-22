@@ -1,4 +1,5 @@
 using Metano.Annotations;
+using Metano.Compiler.Frontend.Roslyn;
 using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 
@@ -70,7 +71,7 @@ internal static class DispatchedMethodCalls
         )
             return null;
 
-        if (HasUnresolvedTypeArguments(definition))
+        if (HasUnresolvedTypeArguments(method))
             return null;
 
         return IsDispatchedGroupMethod(definition, context.GroupingPolicy)
@@ -206,8 +207,12 @@ internal static class DispatchedMethodCalls
 
     /// <summary>
     /// A declaring type with syntax: declared in this compilation or in a
-    /// project reference, which loads as source (DECIDED-24).
+    /// project reference, which loads as source (DECIDED-24). A retargeted
+    /// project reference (#947) is no source assembly and may carry no syntax
+    /// of its own, so its declaring compilation's symbol is the one asked; a
+    /// type read from a built image has neither.
     /// </summary>
     private static bool HasSourceIr(INamedTypeSymbol type) =>
-        !type.OriginalDefinition.DeclaringSyntaxReferences.IsEmpty;
+        ProjectReferenceSources.HasSource(type.ContainingAssembly)
+        && !type.OriginalDefinition.AsDeclared().DeclaringSyntaxReferences.IsEmpty;
 }

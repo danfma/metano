@@ -4809,16 +4809,30 @@ public sealed partial class IrExpressionExtractor
         // claimed fast path with Roslyn's bound arguments — the receiver is
         // the group's first parameter, bound first like any other (spec 013
         // FR-018). Any other extension call keeps the helper rewrite.
-        var extensionOverloadRef = DispatchedMethodCalls.RefOf(
-            extensionCallee.ReducedFrom ?? extensionCallee,
-            _context
-        );
+        // The unreduced method with this call's type arguments: Roslyn hands
+        // back its open definition, whose type arguments are its own type
+        // parameters, so the call's are applied to it again (error or
+        // anonymous ones keep the dispatcher, reified ones bind descriptors).
+        var unreducedCallee = UnreducedWithTypeArguments(extensionCallee);
+        var extensionOverloadRef = DispatchedMethodCalls.RefOf(unreducedCallee, _context);
 
         if (
             extensionOverloadRef is { } overloadRef
             && ExtractBoundCall(_semantic.GetOperation(inv), overloadRef) is { } bound
         )
         {
+            // Like a direct overload call (TryExtractDirectOverloadCall): the
+            // bound arguments are the unreduced method's, so its reified type
+            // parameters sit at the position its declaration gives them.
+            var reifiedCallArgs = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(
+                unreducedCallee,
+                t => MapTypeWithReifiedScope(t, inv)
+            );
+
+            var reifiedPosition = reifiedCallArgs is { Count: > 0 }
+                ? _context.ReifiedTypeAnalysis.ReifiedParametersOf(unreducedCallee)[0].Position
+                : 0;
+
             return BuildExtensionHelperCall(
                 extLowering.HelperContainer,
                 extLowering.HelperName,
@@ -4828,6 +4842,10 @@ public sealed partial class IrExpressionExtractor
             ) with
             {
                 Overload = bound.Overload,
+                ExpandedParamsIndex = bound.ExpandedParamsIndex,
+                HasExplicitTypeArguments = WritesTypeArguments(inv),
+                ReifiedTypeArguments = reifiedCallArgs,
+                ReifiedArgumentPosition = reifiedPosition,
             };
         }
 
@@ -4872,6 +4890,16 @@ public sealed partial class IrExpressionExtractor
         {
             EvaluationOrder = ReportedSourceOrderOf(_semantic.GetOperation(inv), helperArgs),
         };
+    }
+
+    private static IMethodSymbol UnreducedWithTypeArguments(IMethodSymbol extensionCallee)
+    {
+        var unreduced = extensionCallee.ReducedFrom ?? extensionCallee;
+
+        if (unreduced.TypeParameters.Length == 0 || extensionCallee.TypeArguments.Length == 0)
+            return unreduced;
+
+        return unreduced.OriginalDefinition.Construct([.. extensionCallee.TypeArguments]);
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-import { Scale, twice } from "lib/lib";
+import { Scale, twiceX } from "lib/lib";
 
 export class Till extends Scale {
   constructor() {
@@ -18,6 +18,6 @@ export class Till extends Scale {
   }
 
   twice(): number {
-    return twice(21);
+    return twiceX(21);
   }
 }

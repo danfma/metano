@@ -1,4 +1,4 @@
-import { Money, discount } from "lib/lib";
+import { Money, discountFlat, discountMPercent } from "lib/lib";
 import { Decimal } from "metano-runtime/system/decimal";
 
 export class Register {
@@ -7,6 +7,6 @@ export class Register {
   }
 
   sale(m: Money): Money {
-    return discount(discount(m, 10), Money.fromCents(5));
+    return discountFlat(discountMPercent(m, 10), Money.fromCents(5));
   }
 }

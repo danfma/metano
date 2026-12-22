@@ -294,8 +294,17 @@ declaration spells them (`DispatchedMethodCalls.HasUnresolvedTypeArguments`). Th
 registry's dispatched branch reports MS0020 for a dispatcher or fast path another type claimed,
 the single-function clash unchanged; a member whose barrel claim is missing (a type the barrel
 enumeration does not cover) stays single and reports MS0001. Module functions and extensions of
-a project-referenced producer keep the dispatcher — the barrel claims enumerate the current
-assembly only — correct, only slower (DECIDED-24); closing that gap is a follow-up. The module
+a project-referenced producer bind their fast paths too (#961): `Findings` stay scoped to the
+current assembly, but `TsModuleFunctionClaims` lazily runs the same shape-only claim pass over each
+referenced *source* assembly (`ProjectReferenceSources.HasSource`; a retargeted copy, #947, resolves
+to the producer's declared symbols through `AsDeclared`), so the consumer reproduces the producer's
+exact barrel — `$` renames included, never re-reported — and `VisitCrossAssemblyType` registers each
+claimed fast path beside its dispatcher so the import (and the `CrossPackageDependencies`
+promotion) follows the fast path alone. A fast-path name the consumer's own functions already hold
+(own `[NoContainer]` export or extension helper, or another package's) is not bound: that call keeps
+the producer's dispatcher (`TsOverloadClaimsRegistry.CanSpellFastPath`), so it never binds to the
+wrong function or imports one name twice (TS2300). A metadata-only reference still keeps the
+dispatchers (DECIDED-24). The module
 dispatcher's branch builder copies the class one over `IrModuleFunction`s until
 `TsDispatcherShape` lands: follow-up issue to file.
 

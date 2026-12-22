@@ -86,7 +86,13 @@ public sealed class TsOverloadClaimsRegistry(
         // barrel-scope claim pass names (spec 013 FR-032) — not as class
         // members.
         if (TsModuleFunctionClaims.IsModuleFunctionType(type))
-            return _context.ModuleFunctionClaims.ClaimOf(root)?.FastPath;
+        {
+            return
+                _context.ModuleFunctionClaims.ClaimOf(root) is { } claim
+                && CanSpellFastPath(type, claim.FastPath)
+                ? claim.FastPath
+                : null;
+        }
 
         if (type.TypeKind == TypeKind.Interface)
             return InterfaceFastPathsOf(type).NameAt(root.MemberName, root.Ordinal);
@@ -97,6 +103,40 @@ public sealed class TsOverloadClaimsRegistry(
         return CompanionPlanOf(type) is { } companion
             ? companion.FastPathAt(root.MemberName, root.Ordinal)
             : For(type).FastPathNameAt(root.MemberName, root.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether a call in this compilation can spell <paramref name="fastPath"/>,
+    /// a module function of <paramref name="type"/> the barrel claimed. A
+    /// function of this assembly always can. One of a referenced producer is
+    /// spelled as the bare name its barrel exports, which the file's imports
+    /// resolve through this compilation's own function names — so it is only
+    /// bound when that name stands for the producer's function: a
+    /// containerless function must be the cross-package export registered for
+    /// <paramref name="type"/>, and an extension helper's name must be free of
+    /// this assembly's own module functions. Otherwise (a same-named function
+    /// of the consumer, or of another package, took the name) the call keeps
+    /// the producer's dispatcher, correct if slower, instead of binding to the
+    /// wrong function or importing one name twice (TS2300).
+    /// </summary>
+    private bool CanSpellFastPath(INamedTypeSymbol type, string fastPath)
+    {
+        if (
+            SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _context.CurrentAssembly)
+        )
+            return true;
+
+        var exports = _context.NoContainerFunctionExports;
+
+        if (SymbolHelper.IsContainerless(type))
+        {
+            return exports.TryGetValue(fastPath, out var export)
+                && export.CrossPackageOrigin is not null
+                && export.Owner.Key == type.GetCrossAssemblyOriginKey();
+        }
+
+        return !exports.ContainsKey(fastPath)
+            && !_context.ExtensionHelperFunctions.ContainsKey(fastPath);
     }
 
     /// <summary>
