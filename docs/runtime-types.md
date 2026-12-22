@@ -140,7 +140,7 @@ export class Circle extends Shape implements IHasArea {
   — in a compilation that asks `GetType()` of a value, for any class the compilation explicitly
   reaches through a runtime question or `[EmitRuntimeType]`, and in a program (not a library)
   for every reached non-exception class.
-- Only unquestioned classes of referenced `[EmitPackage]` libraries (when the library itself never
+- Unquestioned classes of referenced `[EmitPackage]` libraries (when the library itself never
   asks `GetType()`) carry no link. Downstream reads of a referenced library class's descriptor
   (`typeof(Lib.Foo)`, a reified type argument, a folded struct `GetType()`, or a questioned
   collection slot) emit `registeredClassType(LibFoo$runtimeType)`, binding `LibFoo` to its
