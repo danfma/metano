@@ -487,8 +487,8 @@ public class GenericStructDefaultTests
     /// Sites no descriptor of the zero value's type argument reaches: an operator,
     /// a conversion and a static constructor take no hidden parameter; a type
     /// parameter owned by a type does not start carrying its type arguments for a zero value alone (the struct's
-    /// own member, a <c>[PlainObject]</c> member); a nested class does not carry
-    /// its outer class; a parameter default runs before the descriptors are bound;
+    /// own member, a <c>[PlainObject]</c> member); a nested class of a carrying one
+    /// reports MS0054; a parameter default runs before the descriptors are bound;
     /// and a value tuple has no descriptor with a default. Each reads none and
     /// reports the field it leaves unset; only a class reified for its own runtime
     /// question passes the argument it carries.
@@ -514,8 +514,6 @@ public class GenericStructDefaultTests
             .That(matcher)
             .Contains("return Prop.$default<T>([typeArgumentOf<T>(this, Matcher, 0)]);");
 
-        await Assert.That(matcher).Contains("read(): Prop<T> {\n    return Prop.$default<T>();");
-
         await Assert.That(files["dto.ts"]).Contains("return Prop.$default<T>();");
 
         var sites = files["sites.ts"];
@@ -526,9 +524,13 @@ public class GenericStructDefaultTests
 
         await Assert.That(sites).Contains("return Prop.$default<[number, number]>().value;");
 
-        await Assert
+        // The nested class's outer one carries 'T', so its read is not answered with null.
+        var error = await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
-            .IsEmpty();
+            .HasSingleItem();
+
+        await Assert.That(error!.Code).IsEqualTo(DiagnosticCodes.UnreifiableTypeParameter);
+        await Assert.That(error.Message).StartsWith("'Inner.Read' cannot read 'T'");
 
         await Assert
             .That(

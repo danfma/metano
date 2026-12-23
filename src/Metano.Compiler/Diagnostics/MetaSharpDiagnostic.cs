@@ -25,8 +25,9 @@ public sealed record MetanoDiagnostic(
 )
 {
     /// <summary>
-    /// Keeps only the first of these at a source location: code lowered more than once
-    /// reports the same construct in different words.
+    /// Keeps only the first of these of a code at a source location: code lowered more
+    /// than once reports the same construct in different words. The target that collects
+    /// the diagnostics applies it.
     /// </summary>
     public bool OncePerLocation { get; init; }
 

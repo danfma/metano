@@ -255,7 +255,7 @@ public sealed class ReifiedTypeParameterAnalysis
                             || bin.IsKind(SyntaxKind.AsExpression):
                     {
                         var targetType = model.GetTypeInfo(bin.Right).Type;
-                        RecordTypeTrigger(
+                        RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             bin.Right.GetLocation(),
@@ -267,7 +267,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     case TypePatternSyntax typePattern:
                     {
                         var targetType = model.GetTypeInfo(typePattern.Type).Type;
-                        RecordTypeTrigger(
+                        RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             typePattern.Type.GetLocation(),
@@ -279,7 +279,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     case RecursivePatternSyntax { Type: { } patternType }
                         when IsInsideLocalFunction(node):
                     {
-                        RecordTypeTrigger(
+                        RecordTypeTestTrigger(
                             model.GetTypeInfo(patternType).Type,
                             currentOwner,
                             patternType.GetLocation(),
@@ -298,7 +298,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     case DeclarationPatternSyntax declPattern:
                     {
                         var targetType = model.GetTypeInfo(declPattern.Type).Type;
-                        RecordTypeTrigger(
+                        RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             declPattern.Type.GetLocation(),
@@ -321,7 +321,7 @@ public sealed class ReifiedTypeParameterAnalysis
                             break;
 
                         var targetType = model.GetTypeInfo(cast.Type).Type;
-                        RecordTypeTrigger(
+                        RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             cast.Type.GetLocation(),
@@ -929,6 +929,23 @@ public sealed class ReifiedTypeParameterAnalysis
             && GenericContainers
                 .DeclaredTypeParametersOf(owner)
                 .Contains(parameter, SymbolEqualityComparer.Default);
+
+        /// <summary>
+        /// The trigger of a type test or cast. A non-generic type nested in generic ones is
+        /// matched by its class alone, so it reads none of its containers' type arguments.
+        /// </summary>
+        private void RecordTypeTestTrigger(
+            ITypeSymbol? type,
+            ISymbol enclosingMember,
+            Location location,
+            bool isNewConstraint
+        )
+        {
+            if (type is INamedTypeSymbol { TypeArguments.Length: 0, ContainingType: not null })
+                return;
+
+            RecordTypeTrigger(type, enclosingMember, location, isNewConstraint);
+        }
 
         private void RecordTypeTrigger(
             ITypeSymbol? type,
@@ -2260,6 +2277,21 @@ public sealed class ReifiedTypeAnalysisResult
     )
     {
         var scope = DeclaredScopeOf(tp, enclosingMember);
+
+        // A static member of a nested type has no instance to read and takes no hidden
+        // parameter for a container's argument. An operator reports that on its own.
+        if (
+            scope is IrTypeParameterScope.None
+            && enclosingMember is not null
+            && ReifiedSymbols.MemberOf(enclosingMember)
+                is { IsStatic: true }
+                    and not IMethodSymbol
+                    {
+                        MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion
+                    }
+            && ReifiedSymbols.IsContainerParameterOf(tp, enclosingMember)
+        )
+            return (scope, IrUnheldTypeParameterCause.ContainingType);
 
         var readsFromClass =
             scope is IrTypeParameterScope.Instance or IrTypeParameterScope.CtorParam;

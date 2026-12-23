@@ -98,7 +98,7 @@ public sealed partial class IrExpressionExtractor
     {
         var typeArguments = _context.EmitsStructZeroValue
             ? _context.ReifiedTypeAnalysis.TypeArgumentsForZeroValue(structType, argument =>
-                DescribableTypeArgumentOf(argument, syntax)
+                DescribableTypeArgumentOf(argument, syntax, reportsContainerReads: true)
             )
             : null;
 
@@ -248,11 +248,15 @@ public sealed partial class IrExpressionExtractor
     /// <paramref name="site"/>: a type parameter may have no descriptor in scope
     /// (<see cref="IsDescriptorInScopeAt"/>).
     /// </summary>
-    private IrTypeRef DescribableTypeArgumentOf(ITypeSymbol argument, SyntaxNode site)
+    private IrTypeRef DescribableTypeArgumentOf(
+        ITypeSymbol argument,
+        SyntaxNode site,
+        bool reportsContainerReads = false
+    )
     {
         var describable = ReifiedSymbols
             .CollectTypeParameters(argument)
-            .All(tp => IsDescriptorInScopeAt(tp, site));
+            .All(tp => IsDescriptorInScopeAt(tp, site, reportsContainerReads));
 
         return describable ? MapTypeWithReifiedScope(argument, site) : UndescribedTypeArgument;
     }
@@ -271,13 +275,14 @@ public sealed partial class IrExpressionExtractor
         var reference = MapTypeParameterWithScope(parameter, site);
 
         if (
-            reference.Unheld is not null
-            || parameter.DeclaringType is not { } declaringType
-            || !_context.ReifiedTypeAnalysis.CarriesTypeArguments(declaringType)
+            parameter.DeclaringType is not { } declaringType
             || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
             || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
         )
             return reference;
+
+        if (!_context.ReifiedTypeAnalysis.CarriesTypeArguments(declaringType))
+            return reference with { Unheld = null };
 
         return reference with
         {
@@ -294,9 +299,15 @@ public sealed partial class IrExpressionExtractor
     /// Whether <paramref name="parameter"/>'s descriptor is in scope at
     /// <paramref name="site"/>: reified there, which a container's parameter never is in
     /// a nested type, and outside a parameter's default value (which runs before the
-    /// trailing descriptor parameters are bound).
+    /// trailing descriptor parameters are bound). With
+    /// <paramref name="reportsContainerReads"/>, a carried container's parameter counts
+    /// too: the read is written and reports MS0054, as <c>default(T)</c> does there.
     /// </summary>
-    private bool IsDescriptorInScopeAt(ITypeParameterSymbol parameter, SyntaxNode site)
+    private bool IsDescriptorInScopeAt(
+        ITypeParameterSymbol parameter,
+        SyntaxNode site,
+        bool reportsContainerReads
+    )
     {
         if (ReifiedSymbols.IsInParameterDefault(site))
             return false;
@@ -305,11 +316,15 @@ public sealed partial class IrExpressionExtractor
 
         var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(parameter, enclosing);
 
-        // A nested type asks for none of its container's descriptors. An extension block's or a
-        // plain object's own member does, and is reported where the read would be written.
-        return cause is null
-            ? scope is not IrTypeParameterScope.None
-            : cause is not IrUnheldTypeParameterCause.ContainingType;
+        // An extension block's or a plain object's own member asks, and is reported where the
+        // read would be written.
+        return cause switch
+        {
+            null => scope is not IrTypeParameterScope.None,
+            IrUnheldTypeParameterCause.ContainingType => reportsContainerReads
+                && _context.ReifiedTypeAnalysis.CarriesTypeArguments(parameter.DeclaringType!),
+            _ => true,
+        };
     }
 
     /// <summary>

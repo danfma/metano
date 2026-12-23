@@ -218,7 +218,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     private bool IsRepeatedAtItsLocation(MetanoDiagnostic diagnostic) =>
         diagnostic is { OncePerLocation: true, Location: { } location }
         && _diagnostics.Any(reported =>
-            reported.OncePerLocation && location.Equals(reported.Location)
+            reported.OncePerLocation
+            && reported.Code == diagnostic.Code
+            && location.Equals(reported.Location)
         );
 
     /// <summary>

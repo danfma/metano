@@ -1632,12 +1632,45 @@ public sealed partial class IrExpressionExtractor
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
         var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosing);
 
+        if (cause is not null && IsUncheckedStaticRead(enclosing!, site))
+            cause = null;
+
         return new IrTypeParameterRef(tp.Name)
         {
             Scope = scope,
             Unheld = cause is { } why ? UnheldTypeParameterOf(tp, why, enclosing!, site) : null,
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a cast, or a test of a generic type, in a static
+    /// member: both already run without the descriptor, unchecked (MS0055) or erased
+    /// (MS0046), so a static member of a nested type keeps them.
+    /// </summary>
+    private bool IsUncheckedStaticRead(ISymbol enclosing, SyntaxNode site)
+    {
+        if (!ReifiedSymbols.MemberOf(enclosing).IsStatic)
+            return false;
+
+        var type = site;
+
+        while (type.Parent is TypeSyntax or TypeArgumentListSyntax)
+            type = type.Parent;
+
+        return type.Parent switch
+        {
+            CastExpressionSyntax cast => cast.Type == type,
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AsExpression) =>
+                binary.Right == type,
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.IsExpression) =>
+                binary.Right == type && IsGenericallyTyped(type),
+            PatternSyntax => IsGenericallyTyped(type),
+            _ => false,
+        };
+    }
+
+    private bool IsGenericallyTyped(SyntaxNode type) =>
+        _semantic.GetTypeInfo(type).Type is not (null or ITypeParameterSymbol);
 
     private static IrUnheldTypeParameter UnheldTypeParameterOf(
         ITypeParameterSymbol tp,
@@ -1674,6 +1707,8 @@ public sealed partial class IrExpressionExtractor
                 $"The constructor of '{owner?.Name}'",
             IMethodSymbol { MethodKind: MethodKind.StaticConstructor } =>
                 $"The static constructor of '{owner?.Name}'",
+            IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } =>
+                $"An operator of '{owner?.Name}'",
             _ when owner is null => $"'{served.Name}'",
             _ => $"'{owner.Name}.{served.Name}'",
         };
