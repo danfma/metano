@@ -67,6 +67,7 @@ public sealed class ReifiedTypeParameterAnalysis
         private readonly TargetLanguage _target;
         private readonly IAssemblySymbol _currentAssembly;
         private readonly bool _isEmitPackage;
+        private readonly ReferencedReifications _referenced;
 
         private readonly List<TriggerSite> _triggers = [];
         private readonly List<CallEdge> _callEdges = [];
@@ -106,6 +107,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     targetEnumValue: (int)target.ToEmitTarget()
                 )
                     is not null;
+            _referenced = new ReferencedReifications(_currentAssembly, target);
         }
 
         public void Collect()
@@ -1209,26 +1211,21 @@ public sealed class ReifiedTypeParameterAnalysis
                 {
                     var calleeDef = call.Callee.OriginalDefinition;
 
-                    if (
-                        !SymbolEqualityComparer.Default.Equals(
-                            calleeDef.ContainingAssembly,
-                            _currentAssembly
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
                     if (selfTyped.Contains(calleeDef))
                     {
                         continue;
                     }
 
-                    var calleeSet = TypeParametersReachingCallers(
-                        calleeDef,
-                        reifiedByOwner,
-                        reifiedByQuestions ?? reifiedByOwner
-                    );
+                    var calleeSet = SymbolEqualityComparer.Default.Equals(
+                        calleeDef.ContainingAssembly,
+                        _currentAssembly
+                    )
+                        ? TypeParametersReachingCallers(
+                            calleeDef,
+                            reifiedByOwner,
+                            reifiedByQuestions ?? reifiedByOwner
+                        )
+                        : _referenced.Of(calleeDef)?.TypeParametersOf(calleeDef);
 
                     if (calleeSet is null)
                     {
@@ -1547,6 +1544,7 @@ public sealed class ReifiedTypeParameterAnalysis
                 }
             }
 
+            ReportUnknownReferencedDescriptors(diagnostics);
             classifier.ReportCallSites(selfTyped, reifiedClassParams, diagnostics);
             classifier.ReportHidingStatics(selfTyped, diagnostics);
 
@@ -1571,6 +1569,7 @@ public sealed class ReifiedTypeParameterAnalysis
             )
             {
                 UndescribableArguments = _undescribableArguments,
+                Referenced = _referenced,
                 ZeroValueParameters = CollectZeroValueTypeParametersByStruct(),
                 SelfTyped = new SelfTypedMembers(
                     selfTyped,
@@ -1584,6 +1583,33 @@ public sealed class ReifiedTypeParameterAnalysis
             };
         }
 
+        /// <summary>
+        /// Reports <c>MS0054</c> at a call into another package whose hidden parameters
+        /// cannot be told, so it passes none.
+        /// </summary>
+        private void ReportUnknownReferencedDescriptors(List<MetanoDiagnostic> diagnostics)
+        {
+            foreach (var call in _callEdges)
+            {
+                var callee = call.Callee.OriginalDefinition;
+
+                if (!_referenced.IsUnknown(callee))
+                    continue;
+
+                diagnostics.Add(
+                    new MetanoDiagnostic(
+                        MetanoDiagnosticSeverity.Warning,
+                        DiagnosticCodes.UnreifiableTypeParameter,
+                        $"'{callee.ContainingType.Name}.{callee.Name}' is a non-public generic of a "
+                            + "package referenced without its sources: whether it takes hidden "
+                            + "type-argument descriptors cannot be told, so this call passes none. "
+                            + "Reference the project instead.",
+                        call.Location
+                    )
+                );
+            }
+        }
+
         private void ValidateReifiedCallSiteDescriptors(
             Dictionary<IMethodSymbol, IReadOnlyList<IrReifiedTypeParameter>> reifiedMethodParams,
             Dictionary<INamedTypeSymbol, IReadOnlyList<IrReifiedTypeParameter>> reifiedClassParams,
@@ -1594,7 +1620,10 @@ public sealed class ReifiedTypeParameterAnalysis
             {
                 var calleeDef = call.Callee.OriginalDefinition;
 
-                if (!reifiedMethodParams.TryGetValue(calleeDef, out var reifiedParams))
+                var reifiedParams = reifiedMethodParams.GetValueOrDefault(calleeDef)
+                    ?? _referenced.Of(calleeDef)?.Parameters;
+
+                if (reifiedParams is null)
                     continue;
 
                 var reifiedNames = new HashSet<string>(
@@ -2128,6 +2157,9 @@ public sealed class ReifiedTypeAnalysisResult
             SymbolEqualityComparer.Default
         );
 
+    /// <summary>The hidden parameters of methods of referenced packages.</summary>
+    internal ReferencedReifications? Referenced { get; init; }
+
     /// <summary>The self-typed static members of the compilation (FR-113).</summary>
     public SelfTypedMembers SelfTyped { get; init; } = SelfTypedMembers.None;
 
@@ -2274,7 +2306,9 @@ public sealed class ReifiedTypeAnalysisResult
     {
         var definition = CalledDeclaration.Of(method).OriginalDefinition;
 
-        return _reifiedMethodParams.TryGetValue(definition, out var list) ? list : [];
+        return _reifiedMethodParams.TryGetValue(definition, out var list)
+            ? list
+            : Referenced?.Of(definition)?.Parameters ?? [];
     }
 
     /// <summary>
@@ -2285,7 +2319,9 @@ public sealed class ReifiedTypeAnalysisResult
     {
         var definition = method.OriginalDefinition;
 
-        return _staticClassReifiedParams.TryGetValue(definition, out var list) ? list : [];
+        return _staticClassReifiedParams.TryGetValue(definition, out var list)
+            ? list
+            : Referenced?.Of(definition)?.StaticClassParameters ?? [];
     }
 
     public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(INamedTypeSymbol type) =>

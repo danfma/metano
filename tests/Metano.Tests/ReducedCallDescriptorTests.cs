@@ -249,6 +249,126 @@ public class ReducedCallDescriptorTests
         await Assert.That(reduced).IsEquivalentTo(Diagnose("Ext.IsOf<T>(o)"));
     }
 
+    [Test]
+    public async Task InternalGenericOfReferencedProject_ReceivesItsDescriptors()
+    {
+        const string consumer = """
+            using System;
+            using Lib;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public sealed class Point { }
+
+            public sealed class Derived : Base
+            {
+                public bool Call(object o) => Both<int>(o) && this.Both<int>(o);
+            }
+
+            public static class Use
+            {
+                private static bool Forward<V>(object o) =>
+                    o.IsExtension<V>() && Hidden.IsOf<V>(o) && Shelf<V>.Holds(o);
+
+                public static string Run()
+                {
+                    object five = 5;
+                    Func<object, bool> group = Hidden.IsOf<int>;
+
+                    return $"{Hidden.IsOf<int>(five)} {five.IsExtension<int>()}"
+                        + $" {Hidden.Optional<int>(five, 1, 2)} {Hidden.Plain(5)} {five.Block<int>()}"
+                        + $" {Shelf<int>.Holds(five)} {new Base().Own<int>(five)}"
+                        + $" {new Derived().Call(five)} {Forward<int>(five)} {group(five)}"
+                        + $" {Hidden.IsOf<Point>(new Point())}";
+                }
+            }
+            """;
+
+        var library = TranspileHelper.Transpile(InternalGenericsLibrary);
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            InternalGenericsLibrary,
+            consumer
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    files,
+                    "import { Use } from './app/use.ts';\nconsole.log(Use.run());",
+                    ("acme-lib", library)
+                )
+            )
+            .IsEqualTo("True True True plain True True True True True True True");
+    }
+
+    [Test]
+    public async Task InternalGenericOfReferencedAssemblyWithoutSources_ReportsMS0054()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryImageAndDiagnostics(
+            InternalGenericsLibrary,
+            """
+            using Lib;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static bool Run(object o) => o.IsExtension<int>();
+            }
+            """
+        );
+
+        var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
+
+        await Assert.That(reported.Count()).IsEqualTo(1);
+        await Assert.That(reported.Single().Message).Contains("Hidden.IsExtension");
+    }
+
+    private const string InternalGenericsLibrary = """
+        using System.Runtime.CompilerServices;
+        using Metano.Annotations;
+
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("acme-lib")]
+        [assembly: InternalsVisibleTo("TestConsumer")]
+
+        namespace Lib;
+
+        public static class Hidden
+        {
+            internal static bool IsOf<T>(object o) => o is T;
+            internal static bool IsExtension<T>(this object o) => o is T;
+            internal static bool Optional<T>(object o, int a = 1, params object[] rest) =>
+                o is T && a == 1;
+            internal static string Plain<T>(T v) => "plain";
+
+            extension(object o)
+            {
+                internal bool Block<U>() => o is U;
+            }
+        }
+
+        public static class Shelf<T>
+        {
+            internal static bool Holds(object o) => o is T;
+        }
+
+        public class Base
+        {
+            protected internal bool Both<T>(object o) => o is T;
+            internal bool Own<T>(object o) => o is T;
+        }
+        """;
+
     private static async Task AssertRunsAsDotnet(string program)
     {
         var source = Prelude + program;
