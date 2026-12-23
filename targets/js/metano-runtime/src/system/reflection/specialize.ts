@@ -79,7 +79,10 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
       // An unflagged class reads only its slot, and none means nothing to compare. Read here:
       // the call to `instanceTypeArguments` costs on this hot path (about 1 ns a test).
       (carriesTypeArguments
-        ? slotMatches(instanceTypeArguments(value as object, open), own)
+        ? // A hand-written `test` may accept null, which carries no argument to compare.
+          value === null ||
+          value === undefined ||
+          slotMatches(instanceTypeArguments(value as object, open), own)
         : slot === undefined ||
           slotMatches(
             (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot],

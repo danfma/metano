@@ -361,6 +361,42 @@ describe("descriptors", () => {
     expect(ofInt.test(new Crate())).toBe(true);
   });
 
+  test("a closed test keeps a hand-written test that accepts null", () => {
+    const nullable: ClassType<Crate<unknown>> = {
+      ...descriptor,
+      test: (value: unknown): value is Crate<unknown> => value === null || value instanceof Crate,
+    };
+
+    expect(specialize(nullable, [Int32Type]).test(null)).toBe(true);
+  });
+
+  test("an unflagged class answers its open descriptor to typeof and GetType alike", () => {
+    class Plain<T> {
+      static get $runtimeType(): ClassType<Plain<unknown>> {
+        return plain;
+      }
+
+      declare readonly item: T;
+    }
+
+    const { carriesTypeArguments: _, ...rest } = descriptor;
+    const plain = { ...rest, ctor: Plain } as ClassType<Plain<unknown>>;
+    const specialized = specializeClass(Plain, [Int32Type]);
+
+    expect(getRuntimeTypeFromType(specialized)).toBe(plain);
+    expect(getRuntimeType(new specialized())).toBe(plain);
+  });
+
+  test("typeof of a specialization of a class extending null does not throw a TypeError", () => {
+    class Rootless extends (null as unknown as new () => object) {
+      static get $runtimeType(): ClassType<Crate<unknown>> {
+        return descriptor;
+      }
+    }
+
+    expect(() => getRuntimeTypeFromType(specializeClass(Rootless, [Int32Type]))).not.toThrow();
+  });
+
   test("a slot is read before the prototype's arguments", () => {
     const slotted: ClassType<Crate<unknown>> = { ...descriptor, slot: "$typeArguments$Crate" };
     const crate = new (specializeClass(Crate, [Int32Type]))();
@@ -395,6 +431,32 @@ describe("a prototype that takes no cache", () => {
 });
 
 describe("chains", () => {
+  test("an instance without arguments caches the miss on its class", () => {
+    class Loose<T> {
+      item(): RuntimeType<T> {
+        return typeArgumentOf<T>(this, Loose, 0);
+      }
+    }
+
+    class Derived extends Loose<number> {}
+
+    expect(typeArgumentsOf(Derived, Loose)).toBeUndefined();
+    expect(Object.getOwnPropertySymbols(Derived.prototype)).toHaveLength(1);
+    expect(typeArgumentsOf(Derived, Loose)).toBeUndefined();
+    expect(() => new Derived().item()).toThrow(NotSupportedException);
+  });
+
+  test("a cached miss does not hide the arguments of a specialization or of a subclass", () => {
+    class Loose {}
+
+    expect(typeArgumentsOf(Loose, Loose)).toBeUndefined();
+
+    class Derived extends specializeClass(Loose, [Int32Type]) {}
+
+    expect(typeArgumentsOf(Derived, Loose)).toEqual([Int32Type]);
+    expect(typeArgumentsOf(specializeClass(Loose, [StringType]), Loose)).toEqual([StringType]);
+  });
+
   test("closing a specialization again replaces its arguments", () => {
     class Fresh<T> {
       item(): RuntimeType<T> {

@@ -8,8 +8,8 @@ import { isClassValue, openClassOf, typeArgumentsOf } from "./specialize-class.t
  * The hand-written counterpart of C# `typeof(Foo)`: a descriptor itself (`Foo$runtimeType`), a
  * class registered with `registerRuntimeType`, or a class whose own `$runtimeType` is a
  * descriptor (the runtime's collections and exceptions). A `specializeClass` specialization
- * answers its class's descriptor closed over its type arguments. Anything else is an
- * `ArgumentException`.
+ * answers its class's descriptor closed over its type arguments when the descriptor says the
+ * class carries them (`carriesTypeArguments`). Anything else is an `ArgumentException`.
  */
 export function getRuntimeTypeFromType(constructorOrDescriptor: unknown): RuntimeType {
   const own =
@@ -42,7 +42,9 @@ function specializedRuntimeType(candidate: unknown): RuntimeType | undefined {
 
   const descriptor = ownRuntimeType(open);
 
-  return descriptor?.kind === "class"
+  // Without the flag nothing reads an instance's arguments (`getRuntimeType`), so the class
+  // answers its open descriptor here too.
+  return descriptor?.kind === "class" && descriptor.carriesTypeArguments
     ? specialize(descriptor, typeArgumentsOf(candidate, open)!)
     : descriptor;
 }

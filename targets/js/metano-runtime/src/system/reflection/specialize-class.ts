@@ -199,7 +199,12 @@ function linkOf(
  * The chain of an object's prototype: the one it has or inherits from a specialization, else
  * the one the closest class stating `$baseTypeArguments` computes, cached on its prototype.
  */
-function chainOf(prototype: object): TypeArgumentLink | undefined {
+function chainOf(prototype: object | null): TypeArgumentLink | undefined {
+  // A class extending `null` has a prototype without one.
+  if (prototype === null) {
+    return undefined;
+  }
+
   const known = (prototype as Linked)[TYPE_ARGUMENTS];
 
   if (known !== undefined && (known.owner === undefined || known.owner === prototype)) {
@@ -208,20 +213,40 @@ function chainOf(prototype: object): TypeArgumentLink | undefined {
 
   const parent: object | null = Object.getPrototypeOf(prototype);
 
+  // The end of the chain, `Object.prototype` or one made with a null prototype.
   if (parent === null) {
     return undefined;
   }
 
   const ctor: unknown = Object.hasOwn(prototype, "constructor") ? prototype.constructor : undefined;
 
-  if (typeof ctor !== "function" || !Object.hasOwn(ctor, "$baseTypeArguments")) {
-    return chainOf(parent);
+  const found =
+    typeof ctor === "function" && Object.hasOwn(ctor, "$baseTypeArguments")
+      ? linkOf(ctor, undefined, prototype)
+      : chainOf(parent);
+
+  // A specialization's chain: the read above finds it by prototype inheritance.
+  if (found !== undefined && found.owner === undefined) {
+    return found;
   }
 
-  const chain = linkOf(ctor, undefined, prototype);
+  return cacheChain(prototype, found);
+}
 
-  // `Reflect` answers false where `Object` throws: a frozen or sealed prototype takes no
-  // cache, and its chain is computed on every read.
+/**
+ * Caches `found` on `prototype` as its own, so that the next read is one lookup; a miss too,
+ * or an instance without arguments would walk its classes on every read. `Reflect` answers
+ * false where `Object` throws: a frozen or sealed prototype takes no cache, and its chain is
+ * computed on every read.
+ */
+function cacheChain(prototype: object, found: TypeArgumentLink | undefined): TypeArgumentLink {
+  const chain: TypeArgumentLink = {
+    of: found?.of ?? prototype,
+    args: found?.args,
+    base: found?.base,
+    owner: prototype,
+  };
+
   Reflect.defineProperty(prototype, TYPE_ARGUMENTS, { value: chain });
 
   return chain;
