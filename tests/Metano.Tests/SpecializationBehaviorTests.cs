@@ -122,9 +122,7 @@ public class SpecializationBehaviorTests
             """
         );
 
-        await Assert
-            .That(output)
-            .IsEqualTo("Double|String|Int32|Int32|Int32|Int32");
+        await Assert.That(output).IsEqualTo("Double|String|Int32|Int32|Int32|Int32");
     }
 
     /// <summary>
@@ -224,6 +222,41 @@ public class SpecializationBehaviorTests
         );
 
         await Assert.That(output).IsEqualTo("a1 Int32");
+    }
+
+    /// <summary>
+    /// <c>$baseTypeArguments</c> is static, so it declares the class type parameters that the
+    /// closed types it states name.
+    /// </summary>
+    [Test]
+    public async Task BaseTypeArgumentsNamingTheClassParameters_TypeCheck()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [assembly: TranspileAssembly]
+
+            public class Box<T>
+            {
+                public bool Is(object o) => o is T;
+            }
+
+            public struct Cell<T> { public T Value; }
+            public record Pair<TFirst, TSecond>(TFirst First, TSecond Second);
+            public interface IThing<T> { }
+            public class Thing<T> : IThing<T> { }
+            public class OfStruct<T> : Box<Cell<T>> { }
+            public class OfRecord<T> : Box<Pair<T, int>> { }
+            public class OfInterface<T> : Box<IThing<T>> { }
+            public class OfClass<T> : Box<Thing<T>> { }
+            public class OfConstrained<TItem, TOwner> : Box<Thing<TItem>>
+                where TItem : IThing<TOwner> { }
+            """
+        );
+
+        var (exitCode, output) = await StrictTypeCheck.Run(files);
+
+        await Assert.That(output).IsEmpty();
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     private static async Task<string> Run(string source)

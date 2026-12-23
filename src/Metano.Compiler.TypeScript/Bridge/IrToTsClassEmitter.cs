@@ -1450,9 +1450,8 @@ internal sealed class IrToTsClassEmitter(
             IsReadonly: true
         );
 
-        var readsOwnArguments = new TsIdentifierReads(body).Mentions(
-            IrToTsClassBridge.TypeArgsParameterName
-        );
+        var reads = new TsIdentifierReads(body);
+        var readsOwnArguments = reads.Mentions(IrToTsClassBridge.TypeArgsParameterName);
 
         return new TsMethodMember(
             "$baseTypeArguments",
@@ -1469,8 +1468,38 @@ internal sealed class IrToTsClassEmitter(
             argumentsType,
             body,
             Static: true,
+            TypeParameters: NamedTypeParameters(ir, reads),
             Override: ir.OverridesBaseTypeArguments
         );
+    }
+
+    /// <summary>
+    /// The class type parameters <paramref name="reads"/> names, and the ones their constraints
+    /// name in turn: a static member declares its own (TS2302), and no unused one.
+    /// </summary>
+    private static IReadOnlyList<TsTypeParameter>? NamedTypeParameters(
+        IrClassDeclaration ir,
+        TsIdentifierReads reads
+    )
+    {
+        var declared = IrToTsTypeParameterMapper.Convert(
+            IrToTsTypeParameterMapper.DeclaredTypeParametersOf(ir)
+        );
+
+        if (declared is null)
+            return null;
+
+        var named = new List<TsTypeParameter>();
+
+        while (declared.Except(named).FirstOrDefault(p => reads.NamesType(p.Name)) is { } next)
+        {
+            named.Add(next);
+
+            if (next.Constraint is { } constraint)
+                reads.CollectTypeNames(constraint);
+        }
+
+        return named.Count > 0 ? [.. declared.Where(named.Contains)] : null;
     }
 
     /// <summary>

@@ -23,6 +23,7 @@ internal sealed class TsIdentifierReads
 
     private readonly HashSet<string> _identifiers = new(StringComparer.Ordinal);
     private readonly List<string> _rawCode = [];
+    private readonly HashSet<string> _typeNames = new(StringComparer.Ordinal);
 
     public TsIdentifierReads(IEnumerable<TsStatement> fragment)
     {
@@ -37,11 +38,41 @@ internal sealed class TsIdentifierReads
             Regex.IsMatch(code, $@"(?<![\w$]){Regex.Escape(name)}(?![\w$])")
         );
 
+    /// <summary>Whether a type written in the fragment, or added since, names <paramref name="name"/>.</summary>
+    public bool NamesType(string name) => _typeNames.Contains(name);
+
+    /// <summary>Records the names <paramref name="type"/> writes, its type arguments included.</summary>
+    public void CollectTypeNames(TsType type)
+    {
+        if (type is TsNamedType named)
+            _typeNames.Add(named.Name);
+
+        foreach (var property in ChildrenOf(type.GetType()))
+        {
+            switch (property.GetValue(type))
+            {
+                case TsType child:
+                    CollectTypeNames(child);
+                    break;
+
+                case IEnumerable children:
+                    foreach (var child in children.OfType<TsType>())
+                        CollectTypeNames(child);
+
+                    break;
+            }
+        }
+    }
+
     private void Visit(object? node)
     {
         switch (node)
         {
-            case null or TsStringLiteral or TsType:
+            case null or TsStringLiteral:
+                return;
+            case TsType type:
+                CollectTypeNames(type);
+
                 return;
             case TsIdentifier identifier:
                 _identifiers.Add(identifier.Name);
