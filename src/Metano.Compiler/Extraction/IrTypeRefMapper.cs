@@ -367,7 +367,7 @@ public static class IrTypeRefMapper
 
         // Type parameters (T, K, V)
         if (type is ITypeParameterSymbol typeParam)
-            return new IrTypeParameterRef(typeParam.Name);
+            return new IrTypeParameterRef(typeParam.Name) { IsValueType = typeParam.IsValueType };
 
         // Array types
         if (type is IArrayTypeSymbol array)

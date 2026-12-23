@@ -16,6 +16,7 @@ export function unsupportedType(fullName: string): RuntimeType<never> {
   if (descriptor === undefined) {
     descriptor = {
       kind: "opaque",
+      isUndescribed: true,
       name: fullName,
       fullName,
       namespace: "",

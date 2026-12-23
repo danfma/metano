@@ -212,6 +212,8 @@ export interface ObjectType extends RuntimeTypeBase<object> {
 /** A memoized nominal descriptor for concrete types without a emitted descriptor (#711). */
 export interface OpaqueType extends RuntimeTypeBase<never> {
   readonly kind: "opaque";
+  /** Set where the compiler could not describe the type ({@link unsupportedType}). */
+  readonly isUndescribed?: true;
 }
 
 export type RuntimeType<T = unknown> =

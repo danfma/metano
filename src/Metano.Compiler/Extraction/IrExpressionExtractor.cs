@@ -1627,7 +1627,7 @@ public sealed partial class IrExpressionExtractor
     private IrTypeParameterRef MapTypeParameterWithScope(ITypeParameterSymbol tp, SyntaxNode site)
     {
         if (!_context.ReifiedTypeAnalysis.IsEnabled)
-            return new IrTypeParameterRef(tp.Name);
+            return new IrTypeParameterRef(tp.Name) { IsValueType = tp.IsValueType };
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
         var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosing);
@@ -1637,6 +1637,7 @@ public sealed partial class IrExpressionExtractor
 
         return new IrTypeParameterRef(tp.Name)
         {
+            IsValueType = tp.IsValueType,
             Scope = scope,
             Unheld = cause is { } why ? UnheldTypeParameterOf(tp, why, enclosing!, site) : null,
         };

@@ -225,6 +225,56 @@ public class SpecializationBehaviorTests
     }
 
     /// <summary>
+    /// The zero value of <c>Wrap&lt;int&gt;</c> reads <c>T</c>'s default and holds type
+    /// arguments only two structs down: built by <c>new</c>, <c>Value</c> would be unset.
+    /// </summary>
+    [Test]
+    public async Task ZeroValueHoldingTypeArgumentsTwoStructsDown_IsBuiltWithItsOwn()
+    {
+        var output = await Run(
+            """
+            public struct Tested<T>
+            {
+                public bool Accepts(object o) => o is T;
+            }
+
+            public struct Middle<T>
+            {
+                public Tested<T> Inner;
+            }
+
+            public struct Outer
+            {
+                public Middle<int> Nested;
+            }
+
+            public struct Wrap<T>
+            {
+                public T Value;
+                public Outer Fixed;
+            }
+
+            public class Holder
+            {
+                public Wrap<int> Wrapped;
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    var holder = new Holder();
+
+                    return $"{holder.Wrapped.Value}|{holder.Wrapped.Fixed.Nested.Inner.Accepts(1)}";
+                }
+            }
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("0|True");
+    }
+
+    /// <summary>
     /// <c>$baseTypeArguments</c> is static, so it declares the class type parameters that the
     /// closed types it states name.
     /// </summary>

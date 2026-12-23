@@ -519,5 +519,6 @@ internal static class IrToTsRuntimeTypeReferences
         type
             is IrPrimitiveTypeRef { Primitive: not (IrPrimitive.String or IrPrimitive.Object) }
                 or IrNamedTypeRef { Semantics.IsValueType: true }
+                or IrTypeParameterRef { IsValueType: true }
                 or IrNullableTypeRef;
 }

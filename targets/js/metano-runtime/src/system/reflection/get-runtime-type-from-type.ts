@@ -2,7 +2,12 @@ import { ArgumentException } from "../exceptions/argument-exception.ts";
 import { ownRuntimeType } from "./constructor-descriptor.ts";
 import type { RuntimeType } from "./runtime-type.ts";
 import { specialize } from "./specialize.ts";
-import { isClassValue, openClassOf, typeArgumentsOf } from "./specialize-class.ts";
+import {
+  isClassValue,
+  openClassOf,
+  rejectSlotDescriptor,
+  typeArgumentsOf,
+} from "./specialize-class.ts";
 
 /**
  * The hand-written counterpart of C# `typeof(Foo)`: a descriptor itself (`Foo$runtimeType`), a
@@ -41,6 +46,10 @@ function specializedRuntimeType(candidate: unknown): RuntimeType | undefined {
   }
 
   const descriptor = ownRuntimeType(open);
+
+  if (descriptor?.kind === "class") {
+    rejectSlotDescriptor(descriptor);
+  }
 
   // Without the flag nothing reads an instance's arguments (`getRuntimeType`), so the class
   // answers its open descriptor here too.
