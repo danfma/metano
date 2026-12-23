@@ -25,4 +25,18 @@ public sealed record IrTypeOrigin(
     string? VersionHint = null,
     PackageSubpathRoot PackageSubpathRoot = default,
     string? MissingPackageFor = null
-);
+)
+{
+    /// <summary>
+    /// Whether an import can be written from this origin. <c>false</c> for a type of a
+    /// referenced project that is no package (<see cref="WithoutPackage"/>).
+    /// </summary>
+    public bool NamesPackage => MissingPackageFor is null;
+
+    /// <summary>
+    /// The origin of a type of a referenced project that is no package: it carries no
+    /// package id, only the <paramref name="typeName"/> MS0007 reports.
+    /// </summary>
+    public static IrTypeOrigin WithoutPackage(string typeName) =>
+        new(PackageId: "", MissingPackageFor: typeName);
+}

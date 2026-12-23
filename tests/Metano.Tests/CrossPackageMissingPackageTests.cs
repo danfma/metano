@@ -186,6 +186,52 @@ public class CrossPackageMissingPackageTests
     }
 
     [Test]
+    [Arguments(false, "money.js")]
+    [Arguments(true, "money.js")]
+    [Arguments(false, "")]
+    [Arguments(true, "")]
+    public async Task TypeTheConsumerBindsItself_NeedsNoPackageOfItsProject(
+        bool images,
+        string package
+    )
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            namespace Lib;
+
+            [Transpile]
+            public class Other { }
+
+            public class Money { }
+            """;
+        var consumer = $$"""
+            using Metano.Annotations;
+            using Lib;
+
+            [assembly: TranspileAssembly]
+            [assembly: ExportFromBcl(typeof(Money), FromPackage = "{{package}}", ExportedName = "Money")]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static Money Same(Money money) => money;
+            }
+            """;
+
+        var (files, diagnostics) = TranspileAgainst(consumer, images, [("", library)]);
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        await Assert
+            .That(files["app/use.ts"].Contains("import type { Money } from \"money.js\";"))
+            .IsEqualTo(package.Length > 0);
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task InternalFunctionSeenByTheConsumer_IsAnError(bool images)

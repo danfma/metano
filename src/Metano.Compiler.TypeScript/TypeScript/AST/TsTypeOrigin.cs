@@ -28,6 +28,9 @@ public sealed record TsTypeOrigin(
     string? MissingPackageFor = null
 )
 {
+    /// <summary>Whether an import can be written from this origin (<see cref="MissingPackageFor"/>).</summary>
+    public bool NamesPackage => MissingPackageFor is null;
+
     /// <summary>The specifier an import of this origin names (<c>pkg</c>, <c>pkg/sub</c>).</summary>
     internal string ModuleSpecifier =>
         SubPath.Length > 0 ? $"{PackageName}/{SubPath}" : PackageName;

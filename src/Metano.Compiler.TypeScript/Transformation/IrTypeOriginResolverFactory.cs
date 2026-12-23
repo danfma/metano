@@ -36,7 +36,7 @@ public static class IrTypeOriginResolverFactory
 
             if (!ctx.CrossAssemblyOrigins.TryGetValue(stableKey, out var origin))
                 return IsImportedFromNoPackage(ctx, key, currentAssembly)
-                    ? new IrTypeOrigin(PackageId: "", MissingPackageFor: named.ToDisplayString())
+                    ? IrTypeOrigin.WithoutPackage(named.ToDisplayString())
                     : null;
 
             // Record the version hint so package.json dependencies stay accurate

@@ -1019,7 +1019,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
             IrTypeRefMapper.NamedDelegatePredicate = sym =>
                 SymbolHelper.IsTranspilable(sym, _assemblyWideTranspile, _currentAssembly)
-                || Context.OriginResolver?.Invoke(sym) is { MissingPackageFor: null };
+                || Context.OriginResolver?.Invoke(sym) is { NamesPackage: true };
 
             // Group types by output file. Types decorated with
             // [EmitInFile("name")] share the same file; everything else gets

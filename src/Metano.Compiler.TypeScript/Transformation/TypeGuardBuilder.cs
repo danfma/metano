@@ -877,10 +877,11 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
                 GuardTestKind.Object
             ),
 
-            TsNamedType { Origin: not null } named when IsBclExportedClass(named) => Required(
-                InstanceofCheck(fieldAccess, named.Name, named.Origin),
-                GuardTestKind.Object
-            ),
+            TsNamedType { Origin.NamesPackage: true } named when IsBclExportedClass(named) =>
+                Required(
+                    InstanceofCheck(fieldAccess, named.Name, named.Origin),
+                    GuardTestKind.Object
+                ),
 
             // Transpilable named type with its own guard → call it. The guard
             // may test an enum value or an object, so its kind is presence only.

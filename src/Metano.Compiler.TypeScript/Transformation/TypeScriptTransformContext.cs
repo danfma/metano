@@ -731,8 +731,21 @@ public sealed class TypeScriptTransformContext(
     {
         var crossPackage = IrTypeOriginResolverFactory.Create(TypeMapping!, CurrentAssembly);
 
-        return type => crossPackage(type) ?? BclExportOriginOf(type);
+        return type =>
+        {
+            var origin = crossPackage(type);
+
+            if (origin is { NamesPackage: true })
+                return origin;
+
+            // An export the program declares for the type stands over the mark of a project
+            // that is no package: it names where the name comes from, or that no import does.
+            return IsExportedFromBcl(type) ? BclExportOriginOf(type) : origin;
+        };
     }
+
+    private bool IsExportedFromBcl(INamedTypeSymbol type) =>
+        TypeMapping!.BclExportMap.ContainsKey(type.OriginalDefinition.ToDisplayString());
 
     /// <summary>
     /// The origin of the <c>[ExportFromBcl]</c> entry for
