@@ -2624,7 +2624,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             var (asm, packageInfo) in EnumerateTranspilableReferencedAssemblies(
                 compilation,
                 target,
-                onTranspilableWithoutEmitPackage: name => needingPackage.Add(name)
+                onTranspiledButNotPackage: assembly => needingPackage.Add(assembly.Name)
             )
         )
         {
@@ -2707,14 +2707,13 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     /// <summary>
     /// Yields every referenced assembly (excluding the one being compiled)
     /// that opted into transpilation via <c>[TranspileAssembly]</c> and
-    /// declared an <c>[EmitPackage]</c> for the active target. When
-    /// <paramref name="onTranspilableWithoutEmitPackage"/> is supplied it
-    /// receives the metadata name of every assembly that opted in but
-    /// omitted <c>[EmitPackage]</c> — callers that need to surface that
-    /// case (MS0007 bookkeeping in
-    /// <see cref="BuildCrossAssemblyState"/>) pass a collector; callers
-    /// that just want the fully-configured set (import aggregation) leave
-    /// it null.
+    /// declared an <c>[EmitPackage]</c> for the active target.
+    /// <paramref name="onTranspiledButNotPackage"/> receives every other
+    /// transpiled assembly as the sequence is walked: one with
+    /// <c>[TranspileAssembly]</c> and no <c>[EmitPackage]</c> for the target, or
+    /// one that only marks types <c>[Transpile]</c>. A consumer has no package to
+    /// import such a project's declarations from
+    /// (<see cref="DiagnosticCodes.CrossPackageResolution"/>, MS0007).
     /// </summary>
     private static IEnumerable<(
         IAssemblySymbol Assembly,
@@ -2722,7 +2721,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     )> EnumerateTranspilableReferencedAssemblies(
         Compilation compilation,
         TargetLanguage target,
-        Action<string>? onTranspilableWithoutEmitPackage = null
+        Action<IAssemblySymbol>? onTranspiledButNotPackage = null
     )
     {
         var emitTargetValue = (int)target.ToEmitTarget();
@@ -2734,15 +2733,10 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             if (SymbolEqualityComparer.Default.Equals(asm, compilation.Assembly))
                 continue;
 
-            var hasTranspileAssembly = asm.GetAttributes()
-                .Any(a =>
-                    a.AttributeClass?.Name is "TranspileAssemblyAttribute" or "TranspileAssembly"
-                );
-
-            if (!hasTranspileAssembly)
+            if (!asm.HasTranspileAssembly())
             {
-                if (onTranspilableWithoutEmitPackage is not null && MarksTypesForTranspiling(asm))
-                    onTranspilableWithoutEmitPackage(asm.Name);
+                if (onTranspiledButNotPackage is not null && MarksTypesForTranspiling(asm))
+                    onTranspiledButNotPackage(asm);
 
                 continue;
             }
@@ -2750,7 +2744,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             var packageInfo = SymbolHelper.GetEmitPackageInfo(asm, emitTargetValue);
             if (packageInfo is null)
             {
-                onTranspilableWithoutEmitPackage?.Invoke(asm.Name);
+                onTranspiledButNotPackage?.Invoke(asm);
                 continue;
             }
 
@@ -2760,28 +2754,21 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
 
     /// <summary>
     /// Whether <paramref name="assembly"/>, without <c>[TranspileAssembly]</c>, marks a
-    /// public top-level type <c>[Transpile]</c>. Such a project is transpiled but is no
-    /// package a consumer imports from. Only an assembly that references the annotations
-    /// can, so the types of the others are not walked.
+    /// top-level type <c>[Transpile]</c>, whatever its accessibility: an internal one
+    /// reaches a consumer through <c>InternalsVisibleTo</c>. Only an assembly that
+    /// references the annotations can, so the types of the others are not walked.
     /// </summary>
-    private static bool MarksTypesForTranspiling(IAssemblySymbol assembly)
+    private static bool MarksTypesForTranspiling(IAssemblySymbol assembly) =>
+        ReferencesAnnotations(assembly)
+        && TopLevelTypes(assembly.GlobalNamespace).Any(SymbolHelper.HasTranspile);
+
+    private static bool ReferencesAnnotations(IAssemblySymbol assembly)
     {
-        var referencesAnnotations = assembly.Modules.Any(module =>
-            module.ReferencedAssemblies.Any(identity => identity.Name == "Metano")
+        var annotations = typeof(TranspileAttribute).Assembly.GetName().Name;
+
+        return assembly.Modules.Any(module =>
+            module.ReferencedAssemblies.Any(identity => identity.Name == annotations)
         );
-
-        if (!referencesAnnotations)
-            return false;
-
-        var marked = false;
-
-        CollectTopLevelTypes(assembly.GlobalNamespace, type =>
-            marked |=
-                type.DeclaredAccessibility == Accessibility.Public
-                && SymbolHelper.HasTranspile(type)
-        );
-
-        return marked;
     }
 
     /// <summary>
@@ -2885,19 +2872,20 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
     /// </summary>
     internal static void CollectTopLevelTypes(INamespaceSymbol ns, Action<INamedTypeSymbol> visit)
     {
-        foreach (var member in ns.GetMembers())
-        {
-            switch (member)
-            {
-                case INamespaceSymbol childNs:
-                    CollectTopLevelTypes(childNs, visit);
-                    break;
-                case INamedTypeSymbol type when type.ContainingType is null:
-                    visit(type);
-                    break;
-            }
-        }
+        foreach (var type in TopLevelTypes(ns))
+            visit(type);
     }
+
+    private static IEnumerable<INamedTypeSymbol> TopLevelTypes(INamespaceSymbol ns) =>
+        ns.GetMembers()
+            .SelectMany(member =>
+                member switch
+                {
+                    INamespaceSymbol child => TopLevelTypes(child),
+                    INamedTypeSymbol type => [type],
+                    _ => [],
+                }
+            );
 
     /// <summary>
     /// Opens the project via <see cref="MSBuildWorkspace"/> and returns

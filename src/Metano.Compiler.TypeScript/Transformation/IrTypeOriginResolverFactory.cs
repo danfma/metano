@@ -71,8 +71,9 @@ public static class IrTypeOriginResolverFactory
     /// <summary>
     /// Whether a reference to <paramref name="type"/> would have to import from a referenced
     /// project that is no package. The assembly is compared as a symbol first: the current
-    /// one may bear the name of a referenced one. An <c>[Import]</c> type names its module
-    /// itself, and a type <c>[Ignore]</c> removes is reported as MS0013.
+    /// one may bear the name of a referenced one. A type <c>[Ignore]</c> removes is reported
+    /// as MS0013. An <c>[Import]</c> type is no exception: its binding is read from
+    /// packages only, so the module it names is not imported from here.
     /// </summary>
     private static bool IsImportedFromNoPackage(
         TypeMappingContext ctx,
@@ -82,7 +83,6 @@ public static class IrTypeOriginResolverFactory
         type.ContainingAssembly is { } assembly
         && !SymbolEqualityComparer.Default.Equals(assembly, currentAssembly)
         && ctx.AssembliesNeedingEmitPackage.Contains(assembly.Name)
-        && !type.HasImport()
         && !IsIgnored(type);
 
     private static bool IsIgnored(INamedTypeSymbol type) =>

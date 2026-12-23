@@ -113,9 +113,12 @@ public class CrossPackageMissingPackageTests
 
             [Emit("($0 * 2)")]
             public static int Twice(int value) => throw new NotSupportedException();
+
+            [Import("dirname", "node:path")]
+            public static string Dir(string path) => throw new NotSupportedException();
         }
 
-        [Import("basename", "node:path")]
+        [Import("posix", "node:path")]
         public static class Paths
         {
             [Name("basename")]
@@ -173,6 +176,18 @@ public class CrossPackageMissingPackageTests
     [Test]
     [Arguments(false)]
     [Arguments(true)]
+    public async Task ImportTypeOfAProjectThatIsNotAPackage_IsAnError(bool images)
+    {
+        var consumer = Consumer("""public static string Run() => Paths.Basename("x/a");""");
+
+        var (_, diagnostics) = TranspileAgainst(consumer, images, [("", Unpublished)]);
+
+        await AssertReportsMissingPackage(diagnostics, "Lib.Paths");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task InternalFunctionSeenByTheConsumer_IsAnError(bool images)
     {
         var (_, diagnostics) = TranspileAgainst(
@@ -216,15 +231,26 @@ public class CrossPackageMissingPackageTests
         var consumer = Consumer(
             $$"""
             public static string Run(JsDate date) =>
-                $"{date.GetFullYear()},{{{inlined}}},{Inlined.Twice(1)},{Paths.Basename("a")}";
+                $"{date.GetFullYear()},{{{inlined}}},{Inlined.Twice(1)},{Inlined.Dir("a/b")}";
             """
         );
 
-        var (_, diagnostics) = TranspileAgainst(consumer, images, [("", Unpublished)]);
+        var (files, diagnostics) = TranspileAgainst(consumer, images, [("", Unpublished)]);
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { Use } from './app/use.ts';
+
+            console.log(Use.run(new Date(2020, 1, 1)));
+            """
+        );
+
+        await Assert.That(output).IsEqualTo($"2020,{(images ? 0 : 43)},2,a");
     }
 
     [Test]
