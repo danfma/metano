@@ -10,6 +10,10 @@ import { copyRecordWith } from "#/system/record-copy.ts";
 import { DecimalDefaultType } from "#/system/reflection/decimal-type-defaults.ts";
 import { getRuntimeType } from "#/system/reflection/get-runtime-type.ts";
 import { getRuntimeTypeFromType } from "#/system/reflection/get-runtime-type-from-type.ts";
+import { listType } from "#/system/collections/descriptors.ts";
+import { nullableType } from "#/system/reflection/nullable-type.ts";
+import { opaqueType } from "#/system/reflection/opaque-type.ts";
+import { unsupportedType } from "#/system/reflection/unsupported-type.ts";
 import {
   BooleanType,
   DecimalType,
@@ -299,11 +303,45 @@ describe("isSameClass", () => {
     expect(isSameClass(new ints<number>(), new Box<number>())).toBe(true);
   });
 
+  test("takes an argument the caller passed no descriptor for as matching any", () => {
+    const missing = new (specializeClass(Box, [undefined as unknown as RuntimeType<number>]))();
+
+    expect(isSameClass(missing, new ints<number>())).toBe(true);
+    expect(isSameClass(new ints<number>(), missing)).toBe(true);
+  });
+
   test("takes two descriptors of one primitive for one argument", () => {
     const left = new (specializeClass(Box, [DecimalType]))();
     const right = new (specializeClass(Box, [DecimalDefaultType]))();
 
     expect(isSameClass(left, right)).toBe(true);
+  });
+
+  test("matches an undescribed part at depth, on either side", () => {
+    const undescribed = new (specializeClass(Box, [listType(unsupportedType("UserId"))]))();
+    const described = new (specializeClass(Box, [listType(Int32Type)]))();
+
+    expect(isSameClass(undescribed, described)).toBe(true);
+    expect(isSameClass(described, undescribed)).toBe(true);
+  });
+
+  test("tells two described parts apart at depth", () => {
+    const ints = new (specializeClass(Box, [listType(nullableType(Int32Type))]))();
+    const texts = new (specializeClass(Box, [listType(nullableType(StringType))]))();
+
+    expect(isSameClass(ints, texts)).toBe(false);
+    expect(isSameClass(texts, ints)).toBe(false);
+  });
+
+  test("compares an opaqueType by name", () => {
+    const versions = specializeClass(Box, [listType(opaqueType("System.Version"))]);
+    const builders = specializeClass(Box, [listType(opaqueType("System.Text.StringBuilder"))]);
+
+    expect(isSameClass(new versions(), new versions())).toBe(true);
+    expect(isSameClass(new versions(), new builders())).toBe(false);
+    expect(isSameClass(new versions(), new (specializeClass(Box, [listType(Int32Type)]))())).toBe(
+      false,
+    );
   });
 
   test("rejects null, undefined and a plain object", () => {

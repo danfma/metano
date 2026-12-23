@@ -294,7 +294,10 @@ function argumentsCanBeEqual(
   return (
     left === undefined ||
     right === undefined ||
-    right.every((type, position) => left[position] === undefined || canBeSame(left[position], type))
+    right.every(
+      (type, position) =>
+        left[position] === undefined || type === undefined || canBeSame(left[position], type),
+    )
   );
 }
 
@@ -326,17 +329,33 @@ function isUndescribed(type: RuntimeType): boolean {
 }
 
 /** The descriptors a construction is built over, or `undefined` for one built over none. */
-function partsOf(type: RuntimeType): ReadonlyArray<RuntimeType> | undefined {
-  switch (type.kind) {
+function partsOf(descriptor: RuntimeType): ReadonlyArray<RuntimeType> | undefined {
+  switch (descriptor.kind) {
     case "class":
     case "collection":
-      return type.typeArguments;
+      return descriptor.typeArguments;
     case "tuple":
-      return type.elements;
+      return descriptor.elements;
     case "nullable":
-      return [type.inner()];
-    default:
+      return [descriptor.inner()];
+    case "primitive":
+    case "interface":
+    case "plainObject":
+    case "enum":
+    case "stringEnum":
+    case "array":
+    case "union":
+    case "delegate":
+    case "unknown":
+    case "object":
+    case "opaque":
       return undefined;
+    default: {
+      // A new descriptor kind must be placed above: it fails to compile here.
+      descriptor satisfies never;
+
+      return undefined;
+    }
   }
 }
 

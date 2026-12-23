@@ -6,7 +6,10 @@ namespace Metano.Tests;
 /// The C# program of <see cref="SpecializationEqualityMatrixTests"/>: <c>Key&lt;T&gt;</c> of
 /// one type argument built in different places must be one value, and of different arguments
 /// two. Each expectation is .NET's, except where <see cref="Indistinct"/> or
-/// <see cref="Erased"/> says why the descriptors cannot tell the pair apart.
+/// <see cref="Erased"/> says why the descriptors cannot tell the pair apart. Checked once by
+/// compiling <see cref="Create"/>'s source against <c>Metano.dll</c> and running
+/// <c>Probe.Run()</c> on .NET 10: it disagrees with the pairs of those two lists and with no
+/// other cell.
 /// </summary>
 internal static class SpecializationEqualityMatrixProgram
 {
@@ -89,6 +92,9 @@ internal static class SpecializationEqualityMatrixProgram
     /// <summary>Checks per method of the program, so no generated function grows huge.</summary>
     private const int ChecksPerMethod = 40;
 
+    // A record carries its type argument only if it asks about it: `Holds` makes `Key`, `SKey`
+    // and `Box` carry theirs. `Pair` asks nothing, the other shape: a generic struct that
+    // carries no argument, described only where it is an argument itself.
     private const string Declarations = """
         public record Key<T>(string Id)
         {
@@ -235,13 +241,15 @@ internal static class SpecializationEqualityMatrixProgram
         ("Box<int>", "Box<string>"),
         ("Pair<int>", "Pair<string>"),
         ("Box<IHas<int>>", "Box<IOther>"),
+        // Types of another library, told apart by name as a collection's argument.
         ("List<Version>", "List<StringBuilder>"),
     ];
 
     /// <summary>
-    /// Different in .NET, equal here: a side has no runtime type descriptor (an array, a
-    /// tuple, a delegate, an interface of another library, a branded wrapper), which
-    /// matches any argument (spec 011 FR-024).
+    /// Different in .NET, equal here: a side has no runtime type descriptor, which matches any
+    /// argument (spec 011 FR-024). Those are an array, a tuple, a delegate, a branded or
+    /// <c>[InlineWrapper]</c> wrapper and a type of another library, except as a collection's
+    /// argument, where its name is compared.
     /// </summary>
     private static readonly (string Left, string Right)[] Indistinct =
     [
@@ -261,9 +269,9 @@ internal static class SpecializationEqualityMatrixProgram
     private static readonly (string Left, string Right)[] Erased = [("IHas<int>", "IHas<string>")];
 
     /// <summary>The source, whose <c>Probe.Run()</c> answers the cell count and the failures.</summary>
-    public static string Source()
+    public static MatrixProgram Create()
     {
-        var program = new Builder();
+        var program = new MatrixProgramBuilder();
 
         AddArgumentCells(program);
         AddConstraintCells(program);
@@ -273,7 +281,7 @@ internal static class SpecializationEqualityMatrixProgram
         return program.Build();
     }
 
-    private static void AddArgumentCells(Builder program)
+    private static void AddArgumentCells(MatrixProgramBuilder program)
     {
         for (var index = 0; index < Arguments.Length; index++)
         {
@@ -282,7 +290,7 @@ internal static class SpecializationEqualityMatrixProgram
             program.Declare($"public class Field{index} {{ public SKey<{argument}> F; }}");
             program.Check($"{argument} static factory", Direct(argument), $"Key<{argument}>.Of()");
 
-            program.Ways(
+            program.CheckEveryConstruction(
                 argument,
                 argument,
                 new("Make", $"<{argument}>", $"new Maker<{argument}>()", $"new Field{index}()")
@@ -309,13 +317,13 @@ internal static class SpecializationEqualityMatrixProgram
         }
     }
 
-    private static void AddConstraintCells(Builder program)
+    private static void AddConstraintCells(MatrixProgramBuilder program)
     {
         program.CheckValues("unmanaged int?", Direct("int?"), "Valued.Unmanaged<int>()");
         program.CheckValues("enum Color?", Direct("Color?"), "Valued.Enumeration<Color>()");
     }
 
-    private static void AddCompositeCells(Builder program)
+    private static void AddCompositeCells(MatrixProgramBuilder program)
     {
         for (var index = 0; index < Composites.Length; index++)
         {
@@ -325,7 +333,7 @@ internal static class SpecializationEqualityMatrixProgram
 
             foreach (var argument in composite.Arguments)
             {
-                program.Ways(
+                program.CheckEveryConstruction(
                     $"{composite.Of("U")} of {argument}",
                     composite.Of(argument),
                     new(
@@ -339,7 +347,7 @@ internal static class SpecializationEqualityMatrixProgram
         }
     }
 
-    private static void AddPairCells(Builder program)
+    private static void AddPairCells(MatrixProgramBuilder program)
     {
         foreach (var (left, right) in Distinct)
         {
@@ -390,6 +398,9 @@ internal static class SpecializationEqualityMatrixProgram
             """;
     }
 
+    /// <summary>The program's source and how many cells it checks.</summary>
+    public sealed record MatrixProgram(string Source, int Cells);
+
     /// <summary>A type written with a type parameter at <c>{0}</c>.</summary>
     private sealed record Composite(string Template, bool IsValueTypeOnly, string[] Arguments)
     {
@@ -398,13 +409,13 @@ internal static class SpecializationEqualityMatrixProgram
 
     /// <summary>The generic code that builds one cell's type over its type arguments.</summary>
     private sealed record Contexts(
-        string Factory,
+        string GenericMethods,
         string TypeArguments,
         string Maker,
         string Holder
     );
 
-    private sealed class Builder
+    private sealed class MatrixProgramBuilder
     {
         private readonly StringBuilder _declarations = new();
         private readonly List<string> _checks = [];
@@ -427,29 +438,29 @@ internal static class SpecializationEqualityMatrixProgram
             _checks.Add($"Matrix.Differ(\"{Escape(cell)}\", () => {left}, () => {right});");
 
         /// <summary>A direct construction against each other way of building the same type.</summary>
-        public void Ways(string cell, string type, Contexts contexts)
+        public void CheckEveryConstruction(string cell, string type, Contexts contexts)
         {
-            var (factory, arguments, maker, holder) = contexts;
+            var (methods, arguments, maker, holder) = contexts;
             var direct = Direct(type);
-            var unnamed = $"default(SKey<{type}>)";
+            var defaultStruct = $"default(SKey<{type}>)";
 
-            Check($"{cell}, generic method", direct, $"{factory}.Plain{arguments}()");
+            Check($"{cell}, generic method", direct, $"{methods}.Plain{arguments}()");
             Check($"{cell}, member of a generic class", direct, $"{maker}.Make()");
-            Check($"{cell}, generic factory", direct, $"{factory}.Factory{arguments}()");
-            Check($"{cell}, with", direct, $"{factory}.With{arguments}()");
+            Check($"{cell}, generic factory", direct, $"{methods}.Factory{arguments}()");
+            Check($"{cell}, with", direct, $"{methods}.With{arguments}()");
 
             Check(
                 $"{cell}, base of a derived record",
                 $"new Sub<{type}>(\"a\")",
-                $"{factory}.Sub{arguments}()"
+                $"{methods}.Sub{arguments}()"
             );
 
-            Check($"{cell}, struct", $"new SKey<{type}>(\"a\")", $"{factory}.SKey{arguments}()");
-            Check($"{cell}, default struct", unnamed, $"{factory}.Default{arguments}()");
-            Check($"{cell}, defaulted struct field", unnamed, $"{holder}.F");
+            Check($"{cell}, struct", $"new SKey<{type}>(\"a\")", $"{methods}.SKey{arguments}()");
+            Check($"{cell}, default struct", defaultStruct, $"{methods}.Default{arguments}()");
+            Check($"{cell}, defaulted struct field", defaultStruct, $"{holder}.F");
         }
 
-        public string Build()
+        public MatrixProgram Build()
         {
             var methods = _checks
                 .Chunk(ChecksPerMethod)
@@ -461,7 +472,7 @@ internal static class SpecializationEqualityMatrixProgram
 
             var calls = string.Concat(methods.Select((_, index) => $"Part{index}();\n"));
 
-            return $$"""
+            var source = $$"""
                 #nullable enable
                 using System;
                 using System.Collections.Generic;
@@ -483,6 +494,8 @@ internal static class SpecializationEqualityMatrixProgram
                     }
                 }
                 """;
+
+            return new MatrixProgram(source, _checks.Count);
         }
 
         private static string Escape(string cell) => cell.Replace("\"", "\\\"");

@@ -31,9 +31,12 @@ keep their slots: their specialization is unchanged.
 - (+) `Box<int>` and `Box<string>` are unequal, as in .NET, where the arguments have runtime
   descriptors.
 - (−) Where an argument has none (an array, a tuple, a delegate, a branded or `[InlineWrapper]`
-  wrapper, an interface of another library), record equality matches it against anything, at any
+  wrapper, a type of another library), record equality matches it against anything, at any
   depth: the same type is written differently by different sites, so `Box<UserId>` also equals
-  `Box<int>`. Type tests and `GetType()` are unchanged.
+  `Box<int>`. A type of another library is compared by name only where it is written as a
+  collection's argument. Equality is then not transitive (`Box<UserId>` equals `Box<int>` and
+  `Box<string>`, which differ), so what a `HashSet` mixing them holds depends on the order of
+  insertion. Type tests and `GetType()` are unchanged.
 - (−) Each closed type is its own hidden class: a site that reads `T` over many of them slows
   down. In nanoseconds per read, the old slot against the prototype, on a busy machine: Node
   1 type 1.8 / 3.5, 4 types 1.8 / 17.5, 50 types 1.7 / 24.3; Bun 1.7 / 1.3, 1.7 / 6.4,

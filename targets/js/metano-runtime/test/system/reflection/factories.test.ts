@@ -29,6 +29,12 @@ describe("nullableType", () => {
     expect(type.test("a")).toBe(false);
     expect(type.test(undefined)).toBe(false);
   });
+
+  test("answers UnknownType when the caller passed no inner descriptor", () => {
+    const missing = undefined as unknown as RuntimeType<number>;
+
+    expect(nullableType(missing) as RuntimeType).toBe(UnknownType);
+  });
 });
 
 describe("specialize", () => {

@@ -9,13 +9,14 @@ public class SpecializationEqualityMatrixTests
     [Test]
     public async Task OneClosedType_IsOneValue_WhereverItIsBuilt()
     {
-        var files = TranspileHelper.Transpile(SpecializationEqualityMatrixProgram.Source());
+        var program = SpecializationEqualityMatrixProgram.Create();
+        var files = TranspileHelper.Transpile(program.Source);
 
         var output = await Support.BunTestRunner.Run(
             files,
             "import { Probe } from './probe.ts';\nconsole.log(Probe.run());"
         );
 
-        await Assert.That(output.Trim()).IsEqualTo("839 cells");
+        await Assert.That(output.Trim()).IsEqualTo($"{program.Cells} cells");
     }
 }
