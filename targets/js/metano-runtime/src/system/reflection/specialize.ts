@@ -9,7 +9,7 @@ let memo: MemoNode<ClassType<unknown>> | undefined;
 /**
  * A closed specialization of an open generic class descriptor (`Box<Int32>`). Memoized on the
  * identity of the open type and of each argument. Checks the type arguments the instance
- * carries ({@link instanceTypeArguments}) and forwards the arguments to `open.default` and
+ * carries (its slot, and for a `carriesTypeArguments` class {@link instanceTypeArguments}) and forwards the arguments to `open.default` and
  * `open.create` when present.
  *
  * A class nested in generic types takes their arguments first (`Outer<Int32>.Inner<String>`
@@ -59,7 +59,7 @@ function canonicalSpecialization(
 
 function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>): ClassType<T> {
   const own = closedArgs.slice(open.containerArity ?? 0);
-  const { default: makeDefault, create } = open;
+  const { default: makeDefault, create, slot, carriesTypeArguments } = open;
 
   return {
     ...open,
@@ -75,7 +75,16 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
     ...(makeDefault !== undefined ? { default: () => makeDefault(closedArgs) } : {}),
     ...(create !== undefined ? { create: () => create(closedArgs) } : {}),
     test: (value: unknown): value is T =>
-      open.test(value) && slotMatches(instanceTypeArguments(value as object, open), own),
+      open.test(value) &&
+      slotMatches(
+        // The slot is read here unless the chain can answer: the call costs a slotted class 1 ns.
+        carriesTypeArguments
+          ? instanceTypeArguments(value as object, open)
+          : slot === undefined
+            ? undefined
+            : (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot],
+        own,
+      ),
   };
 }
 
