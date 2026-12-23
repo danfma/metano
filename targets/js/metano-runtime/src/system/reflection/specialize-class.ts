@@ -61,7 +61,10 @@ export function specializeClass<C extends ClassValue>(
 }
 
 /** The memo root of `ctor`'s class, which a specialization shares. */
-function ensureMemoRoot(memos: WeakMap<object, MemoNode<object>>, ctor: ClassValue): MemoNode<object> {
+function ensureMemoRoot(
+  memos: WeakMap<object, MemoNode<object>>,
+  ctor: ClassValue,
+): MemoNode<object> {
   const open = openClassOf(ctor);
   const root = memos.get(open) ?? {};
 
