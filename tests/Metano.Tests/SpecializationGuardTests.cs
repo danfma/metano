@@ -41,7 +41,6 @@ public class SpecializationGuardTests
             .That(diagnostics.Select(d => d.Code))
             .DoesNotContain(DiagnosticCodes.UnreifiableTypeParameter);
 
-
         await Assert.That(files["outer.ts"]).Contains("this.kept = new Plain<T>();");
     }
 
