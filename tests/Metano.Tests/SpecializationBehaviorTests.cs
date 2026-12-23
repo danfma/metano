@@ -172,6 +172,33 @@ public class SpecializationBehaviorTests
         await Assert.That(files["leaf.ts"]).Contains("static override $baseTypeArguments()");
     }
 
+    [Test]
+    public async Task AGenericInterpolatedStringHandler_IsBuiltWithItsTypeArguments()
+    {
+        var output = await Run(
+            """
+            [System.Runtime.CompilerServices.InterpolatedStringHandler]
+            public class Handler<T>
+            {
+                public string Text = "";
+                public Handler(int literalLength, int formattedCount) { }
+                public void AppendLiteral(string value) => Text += value;
+                public void AppendFormatted(int value) => Text += value;
+                public string Describe() => Text + " " + typeof(T).Name;
+            }
+
+            public static class Probe
+            {
+                static string Describe(Handler<int> handler) => handler.Describe();
+
+                public static string Run() => Describe($"a{1}");
+            }
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("a1 Int32");
+    }
+
     private static async Task<string> Run(string source)
     {
         var files = TranspileHelper.Transpile(

@@ -92,7 +92,8 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
  * `args` in the descriptor's own shape: the containers' arguments first, `UnknownType` for
  * the ones a specialization does not hold. The version reconciliation comes first
  * ({@link withoutArgumentsUnknownToDescriptor}, {@link withContainerPlaceholders}), then the
- * erasure of the containers' positions ({@link erasedContainers}). Returns `args` itself when nothing changes.
+ * erasure of the containers' positions ({@link erasedContainers}). Returns `args` itself when
+ * nothing changes.
  */
 function shapedArguments(
   open: ClassType<unknown>,

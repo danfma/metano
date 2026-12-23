@@ -196,17 +196,15 @@ internal static class TypeParameterTsResolver
 
     /// <summary>
     /// Whether <paramref name="scope"/> can spell <paramref name="typeParameter"/>'s
-    /// descriptor, reporting nothing. An unheld one has no spelling.
+    /// descriptor, reporting nothing. For a parameter the reader holds: ask
+    /// <see cref="IrTypeParameterRef.Unheld"/> first.
     /// </summary>
     public static bool HasDescriptor(
         IrTypeParameterRef typeParameter,
         TsTypeParameterScope scope
     ) =>
-        typeParameter.Unheld is null
-        && (
-            scope.TryGet(typeParameter.Name) is not null
-            || typeParameter.Scope is IrTypeParameterScope.Method
-        );
+        scope.TryGet(typeParameter.Name) is not null
+        || typeParameter.Scope is IrTypeParameterScope.Method;
 
     /// <summary>
     /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>. A method's
