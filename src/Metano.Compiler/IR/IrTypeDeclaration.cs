@@ -75,6 +75,12 @@ public sealed record IrClassDeclaration(
     public bool CarriesTypeArguments { get; init; }
 
     /// <summary>
+    /// Whether this class, or a class deriving from it, carries type arguments, so that
+    /// its value equality compares them along with the exact class.
+    /// </summary>
+    public bool ComparesTypeArguments { get; init; }
+
+    /// <summary>
     /// Base class's full-arity type arguments passed to <c>super</c> when the
     /// base class defines a type-argument slot; <c>null</c> otherwise.
     /// </summary>

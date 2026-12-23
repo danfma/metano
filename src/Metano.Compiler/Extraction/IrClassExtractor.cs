@@ -144,6 +144,7 @@ public static class IrClassExtractor
             StaticInitializer = IrStaticConstructorExtractor.Extract(type, context),
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(type),
             CarriesTypeArguments = context.ReifiedTypeAnalysis.IsSlotReified(type),
+            ComparesTypeArguments = context.ReifiedTypeAnalysis.IsSlotReifiedInHierarchy(type),
             BaseTypeArguments = baseTypeArguments,
             HasParameterlessCtor = context.ReifiedTypeAnalysis.HasParameterlessCtor(type),
             Printing = IrRecordPrintingExtractor.Extract(type, semantics, context),

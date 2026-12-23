@@ -222,7 +222,7 @@ A base ctor and a derived ctor never define the same slot, so no `TypeError` fro
 
 ## Prototype specialization (`system/reflection/specialize-class.ts`, #724)
 
-Preparation for keeping a generic class's type arguments on a specialized prototype instead of on each instance. The runtime has it; generated code does not call it yet and still writes the slot above.
+Preparation for keeping a generic class's type arguments on a specialized prototype instead of on each instance. The runtime has it; generated code still writes the slot above, and calls only `isSameClass`: a synthesized `equals` uses it on a record that carries type arguments, or has a derived record that does, and compares prototypes everywhere else. While the arguments stay in the slot, `isSameClass` does not read them, so instances closed over different arguments compare as before.
 
 ```ts
 export function specializeClass<C extends { readonly prototype: object }>(ctor: C, typeArguments: ReadonlyArray<RuntimeType> | undefined): C;

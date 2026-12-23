@@ -2064,6 +2064,7 @@ public sealed class ReifiedTypeAnalysisResult
         IMethodSymbol,
         IReadOnlyList<ITypeParameterSymbol>
     > _staticClassReifiedParams;
+    private readonly IReadOnlySet<INamedTypeSymbol> _slotHierarchyRoots;
 
     public ReifiedTypeAnalysisResult(
         bool isEnabled,
@@ -2088,6 +2089,7 @@ public sealed class ReifiedTypeAnalysisResult
         _reifiedMethodParams = reifiedMethodParams;
         _reifiedClassParams = reifiedClassParams;
         _classSlots = classSlots;
+        _slotHierarchyRoots = SelfAndAncestorsOf(classSlots.Keys);
         _parameterlessCtors = parameterlessCtors;
         _unreifiableMembers = unreifiableMembers;
         _staticClassReifiedParams = staticClassReifiedParams;
@@ -2127,6 +2129,28 @@ public sealed class ReifiedTypeAnalysisResult
     /// construction fills its type-argument slot.
     /// </summary>
     public bool IsSlotReified(INamedTypeSymbol type) => TypeArgumentSlotOf(type) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="type"/>, or a class of this compilation deriving from it,
+    /// is slot-reified: its instances may differ only in the type arguments they carry.
+    /// </summary>
+    public bool IsSlotReifiedInHierarchy(INamedTypeSymbol type) =>
+        _slotHierarchyRoots.Contains(type.OriginalDefinition);
+
+    private static HashSet<INamedTypeSymbol> SelfAndAncestorsOf(IEnumerable<INamedTypeSymbol> types)
+    {
+        var found = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+
+        foreach (var type in types)
+        {
+            var current = type;
+
+            while (current is not null && found.Add(current.OriginalDefinition))
+                current = current.BaseType;
+        }
+
+        return found;
+    }
 
     /// <summary>
     /// Whether the struct's <c>$default</c> takes its type arguments: a slot-reified

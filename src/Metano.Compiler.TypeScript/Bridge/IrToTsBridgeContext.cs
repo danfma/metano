@@ -79,6 +79,12 @@ internal sealed record IrToTsBridgeContext(
     public ClosedSelfLowering? ClosedSelf { get; init; }
 
     /// <summary>
+    /// Whether the class being emitted tests an exact class with its type arguments
+    /// (<see cref="IrClassDeclaration.ComparesTypeArguments"/>).
+    /// </summary>
+    public bool ComparesTypeArguments { get; init; }
+
+    /// <summary>
     /// The number of types on the <c>BaseType</c> chain of the class being
     /// emitted, <c>System.Object</c> included; only its uniqueness along one
     /// chain matters (<see cref="TsHoistedBodyMember.IteratorNameOf"/>).

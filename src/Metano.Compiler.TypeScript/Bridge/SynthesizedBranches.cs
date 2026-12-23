@@ -22,8 +22,16 @@ internal static class SynthesizedBranches
         IrMethodDeclaration synthesized,
         TsExpression receiver,
         string fastPath,
-        IrToTsTypeOverrides? typeOverrides
-    ) => Branch(FirstGuardOf(synthesized), synthesized, receiver, fastPath, typeOverrides);
+        IrToTsTypeOverrides? typeOverrides,
+        bool comparesTypeArguments
+    ) =>
+        Branch(
+            FirstGuardOf(synthesized, comparesTypeArguments),
+            synthesized,
+            receiver,
+            fastPath,
+            typeOverrides
+        );
 
     /// <summary>
     /// The branch tried after the checked branches; <c>null</c> for
@@ -39,18 +47,23 @@ internal static class SynthesizedBranches
             ? null
             : Branch(CountGuardOf(synthesized), synthesized, receiver, fastPath, typeOverrides);
 
-    private static TsExpression FirstGuardOf(IrMethodDeclaration synthesized) =>
+    private static TsExpression FirstGuardOf(
+        IrMethodDeclaration synthesized,
+        bool comparesTypeArguments
+    ) =>
         synthesized.SynthesizedKind switch
         {
-            IrSynthesizedValueMember.Equals => All(
-                CountIs("===", 1),
-                new TsBinaryExpression(Argument, "!=", new TsLiteral("null")),
-                new TsBinaryExpression(
-                    PrototypeOf(Argument),
-                    "===",
-                    PrototypeOf(new TsIdentifier("this"))
-                )
-            ),
+            IrSynthesizedValueMember.Equals => comparesTypeArguments
+                ? All(CountIs("===", 1), IrToTsRecordSynthesisBridge.SameClassTest(Argument))
+                : All(
+                    CountIs("===", 1),
+                    new TsBinaryExpression(Argument, "!=", new TsLiteral("null")),
+                    new TsBinaryExpression(
+                        PrototypeOf(Argument),
+                        "===",
+                        PrototypeOf(new TsIdentifier("this"))
+                    )
+                ),
             IrSynthesizedValueMember.Copy => new TsBinaryExpression(
                 CountIs("===", 0),
                 "||",

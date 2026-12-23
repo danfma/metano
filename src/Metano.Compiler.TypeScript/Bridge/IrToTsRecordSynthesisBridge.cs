@@ -198,7 +198,11 @@ public static class IrToTsRecordSynthesisBridge
 
         var built = member.SynthesizedKind switch
         {
-            IrSynthesizedValueMember.Equals => GenerateEquals(fields, superMember),
+            IrSynthesizedValueMember.Equals => GenerateEquals(
+                fields,
+                superMember,
+                ir.ComparesTypeArguments
+            ),
             IrSynthesizedValueMember.HashCode => GenerateHashCode(fields, superMember),
             _ => GenerateWith(ir),
         };
@@ -272,7 +276,11 @@ public static class IrToTsRecordSynthesisBridge
             && !IrValueEqualitySynthesis.DeclaresEquals(ir);
 
         if (synthesizesEquals)
-            yield return GenerateEquals(fields, overridesBase ? EqualsMethodName : null);
+            yield return GenerateEquals(
+                fields,
+                overridesBase ? EqualsMethodName : null,
+                ir.ComparesTypeArguments
+            );
 
         var synthesizesHashCode =
             unclaimedNames.Contains(HashCodeMethodName)
@@ -291,12 +299,13 @@ public static class IrToTsRecordSynthesisBridge
     /// </summary>
     private static TsMethodMember GenerateEquals(
         IReadOnlyList<RecordField> fields,
-        string? superMember
+        string? superMember,
+        bool comparesTypeArguments
     )
     {
         var baseCondition = superMember is not null
             ? SuperCall(superMember, new TsIdentifier("other"))
-            : SameRecordTypeTest();
+            : SameRecordTypeTest(comparesTypeArguments);
 
         var condition = fields.Aggregate(baseCondition, (accumulated, field) =>
             new TsBinaryExpression(accumulated, "&&", FieldEquality(field))
@@ -316,8 +325,11 @@ public static class IrToTsRecordSynthesisBridge
     /// runtime type, so a base instance never equals a derived one (an
     /// <c>instanceof</c> test would let <c>base.equals(derived)</c> pass).
     /// </summary>
-    private static TsExpression SameRecordTypeTest()
+    private static TsExpression SameRecordTypeTest(bool comparesTypeArguments)
     {
+        if (comparesTypeArguments)
+            return SameClassTest(new TsIdentifier("other"));
+
         var notNull = new TsBinaryExpression(
             new TsIdentifier("other"),
             "!=",
@@ -332,6 +344,16 @@ public static class IrToTsRecordSynthesisBridge
 
         return new TsBinaryExpression(notNull, "&&", samePrototype);
     }
+
+    /// <summary>
+    /// <c>isSameClass(this, other)</c>: the exact class, closed over the same type
+    /// arguments; <c>false</c> for <c>null</c>.
+    /// </summary>
+    internal static TsExpression SameClassTest(TsExpression other) =>
+        new TsCallExpression(
+            new TsRuntimeHelperReference("isSameClass"),
+            [new TsIdentifier("this"), other]
+        );
 
     private static TsExpression SuperCall(string method, params TsExpression[] arguments) =>
         new TsCallExpression(new TsPropertyAccess(new TsIdentifier("super"), method), arguments);

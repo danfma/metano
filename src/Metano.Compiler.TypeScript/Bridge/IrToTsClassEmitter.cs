@@ -94,6 +94,7 @@ internal sealed class IrToTsClassEmitter(
             TypeOverrides = BclOverrides,
             KeepsBaseMessage = keepsBaseMessage,
             ClosedSelf = closedSelf,
+            ComparesTypeArguments = ir.ComparesTypeArguments,
             InheritanceDepth = InheritanceDepthOf(type),
         };
 
