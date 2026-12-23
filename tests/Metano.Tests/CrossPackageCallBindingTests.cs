@@ -391,13 +391,50 @@ public class CrossPackageCallBindingTests
         );
 
         await Assert
-            .That(
-                diagnostics.Where(d =>
-                    d.Code == DiagnosticCodes.UnsupportedFeature
-                    && d.Severity == MetanoDiagnosticSeverity.Error
-                )
-            )
-            .IsNotEmpty();
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .Contains(d =>
+                d.Code == DiagnosticCodes.UnsupportedFeature
+                && d.Message.Contains("is declared twice in the namespace of 'Outer'")
+            );
+    }
+
+    [Test]
+    [Arguments(
+        "[NoContainer] private static class A { public static int Same(int x) => x; "
+            + "public static int Same(string x) => 0; }",
+        "A.Same(1) + A.Same(\"\")"
+    )]
+    [Arguments(
+        "[NoContainer] private static class A { public static int Same(int x) => x; } "
+            + "[NoContainer] private static class B { public static int Same(int x) => x + 1; }",
+        "A.Same(1) + B.Same(1)"
+    )]
+    [Arguments(
+        "[NoContainer] private static class A { public const int Same = 1; } "
+            + "[NoContainer] private static class B { public const int Same = 2; }",
+        "A.Same + B.Same"
+    )]
+    public async Task TwoModuleLocalMembersOfOneName_AreAnError(string nested, string sum)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public static class Outer
+            {
+                {{nested}}
+
+                public static int Run() => {{sum}};
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .Contains(d =>
+                d.Code == DiagnosticCodes.UnsupportedFeature
+                && d.Message.Contains("declared twice in the module of 'Outer'")
+            );
     }
 
     [Test]

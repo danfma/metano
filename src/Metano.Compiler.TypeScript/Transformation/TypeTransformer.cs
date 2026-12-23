@@ -322,6 +322,27 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         }
     }
 
+    private void ReportRepeatedModuleLocalNames(
+        INamedTypeSymbol primaryType,
+        IReadOnlyList<TsTopLevel> module
+    )
+    {
+        foreach (var name in ModuleValueNames.RepeatedModuleLocal(module))
+        {
+            ReportDiagnostic(
+                new MetanoDiagnostic(
+                    MetanoDiagnosticSeverity.Error,
+                    DiagnosticCodes.UnsupportedFeature,
+                    $"'{name}' is declared twice in the module of '{primaryType.ToDisplayString()}': "
+                        + "the members of its private or hoisted [NoContainer] classes are "
+                        + "declared there, and an overloaded function has no dispatcher. Give "
+                        + "each member a name of its own.",
+                    primaryType.Locations.FirstOrDefault()
+                )
+            );
+        }
+    }
+
     private void ReportNestedTypeOfBrandedType(INamedTypeSymbol nestedType) =>
         ReportDiagnostic(
             new MetanoDiagnostic(
@@ -1767,6 +1788,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
             if (!anyEmitted)
                 return null;
+
+            ReportRepeatedModuleLocalNames(group.Types[0], statements);
 
             var emitter = new RuntimeTypeEmitter(Context);
             emitter.DecorateGroup(statements, classTargets);
