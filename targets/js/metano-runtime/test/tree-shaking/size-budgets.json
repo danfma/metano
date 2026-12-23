@@ -59,8 +59,8 @@
     {
       "name": "isType + getRuntimeType + one class descriptor",
       "entry": "entries/runtime-type-of-class.js",
-      "maxGzip": 2946,
-      "$comment": "Re-measured for stage 011d (W5-9 R6): bun 2085 B / esbuild 2062 B + 10% = 2294 B (was 1792 B; +specialize/identity-memo generic class slot closure in getRuntimeType; Decimal/Temporal zero factories moved out). #915: raised from 2294 B to 2584 B (bun 2558 B / esbuild 2537 B + 1%). #960: cap 2648 B (measured bun 2636 B / esbuild 2627 B for ownRuntimeType's registered lookup + $typeName name/namespace derivation). #724: raised from 2648 B to 2946 B (measured bun 2917 B / esbuild 2905 B + 1%): getRuntimeType and specialize read the type arguments from the prototype chain (specialize-class), and two descriptors of one primitive are one construction."
+      "maxGzip": 2968,
+      "$comment": "Re-measured for stage 011d (W5-9 R6): bun 2085 B / esbuild 2062 B + 10% = 2294 B (was 1792 B; +specialize/identity-memo generic class slot closure in getRuntimeType; Decimal/Temporal zero factories moved out). #915: raised from 2294 B to 2584 B (bun 2558 B / esbuild 2537 B + 1%). #960: cap 2648 B (measured bun 2636 B / esbuild 2627 B for ownRuntimeType's registered lookup + $typeName name/namespace derivation). #724: raised from 2648 B to 2968 B (measured with Bun 1.5.0: bun 2939 B / esbuild 2937 B + 1%): getRuntimeType and specialize read the type arguments from the prototype chain (specialize-class), and two descriptors of one primitive are one construction."
     },
     {
       "name": "specialized generic class (specializeClass + typeArgumentOf, #724)",
