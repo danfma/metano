@@ -27,7 +27,7 @@ public static class ContainingInstanceUsage
 
     /// <summary>Only a class-slot descriptor is stored on the containing instance.</summary>
     public static bool RequiresInstance(IrTypeParameterScope scope) =>
-        scope == IrTypeParameterScope.ClassSlot;
+        scope == IrTypeParameterScope.Instance;
 
     /// <summary>All local functions in a body, including those nested in lambdas.</summary>
     public static IEnumerable<IrLocalFunctionStatement> LocalFunctions(
@@ -78,7 +78,7 @@ public static class ContainingInstanceUsage
                 .Cases.SelectMany(c => c.Labels)
                 .OfType<IrPatternCaseLabel>()
                 .SelectMany(label => RuntimeTypesOf(label.Pattern))
-                .Any(ReadsClassSlot)
+                .Any(ReadsInstanceArgument)
         )
         || IrNodeChildren.ExpressionsOf(statement).Any(Contains)
         || IrNodeChildren.StatementsOf(statement).Any(Contains);
@@ -88,7 +88,7 @@ public static class ContainingInstanceUsage
             is IrThisExpression
                 or IrBaseExpression
                 or IrBaseObjectMemberCall { Member: IrObjectMember.Equals }
-        || RuntimeTypesOf(expression).Any(ReadsClassSlot)
+        || RuntimeTypesOf(expression).Any(ReadsInstanceArgument)
         || expression.BoundStaticCall?.MaterializedCall is { } materialized
             && Contains(materialized)
         || IrNodeChildren.ExpressionsOf(expression).Any(Contains)
@@ -135,14 +135,14 @@ public static class ContainingInstanceUsage
             _ => [],
         };
 
-    private static bool ReadsClassSlot(IrTypeRef type) =>
+    private static bool ReadsInstanceArgument(IrTypeRef type) =>
         type switch
         {
             IrTypeParameterRef parameter => RequiresInstance(parameter.Scope),
-            IrNamedTypeRef named => named.TypeArguments?.Any(ReadsClassSlot) ?? false,
-            IrCollectionTypeRef collection => collection.TypeArguments.Any(ReadsClassSlot),
-            IrArrayTypeRef array => ReadsClassSlot(array.ElementType),
-            IrNullableTypeRef nullable => ReadsClassSlot(nullable.Inner),
+            IrNamedTypeRef named => named.TypeArguments?.Any(ReadsInstanceArgument) ?? false,
+            IrCollectionTypeRef collection => collection.TypeArguments.Any(ReadsInstanceArgument),
+            IrArrayTypeRef array => ReadsInstanceArgument(array.ElementType),
+            IrNullableTypeRef nullable => ReadsInstanceArgument(nullable.Inner),
             _ => false,
         };
 

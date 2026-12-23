@@ -330,7 +330,7 @@ public class ZeroValuePropagationTests
     /// the caller belongs to.
     /// </summary>
     [Test]
-    public async Task GenericClassCallingAClosedMethod_TakesNoTypeArgumentSlot()
+    public async Task GenericClassCallingAClosedMethod_CarriesNoTypeArguments()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Package
@@ -358,6 +358,8 @@ public class ZeroValuePropagationTests
         await Assert.That(holder).Contains("get(): Prop<T> {");
         await Assert.That(holder).Contains("return Make.outer<T>();");
         await Assert.That(holder).DoesNotContain("$typeArgs");
+        await Assert.That(holder).DoesNotContain("typeArgumentOf");
+        await Assert.That(holder).DoesNotContain("specializeClass");
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
         await AssertTypeChecks(files);
@@ -440,7 +442,7 @@ public class ZeroValuePropagationTests
     /// value on to a type-argument slot.
     /// </summary>
     [Test]
-    public async Task ClassesReachingAClosedMethod_TakeNoTypeArgumentSlotThroughInstancesOrBases()
+    public async Task ClassesReachingAClosedMethod_CarryNoTypeArgumentsThroughInstancesOrBases()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Package
@@ -479,9 +481,15 @@ public class ZeroValuePropagationTests
         );
 
         await Assert.That(files["box.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["box.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["box.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["box.ts"]).Contains("read(): Prop<T> {");
         await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["holder.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["holder.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["derived.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["derived.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["derived.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["uses.ts"]).Contains("new Derived<number>()");
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
@@ -559,6 +567,8 @@ public class ZeroValuePropagationTests
 
         await Assert.That(files["holder.ts"]).Contains("holderLocal<T>();");
         await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["holder.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["holder.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["node.ts"]).Contains("return new this()");
 
         await Assert.That(Errors(diagnostics)).IsEmpty();
@@ -647,7 +657,7 @@ public class ZeroValuePropagationTests
 
         await Assert
             .That(files["holder.ts"])
-            .Contains("constructor($typeArgs?: readonly [RuntimeType<T>])");
+            .Contains("Make.inner<T>(typeArgumentOf<T>(this, Holder, 0))");
         await Assert.That(files["node.ts"]).Contains("return new this()");
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
@@ -777,6 +787,8 @@ public class ZeroValuePropagationTests
 
         await Assert.That(files["holder.ts"]).Contains("Make.outer<T>()");
         await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["holder.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["holder.ts"]).DoesNotContain("specializeClass");
         await Assert.That(Errors(diagnostics)).IsEmpty();
         await Assert.That(InteropWarnings(diagnostics)).IsEmpty();
 

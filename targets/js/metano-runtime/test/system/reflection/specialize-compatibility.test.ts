@@ -8,18 +8,23 @@ import { describe, expect, test } from "bun:test";
 import { getRuntimeType } from "#/system/reflection/get-runtime-type.ts";
 import { Int32Type, StringType } from "#/system/reflection/primitive-types.ts";
 import { specialize } from "#/system/reflection/specialize.ts";
+import { specializeClass } from "#/system/reflection/specialize-class.ts";
 import { UnknownType } from "#/system/reflection/well-known-types.ts";
 import type { ClassType, RuntimeType } from "#/system/reflection/index.ts";
 
-type Shape = Pick<ClassType<unknown>, "typeParameters" | "containerArity" | "slot">;
+type Shape = Pick<
+  ClassType<unknown>,
+  "typeParameters" | "containerArity" | "carriesTypeArguments"
+>;
 
-const slot = "$typeArguments$Inner";
+const carries = { carriesTypeArguments: true } as const;
 
-/** A slotted class and the descriptor it declares, in the given compiler's shape. */
+/** A carrying class and the descriptor it declares, in the given shape. */
 function describedClass(shape: Shape) {
   class Inner {
-    constructor(typeArgs: readonly RuntimeType[]) {
-      Object.defineProperty(this, slot, { value: typeArgs, enumerable: false });
+    /** An instance closed over `typeArgs`, the class's own. */
+    static closedOver(typeArgs: readonly RuntimeType[]): Inner {
+      return new (specializeClass(Inner, typeArgs))();
     }
 
     static get $runtimeType(): ClassType<Inner> {
@@ -44,12 +49,15 @@ function describedClass(shape: Shape) {
 }
 
 /** What a compiler before #915 emits for `Outer<T>.Inner<U>`: its own parameters only. */
-const old = describedClass({ typeParameters: ["U"], slot });
+const old = describedClass({ typeParameters: ["U"], ...carries });
 
 /** What a compiler since #915 emits: the containers' parameters first, then the class's own. */
-const current = describedClass({ typeParameters: ["T", "U"], containerArity: 1, slot });
+const current = describedClass({ typeParameters: ["T", "U"], containerArity: 1, ...carries });
 
-const currentNoSlot: ClassType<unknown> = { ...current.descriptor, slot: undefined };
+const unflagged: ClassType<unknown> = {
+  ...current.descriptor,
+  carriesTypeArguments: undefined,
+};
 
 describe("specialize of a descriptor from a compiler before #915", () => {
   test("drops the containers' arguments a newer call site writes", () => {
@@ -66,15 +74,15 @@ describe("specialize of a descriptor from a compiler before #915", () => {
     );
   });
 
-  test("still checks the instance's slot against its own arguments", () => {
+  test("still checks the instance against its own arguments", () => {
     const closed = specialize(old.descriptor, [Int32Type, StringType]);
 
-    expect(closed.test(new old.Inner([StringType]))).toBe(true);
-    expect(closed.test(new old.Inner([Int32Type]))).toBe(false);
+    expect(closed.test(old.Inner.closedOver([StringType]))).toBe(true);
+    expect(closed.test(old.Inner.closedOver([Int32Type]))).toBe(false);
   });
 
-  test("names the same descriptor as an instance's slot closes", () => {
-    expect(getRuntimeType(new old.Inner([StringType]))).toBe(
+  test("names the same descriptor as an instance closes", () => {
+    expect(getRuntimeType(old.Inner.closedOver([StringType]))).toBe(
       specialize(old.descriptor, [Int32Type, StringType]),
     );
   });
@@ -82,28 +90,28 @@ describe("specialize of a descriptor from a compiler before #915", () => {
 
 describe("specialize of a descriptor from a compiler since #915", () => {
   test("pads the containers' positions of a call site that gives only the own arguments", () => {
-    const fromOldSite = specialize(currentNoSlot, [StringType]);
+    const fromOldSite = specialize(unflagged, [StringType]);
 
-    expect(fromOldSite).toBe(specialize(currentNoSlot, [UnknownType, StringType]));
+    expect(fromOldSite).toBe(specialize(unflagged, [UnknownType, StringType]));
     expect(fromOldSite.typeArguments).toEqual([UnknownType, StringType]);
     expect(fromOldSite.name).toBe("Inner`1<String>");
   });
 
   test("keeps telling apart what the call site wrote", () => {
-    expect(specialize(currentNoSlot, [Int32Type, StringType])).not.toBe(
-      specialize(currentNoSlot, [StringType]),
+    expect(specialize(unflagged, [Int32Type, StringType])).not.toBe(
+      specialize(unflagged, [StringType]),
     );
   });
 
-  test("names one descriptor for a slotted class whatever the containers' arguments", () => {
+  test("names one descriptor for a carrying class whatever the containers' arguments", () => {
     const fromOldSite = specialize(current.descriptor, [StringType]);
 
     expect(fromOldSite).toBe(specialize(current.descriptor, [Int32Type, StringType]));
     expect(fromOldSite.typeArguments).toEqual([UnknownType, StringType]);
   });
 
-  test("names the same descriptor as an instance's slot closes", () => {
-    expect(getRuntimeType(new current.Inner([StringType]))).toBe(
+  test("names the same descriptor as an instance closes", () => {
+    expect(getRuntimeType(current.Inner.closedOver([StringType]))).toBe(
       specialize(current.descriptor, [StringType]),
     );
   });
@@ -111,21 +119,21 @@ describe("specialize of a descriptor from a compiler since #915", () => {
 
 describe("specialize in either call order", () => {
   test("names one descriptor when the own-only form comes first", () => {
-    const fresh = describedClass({ typeParameters: ["T", "U"], containerArity: 1, slot });
+    const fresh = describedClass({ typeParameters: ["T", "U"], containerArity: 1, ...carries });
     const ownOnly = specialize(fresh.descriptor, [StringType]);
 
     expect(specialize(fresh.descriptor, [Int32Type, StringType])).toBe(ownOnly);
   });
 
   test("names one descriptor when the full form comes first", () => {
-    const fresh = describedClass({ typeParameters: ["T", "U"], containerArity: 1, slot });
+    const fresh = describedClass({ typeParameters: ["T", "U"], containerArity: 1, ...carries });
     const full = specialize(fresh.descriptor, [Int32Type, StringType]);
 
     expect(specialize(fresh.descriptor, [StringType])).toBe(full);
   });
 
   test("names one descriptor for a descriptor from before #915 in either order", () => {
-    const fresh = describedClass({ typeParameters: ["U"], slot });
+    const fresh = describedClass({ typeParameters: ["U"], ...carries });
     const full = specialize(fresh.descriptor, [Int32Type, StringType]);
 
     expect(specialize(fresh.descriptor, [StringType])).toBe(full);

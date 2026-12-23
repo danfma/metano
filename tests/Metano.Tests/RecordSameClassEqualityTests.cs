@@ -123,10 +123,9 @@ public class RecordSameClassEqualityTests
         await Assert.That(output).IsEqualTo("True|True|False");
     }
 
-    // .NET answers False. The arguments live in the instance slot, which isSameClass does
-    // not read; keeping them on the prototype flips this to False.
+    // As in .NET: each closing is its own class, and isSameClass compares them.
     [Test]
-    public async Task RecordsClosedOverDifferentArguments_StillCompareEqual()
+    public async Task RecordsClosedOverDifferentArguments_DoNotCompareEqual()
     {
         var (files, _) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -150,6 +149,6 @@ public class RecordSameClassEqualityTests
             "import { Probe } from './probe.ts';\nconsole.log(Probe.run());"
         );
 
-        await Assert.That(output).IsEqualTo("True");
+        await Assert.That(output).IsEqualTo("False");
     }
 }

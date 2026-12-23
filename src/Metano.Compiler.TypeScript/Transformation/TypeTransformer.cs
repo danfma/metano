@@ -3619,11 +3619,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         IrClassDeclaration ir,
         IrToTsBridgeContext lowering
     ) =>
-        Context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type) is { } slotName
+        Context.ReifiedTypeAnalysis.CarriesTypeArguments(type)
         && ir.TypeParameters is { Count: > 0 } typeParameters
             ? lowering.WithTypeParameters(
-                TsTypeParameterScope.ForClassSlot(
-                    slotName,
+                TsTypeParameterScope.ForInstance(
+                    Context.ResolveTsName(type),
                     [.. typeParameters.Select(typeParameter => typeParameter.Name)]
                 )
             )

@@ -21,6 +21,8 @@ public class LocalCaptureRound4Tests
             .IsEmpty();
 
         await Assert.That(files["repo.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["repo.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["repo.ts"]).DoesNotContain("specializeClass");
 
         await Assert
             .That(files["repo.ts"])
@@ -42,7 +44,7 @@ public class LocalCaptureRound4Tests
         await Assert
             .That(files["box.ts"])
             .Contains(
-                "const make = (): Object | null => {\n      return (this.$typeArguments$Box[0].default?.() ?? null) as T;\n    };"
+                "const make = (): Object | null => {\n      return (typeArgumentOf<T>(this, Box, 0).default?.() ?? null) as T;\n    };"
             );
     }
 }

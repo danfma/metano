@@ -120,7 +120,7 @@ public static class IrClassExtractor
 
         var baseTypeArguments =
             type.BaseType is { IsGenericType: true } bt
-            && context.ReifiedTypeAnalysis.TypeArgumentSlotOf(bt.OriginalDefinition) is not null
+            && context.ReifiedTypeAnalysis.CarriesTypeArguments(bt.OriginalDefinition)
                 ? bt
                     .TypeArguments.Select(arg => IrTypeRefMapper.Map(arg, originResolver, target))
                     .ToList()
@@ -143,8 +143,10 @@ public static class IrClassExtractor
             ConstructedRoots = MultiplyConstructedInterfaces.RootsOf(type, context),
             StaticInitializer = IrStaticConstructorExtractor.Extract(type, context),
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(type),
-            CarriesTypeArguments = context.ReifiedTypeAnalysis.IsSlotReified(type),
-            ComparesTypeArguments = context.ReifiedTypeAnalysis.IsSlotReifiedInHierarchy(type),
+            CarriesTypeArguments = context.ReifiedTypeAnalysis.CarriesTypeArguments(type),
+            ComparesTypeArguments = context.ReifiedTypeAnalysis.CarriesTypeArgumentsInHierarchy(
+                type
+            ),
             BaseTypeArguments = baseTypeArguments,
             HasParameterlessCtor = context.ReifiedTypeAnalysis.HasParameterlessCtor(type),
             Printing = IrRecordPrintingExtractor.Extract(type, semantics, context),

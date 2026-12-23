@@ -63,7 +63,6 @@ internal static class ShadowedOverloadReporter
         INamedTypeSymbol type,
         IrConstructorDeclaration primary,
         IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot,
         TsOverloadClaims claims,
         IrToTsBridgeContext context,
         Action<MetanoDiagnostic> report
@@ -76,7 +75,7 @@ internal static class ShadowedOverloadReporter
             .ToHashSet();
 
         var found = IrToTsConstructorDispatcherBridge
-            .ShadowedConstructorsOf(primary, typeParameters, typeArgumentSlot, context)
+            .ShadowedConstructorsOf(primary, typeParameters, context)
             .Where(shadowed =>
                 !branded.Contains(shadowed.Overload.DeclarationOrdinal)
                 || !branded.Contains(shadowed.TakenBy.DeclarationOrdinal)

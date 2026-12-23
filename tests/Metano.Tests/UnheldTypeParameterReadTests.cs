@@ -124,11 +124,11 @@ public class UnheldTypeParameterReadTests
     [Arguments("public Type Row() => typeof(Inner);", "return Outer$Inner$runtimeType;")]
     [Arguments(
         "public object Row() => new Cell<IMark<T>>();",
-        "return new Cell<IMark<T>>([IMark$runtimeType as InterfaceType<IMark<T>>]);"
+        "return new (specializeClass(Cell, [IMark$runtimeType as InterfaceType<IMark<T>>]))<IMark<T>>();"
     )]
     [Arguments(
         "public object Row() => new Cell<Inner>();",
-        "return new Cell<Outer$Inner<T>>([Outer$Inner$runtimeType as ClassType<Outer$Inner<T>>]);"
+        "return new (specializeClass(Cell, [Outer$Inner$runtimeType as ClassType<Outer$Inner<T>>]))<Outer$Inner<T>>();"
     )]
     [Arguments("public object Row() => new List<T>();", "new List<T>(null, [UnknownType])")]
     public async Task AContainerTypeParameterNoReadIsWrittenFor_IsNotReported(
@@ -460,7 +460,7 @@ public class UnheldTypeParameterReadTests
     )]
     [Arguments(
         "public static object Make() => new Cell<T>();",
-        "return new Cell<T>([unsupportedType(\"tp:T\")]);",
+        "return new (specializeClass(Cell, [unsupportedType(\"tp:T\")]))<T>();",
         null
     )]
     [Arguments(
@@ -499,10 +499,7 @@ public class UnheldTypeParameterReadTests
             """
         );
 
-        // The reified `Cell` reports its hidden constructor parameter in every row.
-        string[] expected = reported is null
-            ? [DiagnosticCodes.ReifiedParameterOnInteropSurface]
-            : [DiagnosticCodes.ReifiedParameterOnInteropSurface, reported];
+        string[] expected = reported is null ? [] : [reported];
 
         await Assert.That(diagnostics.Select(d => d.Code)).IsEquivalentTo(expected);
         await Assert.That(files["outer.ts"]).Contains(emitted);

@@ -25,6 +25,7 @@ import {
 
 import { ArrayType, DelegateType, ObjectType } from "#/system/reflection/well-known-types.ts";
 import { specialize } from "#/system/reflection/specialize.ts";
+import { specializeClass } from "#/system/reflection/specialize-class.ts";
 import type { ClassType, RuntimeType } from "#/system/reflection/runtime-type.ts";
 import { Temporal } from "@js-temporal/polyfill";
 import Decimal from "decimal.js";
@@ -107,15 +108,8 @@ describe("getRuntimeType", () => {
     expect(getRuntimeType(value)).toBe(ObjectType);
   });
 
-  test("closes a reified generic class descriptor over its slot", () => {
+  test("closes a reified generic class descriptor over its arguments", () => {
     class Box<T> {
-      constructor(typeArgs: readonly RuntimeType[]) {
-        Object.defineProperty(this, "$typeArguments$Box", {
-          value: typeArgs,
-          enumerable: false,
-        });
-      }
-
       static get $runtimeType(): ClassType<Box<unknown>> {
         return Box$rt;
       }
@@ -129,27 +123,20 @@ describe("getRuntimeType", () => {
       ctor: Box,
       interfaces: [],
       typeParameters: ["T"],
-      slot: "$typeArguments$Box",
+      carriesTypeArguments: true,
       isAbstract: false,
       isValueType: false,
       test: (v: unknown): v is Box<unknown> => v instanceof Box,
     };
 
-    const intBox = new Box([Int32Type]);
+    const intBox = new (specializeClass(Box, [Int32Type]))();
 
     expect(getRuntimeType(intBox)).toBe(specialize(Box$rt, [Int32Type]));
     expect(getRuntimeType(intBox)).not.toBe(specialize(Box$rt, [StringType]));
   });
 
-  test("closes a class nested in generic types over its slot, past the containers' arguments", () => {
+  test("closes a class nested in generic types over its arguments, past the containers' arguments", () => {
     class Inner<T, U> {
-      constructor(typeArgs: readonly RuntimeType[]) {
-        Object.defineProperty(this, "$typeArguments$Inner", {
-          value: typeArgs,
-          enumerable: false,
-        });
-      }
-
       static get $runtimeType(): ClassType<Inner<unknown, unknown>> {
         return Inner$rt;
       }
@@ -164,13 +151,13 @@ describe("getRuntimeType", () => {
       interfaces: [],
       typeParameters: ["T", "U"],
       containerArity: 1,
-      slot: "$typeArguments$Inner",
+      carriesTypeArguments: true,
       isAbstract: false,
       isValueType: false,
       test: (v: unknown): v is Inner<unknown, unknown> => v instanceof Inner,
     };
 
-    const inner = new Inner([StringType]);
+    const inner = new (specializeClass(Inner, [StringType]))();
 
     expect(getRuntimeType(inner)).toBe(specialize(Inner$rt, [Int32Type, StringType]));
     expect(getRuntimeType(inner)).not.toBe(specialize(Inner$rt, [Int32Type, Int64Type]));

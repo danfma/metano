@@ -724,12 +724,6 @@ public sealed record IrNewExpression(
     public IReadOnlyList<IrTypeRef>? ReifiedTypeArguments { get; init; }
 
     /// <summary>
-    /// The 0-based argument index where the <c>$typeArgs</c> tuple is
-    /// inserted (before any <c>params</c> rest parameter).
-    /// </summary>
-    public int ReifiedArgumentPosition { get; init; }
-
-    /// <summary>
     /// True when this node represents a C# <c>default(S)</c> for a struct
     /// rather than an explicit <c>new S()</c> constructor invocation.
     /// </summary>

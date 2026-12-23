@@ -5814,9 +5814,8 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Attaches to <paramref name="creation"/> the type arguments of a generic
-    /// class with reified type parameters, which its constructor stores in the
-    /// instance's type-argument slot. Runs before an object initializer wraps
-    /// the construction, so the initializer's setters read a defined slot.
+    /// class with reified type parameters, which the construction closes the class
+    /// over. Runs before an object initializer wraps the construction.
     /// </summary>
     private IrNewExpression WithReifiedTypeArguments(
         IrNewExpression creation,
@@ -5833,27 +5832,11 @@ public sealed partial class IrExpressionExtractor
                 is { } reifiedNewArgs
         )
         {
-            return creation with
-            {
-                ReifiedTypeArguments = reifiedNewArgs,
-                ReifiedArgumentPosition = ReifiedArgumentPositionOf(ctor),
-            };
+            return creation with { ReifiedTypeArguments = reifiedNewArgs };
         }
 
         return creation;
     }
-
-    /// <summary>
-    /// Where the hidden <c>$typeArgs</c> argument goes: after the constructor's
-    /// parameters, or before its <c>params</c> rest parameter.
-    /// </summary>
-    private static int ReifiedArgumentPositionOf(IMethodSymbol? ctor) =>
-        ctor switch
-        {
-            null => 0,
-            { Parameters: [.., { IsParams: true }] } => ctor.Parameters.Length - 1,
-            _ => ctor.Parameters.Length,
-        };
 
     /// <summary>
     /// The source order to keep for a construction's arguments

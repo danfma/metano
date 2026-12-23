@@ -26,10 +26,10 @@ public enum IrTypeParameterScope
     /// <summary>Resolved from the method, module function, or lambda's hidden <c>T$type</c> parameter.</summary>
     Method,
 
-    /// <summary>Resolved from the instance's per-declaring-class slot (<c>this.$typeArguments$&lt;Class&gt;[i]</c>).</summary>
-    ClassSlot,
+    /// <summary>Resolved from the type arguments the instance carries for the declaring class.</summary>
+    Instance,
 
-    /// <summary>Resolved from the constructor's trailing <c>$typeArgs[i]</c> parameter.</summary>
+    /// <summary>Resolved in a constructor, which reads the arguments of the class it constructs.</summary>
     CtorParam,
 
     /// <summary>

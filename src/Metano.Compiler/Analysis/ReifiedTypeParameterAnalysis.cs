@@ -31,7 +31,7 @@ public sealed class ReifiedTypeParameterAnalysis
         reifiedClassParams: new Dictionary<INamedTypeSymbol, IReadOnlyList<IrReifiedTypeParameter>>(
             SymbolEqualityComparer.Default
         ),
-        classSlots: new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default),
+        carryingClasses: new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default),
         parameterlessCtors: new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default),
         unreifiableMembers: new HashSet<ISymbol>(SymbolEqualityComparer.Default),
         staticClassReifiedParams: new Dictionary<
@@ -44,7 +44,6 @@ public sealed class ReifiedTypeParameterAnalysis
         Compilation compilation,
         bool assemblyWideTranspile,
         TargetLanguage target,
-        IReadOnlyDictionary<string, string>? typeNamesBySymbol,
         List<MetanoDiagnostic> diagnostics,
         bool supportsReifiedTypeParameters = true
     )
@@ -54,7 +53,7 @@ public sealed class ReifiedTypeParameterAnalysis
 
         var collector = new Collector(compilation, assemblyWideTranspile, target);
         collector.Collect();
-        return collector.Solve(typeNamesBySymbol, diagnostics);
+        return collector.Solve(diagnostics);
     }
 
     private sealed class Collector
@@ -580,9 +579,9 @@ public sealed class ReifiedTypeParameterAnalysis
         /// Whether <paramref name="owner"/> can take <paramref name="parameter"/>'s
         /// descriptor for a zero value: a method that can carry a hidden parameter,
         /// owning a method type parameter or reading its static type's own. A type
-        /// parameter owned by a type never qualifies: its descriptor would live in a
-        /// slot every construction of the type fills, which a zero value alone does
-        /// not justify. A method its group or its export rule out drops the trigger
+        /// parameter owned by a type never qualifies: every construction of the type
+        /// would have to pass its argument, which a zero value alone does not
+        /// justify. A method its group or its export rule out drops the trigger
         /// once the groups are known (<see cref="DropZeroValueTriggersOfClosedMethods"/>).
         /// </summary>
         private bool OwnerCanTakeDescriptorOf(ITypeParameterSymbol parameter, ISymbol owner) =>
@@ -802,8 +801,8 @@ public sealed class ReifiedTypeParameterAnalysis
         /// <summary>
         /// The type arguments of <paramref name="defaultedStruct"/>, its generic
         /// containers' included (#911), at the positions its fields read a descriptor
-        /// from (<see cref="ReifiedSymbols.IsReadByZeroValue"/>), before slot
-        /// reification is solved.
+        /// from (<see cref="ReifiedSymbols.IsReadByZeroValue"/>), before the
+        /// carrying classes are solved.
         /// </summary>
         private IEnumerable<ITypeSymbol> ReadZeroValueArgumentsOf(INamedTypeSymbol defaultedStruct)
         {
@@ -1232,10 +1231,7 @@ public sealed class ReifiedTypeParameterAnalysis
             return reifiedByOwner;
         }
 
-        public ReifiedTypeAnalysisResult Solve(
-            IReadOnlyDictionary<string, string>? typeNamesBySymbol,
-            List<MetanoDiagnostic> diagnostics
-        )
+        public ReifiedTypeAnalysisResult Solve(List<MetanoDiagnostic> diagnostics)
         {
             DropZeroValueTriggersOfClosedMethods();
 
@@ -1275,9 +1271,7 @@ public sealed class ReifiedTypeParameterAnalysis
                 INamedTypeSymbol,
                 IReadOnlyList<IrReifiedTypeParameter>
             >(SymbolEqualityComparer.Default);
-            var classSlots = new Dictionary<INamedTypeSymbol, string>(
-                SymbolEqualityComparer.Default
-            );
+            var carryingClasses = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
             var parameterlessCtors = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 
             foreach (var type in _allGenericTypes)
@@ -1290,8 +1284,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     && classSet.Count > 0
                 )
                 {
-                    var tsName = ResolveTsClassName(type, typeNamesBySymbol);
-                    classSlots[type.OriginalDefinition] = $"$typeArguments${tsName}";
+                    carryingClasses.Add(type.OriginalDefinition);
 
                     var list = new List<IrReifiedTypeParameter>(type.TypeParameters.Length);
 
@@ -1302,40 +1295,6 @@ public sealed class ReifiedTypeParameterAnalysis
                     }
 
                     reifiedClassParams[type.OriginalDefinition] = list;
-
-                    // MS0050 for public generic class constructor gaining $typeArgs.
-                    if (
-                        type.DeclaredAccessibility
-                            is Accessibility.Public
-                                or Accessibility.Protected
-                        && !type.IsAmbient()
-                        && !SymbolHelper.HasAttribute(type, "ImportAttribute")
-                        && type.Constructors.Any(c =>
-                            !c.IsStatic
-                            && c.DeclaredAccessibility
-                                is Accessibility.Public
-                                    or Accessibility.Protected
-                        )
-                    )
-                    {
-                        var ctorLoc = type.Constructors.FirstOrDefault(c =>
-                                !c.IsStatic && !c.IsImplicitlyDeclared
-                            )
-                            ?.Locations.FirstOrDefault()
-                            ?? type.Locations.FirstOrDefault();
-
-                        if (ctorLoc is not null)
-                        {
-                            diagnostics.Add(
-                                new MetanoDiagnostic(
-                                    MetanoDiagnosticSeverity.Warning,
-                                    DiagnosticCodes.ReifiedParameterOnInteropSurface,
-                                    $"Generic {(type.TypeKind == TypeKind.Struct ? "struct" : "class")} '{type.Name}' gains a hidden '$typeArgs' constructor parameter for reified type arguments; JS callers may pass UnknownType.",
-                                    ctorLoc
-                                )
-                            );
-                        }
-                    }
                 }
             }
 
@@ -1502,7 +1461,7 @@ public sealed class ReifiedTypeParameterAnalysis
                 isEnabled: true,
                 reifiedMethodParams: reifiedMethodParams,
                 reifiedClassParams: reifiedClassParams,
-                classSlots: classSlots,
+                carryingClasses: carryingClasses,
                 parameterlessCtors: parameterlessCtors,
                 unreifiableMembers: _unreifiableSites,
                 staticClassReifiedParams: staticClassReifiedParams
@@ -1973,19 +1932,6 @@ public sealed class ReifiedTypeParameterAnalysis
             return false;
         }
 
-        private string ResolveTsClassName(
-            INamedTypeSymbol type,
-            IReadOnlyDictionary<string, string>? typeNamesBySymbol
-        )
-        {
-            var key = type.GetCrossAssemblyOriginKey();
-
-            if (typeNamesBySymbol is not null && typeNamesBySymbol.TryGetValue(key, out var mapped))
-                return mapped;
-
-            return SymbolHelper.GetNameOverride(type, _target) ?? type.Name;
-        }
-
         private sealed record DerivedEdge(INamedTypeSymbol DerivedType, INamedTypeSymbol BaseType);
 
         private sealed record ReifiedOwners(
@@ -2009,14 +1955,14 @@ public sealed class ReifiedTypeAnalysisResult
         INamedTypeSymbol,
         IReadOnlyList<IrReifiedTypeParameter>
     > _reifiedClassParams;
-    private readonly IReadOnlyDictionary<INamedTypeSymbol, string> _classSlots;
+    private readonly IReadOnlySet<INamedTypeSymbol> _carryingClasses;
     private readonly IReadOnlySet<INamedTypeSymbol> _parameterlessCtors;
     private readonly IReadOnlySet<ISymbol> _unreifiableMembers;
     private readonly IReadOnlyDictionary<
         IMethodSymbol,
         IReadOnlyList<ITypeParameterSymbol>
     > _staticClassReifiedParams;
-    private readonly IReadOnlySet<INamedTypeSymbol> _slotHierarchyRoots;
+    private readonly IReadOnlySet<INamedTypeSymbol> _carryingHierarchyRoots;
 
     public ReifiedTypeAnalysisResult(
         bool isEnabled,
@@ -2028,7 +1974,7 @@ public sealed class ReifiedTypeAnalysisResult
             INamedTypeSymbol,
             IReadOnlyList<IrReifiedTypeParameter>
         > reifiedClassParams,
-        IReadOnlyDictionary<INamedTypeSymbol, string> classSlots,
+        IReadOnlySet<INamedTypeSymbol> carryingClasses,
         IReadOnlySet<INamedTypeSymbol> parameterlessCtors,
         IReadOnlySet<ISymbol> unreifiableMembers,
         IReadOnlyDictionary<
@@ -2040,8 +1986,8 @@ public sealed class ReifiedTypeAnalysisResult
         IsEnabled = isEnabled;
         _reifiedMethodParams = reifiedMethodParams;
         _reifiedClassParams = reifiedClassParams;
-        _classSlots = classSlots;
-        _slotHierarchyRoots = SelfAndAncestorsOf(classSlots.Keys);
+        _carryingClasses = carryingClasses;
+        _carryingHierarchyRoots = SelfAndAncestorsOf(carryingClasses);
         _parameterlessCtors = parameterlessCtors;
         _unreifiableMembers = unreifiableMembers;
         _staticClassReifiedParams = staticClassReifiedParams;
@@ -2078,24 +2024,25 @@ public sealed class ReifiedTypeAnalysisResult
 
     /// <summary>
     /// Whether <paramref name="type"/> is reified for a runtime question: every
-    /// construction fills its type-argument slot.
+    /// construction closes its class over its type arguments.
     /// </summary>
-    public bool IsSlotReified(INamedTypeSymbol type) => TypeArgumentSlotOf(type) is not null;
+    public bool CarriesTypeArguments(INamedTypeSymbol type) =>
+        _carryingClasses.Contains(type.OriginalDefinition);
 
     /// <summary>
     /// Whether <paramref name="type"/>, or a class of this compilation deriving from it,
-    /// is slot-reified: its instances may differ only in the type arguments they carry.
+    /// carries type arguments: its instances may differ only in them.
     /// </summary>
-    public bool IsSlotReifiedInHierarchy(INamedTypeSymbol type) =>
-        _slotHierarchyRoots.Contains(type.OriginalDefinition);
+    public bool CarriesTypeArgumentsInHierarchy(INamedTypeSymbol type) =>
+        _carryingHierarchyRoots.Contains(type.OriginalDefinition);
 
     /// <summary>
-    /// Whether the struct's <c>$default</c> takes its type arguments: a slot-reified
+    /// Whether the struct's <c>$default</c> takes its type arguments: a carrying
     /// struct always does, and so does one whose zero value reads a type argument's
     /// default (#851).
     /// </summary>
     public bool ZeroValueTakesTypeArguments(INamedTypeSymbol structType) =>
-        IsSlotReified(structType) || ZeroValueTypeParametersOf(structType).Count > 0;
+        CarriesTypeArguments(structType) || ZeroValueTypeParametersOf(structType).Count > 0;
 
     /// <summary>
     /// Whether <paramref name="structType"/>'s zero value is built by its
@@ -2113,7 +2060,7 @@ public sealed class ReifiedTypeAnalysisResult
     /// For each type argument of <paramref name="structType"/>, its generic
     /// containers' first (<see cref="GenericContainers.DeclaredTypeArgumentsOf"/>,
     /// #911), whether its <c>$default</c> reads that argument's descriptor: every
-    /// position of its own of a slot-reified struct, as its construction does, and
+    /// position of its own of a carrying struct, as its construction does, and
     /// the positions its zero value reads
     /// (<see cref="ReifiedSymbols.IsReadByZeroValue"/>). Empty when <c>$default</c>
     /// takes none.
@@ -2125,10 +2072,10 @@ public sealed class ReifiedTypeAnalysisResult
 
         var read = ZeroValueTypeParametersOf(structType);
         var containerArity = GenericContainers.ContainerArityOf(structType);
-        var isSlotReified = IsSlotReified(structType);
+        var carriesTypeArguments = CarriesTypeArguments(structType);
 
         bool IsReadAt((ITypeParameterSymbol Parameter, ITypeSymbol Argument) pair, int position) =>
-            (isSlotReified && position >= containerArity)
+            (carriesTypeArguments && position >= containerArity)
             || ReifiedSymbols.IsReadByZeroValue(pair.Parameter, pair.Argument, read);
 
         return [.. GenericContainers.DeclaredParameterArgumentPairsOf(structType).Select(IsReadAt)];
@@ -2173,9 +2120,9 @@ public sealed class ReifiedTypeAnalysisResult
             .Select((argument, i) => positions[i] ? mapType(argument) : new IrUnknownTypeRef())
             .ToList();
 
-        // A slot-reified struct's zero value stores its slot: it takes the tuple
+        // A carrying struct's zero value is specialized: it takes the tuple
         // even when no argument is described.
-        if (IsSlotReified(structType))
+        if (CarriesTypeArguments(structType))
             return args;
 
         return args.Any(arg => arg is not IrUnknownTypeRef) ? args : null;
@@ -2191,7 +2138,7 @@ public sealed class ReifiedTypeAnalysisResult
     {
         var entries = Entries("method", _reifiedMethodParams, list => string.Join(",", list))
             .Concat(Entries("class", _reifiedClassParams, list => string.Join(",", list)))
-            .Concat(Entries("slot", _classSlots, slot => slot))
+            .Concat(_carryingClasses.Select(type => $"carries:{KeyOf(type)}"))
             .Concat(Entries("static-class", _staticClassReifiedParams, NamesOf))
             .Concat(Entries("zero", ZeroValueParameters, NamesOf))
             .Concat(_parameterlessCtors.Select(type => $"ctor:{KeyOf(type)}"))
@@ -2213,9 +2160,6 @@ public sealed class ReifiedTypeAnalysisResult
 
     public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(INamedTypeSymbol type) =>
         _reifiedClassParams.TryGetValue(type.OriginalDefinition, out var list) ? list : [];
-
-    public string? TypeArgumentSlotOf(INamedTypeSymbol type) =>
-        _classSlots.TryGetValue(type.OriginalDefinition, out var slot) ? slot : null;
 
     public bool HasParameterlessCtor(INamedTypeSymbol type) =>
         _parameterlessCtors.Contains(type.OriginalDefinition);
@@ -2284,7 +2228,7 @@ public sealed class ReifiedTypeAnalysisResult
     /// <summary>
     /// Where the descriptor of <paramref name="tp"/> is read in
     /// <paramref name="enclosingMember"/>. <c>Unheld</c> marks a read of a class's
-    /// parameter by code with no instance slot of it, and says why: <c>Scope</c> is
+    /// parameter by code with no instance of it, and says why: <c>Scope</c> is
     /// <see cref="IrTypeParameterScope.None"/> there.
     /// </summary>
     public (IrTypeParameterScope Scope, IrUnheldTypeParameterCause? Unheld) ResolveScope(
@@ -2294,10 +2238,10 @@ public sealed class ReifiedTypeAnalysisResult
     {
         var scope = DeclaredScopeOf(tp, enclosingMember);
 
-        var readsClassSlot =
-            scope is IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam;
+        var readsFromClass =
+            scope is IrTypeParameterScope.Instance or IrTypeParameterScope.CtorParam;
 
-        if (!readsClassSlot || enclosingMember is null)
+        if (!readsFromClass || enclosingMember is null)
             return (scope, null);
 
         var cause = UnheldCauseOf(tp, enclosingMember);
@@ -2369,8 +2313,8 @@ public sealed class ReifiedTypeAnalysisResult
         if (rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor })
             return IrTypeParameterScope.CtorParam;
 
-        return _classSlots.ContainsKey(definition)
-            ? IrTypeParameterScope.ClassSlot
+        return _carryingClasses.Contains(definition)
+            ? IrTypeParameterScope.Instance
             : IrTypeParameterScope.None;
     }
 

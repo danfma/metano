@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 import { Temporal } from "@js-temporal/polyfill";
 import Decimal from "decimal.js";
+import { specializeClass } from "#/system/reflection/specialize-class.ts";
 import { InvalidCastException } from "#/system/exceptions/invalid-cast-exception.ts";
 import { box } from "#/system/reflection/box.ts";
 import { castTo } from "#/system/reflection/cast-to.ts";
@@ -515,16 +516,9 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
     expect(getRuntimeType(new UnlinkedLibClass())).toBe(descriptor);
   });
 
-  test("registeredClassType registers an unlinked generic class so slot specialization succeeds", () => {
+  test("registeredClassType registers an unlinked generic class so specialization succeeds", () => {
     class LibBox<T> {
-      readonly #marker?: T;
-
-      constructor(typeArgs: readonly RuntimeType[]) {
-        Object.defineProperty(this, "$typeArguments$LibBox", {
-          value: typeArgs,
-          enumerable: false,
-        });
-      }
+      declare readonly marker?: T;
     }
 
     const boxDescriptor: ClassType<LibBox<unknown>> = {
@@ -535,13 +529,13 @@ describe("getRuntimeTypeRegistering, edge cases", () => {
       ctor: LibBox,
       interfaces: [],
       typeParameters: ["T"],
-      slot: "$typeArguments$LibBox",
+      carriesTypeArguments: true,
       isAbstract: false,
       isValueType: false,
       test: (v: unknown): v is LibBox<unknown> => v instanceof LibBox,
     };
 
-    const instance = new LibBox([Int32Type]);
+    const instance = new (specializeClass(LibBox, [Int32Type]))();
 
     expect(registeredClassType(boxDescriptor)).toBe(boxDescriptor);
     expect(getRuntimeType(instance)).toBe(specialize(boxDescriptor, [Int32Type]));

@@ -2,23 +2,23 @@ import { type MemoNode, memoNodeFor } from "../identity-memo.ts";
 import { slotMatches } from "../same-construction.ts";
 import { UnknownType } from "./well-known-types.ts";
 import type { ClassType, RuntimeType } from "./runtime-type.ts";
-import { instanceTypeArguments } from "./specialize-class.ts";
+import { instanceTypeArguments, rejectSlotDescriptor } from "./specialize-class.ts";
 
 let memo: MemoNode<ClassType<unknown>> | undefined;
 
 /**
  * A closed specialization of an open generic class descriptor (`Box<Int32>`). Memoized on the
- * identity of the open type and of each argument. Checks the type arguments the instance
- * carries (its slot, and for a `carriesTypeArguments` class {@link instanceTypeArguments})
- * and forwards the arguments to `open.default` and `open.create` when present.
+ * identity of the open type and of each argument. For a `carriesTypeArguments` class it
+ * checks the type arguments on the instance's prototype ({@link instanceTypeArguments}), and
+ * forwards the arguments to `open.default` and `open.create` when present.
  *
  * A class nested in generic types takes their arguments first (`Outer<Int32>.Inner<String>`
  * is `[Int32, String]`, `open.containerArity` counting the containers'), and its name shows
- * only its own. A slot holds only a class's own arguments, so for a slotted class the
- * containers' positions read `UnknownType` and an instance's slot (`getRuntimeType`) closes
- * the same descriptor as the full list does. The compiler's side of this rule:
+ * only its own. A specialization holds only a class's own arguments, so for a carrying class
+ * the containers' positions read `UnknownType` and an instance (`getRuntimeType`) closes the
+ * same descriptor as the full list does. The compiler's side of this rule:
  * `CarriesContainerArguments` (the arguments a default value is built over) and
- * `IrToTsClassEmitter.SlotTypeArguments` (the slot an instance carries).
+ * `IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf` (the arguments a class is closed over).
  *
  * A memo hit costs one lookup. Only a miss shapes the arguments to the descriptor
  * ({@link shapedArguments}), so every argument list that means one construction names one
@@ -51,6 +51,8 @@ function canonicalSpecialization(
   open: ClassType<unknown>,
   args: ReadonlyArray<RuntimeType>,
 ): ClassType<unknown> {
+  rejectSlotDescriptor(open);
+
   const shaped = shapedArguments(open, args);
   const node = shaped === args ? asGiven : memoNodeFor(root, [open, ...shaped]);
 
@@ -59,7 +61,7 @@ function canonicalSpecialization(
 
 function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>): ClassType<T> {
   const own = closedArgs.slice(open.containerArity ?? 0);
-  const { default: makeDefault, create, slot, carriesTypeArguments } = open;
+  const { default: makeDefault, create, carriesTypeArguments } = open;
 
   return {
     ...open,
@@ -76,26 +78,21 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
     ...(create !== undefined ? { create: () => create(closedArgs) } : {}),
     test: (value: unknown): value is T =>
       open.test(value) &&
-      // An unflagged class reads only its slot, and none means nothing to compare. Read here:
-      // the call to `instanceTypeArguments` costs on this hot path (about 1 ns a test).
-      (carriesTypeArguments
-        ? // A hand-written `test` may accept null, which carries no argument to compare.
-          value === null ||
-          value === undefined ||
-          slotMatches(instanceTypeArguments(value as object, open), own)
-        : slot === undefined ||
-          slotMatches(
-            (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot],
-            own,
-          )),
+      // An unflagged class carries nothing to compare. Read here: the call to
+      // `instanceTypeArguments` costs on this hot path (about 1 ns a test).
+      (!carriesTypeArguments ||
+        // A hand-written `test` may accept null, which carries no argument to compare.
+        value === null ||
+        value === undefined ||
+        slotMatches(instanceTypeArguments(value as object, open), own)),
   };
 }
 
 /**
  * `args` in the descriptor's own shape: the containers' arguments first, `UnknownType` for
- * the ones a slot does not hold. The version reconciliation comes first
+ * the ones a specialization does not hold. The version reconciliation comes first
  * ({@link withoutArgumentsUnknownToDescriptor}, {@link withContainerPlaceholders}), then the
- * slot erasure ({@link erasedForSlot}). Returns `args` itself when nothing changes.
+ * erasure of the containers' positions ({@link erasedContainers}). Returns `args` itself when nothing changes.
  */
 function shapedArguments(
   open: ClassType<unknown>,
@@ -110,7 +107,7 @@ function shapedArguments(
 
   const padded = withContainerPlaceholders(args, containerArity, declaredArity);
 
-  return open.slot === undefined ? padded : erasedForSlot(padded, containerArity);
+  return open.carriesTypeArguments ? erasedContainers(padded, containerArity) : padded;
 }
 
 /**
@@ -132,7 +129,7 @@ function withoutArgumentsUnknownToDescriptor(
 
 /**
  * Cross-version shim, a descriptor generated since #915 called by a call site generated
- * before (or by an instance's slot), which gives only the class's own arguments: puts
+ * before (or by an instance), which gives only the class's own arguments: puts
  * `UnknownType` at the containers' positions. See "Compatibility" in
  * `specs/011-runtime-collections-and-types/contracts/runtime-types.md`; removable together
  * with {@link withoutArgumentsUnknownToDescriptor}.
@@ -147,8 +144,8 @@ function withContainerPlaceholders(
     : args;
 }
 
-/** A slotted class's slot holds only its own arguments: the containers' positions read `UnknownType`. */
-function erasedForSlot(
+/** A carrying class holds only its own arguments: the containers' positions read `UnknownType`. */
+function erasedContainers(
   args: ReadonlyArray<RuntimeType>,
   containerArity: number,
 ): ReadonlyArray<RuntimeType> {

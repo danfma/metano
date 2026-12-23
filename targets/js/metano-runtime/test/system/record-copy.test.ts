@@ -1,3 +1,5 @@
+import { Int32Type } from "#/system/reflection/primitive-types.ts";
+import { specializeClass } from "#/system/reflection/specialize-class.ts";
 import { describe, expect, test } from "bun:test";
 import { copyRecordWith } from "#/system/record-copy.ts";
 
@@ -96,14 +98,12 @@ describe("copyRecordWith", () => {
     expect(copy.name).toBeNull();
   });
 
-  test("keeps the non-enumerable $typeArguments$ slots", () => {
-    const source = new Shape("box");
+  test("keeps the type arguments on the prototype of a specialization", () => {
+    class Shape {}
 
-    Object.defineProperty(source, "$typeArguments$Shape", { value: ["int"] });
+    const source = new (specializeClass(Shape, [Int32Type]))();
+    const copy = copyRecordWith(source);
 
-    const copy = copyRecordWith<Shape>(source, { name: "other" });
-
-    expect((copy as unknown as Record<string, unknown>).$typeArguments$Shape).toEqual(["int"]);
-    expect(Object.keys(copy)).not.toContain("$typeArguments$Shape");
+    expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(source));
   });
 });

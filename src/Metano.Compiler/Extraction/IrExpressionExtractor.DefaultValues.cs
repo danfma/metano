@@ -221,7 +221,7 @@ public sealed partial class IrExpressionExtractor
         if (
             reference.Unheld is not null
             || parameter.DeclaringType is not { } declaringType
-            || !_context.ReifiedTypeAnalysis.IsSlotReified(declaringType)
+            || !_context.ReifiedTypeAnalysis.CarriesTypeArguments(declaringType)
             || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
             || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
         )
@@ -330,9 +330,9 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Whether the descriptor of <paramref name="structType"/> carries its generic
-    /// containers' type arguments: a struct of this compilation that is not
-    /// slot-reified (<see cref="ZeroValueQueries.CarriesContainerArguments"/>). A
-    /// slot-reified struct's slot holds only its own arguments, so the runtime's
+    /// containers' type arguments: a struct of this compilation that does not carry
+    /// its own (<see cref="ZeroValueQueries.CarriesContainerArguments"/>). A carrying
+    /// struct is specialized over its own arguments only, so the runtime's
     /// <c>specialize</c> (<c>system/reflection/specialize.ts</c>) reads the containers'
     /// positions of its descriptor as <c>UnknownType</c>, and a default value cannot read
     /// them.
@@ -341,7 +341,7 @@ public sealed partial class IrExpressionExtractor
         SymbolEqualityComparer.Default.Equals(
             structType.ContainingAssembly,
             _semantic.Compilation.Assembly
-        ) && !_context.ReifiedTypeAnalysis.IsSlotReified(structType);
+        ) && !_context.ReifiedTypeAnalysis.CarriesTypeArguments(structType);
 
     private static void ReportUnrepresentableDefaultLiteral(SyntaxNode syntax, ITypeSymbol type) =>
         ExtractionDiagnostics.Report(

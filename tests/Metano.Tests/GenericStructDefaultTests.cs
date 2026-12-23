@@ -333,6 +333,8 @@ public class GenericStructDefaultTests
         await Assert.That(files["defaults.ts"]).Contains("return new Tagged<number>().count;");
         await Assert.That(files["tagged.ts"]).Contains("  constructor() {");
         await Assert.That(files["tagged.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["tagged.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["tagged.ts"]).DoesNotContain("specializeClass");
     }
 
     [Test]
@@ -484,12 +486,12 @@ public class GenericStructDefaultTests
     /// <summary>
     /// Sites no descriptor of the zero value's type argument reaches: an operator,
     /// a conversion and a static constructor take no hidden parameter; a type
-    /// parameter owned by a type gains no slot for a zero value alone (the struct's
-    /// own member, a <c>[PlainObject]</c> member); a nested class holds no slot of
+    /// parameter owned by a type does not start carrying its type arguments for a zero value alone (the struct's
+    /// own member, a <c>[PlainObject]</c> member); a nested class does not carry
     /// its outer class; a parameter default runs before the descriptors are bound;
     /// and a value tuple has no descriptor with a default. Each reads none and
     /// reports the field it leaves unset; only a class reified for its own runtime
-    /// question passes its slot.
+    /// question passes the argument it carries.
     /// </summary>
     [Test]
     public async Task UndescribedSites_ReportTheUnsetFieldWithoutReifying()
@@ -500,7 +502,8 @@ public class GenericStructDefaultTests
 
         await Assert.That(opt).Contains("static __add<T>(a: Opt<T>, b: Opt<T>): Opt<T> {");
         await Assert.That(opt).Contains("reset(): Opt<T> {\n    return Opt.$default<T>();");
-        await Assert.That(opt).DoesNotContain("$typeArguments$Opt");
+        await Assert.That(opt).DoesNotContain("typeArgumentOf");
+        await Assert.That(opt).DoesNotContain("specializeClass");
         await Assert.That(opt).DoesNotContain("T$type");
 
         await Assert.That(files["cache.ts"]).Contains("Cache.seed = Prop.$default<T>();");
@@ -509,7 +512,7 @@ public class GenericStructDefaultTests
 
         await Assert
             .That(matcher)
-            .Contains("return Prop.$default<T>([this.$typeArguments$Matcher[0]]);");
+            .Contains("return Prop.$default<T>([typeArgumentOf<T>(this, Matcher, 0)]);");
 
         await Assert.That(matcher).Contains("read(): Prop<T> {\n    return Prop.$default<T>();");
 
@@ -805,12 +808,12 @@ public class GenericStructDefaultTests
     }
 
     /// <summary>
-    /// A slot-reified struct's zero value stores its slot even where no argument is
+    /// A carrying struct's zero value is specialized even where no argument is
     /// described, so a runtime question over the type parameter reads
-    /// <c>UnknownType</c> instead of failing on a missing slot.
+    /// <c>UnknownType</c> instead of failing on a missing argument.
     /// </summary>
     [Test]
-    public async Task SlotReifiedStruct_StoresItsSlotWhenNoArgumentIsDescribed()
+    public async Task CarryingStruct_IsSpecializedWhenNoArgumentIsDescribed()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -966,20 +969,18 @@ public class GenericStructDefaultTests
     }
 
     /// <summary>
-    /// A slot-reified nested struct's zero value stores only its own type arguments,
+    /// A carrying nested struct's zero value stores only its own type arguments,
     /// as its construction does (#911), while its descriptor takes its container's
     /// first, as its <c>$default</c> does, and forwards them unchanged (#915).
     /// </summary>
     [Test]
-    public async Task NestedInGenericClass_SlotKeepsItsOwnTypeArguments_DescriptorTakesAll()
+    public async Task NestedInGenericClass_ZeroValueKeepsItsOwnTypeArguments_DescriptorTakesAll()
     {
         var nested = TranspileHelper.Transpile(NestedInGenericClass)["nested.ts"];
 
         await Assert
             .That(nested)
-            .Contains(
-                "Object.defineProperty(instance, \"$typeArguments$Tagged\", { value: $typeArgs?.slice(1), enumerable: false });"
-            );
+            .Contains("Object.create(specializeClass(Gen$Tagged, $typeArgs?.slice(1)).prototype)");
 
         await Assert
             .That(nested)
@@ -1086,7 +1087,7 @@ public class GenericStructDefaultTests
     /// The descriptor of a type nested in generic classes declares its containers'
     /// type parameters ahead of its own and counts them in <c>containerArity</c>; a
     /// specialization passes their arguments, an open one's descriptor included, and
-    /// a slotted class's <c>create</c> constructs it from its own (#915).
+    /// a carrying class's <c>create</c> constructs it from its own (#915).
     /// </summary>
     [Test]
     public async Task NestedInGenericClass_DescriptorTakesTheContainersTypeArguments()
@@ -1115,7 +1116,7 @@ public class GenericStructDefaultTests
         await Assert
             .That(reached)
             .Contains(
-                "create: (typeArguments) => new Outer$Cls(typeArguments?.slice(1) as readonly [RuntimeType<unknown>] | undefined)"
+                "create: (typeArguments) => new (specializeClass(Outer$Cls, typeArguments?.slice(1) as readonly [RuntimeType<unknown>] | undefined))()"
             );
 
         await Assert.That(reached).Contains("${Outer$Plain$runtimeType.name}");
@@ -1126,13 +1127,13 @@ public class GenericStructDefaultTests
     }
 
     /// <summary>
-    /// A slot-reified struct's descriptor stands for every construction of its own
-    /// type arguments, as its slot does, so its zero value cannot read a container's:
+    /// A carrying struct's descriptor stands for every construction of its own
+    /// type arguments, as its specialization does, so its zero value cannot read a container's:
     /// reached through a descriptor, a field typed by the container's parameter is
     /// reported (#915).
     /// </summary>
     [Test]
-    public async Task NestedInGenericClass_SlottedStructReachedThroughADescriptor_ReportsTheField()
+    public async Task NestedInGenericClass_CarryingStructReachedThroughADescriptor_ReportsTheField()
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """

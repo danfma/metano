@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { ArgumentException, getRuntimeTypeFromType, InvalidCastException } from "metano-runtime";
+import {
+  ArgumentException,
+  getRuntimeTypeFromType,
+  InvalidCastException,
+  specializeClass,
+} from "metano-runtime";
 
 import { Circle } from "#/sample-runtime-types/shapes/circle";
 import { Color, Color$runtimeType } from "#/sample-runtime-types/shapes/color";
@@ -70,12 +75,12 @@ describe("enum helpers over the descriptor (FR-024)", () => {
     expect(Palette.fromRaw(8)).toBe(8);
   });
 
-  test("US4 reified type parameters and generic class slots", () => {
+  test("US4 reified type parameters and generic class type arguments", () => {
     const circle = ShapeFactory.create("circle");
     expect(ShapeQuestions.isCircleViaGeneric(circle)).toBe(true);
     expect(ShapeQuestions.isCircleViaGeneric(ShapeFactory.create("square"))).toBe(false);
 
-    const box = new TypedBox<Circle>([Circle.$runtimeType]);
+    const box = new (specializeClass(TypedBox, [Circle.$runtimeType]))<Circle>();
     expect(box.matches(circle)).toBe(true);
     expect(box.matches(ShapeFactory.create("square"))).toBe(false);
   });

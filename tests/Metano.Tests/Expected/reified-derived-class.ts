@@ -1,53 +1,52 @@
-import { isType, type RuntimeType } from "metano-runtime";
+import { isType, typeArgumentOf } from "metano-runtime";
 
 export class Box<T> {
-  declare readonly $typeArguments$Box: readonly [RuntimeType<T>];
-
-  constructor($typeArgs?: readonly [RuntimeType<T>]) {
-    Object.defineProperty(this, "$typeArguments$Box", { value: $typeArgs, enumerable: false });
-  }
-
   matches(o: Object): boolean {
-    return isType(o, this.$typeArguments$Box[0]);
+    return isType(o, typeArgumentOf<T>(this, Box, 0));
   }
 }
 
 // ---
-import { Int32Type } from "metano-runtime";
+import { Int32Type, type RuntimeType } from "metano-runtime";
 import { Box } from "./box.js";
 
 export class IntBox extends Box<number> {
   constructor() {
-    super([Int32Type]);
+    super();
+  }
+
+  static $baseTypeArguments(): readonly RuntimeType[] {
+    return [Int32Type];
   }
 }
 
 // ---
 import { List, listType } from "metano-runtime/system/collections";
-import { UnknownType, isType, type RuntimeType } from "metano-runtime";
+import { UnknownType, isType, typeArgumentOf, type RuntimeType } from "metano-runtime";
 import { Box } from "./box.js";
 
 export class Pair<U, V> extends Box<List<U>> {
-  declare readonly $typeArguments$Pair: readonly [RuntimeType<U>, RuntimeType<V>];
+  constructor() {
+    super();
+  }
 
-  constructor($typeArgs?: readonly [RuntimeType<U>, RuntimeType<V>]) {
-    super([listType(($typeArgs?.[0] ?? UnknownType))]);
-    Object.defineProperty(this, "$typeArguments$Pair", { value: $typeArgs, enumerable: false });
+  static $baseTypeArguments($typeArgs?: readonly RuntimeType[]): readonly RuntimeType[] {
+    return [listType(($typeArgs?.[0] ?? UnknownType))];
   }
 
   matchesSecond(o: Object): boolean {
-    return isType(o, this.$typeArguments$Pair[1]);
+    return isType(o, typeArgumentOf<V>(this, Pair, 1));
   }
 }
 
 // ---
-import { Int32Type, StringType } from "metano-runtime";
+import { Int32Type, specializeClass, StringType } from "metano-runtime";
 import { IntBox } from "./int-box.js";
 import { Pair } from "./pair.js";
 
 export function check(a: Object, b: Object): boolean {
   const intBox = new IntBox();
-  const pair = new Pair<string, number>([StringType, Int32Type]);
+  const pair = new (specializeClass(Pair, [StringType, Int32Type]))<string, number>();
 
   return intBox.matches(a) && pair.matches(b) && pair.matchesSecond(a);
 }

@@ -252,7 +252,6 @@ public sealed partial class IrExpressionExtractor
                 handlerType,
                 type => MapTypeWithReifiedScope(type, site)
             ),
-            ReifiedArgumentPosition = constructor.Parameters.Length,
         };
     }
 
