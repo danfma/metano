@@ -31,7 +31,9 @@ public sealed partial class IrExpressionExtractor
             return new IrLiteral(null, IrLiteralKind.Default);
 
         if (type is ITypeParameterSymbol { IsReferenceType: false } tp)
-            return new IrReifiedDefaultExpression(MapTypeParameterWithScope(tp, syntax));
+        {
+            return new IrReifiedDefaultExpression(DefaultedTypeParameterOf(tp, syntax));
+        }
 
         if (type.IsReferenceType || IsNullableType(type))
             return new IrLiteral(null, IrLiteralKind.Null);
@@ -204,12 +206,43 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
+    /// The <c>T</c> of a <c>default(T)</c>. In a nested type, a <c>T</c> of a containing
+    /// type that carries its arguments is a read of a descriptor nothing there holds, in a
+    /// static member too: the zero value of the argument is known to C#, and <c>null</c>
+    /// is not it. A <c>T</c> nothing carries defaults to <c>null</c> everywhere.
+    /// </summary>
+    private IrTypeParameterRef DefaultedTypeParameterOf(
+        ITypeParameterSymbol parameter,
+        SyntaxNode site
+    )
+    {
+        var reference = MapTypeParameterWithScope(parameter, site);
+
+        if (
+            reference.Unheld is not null
+            || parameter.DeclaringType is not { } declaringType
+            || !_context.ReifiedTypeAnalysis.IsSlotReified(declaringType)
+            || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
+            || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
+        )
+            return reference;
+
+        return reference with
+        {
+            Unheld = UnheldTypeParameterOf(
+                parameter,
+                IrUnheldTypeParameterCause.ContainingType,
+                enclosing,
+                site
+            ),
+        };
+    }
+
+    /// <summary>
     /// Whether <paramref name="parameter"/>'s descriptor is in scope at
-    /// <paramref name="site"/>: reified there, outside a parameter's default value
-    /// (which runs before the trailing descriptor parameters are bound), and, for a
-    /// type's own parameter read from an instance member, read from a member of that
-    /// type itself, not of a type nested in it, whose <c>this</c> holds no slot of
-    /// the outer type.
+    /// <paramref name="site"/>: reified there, which a container's parameter never is in
+    /// a nested type, and outside a parameter's default value (which runs before the
+    /// trailing descriptor parameters are bound).
     /// </summary>
     private bool IsDescriptorInScopeAt(ITypeParameterSymbol parameter, SyntaxNode site)
     {
@@ -218,22 +251,13 @@ public sealed partial class IrExpressionExtractor
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
 
-        var scope = _context
-            .ReifiedTypeAnalysis.ResolveScope(parameter, enclosing, enclosing?.ContainingType)
-            .Scope;
+        var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(parameter, enclosing);
 
-        if (scope is IrTypeParameterScope.None)
-            return false;
-
-        if (scope is not (IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam))
-            return true;
-
-        var member = enclosing is null ? null : ReifiedSymbols.MemberOf(enclosing);
-
-        return SymbolEqualityComparer.Default.Equals(
-            member?.ContainingType?.OriginalDefinition,
-            parameter.DeclaringType?.OriginalDefinition
-        );
+        // A nested type asks for none of its container's descriptors. An extension block's or a
+        // plain object's own member does, and is reported where the read would be written.
+        return cause is null
+            ? scope is not IrTypeParameterScope.None
+            : cause is not IrUnheldTypeParameterCause.ContainingType;
     }
 
     /// <summary>

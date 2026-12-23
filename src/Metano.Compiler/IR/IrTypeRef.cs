@@ -310,11 +310,52 @@ public sealed record IrTypeParameterRef(string Name) : IrTypeRef
     /// <summary>Where the type parameter's runtime descriptor is resolved (stage 011d).</summary>
     public IrTypeParameterScope Scope { get; init; } = IrTypeParameterScope.None;
 
-    /// <summary>The 0-based index inside <c>$typeArgs</c> or the class slot when <see cref="Scope"/> is <see cref="IrTypeParameterScope.CtorParam"/> or <see cref="IrTypeParameterScope.ClassSlot"/>.</summary>
-    public int SlotIndex { get; init; } = -1;
+    /// <summary>
+    /// Set where the C# code reads the descriptor of a class's type parameter and the code
+    /// being extracted holds none (<see cref="IrUnheldTypeParameterCause"/>). Equality
+    /// compares its cause, not where it is read.
+    /// </summary>
+    public IrUnheldTypeParameter? Unheld { get; init; }
 
-    /// <summary>The declaring class's emitted name when <see cref="Scope"/> is <see cref="IrTypeParameterScope.ClassSlot"/>.</summary>
-    public string? DeclaringTypeName { get; init; }
+    /// <summary>Whether the C# code reads a descriptor here, held by it or not.</summary>
+    public bool ReadsDescriptor => Scope is not IrTypeParameterScope.None || Unheld is not null;
+
+    public bool Equals(IrTypeParameterRef? other) =>
+        other is not null
+        && Name == other.Name
+        && Scope == other.Scope
+        && Unheld?.Cause == other.Unheld?.Cause;
+
+    public override int GetHashCode() => HashCode.Combine(Name, Scope, Unheld?.Cause);
+}
+
+/// <summary>
+/// A read of a type parameter by code that holds no descriptor of it.
+/// </summary>
+/// <param name="Reader">How a message names the reading member, such as
+/// <c>'Type.Member'</c>.</param>
+/// <param name="Cause">Why the reader holds no descriptor.</param>
+/// <param name="DeclaringType">The name of the type that declares the parameter; empty
+/// for an extension block.</param>
+/// <param name="Location">Where the code reads it.</param>
+public sealed record IrUnheldTypeParameter(
+    string Reader,
+    IrUnheldTypeParameterCause Cause,
+    string DeclaringType,
+    IrSourceSpan? Location
+);
+
+/// <summary>Why code holds no descriptor of a type parameter it reads.</summary>
+public enum IrUnheldTypeParameterCause
+{
+    /// <summary>A type containing the reader declares it.</summary>
+    ContainingType,
+
+    /// <summary>The reader's extension block declares it.</summary>
+    ExtensionBlock,
+
+    /// <summary>A <c>[PlainObject]</c> declares it, whose values are plain data.</summary>
+    PlainObject,
 }
 
 /// <summary>

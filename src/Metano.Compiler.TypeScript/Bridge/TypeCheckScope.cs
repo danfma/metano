@@ -45,6 +45,16 @@ internal sealed record TypeCheckScope(
     public DelegateArityRange? DelegateArity { get; init; }
 
     /// <summary>
+    /// This scope for an analysis that only compares the rendered checks and
+    /// writes none of them: nothing is asserted as reached.
+    /// </summary>
+    public TypeCheckScope ForAnalysis() =>
+        this with
+        {
+            RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
+        };
+
+    /// <summary>
     /// This scope over a dispatcher of overloads taking
     /// <paramref name="parameterLists"/>, whose delegate arguments of
     /// different arities are told apart by non-overlapping length ranges

@@ -43,8 +43,30 @@ internal sealed class TsTypeParameterScope
         new Dictionary<string, TsTypeParameterBinding>(StringComparer.Ordinal)
     );
 
-    private TsTypeParameterScope(IReadOnlyDictionary<string, TsTypeParameterBinding> bindings) =>
+    /// <summary>
+    /// The scope of a site that writes no read of a class type parameter: a runtime
+    /// collection's type argument slot, which takes <c>UnknownType</c> where nothing
+    /// describes the argument, and a dispatcher's type check, which admits any value.
+    /// </summary>
+    public static readonly TsTypeParameterScope Silent = new(
+        new Dictionary<string, TsTypeParameterBinding>(StringComparer.Ordinal),
+        isSilent: true
+    );
+
+    private TsTypeParameterScope(
+        IReadOnlyDictionary<string, TsTypeParameterBinding> bindings,
+        bool isSilent = false
+    )
+    {
         _bindings = bindings;
+        IsSilent = isSilent;
+    }
+
+    /// <summary>
+    /// Whether the site writes no read: a class parameter has no spelling there, and a
+    /// read of an unheld one is not reported.
+    /// </summary>
+    public bool IsSilent { get; }
 
     /// <summary>
     /// Creates a scope from explicit <paramref name="bindings"/>; later entries
@@ -131,10 +153,10 @@ internal static class TypeParameterTsResolver
     /// </summary>
     public static TsExpression? ResolveParameter(
         string typeParameterName,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     )
     {
-        if (scope?.TryGet(typeParameterName) is not { } binding)
+        if (scope.TryGet(typeParameterName) is not { } binding)
             return null;
 
         return binding.Scope switch
@@ -161,32 +183,49 @@ internal static class TypeParameterTsResolver
     }
 
     /// <summary>
-    /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>
-    /// when present, or the IR scope metadata carried on the reference itself,
-    /// returning <c>null</c> when the type parameter is not reified.
+    /// Whether <paramref name="scope"/> can spell <paramref name="typeParameter"/>'s
+    /// descriptor, reporting nothing. An unheld one has no spelling.
+    /// </summary>
+    public static bool HasDescriptor(
+        IrTypeParameterRef typeParameter,
+        TsTypeParameterScope scope
+    ) =>
+        typeParameter.Unheld is null
+        && (
+            scope.TryGet(typeParameter.Name) is not null
+            || typeParameter.Scope is IrTypeParameterScope.Method
+        );
+
+    /// <summary>
+    /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>. A method's
+    /// own parameter outside the scope names its hidden parameter. A read by code that holds
+    /// no descriptor of it (<see cref="IrTypeParameterRef.Unheld"/>) reports MS0054: this is
+    /// where the read would be written. Any other class parameter has no spelling without the
+    /// binding of the class being emitted, so a site that passes a scope without it is a
+    /// compiler defect. Returns <c>null</c> when the type parameter is not reified, and in a
+    /// silent scope when no read can be written.
     /// </summary>
     public static TsExpression? Resolve(
         IrTypeParameterRef typeParameter,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     )
     {
+        if (typeParameter.Unheld is { } unheld)
+            return scope.IsSilent
+                ? null
+                : UnheldTypeParameterReads.Report(typeParameter.Name, unheld);
+
         if (ResolveParameter(typeParameter.Name, scope) is { } scoped)
             return scoped;
 
         return typeParameter.Scope switch
         {
             IrTypeParameterScope.Method => new TsIdentifier($"{typeParameter.Name}$type"),
-            IrTypeParameterScope.ClassSlot => new TsElementAccess(
-                new TsPropertyAccess(
-                    new TsIdentifier("this"),
-                    typeParameter.DeclaringTypeName
-                        ?? throw new InvalidOperationException(
-                            $"ClassSlot reference for '{typeParameter.Name}' is missing a slot name."
-                        )
+            IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam => scope.IsSilent
+                ? null
+                : throw new InvalidOperationException(
+                    $"Class type parameter '{typeParameter.Name}' has no binding at this emission site."
                 ),
-                new TsLiteral(typeParameter.SlotIndex.ToString(CultureInfo.InvariantCulture))
-            ),
-            IrTypeParameterScope.CtorParam => DefaultingTypeArg(typeParameter.SlotIndex),
             _ => null,
         };
     }
@@ -201,7 +240,7 @@ internal static class TypeParameterTsResolver
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) => IrToTsRuntimeTypeReferences.Of(type, site, reachability, scope);
 
     /// <summary>
@@ -213,7 +252,7 @@ internal static class TypeParameterTsResolver
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) => IrToTsRuntimeTypeReferences.ReifiedArgumentOf(type, site, reachability, scope);
 
     /// <summary>

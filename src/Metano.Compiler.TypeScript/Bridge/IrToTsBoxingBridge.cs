@@ -40,7 +40,12 @@ internal static class IrToTsBoxingBridge
     /// </summary>
     public static TsExpression? DescriptorOf(IrTypeRef type, IrToTsBridgeContext context) =>
         context.RuntimeTypes.BoxingEnabled && IsBoxable(type, context)
-            ? IrToTsRuntimeTypeReferences.Of(type, "boxing conversion", context.RuntimeTypes)
+            ? IrToTsRuntimeTypeReferences.Of(
+                type,
+                "boxing conversion",
+                context.RuntimeTypes,
+                context.TypeParameters
+            )
             : null;
 
     private static bool IsBoxable(IrTypeRef type, IrToTsBridgeContext context) =>

@@ -43,7 +43,8 @@ internal static class IrTypeCheckBuilder
                 value,
                 type,
                 staticType: null,
-                scope.RuntimeTypes
+                scope.RuntimeTypes,
+                TsTypeParameterScope.Silent
             ),
             _ when scope.TypeOverrides?.TryResolve(type) is TsNamedType exported =>
                 new TsBinaryExpression(
@@ -63,8 +64,13 @@ internal static class IrTypeCheckBuilder
                 collection
             ),
             IrNamedTypeRef named when HasNoNameableRuntimeClass(named) => TypeofObject(value),
-            _ => IrToTsRuntimeTestBridge.Render(value, type, staticType: null, scope.RuntimeTypes)
-                ?? TypeofObject(value),
+            _ => IrToTsRuntimeTestBridge.Render(
+                value,
+                type,
+                staticType: null,
+                scope.RuntimeTypes,
+                TsTypeParameterScope.Silent
+            ) ?? TypeofObject(value),
         };
 
     /// <summary>
@@ -72,15 +78,7 @@ internal static class IrTypeCheckBuilder
     /// <c>false</c> when any value matches.
     /// </summary>
     public static bool HasCheck(IrTypeRef type, TypeCheckScope scope) =>
-        Generate(
-            type,
-            new TsIdentifier("value"),
-            scope with
-            {
-                RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
-            }
-        )
-            is not null;
+        Generate(type, new TsIdentifier("value"), scope.ForAnalysis()) is not null;
 
     /// <summary>
     /// A class of the BCL or of another non-transpiled assembly that

@@ -17,6 +17,7 @@ import {
 } from "./primitive-types.ts";
 import type { ClassType, RuntimeType } from "./runtime-type.ts";
 import { specialize } from "./specialize.ts";
+import { instanceTypeArguments } from "./specialize-class.ts";
 import { toStringTag } from "./to-string-tag.ts";
 import {
   DateOnlyType,
@@ -122,20 +123,36 @@ function getObjectType(value: object): RuntimeType {
 }
 
 /**
- * A runtime collection's or reified generic class's descriptor closed over the instance's
- * type-argument slot (FR-008, FR-024). A slot holds a class's own type arguments only: of a
- * class nested in generic types, `specialize` pads the containers' positions.
+ * A runtime collection's or generic class's descriptor closed over the type arguments the
+ * instance carries (FR-008, FR-024): a specialization's prototype or an instance slot. Either
+ * holds a class's own type arguments only: of a class nested in generic types, `specialize`
+ * pads the containers' positions.
  */
 function closedFor(value: object, own: RuntimeType | undefined): RuntimeType | undefined {
-  if (own?.kind === "class" && own.slot !== undefined) {
-    const slot = (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[own.slot];
+  if (own?.kind === "class") {
+    if (own.carriesTypeArguments) {
+      return closedOver(own, instanceTypeArguments(value, own));
+    }
 
-    return slot !== undefined ? specialize(own, slot) : own;
+    // Read here, not through `instanceTypeArguments`: that call costs a slotted class 6 ns on Bun.
+    if (own.slot !== undefined) {
+      return closedOver(
+        own,
+        (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[own.slot],
+      );
+    }
   }
 
   return (
     (own as { closeFor?: (instance: object) => RuntimeType } | undefined)?.closeFor?.(value) ?? own
   );
+}
+
+function closedOver(
+  own: ClassType<unknown>,
+  typeArguments: ReadonlyArray<RuntimeType> | undefined,
+): RuntimeType {
+  return typeArguments !== undefined ? specialize(own, typeArguments) : own;
 }
 
 function getDecimalType(value: object): RuntimeType | undefined {

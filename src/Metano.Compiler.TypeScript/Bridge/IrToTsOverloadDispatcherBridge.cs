@@ -445,6 +445,7 @@ public static class IrToTsOverloadDispatcherBridge
                 names,
                 receiver,
                 classScope,
+                context.ComparesTypeArguments,
                 unmatched
             )
             : BuildDispatcherBody(
@@ -647,6 +648,7 @@ public static class IrToTsOverloadDispatcherBridge
         TsOverloadClaims names,
         TsExpression receiver,
         TypeCheckScope classScope,
+        bool comparesTypeArguments,
         TsStatement unmatched
     )
     {
@@ -656,7 +658,13 @@ public static class IrToTsOverloadDispatcherBridge
 
         var body = new List<TsStatement>
         {
-            SynthesizedBranches.First(synthesized, receiver, fastPath, typeOverrides),
+            SynthesizedBranches.First(
+                synthesized,
+                receiver,
+                fastPath,
+                typeOverrides,
+                comparesTypeArguments
+            ),
         };
 
         body.AddRange(

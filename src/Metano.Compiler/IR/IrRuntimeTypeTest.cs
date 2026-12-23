@@ -116,7 +116,7 @@ public abstract record IrRuntimeTypeTest
         || Of(type) switch
         {
             NominalClass or NominalInterface or Primitive or FixedTuple => true,
-            Reified { TypeParameter.Scope: not IrTypeParameterScope.None } => true,
+            Reified { TypeParameter.ReadsDescriptor: true } => true,
             Array => type is IrArrayTypeRef { IsNative: true },
             // A target recognizes a plain object by a guard it synthesizes, or
             // reports that it cannot (spec 011 FR-020); a generic one has no

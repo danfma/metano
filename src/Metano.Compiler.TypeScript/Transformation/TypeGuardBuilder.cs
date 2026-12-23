@@ -852,7 +852,8 @@ public sealed class TypeGuardBuilder(TypeScriptTransformContext context)
                     fieldAccess,
                     new IrPrimitiveTypeRef(temporal),
                     staticType: null,
-                    _context.RuntimeTypes
+                    _context.RuntimeTypes,
+                    TsTypeParameterScope.Empty
                 )!,
                 GuardTestKind.Object
             ),

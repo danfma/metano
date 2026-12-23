@@ -45,7 +45,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) =>
         type switch
         {
@@ -111,7 +111,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrCollectionTypeRef collection,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     ) =>
         RuntimeCollections.DescriptorFactoryOf(collection.Kind) is { } factory
             ? new TsCallExpression(
@@ -132,7 +132,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrNamedTypeRef named,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     )
     {
         if (named.Semantics?.Kind is IrNamedTypeKind.Delegate)
@@ -170,7 +170,7 @@ internal static class IrToTsRuntimeTypeReferences
     private static TsExpression ExportedDescriptorOf(
         IrNamedTypeRef named,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     )
     {
         var export = ExportReference(named);
@@ -194,7 +194,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrNamedTypeRef named,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     )
     {
         var open = OpenClassDescriptorOf(named);
@@ -221,7 +221,7 @@ internal static class IrToTsRuntimeTypeReferences
     private static TsType ClosedTypeOf(
         IrNamedTypeRef named,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope
+        TsTypeParameterScope scope
     ) =>
         IrToTsTypeMapper.Map(
             named,
@@ -426,7 +426,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) =>
         type is IrNamedTypeRef { Origin: null, Semantics.IsTranspilable: true } named
         && !reachability.Reaches(named.SupertypeKey)
@@ -445,7 +445,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     ) =>
         type switch
         {
@@ -495,7 +495,7 @@ internal static class IrToTsRuntimeTypeReferences
         IrTypeRef type,
         string site,
         RuntimeTypeReachabilityResult reachability,
-        TsTypeParameterScope? scope = null
+        TsTypeParameterScope scope
     )
     {
         if (type is IrNamedTypeRef { Origin: null, Semantics.IsTranspilable: true } named)

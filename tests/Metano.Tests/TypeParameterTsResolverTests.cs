@@ -64,6 +64,20 @@ public class TypeParameterTsResolverTests
     }
 
     [Test]
+    [Arguments(IrTypeParameterScope.ClassSlot)]
+    [Arguments(IrTypeParameterScope.CtorParam)]
+    public async Task ClassTypeParameterWithoutABinding_Throws(IrTypeParameterScope scope) =>
+        await Assert
+            .That(() =>
+                TypeParameterTsResolver.Resolve(
+                    new IrTypeParameterRef("T") { Scope = scope },
+                    TsTypeParameterScope.Empty
+                )
+            )
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("'T'");
+
+    [Test]
     public async Task CollectionDescriptor_ResolvesReifiedTypeParameterArgument()
     {
         var scope = TsTypeParameterScope.ForClassSlot("$typeArguments$Box", ["T"]);

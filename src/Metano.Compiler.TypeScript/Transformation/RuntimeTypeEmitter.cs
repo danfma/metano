@@ -948,7 +948,12 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             return null;
 
         if (BclExceptionClasses.IsBclException(named))
-            return IrToTsRuntimeTypeReferences.Of(named, "a base class thunk", RuntimeTypes);
+            return IrToTsRuntimeTypeReferences.Of(
+                named,
+                "a base class thunk",
+                RuntimeTypes,
+                TsTypeParameterScope.Empty
+            );
 
         var hasDescriptor = IsOfThisCompilation(baseType)
             ? IsReached(baseType)
@@ -1140,7 +1145,13 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         ReferenceTo(iface) is IrNamedTypeRef { Semantics.IsRuntimeDeclared: true };
 
     private TsExpression? InterfaceListEntryOf(INamedTypeSymbol type, string site) =>
-        IrToTsRuntimeTypeReferences.Of(ReferenceTo(type), site, RuntimeTypes) is { } descriptor
+        IrToTsRuntimeTypeReferences.Of(
+            ReferenceTo(type),
+            site,
+            RuntimeTypes,
+            TsTypeParameterScope.Empty
+        )
+            is { } descriptor
             ? IrToTsRuntimeTypeReferences.WithoutClosedTypes(descriptor)
             : null;
 

@@ -33,6 +33,13 @@ export * from "./is-assignable-from.ts";
 export * from "./nullable-type.ts";
 export * from "./opaque-type.ts";
 export * from "./specialize.ts";
+export {
+  isSameClass,
+  specializationOf,
+  specializeClass,
+  typeArgumentOf,
+  typeArgumentsOf,
+} from "./specialize-class.ts";
 export * from "./specialize-collection.ts";
 export * from "./tuple-type.ts";
 export * from "./unsupported-type.ts";

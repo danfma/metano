@@ -210,10 +210,16 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         lock (_diagnosticsLock)
         {
-            if (!_diagnostics.Contains(diagnostic))
+            if (!_diagnostics.Contains(diagnostic) && !IsRepeatedAtItsLocation(diagnostic))
                 _diagnostics.Add(diagnostic);
         }
     }
+
+    private bool IsRepeatedAtItsLocation(MetanoDiagnostic diagnostic) =>
+        diagnostic is { OncePerLocation: true, Location: { } location }
+        && _diagnostics.Any(reported =>
+            reported.OncePerLocation && location.Equals(reported.Location)
+        );
 
     /// <summary>
     /// Emits the nested types of <paramref name="parent"/>. One declared at module level
@@ -3593,9 +3599,35 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         )
             return false;
 
-        IrToTsJsxComponentBridge.Convert(ir, Context.ResolveTsName(type), sink, lowering);
+        IrToTsJsxComponentBridge.Convert(
+            ir,
+            Context.ResolveTsName(type),
+            sink,
+            WithClassTypeArguments(type, ir, lowering)
+        );
+
         return true;
     }
+
+    /// <summary>
+    /// A generic component's lowering binds its type parameters as a class's instance
+    /// members do: a local function reading one captures the instance, which is what
+    /// reports it.
+    /// </summary>
+    private IrToTsBridgeContext WithClassTypeArguments(
+        INamedTypeSymbol type,
+        IrClassDeclaration ir,
+        IrToTsBridgeContext lowering
+    ) =>
+        Context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type) is { } slotName
+        && ir.TypeParameters is { Count: > 0 } typeParameters
+            ? lowering.WithTypeParameters(
+                TsTypeParameterScope.ForClassSlot(
+                    slotName,
+                    [.. typeParameters.Select(typeParameter => typeParameter.Name)]
+                )
+            )
+            : lowering;
 
     /// <summary>
     /// Returns the IR for <paramref name="type"/>, reusing the per-group cache when

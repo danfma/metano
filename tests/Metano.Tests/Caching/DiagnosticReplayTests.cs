@@ -61,6 +61,34 @@ public class DiagnosticReplayTests
     }
 
     [Test]
+    public async Task UnheldTypeParameterRead_IsReportedByEveryRun()
+    {
+        const string nested = """
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    public bool Is(object value) => value is T;
+                }
+            }
+            """;
+
+        var first = await Run(otherSource: nested);
+        var unchanged = await Run(otherSource: nested);
+
+        var anotherFileChanged = await Run(
+            otherSource: nested,
+            thirdSource: "public record Third(int X);"
+        );
+
+        await Assert.That(first.Result.ErrorCount).IsEqualTo(1);
+        await Assert.That(unchanged.Result.ErrorCount).IsEqualTo(1);
+        await Assert.That(anotherFileChanged.Result.ErrorCount).IsEqualTo(1);
+        await Assert.That(File.Exists(StampPath)).IsFalse();
+        await Assert.That(File.Exists(CachePath)).IsFalse();
+    }
+
+    [Test]
     public async Task EscalatedWarning_FailsTheRunAndWritesNeitherStampNorCache()
     {
         var run = await Run(new DiagnosticPolicy(TreatWarningsAsErrors: true));
@@ -158,7 +186,8 @@ public class DiagnosticReplayTests
 
     private async Task<HostRun> Run(
         DiagnosticPolicy? policy = null,
-        string otherSource = "public record Other(int X);"
+        string otherSource = "public record Other(int X);",
+        string? thirdSource = null
     )
     {
         var recordingTarget = new CacheAdoptionRecorder(new TypeScriptTarget());
@@ -172,13 +201,13 @@ public class DiagnosticReplayTests
         var result = await TranspilerHost.RunAsync(
             options,
             recordingTarget,
-            new InMemorySourceFrontend(Compile(otherSource))
+            new InMemorySourceFrontend(Compile(otherSource, thirdSource))
         );
 
         return new HostRun(result, recordingTarget.AdoptedCachedOutput);
     }
 
-    private CSharpCompilation Compile(string otherSource)
+    private CSharpCompilation Compile(string otherSource, string? thirdSource)
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
 
@@ -211,6 +240,16 @@ public class DiagnosticReplayTests
                     parseOptions,
                     path: Path.Combine(_root, OtherFile)
                 ),
+                .. thirdSource is null
+                    ? Array.Empty<SyntaxTree>()
+                    :
+                    [
+                        CSharpSyntaxTree.ParseText(
+                            thirdSource,
+                            parseOptions,
+                            path: Path.Combine(_root, "Third.cs")
+                        ),
+                    ],
             ],
             TranspileHelper.BaseReferences,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)

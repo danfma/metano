@@ -64,6 +64,11 @@ export interface ClassType<T> extends RuntimeTypeBase<T> {
    * slot holds only those. Absent: 0.
    */
   readonly containerArity?: number;
+  /**
+   * Instances carry type arguments on their prototype chain (`specializeClass`, or a base
+   * the class states in `$baseTypeArguments`), so `getRuntimeType` and `isType` read them.
+   */
+  readonly carriesTypeArguments?: true;
   /** The `$typeArguments$<Class>` slot key when the class defines a slot. */
   readonly slot?: string;
   readonly isAbstract: boolean;

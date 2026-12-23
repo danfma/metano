@@ -198,7 +198,11 @@ public static class IrToTsRecordSynthesisBridge
 
         var built = member.SynthesizedKind switch
         {
-            IrSynthesizedValueMember.Equals => GenerateEquals(fields, superMember),
+            IrSynthesizedValueMember.Equals => GenerateEquals(
+                fields,
+                superMember,
+                ir.ComparesTypeArguments
+            ),
             IrSynthesizedValueMember.HashCode => GenerateHashCode(fields, superMember),
             _ => GenerateWith(ir),
         };
@@ -272,7 +276,11 @@ public static class IrToTsRecordSynthesisBridge
             && !IrValueEqualitySynthesis.DeclaresEquals(ir);
 
         if (synthesizesEquals)
-            yield return GenerateEquals(fields, overridesBase ? EqualsMethodName : null);
+            yield return GenerateEquals(
+                fields,
+                overridesBase ? EqualsMethodName : null,
+                ir.ComparesTypeArguments
+            );
 
         var synthesizesHashCode =
             unclaimedNames.Contains(HashCodeMethodName)
@@ -284,19 +292,21 @@ public static class IrToTsRecordSynthesisBridge
 
     /// <summary>
     /// <c>equals</c>: the root record tests the exact runtime type
-    /// (<see cref="SameRecordTypeTest"/>); a derived record starts from the
+    /// (<see cref="ExactClassClauses"/>); a derived record starts from the
     /// base's <paramref name="superMember"/> (<c>super.equals(other)</c>, or the
     /// base's fast path), which runs that test with <c>this</c> being the
     /// derived instance. Then every own member is compared.
     /// </summary>
     private static TsMethodMember GenerateEquals(
         IReadOnlyList<RecordField> fields,
-        string? superMember
+        string? superMember,
+        bool comparesTypeArguments
     )
     {
         var baseCondition = superMember is not null
             ? SuperCall(superMember, new TsIdentifier("other"))
-            : SameRecordTypeTest();
+            : ExactClassClauses(new TsIdentifier("other"), comparesTypeArguments)
+                .Aggregate((all, clause) => new TsBinaryExpression(all, "&&", clause));
 
         var condition = fields.Aggregate(baseCondition, (accumulated, field) =>
             new TsBinaryExpression(accumulated, "&&", FieldEquality(field))
@@ -311,27 +321,36 @@ public static class IrToTsRecordSynthesisBridge
     }
 
     /// <summary>
-    /// <c>other != null &amp;&amp; Object.getPrototypeOf(other) === Object.getPrototypeOf(this)</c>:
-    /// C# record equality first compares <c>EqualityContract</c>, the exact
-    /// runtime type, so a base instance never equals a derived one (an
+    /// The clauses, to be joined by <c>&amp;&amp;</c>, that <paramref name="other"/> is of
+    /// the exact class of <c>this</c>: C# record equality first compares
+    /// <c>EqualityContract</c>, so a base instance never equals a derived one (an
     /// <c>instanceof</c> test would let <c>base.equals(derived)</c> pass).
+    /// <c>false</c> for <c>null</c>. Where <paramref name="comparesTypeArguments"/>, the one
+    /// clause is <c>isSameClass(this, other)</c>, which compares the type arguments on the
+    /// prototypes; those in the instance slot, which generated code writes today, are not
+    /// compared.
     /// </summary>
-    private static TsExpression SameRecordTypeTest()
-    {
-        var notNull = new TsBinaryExpression(
-            new TsIdentifier("other"),
-            "!=",
-            new TsLiteral("null")
-        );
-
-        var samePrototype = new TsBinaryExpression(
-            PrototypeOf(new TsIdentifier("other")),
-            "===",
-            PrototypeOf(new TsIdentifier("this"))
-        );
-
-        return new TsBinaryExpression(notNull, "&&", samePrototype);
-    }
+    internal static TsExpression[] ExactClassClauses(
+        TsExpression other,
+        bool comparesTypeArguments
+    ) =>
+        comparesTypeArguments
+            ?
+            [
+                new TsCallExpression(
+                    new TsRuntimeHelperReference("isSameClass"),
+                    [new TsIdentifier("this"), other]
+                ),
+            ]
+            :
+            [
+                new TsBinaryExpression(other, "!=", new TsLiteral("null")),
+                new TsBinaryExpression(
+                    PrototypeOf(other),
+                    "===",
+                    PrototypeOf(new TsIdentifier("this"))
+                ),
+            ];
 
     private static TsExpression SuperCall(string method, params TsExpression[] arguments) =>
         new TsCallExpression(new TsPropertyAccess(new TsIdentifier("super"), method), arguments);

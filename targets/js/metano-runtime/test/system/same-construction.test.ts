@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { iReadOnlyListType, listType } from "#/system/collections/descriptors.ts";
 import { nullableType } from "#/system/reflection/nullable-type.ts";
-import { Int32Type, StringType } from "#/system/reflection/primitive-types.ts";
+import { DecimalDefaultType } from "#/system/reflection/decimal-type-defaults.ts";
+import { DecimalType, Int32Type, StringType } from "#/system/reflection/primitive-types.ts";
 import type { ClassType } from "#/system/reflection/runtime-type.ts";
 import { isSameConstruction } from "#/system/same-construction.ts";
 import { specialize } from "#/system/reflection/specialize.ts";
@@ -85,5 +86,12 @@ describe("isSameConstruction (#915)", () => {
 
   test("compares a collection's own arguments exactly", () => {
     expect(isSameConstruction(listType(UnknownType), listType(Int32Type))).toBe(false);
+  });
+});
+
+describe("primitive constructions", () => {
+  test("two descriptors of one primitive are one construction", () => {
+    expect(isSameConstruction(DecimalType, DecimalDefaultType)).toBe(true);
+    expect(isSameConstruction(DecimalType, Int32Type)).toBe(false);
   });
 });

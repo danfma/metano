@@ -69,10 +69,18 @@ public sealed record IrClassDeclaration(
     public IReadOnlyList<IrReifiedTypeParameter> ReifiedTypeParameters { get; init; } = [];
 
     /// <summary>
-    /// Per-declaring-class slot name (<c>$typeArguments$&lt;Class&gt;</c>) when
-    /// this class defines one; <c>null</c> otherwise.
+    /// Whether this class's instances carry their type arguments, so its
+    /// constructions take them; how a target stores them is the target's choice.
     /// </summary>
-    public string? TypeArgumentSlot { get; init; }
+    public bool CarriesTypeArguments { get; init; }
+
+    /// <summary>
+    /// Whether this class, or a class deriving from it, carries type arguments, so that
+    /// its value equality tests the class through the type-argument-aware test. That test
+    /// does not see the arguments a target keeps elsewhere: TypeScript still stores them in
+    /// a per-instance slot, so its equality does not compare them yet (#724).
+    /// </summary>
+    public bool ComparesTypeArguments { get; init; }
 
     /// <summary>
     /// Base class's full-arity type arguments passed to <c>super</c> when the

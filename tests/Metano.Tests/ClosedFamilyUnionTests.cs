@@ -601,4 +601,43 @@ public class ClosedFamilyUnionTests
             await Assert.That(content).DoesNotContain("as unknown as");
         }
     }
+
+    [Test]
+    public async Task CollectionTest_InAClosedGenericFamily_ReadsTheFamilyArgument()
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            using System.Collections.Generic;
+            [assembly: TranspileAssembly]
+
+            public closed record Shape<T>
+            {
+                public bool Holds(object value) => value is List<T>;
+            }
+
+            public sealed record Circle<T> : Shape<T>;
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    Shape<int> shape = new Circle<int>();
+
+                    return $"{shape.Holds(new List<int>())}|{shape.Holds(new List<string>())}";
+                }
+            }
+            """ + ClosedPolyfill
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            "import { Probe } from './probe.ts';\nconsole.log(Probe.run());"
+        );
+
+        await Assert.That(output).IsEqualTo("True|False");
+    }
 }

@@ -104,6 +104,8 @@
     "bench:immutable:node": "node --experimental-transform-types --no-warnings bench/immutable-add.bench.ts",
     "bench:delegates": "bun bench/delegates.bench.ts",
     "bench:delegates:node": "node --experimental-transform-types --no-warnings bench/delegates.bench.ts",
+    "bench:specialize": "bun bench/specialize-class.bench.ts",
+    "bench:specialize:node": "node --expose-gc --experimental-transform-types --no-warnings bench/specialize-class.bench.ts",
     "bench:json": "bun bench/json/run.ts",
     "bench:int64": "bun bench/int64/run.ts"
   },

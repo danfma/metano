@@ -73,9 +73,7 @@ public sealed partial class IrExpressionExtractor
 
         var reified = MapTypeParameterWithScope(parameter, site);
 
-        return reified.Scope == IrTypeParameterScope.None
-            ? null
-            : new IrReifiedDefaultExpression(reified);
+        return reified.ReadsDescriptor ? new IrReifiedDefaultExpression(reified) : null;
     }
 
     /// <summary>

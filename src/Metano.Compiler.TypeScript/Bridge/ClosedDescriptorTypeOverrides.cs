@@ -19,7 +19,7 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// </summary>
 internal sealed class ClosedDescriptorTypeOverrides(
     RuntimeTypeReachabilityResult reachability,
-    TsTypeParameterScope? scope,
+    TsTypeParameterScope scope,
     IrToTsTypeOverrides? next
 ) : IrToTsTypeOverrides
 {
@@ -29,8 +29,9 @@ internal sealed class ClosedDescriptorTypeOverrides(
     private bool CanStateExactly(IrTypeRef type) =>
         type switch
         {
-            IrTypeParameterRef parameter => TypeParameterTsResolver.Resolve(parameter, scope)
-                is not null,
+            // A type position writes no read: an unheld parameter still has its name.
+            IrTypeParameterRef parameter => parameter.Unheld is not null
+                || TypeParameterTsResolver.HasDescriptor(parameter, scope),
             IrNamedTypeRef named => HasNameableDescriptor(named),
             IrNullableTypeRef => false,
             _ => true,

@@ -1630,17 +1630,52 @@ public sealed partial class IrExpressionExtractor
             return new IrTypeParameterRef(tp.Name);
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
-        var (scope, slotIndex, declaringTypeName) = _context.ReifiedTypeAnalysis.ResolveScope(
-            tp,
-            enclosing,
-            enclosing?.ContainingType
-        );
+        var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosing);
 
         return new IrTypeParameterRef(tp.Name)
         {
             Scope = scope,
-            SlotIndex = slotIndex,
-            DeclaringTypeName = declaringTypeName,
+            Unheld = cause is { } why ? UnheldTypeParameterOf(tp, why, enclosing!, site) : null,
+        };
+    }
+
+    private static IrUnheldTypeParameter UnheldTypeParameterOf(
+        ITypeParameterSymbol tp,
+        IrUnheldTypeParameterCause cause,
+        ISymbol reader,
+        SyntaxNode site
+    ) =>
+        new(
+            DescriptionOfReader(ReifiedSymbols.MemberOf(reader)),
+            cause,
+            tp.DeclaringType!.Name,
+            IrSourceSpanLocations.From(site.GetLocation())
+        );
+
+    /// <summary>
+    /// How a message names <paramref name="member"/>: the constructor of its type, or
+    /// <c>'Type.Member'</c>, under the property or event an accessor or backing field serves.
+    /// </summary>
+    private static string DescriptionOfReader(ISymbol member)
+    {
+        var type = member.ContainingType;
+        var owner = type is { IsExtension: true } ? type.ContainingType : type;
+
+        var served = member switch
+        {
+            IMethodSymbol { AssociatedSymbol: { } associated } => associated,
+            IFieldSymbol { AssociatedSymbol: { } associated } => associated,
+            _ => member,
+        };
+
+        return member switch
+        {
+            IMethodSymbol { MethodKind: MethodKind.Constructor } =>
+                $"The constructor of '{owner?.Name}'",
+            IMethodSymbol { MethodKind: MethodKind.StaticConstructor } =>
+                $"The static constructor of '{owner?.Name}'",
+            _ when owner is null => $"'{served.Name}'",
+            _ => $"'{owner.Name}.{served.Name}'",
         };
     }
 
@@ -1651,41 +1686,24 @@ public sealed partial class IrExpressionExtractor
         if (!_context.ReifiedTypeAnalysis.IsEnabled)
             return mapped;
 
-        var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
-        var enclosingType = enclosing?.ContainingType;
-        return StampTypeParameterScopes(mapped, type, enclosing, enclosingType);
+        return StampTypeParameterScopes(mapped, type, site);
     }
 
     private IrTypeRef StampTypeParameterScopes(
         IrTypeRef mapped,
         ITypeSymbol symbol,
-        ISymbol? enclosingMember,
-        INamedTypeSymbol? enclosingType
+        SyntaxNode site
     )
     {
         switch (mapped)
         {
             case IrTypeParameterRef when symbol is ITypeParameterSymbol tp:
-            {
-                var (scope, slotIndex, declaringTypeName) =
-                    _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosingMember, enclosingType);
-                return new IrTypeParameterRef(tp.Name)
-                {
-                    Scope = scope,
-                    SlotIndex = slotIndex,
-                    DeclaringTypeName = declaringTypeName,
-                };
-            }
+                return MapTypeParameterWithScope(tp, site);
             case IrNullableTypeRef nullable
                 when symbol is INamedTypeSymbol { TypeArguments: [var innerSym] }:
                 return nullable with
                 {
-                    Inner = StampTypeParameterScopes(
-                        nullable.Inner,
-                        innerSym,
-                        enclosingMember,
-                        enclosingType
-                    ),
+                    Inner = StampTypeParameterScopes(nullable.Inner, innerSym, site),
                 };
             case IrArrayTypeRef arr when symbol is IArrayTypeSymbol arrSym:
                 return arr with
@@ -1693,8 +1711,7 @@ public sealed partial class IrExpressionExtractor
                     ElementType = StampTypeParameterScopes(
                         arr.ElementType,
                         arrSym.ElementType,
-                        enclosingMember,
-                        enclosingType
+                        site
                     ),
                 };
             case IrCollectionTypeRef col
@@ -1704,13 +1721,7 @@ public sealed partial class IrExpressionExtractor
                 {
                     TypeArguments = col
                         .TypeArguments.Select(
-                            (a, i) =>
-                                StampTypeParameterScopes(
-                                    a,
-                                    colSym.TypeArguments[i],
-                                    enclosingMember,
-                                    enclosingType
-                                )
+                            (a, i) => StampTypeParameterScopes(a, colSym.TypeArguments[i], site)
                         )
                         .ToList(),
                 };
@@ -1720,14 +1731,12 @@ public sealed partial class IrExpressionExtractor
                     TypeArguments = StampTypeArgumentScopes(
                         named.TypeArguments,
                         namedSym.TypeArguments,
-                        enclosingMember,
-                        enclosingType
+                        site
                     ),
                     ContainerTypeArguments = StampTypeArgumentScopes(
                         named.ContainerTypeArguments,
                         GenericContainers.TypeArgumentsOf(namedSym),
-                        enclosingMember,
-                        enclosingType
+                        site
                     ),
                 };
             default:
@@ -1744,20 +1753,14 @@ public sealed partial class IrExpressionExtractor
     private IReadOnlyList<IrTypeRef>? StampTypeArgumentScopes(
         IReadOnlyList<IrTypeRef>? mapped,
         IReadOnlyList<ITypeSymbol> argumentSymbols,
-        ISymbol? enclosingMember,
-        INamedTypeSymbol? enclosingType
+        SyntaxNode site
     ) =>
         mapped is { Count: > 0 } && mapped.Count == argumentSymbols.Count
             ?
             [
                 .. mapped.Select(
                     (argument, position) =>
-                        StampTypeParameterScopes(
-                            argument,
-                            argumentSymbols[position],
-                            enclosingMember,
-                            enclosingType
-                        )
+                        StampTypeParameterScopes(argument, argumentSymbols[position], site)
                 ),
             ]
             : mapped;

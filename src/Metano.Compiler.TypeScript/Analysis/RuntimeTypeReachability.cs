@@ -799,13 +799,10 @@ internal sealed partial class RuntimeTypeReachability
             return false;
 
         var enclosingMember = model.GetEnclosingSymbol(cast.SpanStart);
-        var (scope, _, _) = _reifiedTypeAnalysis.ResolveScope(
-            tp,
-            enclosingMember,
-            enclosingMember?.ContainingType
-        );
 
-        return scope != IrTypeParameterScope.None;
+        var (scope, unheld) = _reifiedTypeAnalysis.ResolveScope(tp, enclosingMember);
+
+        return unheld is not null || scope != IrTypeParameterScope.None;
     }
 
     private void Reach(DescribableType type)

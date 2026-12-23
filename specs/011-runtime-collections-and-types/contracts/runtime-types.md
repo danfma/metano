@@ -23,6 +23,7 @@ export type ClassType<T> = RuntimeTypeBase<T> & {
   readonly typeParameters: ReadonlyArray<string>;                       // open definition only; a class nested in generic types lists theirs first (#915)
   readonly typeArguments?: ReadonlyArray<RuntimeType>;                  // specialization only; the containers' first, UnknownType for a slotted class's (#915)
   readonly containerArity?: number;                                     // count of the containers' type parameters leading typeParameters (#915); absent: 0. A name shows only the class's own arguments
+  readonly carriesTypeArguments?: true;                                 // instances carry type arguments on the prototype chain (#724); absent: nothing walks it
   readonly slot?: string;                                               // "$typeArguments$<TS class name>" when the class defines a slot (never inferred from ctor.name); holds the class's own arguments only
   readonly isAbstract: boolean;
   readonly isValueType: boolean;                                        // C# struct lowered to a class
@@ -76,7 +77,7 @@ export function opaqueType(fullName: string): OpaqueType;                       
 export function tupleType(elements: ReadonlyArray<RuntimeType>): TupleType;      // memoized on elements; invariant in collection covariance (#711)
 // specialize: one function behind two signatures. Generated code uses the second to state the closed type, which TypeScript cannot derive from open and args (#910).
 export function specialize<T>(open: ClassType<T>, args: ReadonlyArray<RuntimeType>): ClassType<T>;
-export function specialize<Closed>(open: ClassType<unknown>, args: ReadonlyArray<RuntimeType>): ClassType<Closed>; // memoized on (open, ...args), after reconciling the arguments to the descriptor's shape (Compatibility, below) and reading a slotted class's container arguments as UnknownType; named by its own arguments (past open.containerArity); test checks open.test(v) && slotMatches(open.slot, own arguments), each slot entry, UnknownType on either side matching anything, compared by isSameConstruction (the same descriptor, or two built separately whose parts match in turn: nullable inner, tuple elements, a collection's or class's type arguments, UnknownType at a nested class's container position matching anything and every other position exactly); forwards the arguments to open.default and open.create when present
+export function specialize<Closed>(open: ClassType<unknown>, args: ReadonlyArray<RuntimeType>): ClassType<Closed>; // memoized on (open, ...args), after reconciling the arguments to the descriptor's shape (Compatibility, below) and reading a slotted class's container arguments as UnknownType; named by its own arguments (past open.containerArity); test checks open.test(v) && slotMatches(the instance's arguments, own arguments), the instance's arguments read from its prototype chain, else from open.slot ("Prototype specialization", below), each entry, UnknownType on either side matching anything, compared by isSameConstruction (the same descriptor, two descriptors of one primitive (`DecimalType` and `DecimalDefaultType`), or two built separately whose parts match in turn: nullable inner, tuple elements, a collection's or class's type arguments, UnknownType at a nested class's container position matching anything and every other position exactly); forwards the arguments to open.default and open.create when present
 export function withImplementers<T>(iface: InterfaceType<T>, implementers: ReadonlyArray<PlainObjectType<unknown>>): InterfaceType<T>; // memoized; FR-019 cross-package
 ```
 
@@ -94,7 +95,7 @@ export function getRuntimeType(value: unknown): RuntimeType;                    
 export function registerRuntimeType(ctor: Constructor, getDescriptor: () => RuntimeType): void; // FR-018 / D32: associates ctor with its descriptor lazily
 export function registeredClassType<T>(descriptor: ClassType<T>): ClassType<T>;      // FR-018 / D32: registers descriptor.ctor and returns descriptor at downstream reads of referenced library classes
 export function getRuntimeTypeRegistering(value: unknown, classes: () => ReadonlyArray<readonly [Constructor, () => RuntimeType]>): RuntimeType; // FR-018 / D32: registers library classes on first anonymous fallback
-export function getRuntimeTypeFromType(ctorOrDescriptor: unknown): RuntimeType;    // FR-047; hand-written counterpart of typeof(Foo); ArgumentException otherwise
+export function getRuntimeTypeFromType(ctorOrDescriptor: unknown): RuntimeType;    // FR-047; hand-written counterpart of typeof(Foo); a specializeClass specialization answers the closed descriptor; ArgumentException otherwise
 export function getNumberType(n: number): PrimitiveType<number>;                   // FR-048: Int32Type | DoubleType (a bigint answers Int64Type / UInt64Type / BigIntegerType by range)
 export function enumFromRaw<E>(type: EnumType<E>, raw: unknown, ignoreCase?: boolean): E;   // FR-049: .NET-faithful Enum.ToObject (an integral number or bigint, wrapped to the underlying width) / Enum.Parse (the whole text as an in-range integer, else comma-separated names OR-ed in the underlying width; ArgumentException for an unknown name, OverflowException out of range); a [StringEnum] maps numbers through its ordinals, and an undeclared one returns String(raw)
 export function box<T>(value: T, type: RuntimeType<T>): Boxed<T>;                   // FR-050: system/reflection/box.ts
@@ -219,6 +220,23 @@ export class Pair<U> extends Box<List<U>> {
 ```
 
 A base ctor and a derived ctor never define the same slot, so no `TypeError` from a second `defineProperty`, and `Box<T>`'s and `Pair<U>`'s arguments coexist. `getRuntimeType` specializes from the most-derived slot (`$typeArguments$Pair` for a `Pair`, `$typeArguments$Box` for an `IntBox`, which inherits Box's slot through its `super` call). `copyRecordWith` (`record-copy.ts`) copies every own property named `$typeArguments$*` explicitly after `Object.assign` (which copies enumerable own properties only), so `with` keeps them.
+
+## Prototype specialization (`system/reflection/specialize-class.ts`, #724)
+
+Preparation for keeping a generic class's type arguments on a specialized prototype instead of on each instance. The runtime has it; generated code still writes the slot above, and calls only `isSameClass`: a synthesized `equals` uses it on a record that carries type arguments, or has a derived record that does, and compares prototypes everywhere else. While the arguments stay in the slot, `isSameClass` does not read them, so instances closed over different arguments compare as before.
+
+```ts
+export function specializeClass<C extends { readonly prototype: object }>(ctor: C, typeArguments: ReadonlyArray<RuntimeType> | undefined): C;
+export function typeArgumentOf<T>(instance: object, declaring: { readonly prototype: object }, index: number): RuntimeType<T>;   // NotSupportedException on the open form
+export function typeArgumentsOf<A extends ReadonlyArray<RuntimeType>>(target: { readonly prototype: object }, declaring: { readonly prototype: object }): A | undefined;
+export function specializationOf<C extends { readonly prototype: object }>(receiver: unknown, declaring: C): C;           // a static factory's class
+export function isSameClass(left: object, right: unknown): boolean;                                                      // synthesized equals
+```
+
+- `specializeClass(Box, [Int32Type])` is a subclass of `Box` without its own `constructor` property, so `obj.constructor === Box`. It is memoized on the identity of the class and of each argument, and copies no static. With `undefined` it is `Box`; a specialization passed in is closed over the new arguments. `specializationOf(Hand, Box)`, for a class `Hand` written over a specialization of `Box`, answers the open `Box`.
+- The arguments live on the prototype under `Symbol.for("metano:type-arguments")`, a chain `{ of, args, base?, owner? }` looked up by constructor and position. A class that derives from a generic one states its base's arguments in `static $baseTypeArguments(ownTypeArguments?)`; the chain computed from it is cached on that class's prototype with `owner` set, so a derived class never reads its base's cache; a prototype that is not extensible takes no cache.
+- `getRuntimeType` and a specialized descriptor's `test` look for an instance's arguments only for a descriptor with `slot` or `carriesTypeArguments`: the `$typeArguments$<Class>` slot first, then, with the flag, the prototype chain. Any other generic class is asked nothing. Generated code does not set the flag yet.
+- `isSameClass` is true for two instances of one class whose type arguments match; a side without arguments matches any, and an object without a prototype is of no class.
 
 ## Exceptions (`metano-runtime/system/exceptions/*`)
 

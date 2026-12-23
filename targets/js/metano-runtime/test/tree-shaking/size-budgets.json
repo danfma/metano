@@ -59,8 +59,23 @@
     {
       "name": "isType + getRuntimeType + one class descriptor",
       "entry": "entries/runtime-type-of-class.js",
-      "maxGzip": 2648,
-      "$comment": "Re-measured for stage 011d (W5-9 R6): bun 2085 B / esbuild 2062 B + 10% = 2294 B (was 1792 B; +specialize/identity-memo generic class slot closure in getRuntimeType; Decimal/Temporal zero factories moved out). #915: raised from 2294 B to 2584 B (bun 2558 B / esbuild 2537 B + 1%). #960: cap 2648 B (measured bun 2636 B / esbuild 2627 B for ownRuntimeType's registered lookup + $typeName name/namespace derivation)."
+      "maxGzip": 2968,
+      "$comment": "Re-measured for stage 011d (W5-9 R6): bun 2085 B / esbuild 2062 B + 10% = 2294 B (was 1792 B; +specialize/identity-memo generic class slot closure in getRuntimeType; Decimal/Temporal zero factories moved out). #915: raised from 2294 B to 2584 B (bun 2558 B / esbuild 2537 B + 1%). #960: cap 2648 B (measured bun 2636 B / esbuild 2627 B for ownRuntimeType's registered lookup + $typeName name/namespace derivation). #724: raised from 2648 B to 2968 B (measured with Bun 1.5.0: bun 2939 B / esbuild 2937 B + 1%): getRuntimeType and specialize read the type arguments from the prototype chain (specialize-class), and two descriptors of one primitive are one construction."
+    },
+    {
+      "name": "specialized generic class (specializeClass + typeArgumentOf, #724)",
+      "entry": "entries/specialize-class.js",
+      "maxGzip": 1453,
+      "mustContain": [
+        "metano:type-arguments",
+        "was created without its type arguments"
+      ],
+      "mustNotContain": [
+        "plainImplementers",
+        "[object Temporal.PlainDate]",
+        "containerArity"
+      ],
+      "$comment": "#724: measured bun 1321 B / esbuild 1317 B + 10%, most of it NotSupportedException and its two base classes. Specializing and reading a type argument keeps no descriptor function (no getRuntimeType, no specialize)."
     },
     {
       "name": "one primitive descriptor (Int32Type with isInt32)",
@@ -523,6 +538,7 @@
     "system/reflection/opaque-type",
     "system/reflection/primitive-types",
     "system/reflection/runtime-type",
+    "system/reflection/specialize-class",
     "system/reflection/specialize-collection",
     "system/reflection/specialize",
     "system/reflection/temporal-type-defaults",

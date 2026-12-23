@@ -164,7 +164,8 @@ export class Circle extends Shape implements IHasArea {
   last `.` (or `""` when there is none).
 - `getRuntimeTypeFromType` accepts a descriptor (`Circle$runtimeType`), a class registered with
   `registerRuntimeType`, and a class whose own `$runtimeType` is a descriptor (the runtime's
-  collections and exceptions).
+  collections and exceptions). A `specializeClass(Box, [Int32Type])` specialization answers
+  `Box`'s descriptor closed over `Int32Type`.
 
 ## Public type of `$runtimeType` on the collection classes
 
