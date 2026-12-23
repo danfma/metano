@@ -18,9 +18,9 @@ namespace Metano.Compiler.Extraction;
 /// are unknown — except for an overload a <c>[Name]</c> pins, whose names its
 /// metadata determines (FR-019). The dispatcher is a fallback, not an
 /// equivalent: it chooses by the values it gets, so it may run another overload
-/// than C# resolved, drop one (MS0063), or, for a module function whose
-/// dispatcher name two referenced packages export, belong to the first
-/// reference (FR-032). A <c>base.M</c>
+/// than C# resolved, or drop one (MS0063). Which package it is imported from
+/// does not depend on this: every module function of a referenced package
+/// comes from the one that declares it (FR-032). A <c>base.M</c>
 /// call keeps its own gate (<see
 /// cref="IrExpressionExtractor.TryExtractBaseOverloadCall"/>), which binds
 /// metadata-only bases too, since their root names come from metadata

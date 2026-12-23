@@ -19,8 +19,18 @@ namespace Metano.Compiler.TypeScript.AST;
 /// case where the source file's binding is exported as default — currently no
 /// Metano-emitted type uses default export, but the slot is plumbed for forward
 /// compatibility with <c>[Import(..., AsDefault = true)]</c>.</param>
-public sealed record TsTypeOrigin(string PackageName, string SubPath, bool IsDefault = false)
+/// <param name="MissingPackageFor">The type of a referenced project that is no package, so
+/// no import can be written for the reference that carries this origin.</param>
+public sealed record TsTypeOrigin(
+    string PackageName,
+    string SubPath,
+    bool IsDefault = false,
+    string? MissingPackageFor = null
+)
 {
+    /// <summary>Whether an import can be written from this origin (<see cref="MissingPackageFor"/>).</summary>
+    public bool NamesPackage => MissingPackageFor is null;
+
     /// <summary>The specifier an import of this origin names (<c>pkg</c>, <c>pkg/sub</c>).</summary>
     internal string ModuleSpecifier =>
         SubPath.Length > 0 ? $"{PackageName}/{SubPath}" : PackageName;

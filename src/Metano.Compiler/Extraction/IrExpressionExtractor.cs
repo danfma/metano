@@ -4365,7 +4365,11 @@ public sealed partial class IrExpressionExtractor
                 : null,
             IsForeignMember: SymbolHelper.IsForeignMember(symbol, _semantic.Compilation),
             IsCompileTimeConstant: symbol is IFieldSymbol { IsConst: true },
-            IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer
+            IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer,
+            IsModuleFunction: isDeclaringTypeNoContainer
+                && symbol is IMethodSymbol moduleFunction
+                && moduleFunction.IsExportedModuleFunction(_target),
+            IsNotEmittedByItsProject: IsNotEmittedByItsProject(symbol)
         )
         {
             Span = _memberUseSite is { } site
@@ -4387,6 +4391,15 @@ public sealed partial class IrExpressionExtractor
                         or Accessibility.ProtectedAndInternal,
         };
     }
+
+    /// <summary>
+    /// See <see cref="IrMemberOrigin.IsNotEmittedByItsProject"/>.
+    /// </summary>
+    private bool IsNotEmittedByItsProject(ISymbol symbol) =>
+        symbol.HasExternal()
+        || SymbolHelper.HasImport(symbol)
+        || SymbolHelper.HasIgnore(symbol, _target)
+        || !SymbolHelper.IsTranspiledByItsProject(symbol.ContainingType);
 
     /// <summary>
     /// A field or property, other than an enum member or an indexer, whose
@@ -5010,7 +5023,8 @@ public sealed partial class IrExpressionExtractor
             EmittedName: emittedName,
             IsDeclaringTypeExternal: helperContainer.IsAmbient(),
             IsDeclaringTypeNoContainer: true,
-            IsDeclaringTypeExtensionContainer: helperContainer.IsEmittedExtensionContainer(_target)
+            IsDeclaringTypeExtensionContainer: helperContainer.IsEmittedExtensionContainer(_target),
+            IsModuleFunction: true
         );
 
         return new IrCallExpression(
@@ -5416,26 +5430,10 @@ public sealed partial class IrExpressionExtractor
     /// of getting rewritten to local helper calls. The lowering applies
     /// only when the extension lives in user-transpilable code.
     /// </summary>
-    private bool IsTranspilableExtensionContainer(INamedTypeSymbol? container)
-    {
-        if (container is null)
-            return false;
-        if (SymbolHelper.HasIgnore(container))
-            return false;
-        if (container.IsAmbient())
-            return false;
-        if (SymbolHelper.HasImport(container))
-            return false;
-        var assembly = container.ContainingAssembly;
-        if (assembly is null)
-            return false;
-        if (
-            !SymbolEqualityComparer.Default.Equals(assembly, _semantic.Compilation.Assembly)
-            && !HasAssemblyTranspileAttribute(assembly)
-        )
-            return false;
-        return true;
-    }
+    private bool IsTranspilableExtensionContainer(INamedTypeSymbol? container) =>
+        container is not null
+        && !SymbolHelper.HasIgnore(container)
+        && SymbolHelper.IsToolchainDeclared(container, _semantic.Compilation.Assembly);
 
     private static bool HasAssemblyTranspileAttribute(IAssemblySymbol assembly) =>
         assembly

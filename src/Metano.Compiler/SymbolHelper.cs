@@ -916,6 +916,17 @@ public static partial class SymbolHelper
         HasNoContainer(symbol) || HasExportedAsModule(symbol);
 
     /// <summary>
+    /// A containerless class inside another type: its members are declared in the
+    /// container's namespace or module-local, under their own names, with no dispatcher.
+    /// </summary>
+    public static bool IsNestedContainerless(this INamedTypeSymbol type) =>
+        type.ContainingType is not null && type.IsContainerless();
+
+    /// <summary>The type around <paramref name="type"/> that no other type contains.</summary>
+    public static INamedTypeSymbol OutermostType(this INamedTypeSymbol type) =>
+        type.ContainingType is { } container ? container.OutermostType() : type;
+
+    /// <summary>
     /// Whether a type declares extension members: a classic <c>this T</c>
     /// extension method or a C# 14 <c>extension(...)</c> block member, excluding
     /// declarations ignored for the target (#858). The cached declarations are
@@ -1941,6 +1952,20 @@ public static partial class SymbolHelper
 
     private static bool IsDeclaredIn(INamedTypeSymbol type, IAssemblySymbol? assembly) =>
         SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
+
+    /// <summary>
+    /// Whether the project that declares <paramref name="type"/> emits it. The type is no
+    /// ambient and no <c>[Import]</c> binding, and either it has <c>[Transpile]</c> (or its
+    /// assembly <c>[TranspileAssembly]</c>) or the type around it is emitted by the same
+    /// rule.
+    /// </summary>
+    public static bool IsTranspiledByItsProject(INamedTypeSymbol type) =>
+        !type.IsAmbient()
+        && !HasImport(type)
+        && (
+            IsTranspiledPackageType(type)
+            || type.ContainingType is { } container && IsTranspiledByItsProject(container)
+        );
 
     private static bool IsTranspiledPackageType(INamedTypeSymbol type) =>
         HasTranspile(type) || type.ContainingAssembly?.HasTranspileAssembly() == true;

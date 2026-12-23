@@ -308,10 +308,11 @@ reads every identifier their text spells outside the deferred names, adds the na
 imports bind, and imports the fast path as itself when it is free or as `twiceX$pkg` when it is
 not. Reading the text covers what no walk of the tree does — templates, `Js.Code`, a binding an
 inlined body brings in, a parameter the lowering renamed — and nothing outside the file takes part,
-so a group served from the cache matches a clean build. A property or a word of a string that
-equals the name costs an alias, never a wrong binding. The dispatcher has no such protection: a
-`[NoContainer]` function resolves by its bare name, so of two packages exporting one dispatcher
-name the first reference wins for the calls that keep it (pre-existing). Both incremental caches key on
+so a group served from the cache matches a clean build. An object key or a word of a string that
+equals the name costs an alias, never a wrong binding. Every other module function of a referenced
+package, dispatcher or not, takes the same protection (#961): each call imports from the package
+that declares what C# bound; a call left to a referenced project that is no package reports
+`MS0007`. Both incremental caches key on
 the declarations of the referenced projects (`DeclarationSurfaceHasher`), since a producer's
 parameter rename changes the name its consumers import. A metadata-only reference still keeps the
 dispatchers (DECIDED-24). A C# 14 extension block's member has no overload groups yet, so

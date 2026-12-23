@@ -32,6 +32,7 @@ public static class TsGroupingPolicy
         {
             HidesInternalMembers = true,
             SeparatesUndispatchedOverrideOverloads = true,
+            NestedContainerlessKeepsDeclaredNames = true,
         };
 
     /// <summary>

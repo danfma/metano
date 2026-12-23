@@ -337,7 +337,11 @@ public static class IrToTsTypeMapper
             origin.Namespace ?? ""
         );
 
-        return new TsTypeOrigin(origin.PackageId, subPath);
+        return new TsTypeOrigin(
+            origin.PackageId,
+            subPath,
+            MissingPackageFor: origin.MissingPackageFor
+        );
     }
 
     private static TsType MapPrimitive(IrPrimitive primitive) =>

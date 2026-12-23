@@ -54,10 +54,11 @@ namespace Metano.Compiler.IR;
 /// <param name="BclExports">Dictionary keyed by BCL identifier (e.g.,
 /// <c>"decimal"</c>) giving the <see cref="IrBclExport"/> the target should
 /// substitute.</param>
-/// <param name="AssembliesNeedingEmitPackage">Set of assembly names that
-/// had <c>[TranspileAssembly]</c> but no <c>[EmitPackage]</c> for the
-/// active target. A backend reports <c>MS0007</c> for any cross-package
-/// reference to one of these.</param>
+/// <param name="AssembliesNeedingEmitPackage">Set of names of referenced assemblies
+/// whose types are transpiled but cannot be imported: <c>[TranspileAssembly]</c> without
+/// <c>[EmitPackage]</c> for the active target, or types marked <c>[Transpile]</c> without
+/// <c>[TranspileAssembly]</c>. The TypeScript target reports <c>MS0007</c> for a
+/// reference to one of these that is left in a module it emits.</param>
 /// <param name="Diagnostics">Diagnostics raised during extraction (e.g.,
 /// conflicts in <c>[EmitInFile]</c> groupings, malformed
 /// <c>[Import]</c> attributes).</param>

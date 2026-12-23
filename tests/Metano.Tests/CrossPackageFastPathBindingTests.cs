@@ -931,13 +931,10 @@ public class CrossPackageFastPathBindingTests
                 """
                 public static class Use
                 {
-                    [Emit("(twiceX => twiceX)($0)")]
+                    [Emit("(twiceX => (twiceX$pkg => twiceX$pkg)(twiceX))($0)")]
                     private static int Same(int x) => throw new NotSupportedException();
 
-                    [Name("twiceX$pkg")]
-                    private static int Own(int x) => Extras.Twice(Same(x)) + 1;
-
-                    public static int Run() => Own(21);
+                    public static int Run() => Extras.Twice(Same(21)) + 1;
                 }
                 """
             ),
