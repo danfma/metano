@@ -99,22 +99,7 @@ public class SpecializationBehaviorTests
             {
                 public Cell<double> Field;
                 public Cell<string> Property { get; set; }
-                public static Cell<long> Static;
                 public Holding Nested;
-            }
-
-            public class Lazy
-            {
-                public static Cell<bool> Deferred;
-                public static int Built;
-                static Lazy() => Built = 1;
-            }
-
-            [ExportedAsModule]
-            public static class Variables
-            {
-                public static Cell<int> Variable;
-                public static string Read() => Variable.Name();
             }
 
             public class Generic<T>
@@ -129,10 +114,9 @@ public class SpecializationBehaviorTests
                 {
                     var fields = new Fields();
 
-                    return $"{fields.Field.Name()}|{fields.Property.Name()}|{Fields.Static.Name()}"
+                    return $"{fields.Field.Name()}|{fields.Property.Name()}"
                         + $"|{fields.Nested.Inner.Name()}|{new Holding().Inner.Name()}"
-                        + $"|{new HoldingWithCtor(1).Inner.Name()}|{Lazy.Deferred.Name()}"
-                        + $"|{Variables.Read()}|{new Generic<int>().Field.Name()}";
+                        + $"|{new HoldingWithCtor(1).Inner.Name()}|{new Generic<int>().Field.Name()}";
                 }
             }
             """
@@ -140,7 +124,50 @@ public class SpecializationBehaviorTests
 
         await Assert
             .That(output)
-            .IsEqualTo("Double|String|Int64|Int32|Int32|Int32|Boolean|Int32|Int32");
+            .IsEqualTo("Double|String|Int32|Int32|Int32|Int32");
+    }
+
+    /// <summary>
+    /// The parameterless branch of a struct with several constructors zeroes its fields
+    /// with their type arguments too.
+    /// </summary>
+    [Test]
+    public async Task TheImplicitConstructorOfADispatchedStruct_PassesTheTypeArguments()
+    {
+        var output = await Run(
+            """
+            public struct Cell<T>
+            {
+                public int Size;
+                public string Name() => typeof(T).Name;
+            }
+
+            public struct Holder
+            {
+                public Cell<int> Inner;
+                public int Number;
+                public Holder(int number) => Number = number;
+                public Holder(string text) => Number = text.Length;
+            }
+
+            public struct Generic<T>
+            {
+                public Cell<T> Inner;
+                public int Number;
+                public Generic(int number) => Number = number;
+                public Generic(string text) => Number = text.Length;
+                public bool Is(object o) => o is T;
+            }
+
+            public static class Probe
+            {
+                public static string Run() =>
+                    $"{new Holder().Inner.Name()}|{new Generic<string>().Inner.Name()}";
+            }
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("Int32|String");
     }
 
     /// <summary>

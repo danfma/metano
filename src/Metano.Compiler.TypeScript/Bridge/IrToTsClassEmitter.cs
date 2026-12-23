@@ -142,7 +142,12 @@ internal sealed class IrToTsClassEmitter(
         var constructorAccessibility = _constructorAccessPolicy.ResolveAndReport(type, ir);
 
         var implicitParameterlessBody = emitsDispatcher
-            ? IrToTsStructDefaultConstructorBridge.BuildBody(ir, type, _context.ReportDiagnostic)
+            ? IrToTsStructDefaultConstructorBridge.BuildBody(
+                ir,
+                type,
+                _context.ReportDiagnostic,
+                ctorLowering
+            )
             : null;
 
         var constructor = BuildClassConstructor(

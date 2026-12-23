@@ -83,7 +83,7 @@ public static class IrPropertyExtractor
 
             if (syntax.Initializer is not null)
                 initializer = exprExtractor.ExtractStandalone(syntax.Initializer.Value);
-            else if (getterBody is null && setterBody is null)
+            else if (getterBody is null && setterBody is null && !prop.IsStatic)
                 zeroValue = exprExtractor.DeclaredZeroValueOf(syntax, prop.Type);
         }
 

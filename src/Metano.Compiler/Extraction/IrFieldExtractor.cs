@@ -50,7 +50,8 @@ public static class IrFieldExtractor
             IsAssignedByInitAccessor: IsAssignedByInitAccessor(field, compilation),
             IsAssignedByStaticConstructor: IsAssignedByStaticConstructor(field, compilation),
             IsCompileTimeConstant: field.IsConst,
-            ZeroValue: initializer is null && compilation is not null
+            // Static state is built while its module loads, where no type argument is at hand.
+            ZeroValue: initializer is null && !field.IsStatic && compilation is not null
                 ? TryExtractZeroValue(field, compilation, context)
                 : null
         )

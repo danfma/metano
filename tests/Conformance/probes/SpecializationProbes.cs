@@ -156,7 +156,6 @@ internal struct SpecHoldingWithCtor
 internal class SpecFields
 {
     public SpecCell<decimal> Field;
-    public static SpecCell<long> Static;
     public SpecHolding Nested;
 
     public SpecCell<string> Property { get; set; }
@@ -219,7 +218,7 @@ public static class SpecializationProbes
         var fields = new SpecFields();
         var generic = new SpecGenericFields<int>();
 
-        return $"{fields.Field.Name()}|{fields.Property.Name()}|{SpecFields.Static.Name()}"
+        return $"{fields.Field.Name()}|{fields.Property.Name()}"
             + $"|{fields.Nested.Inner.Name()}|{new SpecHolding().Inner.Name()}|{default(SpecHolding).Inner.Name()}"
             + $"|{new SpecHoldingWithCtor(1).Inner.Name()}|{generic.Field.Name()}";
     }

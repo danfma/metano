@@ -43,10 +43,12 @@ internal static class IrToTsStructDefaultConstructorBridge
     /// <param name="ir">The type's IR.</param>
     /// <param name="type">The type, which locates an unrepresentable default.</param>
     /// <param name="report">Where an unrepresentable default is reported.</param>
+    /// <param name="context">The constructor's scope, which maps a member's own zero value.</param>
     public static IReadOnlyList<TsStatement>? BuildBody(
         IrClassDeclaration ir,
         INamedTypeSymbol type,
-        Action<MetanoDiagnostic> report
+        Action<MetanoDiagnostic> report,
+        IrToTsBridgeContext context
     )
     {
         if (!ir.Semantics.IsValueType || DeclaresParameterless(ir))
@@ -64,7 +66,11 @@ internal static class IrToTsStructDefaultConstructorBridge
                     Name = backingFields.FieldOf(storage.MemberName) ?? storage.Name,
                 }
             )
-            .Select(storage => DefaultAssignment(storage, typeParameters, type, report))
+            .Select(storage =>
+                storage.ZeroValue is { } zero
+                    ? Assignment(storage, IrToTsExpressionBridge.Map(zero, context))
+                    : DefaultAssignment(storage, typeParameters, type, report)
+            )
             .ToList();
     }
 
@@ -231,13 +237,15 @@ internal static class IrToTsStructDefaultConstructorBridge
             IrFieldDeclaration { IsStatic: false } field => new StructStorage(
                 IrToTsNamingPolicy.ToDeclaredDataMemberName(field.Name, field.Attributes),
                 field.Name,
-                field.Type
+                field.Type,
+                field.ZeroValue
             ),
             IrPropertyDeclaration { IsStatic: false } property when HoldsStorage(property) =>
                 new StructStorage(
                     IrToTsNamingPolicy.ToDeclaredDataMemberName(property.Name, property.Attributes),
                     property.Name,
-                    property.Type
+                    property.Type,
+                    property.ZeroValue
                 ),
             _ => null,
         };
@@ -248,7 +256,13 @@ internal static class IrToTsStructDefaultConstructorBridge
 
     /// <summary>
     /// One instance member that holds a struct's state: its emitted name, its
-    /// C# name and its type.
+    /// C# name, its type, and what it starts at where constructing that type would not
+    /// pass its type arguments (<see cref="IrFieldDeclaration.ZeroValue"/>).
     /// </summary>
-    internal sealed record StructStorage(string Name, string MemberName, IrTypeRef Type);
+    internal sealed record StructStorage(
+        string Name,
+        string MemberName,
+        IrTypeRef Type,
+        IrExpression? ZeroValue = null
+    );
 }

@@ -70,7 +70,7 @@ public static class IrToTsModuleBridge
                 IrFieldDeclaration field => ConvertVariable(
                     field,
                     field.Type,
-                    field.Initializer ?? field.ZeroValue,
+                    field.Initializer,
                     field.IsReadonly,
                     typeOverrides,
                     context
@@ -78,7 +78,7 @@ public static class IrToTsModuleBridge
                 IrPropertyDeclaration property => ConvertVariable(
                     property,
                     property.Type,
-                    property.Initializer ?? property.ZeroValue,
+                    property.Initializer,
                     property.Accessors
                         is IrPropertyAccessors.GetOnly
                             or IrPropertyAccessors.GetInit,
