@@ -6,7 +6,8 @@
  *
  * A chain names, per class of an instance's hierarchy, the arguments it is closed over. A class
  * deriving from a generic one states its base's arguments in a static
- * `$baseTypeArguments(ownTypeArguments)`; a chain computed from it is cached on that class's
+ * `$baseTypeArguments(ownTypeArguments)`, which computes them from the ones it is given and
+ * must not ask for its own class's chain (C# type arguments cannot require it); a chain computed from it is cached on that class's
  * prototype with its `owner`, so a derived class never reads its base's cache.
  */
 import { NotSupportedException } from "../exceptions/not-supported-exception.ts";
@@ -19,7 +20,11 @@ type ClassValue = { readonly prototype: object };
 
 /** A function with a prototype: what {@link specializeClass} and a class statement answer. */
 export function isClassValue(candidate: unknown): candidate is ClassValue {
-  return typeof candidate === "function" && candidate.prototype !== undefined;
+  return (
+    typeof candidate === "function" &&
+    candidate.prototype !== undefined &&
+    candidate.prototype !== null
+  );
 }
 
 interface TypeArgumentLink {
@@ -43,14 +48,15 @@ let specializations: WeakMap<object, MemoNode<object>> | undefined;
 /**
  * `ctor` closed over `typeArguments`: `new (specializeClass(Box, [Int32Type]))<number>(1)`.
  * Memoized on the identity of the class and of each argument. Its instances answer `Box` as
- * their `constructor`. With `undefined` it is `ctor`; a specialization passed in is closed
- * over the new arguments instead of its own.
+ * their `constructor`. With `undefined` or no argument it is `ctor`; a specialization passed
+ * in is closed over the new arguments instead of its own.
  */
 export function specializeClass<C extends ClassValue>(
   ctor: C,
   typeArguments: ReadonlyArray<RuntimeType> | undefined,
 ): C {
-  if (typeArguments === undefined) {
+  // Closed over nothing, a class would match every construction in `isSameClass`.
+  if (typeArguments === undefined || typeArguments.length === 0) {
     return ctor;
   }
 

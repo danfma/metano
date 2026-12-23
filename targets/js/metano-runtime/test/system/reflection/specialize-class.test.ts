@@ -3,12 +3,14 @@
  * generated code, `$baseTypeArguments` included.
  */
 import { describe, expect, test } from "bun:test";
+import { ArgumentException } from "#/system/exceptions/argument-exception.ts";
 import { NotSupportedException } from "#/system/exceptions/index.ts";
 import { copyRecordWith } from "#/system/record-copy.ts";
 import { DecimalDefaultType } from "#/system/reflection/decimal-type-defaults.ts";
 import { getRuntimeType } from "#/system/reflection/get-runtime-type.ts";
 import { getRuntimeTypeFromType } from "#/system/reflection/get-runtime-type-from-type.ts";
 import {
+  BooleanType,
   DecimalType,
   Int32Type,
   StringType,
@@ -390,6 +392,97 @@ describe("a prototype that takes no cache", () => {
 
     expect(typeArgumentsOf(Sealed, Box)).toEqual([Int32Type]);
     expect(typeArgumentsOf(Sealed, Box)).toEqual([Int32Type]);
+  });
+});
+
+describe("chains", () => {
+  test("closing a specialization again replaces its arguments", () => {
+    class Fresh<T> {
+      item(): RuntimeType<T> {
+        return typeArgumentOf<T>(this, Fresh, 0);
+      }
+    }
+
+    const texts = specializeClass(specializeClass(Fresh, [Int32Type]), [StringType]);
+
+    expect(new texts<string>().item()).toBe(StringType);
+  });
+
+  test("keeps the arguments it was closed over when the array changes", () => {
+    const typeArguments: RuntimeType[] = [BooleanType];
+    const flags = specializeClass(Box, typeArguments);
+
+    typeArguments[0] = StringType;
+
+    expect(typeArgumentsOf(flags, Box)).toEqual([BooleanType]);
+  });
+
+  test("closing over no argument is the class itself", () => {
+    expect(specializeClass(Box, [])).toBe(Box);
+  });
+
+  test("an inherited statement of base arguments is not the subclass's", () => {
+    class Named extends IntBox {}
+
+    const named = specializeClass(Named, [StringType]);
+
+    expect(typeArgumentsOf(named, IntBox)).toBeUndefined();
+    expect(typeArgumentsOf(named, Box)).toEqual([Int32Type]);
+  });
+
+  test("a class over a specialization keeps the specialization's arguments under its own", () => {
+    class Hand extends specializeClass(Box, [Int32Type])<number> {}
+
+    const hand = specializeClass(Hand, [StringType]);
+
+    expect(typeArgumentsOf(hand, Hand)).toEqual([StringType]);
+    expect(typeArgumentsOf(hand, Box)).toEqual([Int32Type]);
+  });
+});
+
+describe("hand-written descriptors", () => {
+  class Loose {}
+
+  const descriptor: ClassType<Loose> = {
+    kind: "class",
+    name: "Loose",
+    fullName: "App.Loose",
+    namespace: "App",
+    ctor: Loose,
+    interfaces: [],
+    typeParameters: ["T"],
+    isAbstract: false,
+    isValueType: false,
+    test: (value: unknown): value is Loose => value === null || value instanceof Loose,
+  };
+
+  test("a closed test keeps a test that accepts null", () => {
+    expect(specialize(descriptor, [Int32Type]).test(null)).toBe(true);
+  });
+
+  test("GetType closes a generic class descriptor through its closeFor", () => {
+    class Closing {
+      static get $runtimeType(): ClassType<Closing> {
+        return closing;
+      }
+    }
+
+    const closed: ClassType<Closing> = { ...descriptor, ctor: Closing, name: "Closed" };
+    const closing = {
+      ...descriptor,
+      ctor: Closing,
+      closeFor: () => closed,
+    } as unknown as ClassType<Closing>;
+
+    expect(getRuntimeType(new Closing())).toBe(closed);
+  });
+
+  test("typeof of a function with a null prototype is an ArgumentException", () => {
+    const bare = function bare() {};
+
+    bare.prototype = null;
+
+    expect(() => getRuntimeTypeFromType(bare)).toThrow(ArgumentException);
   });
 });
 
