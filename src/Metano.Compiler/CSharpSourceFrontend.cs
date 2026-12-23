@@ -2742,6 +2742,7 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
             }
 
             var packageInfo = SymbolHelper.GetEmitPackageInfo(asm, emitTargetValue);
+
             if (packageInfo is null)
             {
                 onTranspiledButNotPackage?.Invoke(asm);

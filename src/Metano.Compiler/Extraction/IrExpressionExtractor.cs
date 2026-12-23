@@ -5430,29 +5430,10 @@ public sealed partial class IrExpressionExtractor
     /// of getting rewritten to local helper calls. The lowering applies
     /// only when the extension lives in user-transpilable code.
     /// </summary>
-    private bool IsTranspilableExtensionContainer(INamedTypeSymbol? container)
-    {
-        if (container is null)
-            return false;
-        if (SymbolHelper.HasIgnore(container))
-            return false;
-        if (container.IsAmbient())
-            return false;
-        if (SymbolHelper.HasImport(container))
-            return false;
-        var assembly = container.ContainingAssembly;
-        if (assembly is null)
-            return false;
-
-        if (
-            !SymbolEqualityComparer.Default.Equals(assembly, _semantic.Compilation.Assembly)
-            && !HasAssemblyTranspileAttribute(assembly)
-            && !SymbolHelper.HasTranspile(container)
-        )
-            return false;
-
-        return true;
-    }
+    private bool IsTranspilableExtensionContainer(INamedTypeSymbol? container) =>
+        container is not null
+        && !SymbolHelper.HasIgnore(container)
+        && SymbolHelper.IsToolchainDeclared(container, _semantic.Compilation.Assembly);
 
     private static bool HasAssemblyTranspileAttribute(IAssemblySymbol assembly) =>
         assembly

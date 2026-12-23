@@ -101,10 +101,7 @@ internal sealed partial class IrExpressionTreeExtractor
 
     private bool IsDeclaredByTwoAssemblies(INamedTypeSymbol type)
     {
-        var outermost = type;
-
-        while (outermost.ContainingType is { } container)
-            outermost = container;
+        var outermost = type.OutermostType();
 
         var metadataName = outermost.ContainingNamespace.IsGlobalNamespace
             ? outermost.MetadataName

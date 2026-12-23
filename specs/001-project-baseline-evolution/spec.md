@@ -634,7 +634,9 @@ Product requirements added after the migration (normative; each one is traced by
   function of a nested containerless class is declared in the companion namespace of the class
   around it, so every call and method group MUST reach it through that class (`Outer.answer()`),
   in the same project or from a referenced package. Its members take no dispatcher: two functions
-  or variables of one name in that namespace, overloads included, MUST report `MS0001` (Error). A
+  or variables of one name in that namespace, overloads included, MUST report `MS0001` (Error),
+  as MUST two that private or hoisted ones declare at module level; a `[Name]` on one of them
+  renames it. A
   type used as a value from a synthesized default (an enum's zero member) imports through its
   package origin. A template text MUST declare the receiver's type with the `$Type` placeholder
   (the exported name, never an alias, imported as a value) instead of naming it: the scan of the

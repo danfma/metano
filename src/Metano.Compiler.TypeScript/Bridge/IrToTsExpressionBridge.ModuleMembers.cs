@@ -24,7 +24,9 @@ public static partial class IrToTsExpressionBridge
     private static bool IsNestedModuleFunction(IrMemberOrigin origin, IrTypeReference container) =>
         origin.IsModuleFunction
         && container is { IsAmbient: false }
-        && container.Name.Contains('.');
+        && IsNestedTypeName(container.Name);
+
+    private static bool IsNestedTypeName(string typeName) => typeName.Contains('.');
 
     /// <summary>
     /// The flattened reference to a member of a module-shaped class. A field or
@@ -86,7 +88,7 @@ public static partial class IrToTsExpressionBridge
             access.Origin is not { } containerless
             || !FlattensToModuleMember(containerless)
             || access.Target is not IrTypeReference { Name: var ownerName } container
-            || ownerName.Contains('.')
+            || IsNestedTypeName(ownerName)
         )
             return null;
 

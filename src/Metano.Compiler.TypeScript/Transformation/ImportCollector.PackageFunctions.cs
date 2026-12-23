@@ -17,6 +17,16 @@ public sealed partial class ImportCollector
     private const string PackageAliasSuffix = "$pkg";
 
     /// <summary>
+    /// Stands for a member's name, which binds nothing in the module and so must not
+    /// count as an identifier the file takes.
+    /// </summary>
+    private const string Placeholder = "_";
+
+    private const string IdentifierStart = @"\p{L}\p{Nl}_$";
+
+    private const string IdentifierPart = IdentifierStart + @"\p{Mn}\p{Mc}\p{Nd}\p{Pc}";
+
+    /// <summary>
     /// <paramref name="imports"/> plus one import per package function the file calls. Each binds
     /// its own name where the finished module spells that name for nothing else, and an
     /// alias where it does (<c>import { twiceX as twiceX$pkg }</c>): a declaration,
@@ -104,16 +114,6 @@ public sealed partial class ImportCollector
             .Select(match => match.Value)
             .ToHashSet(Ordinal);
     }
-
-    /// <summary>
-    /// Stands for a member's name, which binds nothing in the module and so must not
-    /// count as an identifier the file takes.
-    /// </summary>
-    private const string Placeholder = "_";
-
-    private const string IdentifierStart = @"\p{L}\p{Nl}_$";
-
-    private const string IdentifierPart = IdentifierStart + @"\p{Mn}\p{Mc}\p{Nd}\p{Pc}";
 
     private static TsTopLevel WithoutMemberNames(TsTopLevel statement) =>
         statement switch

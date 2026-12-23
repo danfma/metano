@@ -51,13 +51,14 @@ public static class OverloadEmittedName
     /// <paramref name="type"/> pins a suffix (its group is emitted behind a
     /// dispatcher, or as fast paths): transpiled, and not <c>[External]</c>
     /// (it emits nothing, so several C# overloads can bind one JavaScript
-    /// function by <c>[Name]</c>), <c>[JsCallable]</c> or <c>[PlainObject]</c>
-    /// (no dispatcher either). A target that keeps only the primary of such a
+    /// function by <c>[Name]</c>), <c>[JsCallable]</c>, <c>[PlainObject]</c> or a nested
+    /// containerless class (no dispatcher either). A target that keeps only the primary of such a
     /// group declares it under the name call sites spell from this rule.
     /// </summary>
     public static bool PinsOverloadSuffixes(INamedTypeSymbol type, OverloadGroupingPolicy policy) =>
         IrTypeRefMapper.IsTranspilableType(type, policy.Target)
         && !type.IsAmbient()
         && !type.HasJsCallable()
-        && !type.HasPlainObject();
+        && !type.HasPlainObject()
+        && !type.IsNestedContainerless();
 }

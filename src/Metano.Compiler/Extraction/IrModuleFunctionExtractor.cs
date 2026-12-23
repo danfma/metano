@@ -536,7 +536,7 @@ public static class IrModuleFunctionExtractor
         )
         {
             OverloadRef = claim?.Ref,
-            OverloadName = claim?.Name,
+            OverloadName = DispatcherNameOf(method, claim?.Name),
             SignatureText = claim?.SignatureText,
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
         };
@@ -894,7 +894,7 @@ public static class IrModuleFunctionExtractor
         )
         {
             OverloadRef = claim?.Ref,
-            OverloadName = claim?.Name,
+            OverloadName = DispatcherNameOf(method, claim?.Name),
             SignatureText = claim?.SignatureText,
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
             Visibility = IrVisibilityMapper.Map(method.DeclaredAccessibility),
@@ -990,4 +990,11 @@ public static class IrModuleFunctionExtractor
             _ => null,
         };
     }
+
+    /// <summary>
+    /// A nested containerless class has no dispatcher, so a <c>[Name]</c> on one of its
+    /// overloads names the function instead of pinning a suffix.
+    /// </summary>
+    private static IrOverloadName? DispatcherNameOf(IMethodSymbol method, IrOverloadName? name) =>
+        method.ContainingType.IsNestedContainerless() ? null : name;
 }

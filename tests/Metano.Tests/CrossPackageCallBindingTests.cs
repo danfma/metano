@@ -5,8 +5,8 @@ namespace Metano.Tests;
 
 /// <summary>
 /// #961 (spec 013 FR-032): a call into a referenced package reaches the function C#
-/// bound. Each case transpiles against project references and against metadata-only
-/// images, runs the emitted code and compares it with what .NET prints.
+/// bound. Cases over a referenced package transpile against project references and
+/// against metadata-only images; those that claim what the output does run it.
 /// </summary>
 public class CrossPackageCallBindingTests
 {
@@ -438,6 +438,49 @@ public class CrossPackageCallBindingTests
     }
 
     [Test]
+    [Arguments("public")]
+    [Arguments("private")]
+    public async Task NameOnAnOverloadOfANestedContainerlessClass_DeclaresItUnderThatName(
+        string accessibility
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public static class Outer
+            {
+                [NoContainer]
+                {{accessibility}} static class Inner
+                {
+                    public static int Shown(int x) => x;
+
+                    [Name("shownText")]
+                    public static int Shown(string x) => 100;
+                }
+
+                public static int Total() => Inner.Shown(1) + Inner.Shown("");
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { Outer } from './outer.ts';
+
+            console.log(Outer.total());
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("101");
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task ExpressionTreeOverAReferencedContainer_CallsWhatTheClosureCalls(bool images)
@@ -538,6 +581,7 @@ public class CrossPackageCallBindingTests
                 public static void Bump() => Counter++;
             }
             """;
+
         const string consumer = """
             using System.Linq;
             using Metano.Annotations;
@@ -669,6 +713,7 @@ public class CrossPackageCallBindingTests
         await Assert
             .That(typeScript)
             .Contains(d => d.Code == DiagnosticCodes.UnsupportedQueryableBody);
+
         await Assert
             .That(dart)
             .DoesNotContain(d => d.Code == DiagnosticCodes.UnsupportedQueryableBody);
