@@ -22,20 +22,15 @@ internal static partial class IrToTsClassBridge
     private const string BaseArgumentPrefix = "__baseArg";
 
     /// <summary>
-    /// The optional trailing constructor parameter carrying a reified generic
-    /// class's runtime type arguments (spec 011 W5-5(b), (i)).
+    /// The type arguments a generic class is closed over: the constant a constructor
+    /// reads them from, and the parameter a struct's zero value or a derived class's
+    /// <c>$baseTypeArguments</c> takes them in.
     /// </summary>
-    public const string TypeArgsParameterName = "$typeArgs";
+    public const string TypeArgsName = "$typeArgs";
 
     /// <summary>
-    /// The non-enumerable per-declaring-class property name storing a reified
-    /// generic class's runtime type arguments (spec 011 W5-5(a)).
-    /// </summary>
-    public static string SlotNameOf(string tsClassName) => $"$typeArguments${tsClassName}";
-
-    /// <summary>
-    /// Builds <c>readonly [RuntimeType&lt;T&gt;, ...]</c> for a reified generic
-    /// class's full-arity slot and constructor <c>$typeArgs</c> parameter.
+    /// Builds <c>readonly [RuntimeType&lt;T&gt;, ...]</c>, the full-arity type arguments of
+    /// a reified generic class.
     /// </summary>
     public static TsTupleType TypeArgsTupleType(IReadOnlyList<IrTypeParameter> typeParameters) =>
         new(
@@ -53,79 +48,20 @@ internal static partial class IrToTsClassBridge
         );
 
     /// <summary>
-    /// Builds the optional trailing <c>$typeArgs?: readonly [RuntimeType&lt;T&gt;, ...]</c>
-    /// constructor parameter, inserted before any <c>params</c> rest parameter
-    /// (spec 011 W5-5(b)).
+    /// <c>const $typeArgs = typeArgumentsOf&lt;readonly [RuntimeType&lt;T&gt;]&gt;(new.target, Box);</c>:
+    /// the arguments the class being constructed is closed over, which a constructor reads
+    /// before <c>super(...)</c>, where <c>this</c> is not usable.
     /// </summary>
-    public static IReadOnlyList<TsConstructorParam> WithTypeArgsParam(
-        IReadOnlyList<TsConstructorParam> parameters,
-        IReadOnlyList<IrTypeParameter> typeParameters
-    )
-    {
-        var typeArgsParam = new TsConstructorParam(
-            TypeArgsParameterName,
-            TypeArgsTupleType(typeParameters),
-            Accessibility: TsAccessibility.None,
-            Optional: true
-        );
-
-        var restIndex = -1;
-
-        for (var i = 0; i < parameters.Count; i++)
-        {
-            if (parameters[i].Rest)
-            {
-                restIndex = i;
-                break;
-            }
-        }
-
-        if (restIndex < 0)
-            return [.. parameters, typeArgsParam];
-
-        var updated = new List<TsConstructorParam>(parameters.Count + 1);
-        updated.AddRange(parameters.Take(restIndex));
-        updated.Add(typeArgsParam);
-        updated.AddRange(parameters.Skip(restIndex));
-
-        return updated;
-    }
-
-    /// <summary>
-    /// Builds <c>declare readonly $typeArguments$&lt;Class&gt;: readonly [RuntimeType&lt;T&gt;, ...];</c>
-    /// for a generic class that defines a runtime type-argument slot (spec 011 W5-5(a)).
-    /// </summary>
-    public static TsFieldMember BuildSlotDeclaration(
-        string slotName,
+    public static TsStatement BuildTypeArgumentsConstant(
+        TsExpression declaringClass,
         IReadOnlyList<IrTypeParameter> typeParameters
     ) =>
-        new(
-            slotName,
-            TypeArgsTupleType(typeParameters),
-            Readonly: true,
-            Accessibility: TsAccessibility.None,
-            Declare: true
-        );
-
-    /// <summary>
-    /// Builds <c>Object.defineProperty(this, "$typeArguments$&lt;Class&gt;", { value: $typeArgs, enumerable: false });</c>,
-    /// emitted first in the constructor body (spec 011 W5-5(i)).
-    /// </summary>
-    public static TsStatement BuildSlotDefineProperty(
-        string slotName,
-        string typeArgsParameterName = TypeArgsParameterName
-    ) =>
-        new TsExpressionStatement(
+        new TsVariableDeclaration(
+            TypeArgsName,
             new TsCallExpression(
-                new TsPropertyAccess(new TsIdentifier("Object"), "defineProperty"),
-                [
-                    new TsIdentifier("this"),
-                    new TsStringLiteral(slotName),
-                    new TsObjectLiteral([
-                        new TsObjectProperty("value", new TsIdentifier(typeArgsParameterName)),
-                        new TsObjectProperty("enumerable", new TsLiteral("false")),
-                    ]),
-                ]
+                new TsRuntimeHelperReference("typeArgumentsOf"),
+                [new TsIdentifier("new.target"), declaringClass],
+                TypeArguments: [TypeArgsTupleType(typeParameters)]
             )
         );
 
@@ -348,7 +284,6 @@ internal static partial class IrToTsClassBridge
     /// <list type="number">
     ///   <item><c>super(args)</c> (after any argument temporaries) when the
     ///     resolved base call is non-null;</item>
-    ///   <item>the type-argument slot of a reified generic class;</item>
     ///   <item>the instance field stores (<see cref="FieldStoresOf"/>);</item>
     ///   <item>any explicit body statements lowered via the IR statement
     ///     bridge (omitted when the IR carries no body — record-style and
@@ -359,13 +294,12 @@ internal static partial class IrToTsClassBridge
         IrConstructorDeclaration? ir,
         IReadOnlyList<TsConstructorParam> tsCtorParams,
         Func<IrToTsBridgeContext, TsBaseConstructorCall?> resolveBaseCall,
-        IrToTsBridgeContext context,
-        string? typeArgumentSlot = null
+        IrToTsBridgeContext context
     ) =>
         new(
             tsCtorParams,
             TsTemporaries.Around(context, scoped =>
-                SimpleConstructorBody(ir, resolveBaseCall(scoped), scoped, typeArgumentSlot)
+                SimpleConstructorBody(ir, resolveBaseCall(scoped), scoped)
             )
         );
 
@@ -376,8 +310,7 @@ internal static partial class IrToTsClassBridge
     private static IReadOnlyList<TsStatement> SimpleConstructorBody(
         IrConstructorDeclaration? ir,
         TsBaseConstructorCall? baseCall,
-        IrToTsBridgeContext context,
-        string? typeArgumentSlot
+        IrToTsBridgeContext context
     )
     {
         var body = new List<TsStatement>();
@@ -390,9 +323,6 @@ internal static partial class IrToTsClassBridge
         // precede it.
         if (baseCall is not null)
             body.AddRange(baseCall.ToStatements());
-
-        if (typeArgumentSlot is not null)
-            body.Add(BuildSlotDefineProperty(typeArgumentSlot));
 
         body.Add(
             ir is null

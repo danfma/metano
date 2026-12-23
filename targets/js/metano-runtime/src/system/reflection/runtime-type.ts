@@ -61,7 +61,7 @@ export interface ClassType<T> extends RuntimeTypeBase<T> {
   /**
    * The number of type parameters of the generic types the class is nested in, which come
    * first in {@link typeParameters} and {@link typeArguments}: its own follow them, and its
-   * slot holds only those. Absent: 0.
+   * specialization holds only those. Absent: 0.
    */
   readonly containerArity?: number;
   /**
@@ -69,8 +69,6 @@ export interface ClassType<T> extends RuntimeTypeBase<T> {
    * the class states in `$baseTypeArguments`), so `getRuntimeType` and `isType` read them.
    */
   readonly carriesTypeArguments?: true;
-  /** The `$typeArguments$<Class>` slot key when the class defines a slot. */
-  readonly slot?: string;
   readonly isAbstract: boolean;
   /** A C# struct lowered to a class. */
   readonly isValueType: boolean;
@@ -214,6 +212,8 @@ export interface ObjectType extends RuntimeTypeBase<object> {
 /** A memoized nominal descriptor for concrete types without a emitted descriptor (#711). */
 export interface OpaqueType extends RuntimeTypeBase<never> {
   readonly kind: "opaque";
+  /** Set where the compiler could not describe the type ({@link unsupportedType}). */
+  readonly isUndescribed?: true;
 }
 
 export type RuntimeType<T = unknown> =

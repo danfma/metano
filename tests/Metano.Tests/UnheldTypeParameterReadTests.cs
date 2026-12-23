@@ -10,6 +10,24 @@ namespace Metano.Tests;
 /// </summary>
 public class UnheldTypeParameterReadTests
 {
+    private const string NestedZeroValues = """
+        public struct Plain<V>
+        {
+            public V Value;
+            public bool Holds(object o) => o is V;
+        }
+
+        public sealed class Outer<T>
+        {
+            public bool Is(object value) => value is T;
+
+            public sealed class Inner
+            {
+                MEMBER
+            }
+        }
+        """;
+
     [Test]
     [Arguments("public string Seen { get; } = \"\"; public Inner() => Seen = typeof(T).Name;")]
     [Arguments("public string Name() => typeof(T).Name;")]
@@ -124,11 +142,11 @@ public class UnheldTypeParameterReadTests
     [Arguments("public Type Row() => typeof(Inner);", "return Outer$Inner$runtimeType;")]
     [Arguments(
         "public object Row() => new Cell<IMark<T>>();",
-        "return new Cell<IMark<T>>([IMark$runtimeType as InterfaceType<IMark<T>>]);"
+        "return new (specializeClass(Cell, [IMark$runtimeType as InterfaceType<IMark<T>>]))<IMark<T>>();"
     )]
     [Arguments(
         "public object Row() => new Cell<Inner>();",
-        "return new Cell<Outer$Inner<T>>([Outer$Inner$runtimeType as ClassType<Outer$Inner<T>>]);"
+        "return new (specializeClass(Cell, [Outer$Inner$runtimeType as ClassType<Outer$Inner<T>>]))<Outer$Inner<T>>();"
     )]
     [Arguments("public object Row() => new List<T>();", "new List<T>(null, [UnknownType])")]
     public async Task AContainerTypeParameterNoReadIsWrittenFor_IsNotReported(
@@ -428,53 +446,92 @@ public class UnheldTypeParameterReadTests
     }
 
     [Test]
-    [Arguments(
-        "public static string Name() => typeof(T).Name;",
-        "return throwError(new Error(\"Unsupported expression: TypeOfExpression\")).name;",
-        null
-    )]
-    [Arguments(
-        "public static bool Is(object value) => value is T;",
-        "return throwError(new Error(\"Unsupported expression: IsExpression\"));",
-        DiagnosticCodes.UnsupportedFeature
-    )]
+    [Arguments("public static string Name() => typeof(T).Name;")]
+    [Arguments("public static bool Is(object value) => value is T;")]
+    [Arguments("public static T New() => new T();")]
+    [Arguments("public static T[] Sized() => new T[1];")]
+    [Arguments("public static object Make() => new Cell<T>();")]
+    [Arguments("public static bool Call(object value) => Probe.Is<T>(value);")]
+    public async Task AStaticMemberOfANestedType_ThatNeedsAContainerArgument_IsReported(
+        string member
+    )
+    {
+        var (_, diagnostics) = TranspileStaticHelper(member);
+
+        var error = await Assert.That(diagnostics).HasSingleItem();
+
+        await Assert.That(error!.Code).IsEqualTo(DiagnosticCodes.UnreifiableTypeParameter);
+        await Assert.That(error.Message).Contains("its containing type 'Outer'");
+    }
+
+    /// <summary>
+    /// A cast and a generic collection test run without the argument, unchecked and
+    /// erased, so a static member of a nested type keeps them.
+    /// </summary>
+    [Test]
     [Arguments(
         "public static T Cast(object value) => (T)value;",
         "return value as T;",
         DiagnosticCodes.UncheckedCast
     )]
     [Arguments(
-        "public static T New() => new T();",
-        "return throwError(new Error(\"Unsupported expression: NewTypeParameter\"));",
-        null
-    )]
-    [Arguments(
-        "public static T[] Sized() => new T[1];",
-        "return throwError(new Error(\"Unsupported expression: ArrayCreationExpression\"));",
-        DiagnosticCodes.UnsupportedFeature
+        "public static System.Func<object, T> Cast() => value => (T)value;",
+        "value as T",
+        DiagnosticCodes.UncheckedCast
     )]
     [Arguments(
         "public static bool Is(object value) => value is System.Collections.Generic.List<T>;",
         "return isType(value, listType(UnknownType));",
         DiagnosticCodes.ErasedTypeArgumentTest
     )]
-    [Arguments(
-        "public static object Make() => new Cell<T>();",
-        "return new Cell<T>([unsupportedType(\"tp:T\")]);",
-        null
-    )]
-    [Arguments(
-        "public static bool Call(object value) => Probe.Is<T>(value);",
-        "return Probe.is<T>(value, unsupportedType(\"tp:T\"));",
-        null
-    )]
-    public async Task AStaticMemberOfANestedType_KeepsWhatItEmittedForAContainerTypeParameter(
+    public async Task AStaticMemberOfANestedType_KeepsWhatRunsWithoutTheArgument(
         string member,
         string emitted,
-        string? reported
+        string reported
     )
     {
-        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+        var (files, diagnostics) = TranspileStaticHelper(member);
+
+        await Assert.That(diagnostics.Select(d => d.Code)).IsEquivalentTo([reported]);
+        await Assert.That(files["outer.ts"]).Contains(emitted);
+    }
+
+    /// <summary>
+    /// A static local function belongs to the member around it: in an instance member its
+    /// cast is the instance member's, reported once as unreifiable.
+    /// </summary>
+    [Test]
+    public async Task ACastInAStaticLocalFunctionOfAnInstanceMember_IsReportedOnlyAsUnreifiable()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    public T Row(object value)
+                    {
+                        static T Cast(object held) => (T)held;
+
+                        return Cast(value);
+                    }
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Select(d => d.Code))
+            .IsEquivalentTo([DiagnosticCodes.UnreifiableTypeParameter]);
+    }
+
+    private static (
+        Dictionary<string, string> Files,
+        IReadOnlyList<MetanoDiagnostic> Diagnostics
+    ) TranspileStaticHelper(string member) =>
+        TranspileHelper.TranspileWithDiagnostics(
             $$"""
             [assembly: TranspileAssembly]
 
@@ -498,15 +555,6 @@ public class UnheldTypeParameterReadTests
             }
             """
         );
-
-        // The reified `Cell` reports its hidden constructor parameter in every row.
-        string[] expected = reported is null
-            ? [DiagnosticCodes.ReifiedParameterOnInteropSurface]
-            : [DiagnosticCodes.ReifiedParameterOnInteropSurface, reported];
-
-        await Assert.That(diagnostics.Select(d => d.Code)).IsEquivalentTo(expected);
-        await Assert.That(files["outer.ts"]).Contains(emitted);
-    }
 
     [Test]
     [Arguments("public Der() => Seen = typeof(T).Name;", "The constructor of 'Der'")]
@@ -532,6 +580,216 @@ public class UnheldTypeParameterReadTests
 
         var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
         var error = await Assert.That(reported).HasSingleItem();
+
+        await Assert.That(error!.Message).StartsWith($"{reader} cannot read 'T'");
+    }
+
+    /// <summary>A test against a nested type is answered by its class alone.</summary>
+    [Test]
+    [Arguments("public bool Row(object o) => o is Inner;")]
+    [Arguments("public object? Row(object o) => o as Inner;")]
+    [Arguments("public bool Row(object o) => o is Inner inner && inner != this;")]
+    public async Task ATestAgainstANestedType_ReadsNoContainerArgument(string member)
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    {{member}}
+
+                    public object Make() => new Outer<T>();
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter))
+            .IsEmpty();
+
+        await Assert.That(files["outer.ts"]).Contains("return new Outer<T>();");
+    }
+
+    /// <summary>
+    /// C# gives the argument's zero value, which a nested type cannot spell: the value is
+    /// built without the descriptor and the site warns. <c>null</c> is right for a
+    /// reference type, so an unrelated question in the container does not make it an error.
+    /// </summary>
+    [Test]
+    [Arguments("public object? Row() => default(Plain<T>).Value;")]
+    [Arguments("public object Row() => new Plain<T>();")]
+    [Arguments("public static object? Row() => default(Plain<T>).Value;")]
+    [Arguments("public Plain<T> Kept = default; public object? Row() => Kept.Value;")]
+    public async Task AZeroValueOverACarriedContainerArgument_IsAWarning(string member)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            "[assembly: TranspileAssembly]\n" + NestedZeroValues.Replace("MEMBER", member)
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsNotEmpty();
+    }
+
+    /// <summary>A struct with no field to spell is silent about its fields, not about 'T'.</summary>
+    [Test]
+    public async Task AZeroValueOfAStructWithoutFieldsOfTheArgument_WarnsAboutTheDescriptor()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public struct Marked<V>
+            {
+                public bool Holds(object o) => o is V;
+            }
+
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    public object Row() => default(Marked<T>);
+                }
+            }
+            """
+        );
+
+        var warning = await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .HasSingleItem();
+
+        await Assert
+            .That(warning!.Message)
+            .IsEqualTo(
+                "'default(Marked<T>)' is built without the descriptor of 'T', a type parameter "
+                    + "of a containing type: asking the value for it throws."
+            );
+
+        await Assert.That(warning.Location!.GetLineSpan().StartLinePosition.Line).IsEqualTo(14);
+        await Assert.That(warning.Location.GetLineSpan().StartLinePosition.Character).IsEqualTo(31);
+    }
+
+    [Test]
+    [Arguments("public object? Row() => default(Plain<int>).Value;")]
+    [Arguments("public object Row() => new Plain<string>();")]
+    [Arguments("public Plain<T> Kept; public object Row(Plain<T> value) => value;")]
+    public async Task ANeighbourOfThatZeroValue_Compiles(string member)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            "[assembly: TranspileAssembly]\n" + NestedZeroValues.Replace("MEMBER", member)
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    /// <summary>
+    /// Code that only mentions a container's parameter, without reading its descriptor,
+    /// still compiles in a nested type of a carrying class.
+    /// </summary>
+    [Test]
+    [Arguments("public object Row() => new System.Collections.Generic.List<T>();")]
+    [Arguments(
+        "public int Row(System.Collections.Generic.List<T> items) => 1; "
+            + "public int Row(string text) => 2;"
+    )]
+    [Arguments("public int Row(T item) => 1; public int Row(int a, int b) => 2;")]
+    public async Task MentioningAContainerParameter_IsNotReported(string member)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            "[assembly: TranspileAssembly]\n" + NestedZeroValues.Replace("MEMBER", member)
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    /// <summary>
+    /// The member that reads <c>default(T)</c> is reported even when another member of the
+    /// block is what reads the parameter first.
+    /// </summary>
+    [Test]
+    public async Task EveryMemberOfAnExtensionBlockThatReads_IsReported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public static class Extensions
+            {
+                extension<T>(int number)
+                {
+                    public bool Is(object value) => value is T;
+                    public T? Zero() => default(T);
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                diagnostics
+                    .Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter)
+                    .Select(d => d.Message.Split(' ')[0])
+            )
+            .IsEquivalentTo(["'Extensions.Is'", "'Extensions.Zero'"]);
+    }
+
+    /// <summary>One error is reported per location: fixing it brings up the next.</summary>
+    [Test]
+    public async Task TwoContainerParametersReadAtOneLocation_ReportTheFirst()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public static class Probe
+            {
+                public static bool Two<A, B>(object o) => o is A || o is B;
+            }
+
+            public sealed class Outer<T, U>
+            {
+                public sealed class Inner
+                {
+                    public bool Row(object o) => Probe.Two<T, U>(o);
+                }
+            }
+            """
+        );
+
+        var error = await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter))
+            .HasSingleItem();
+
+        await Assert.That(error!.Message).Contains("cannot read 'T'");
+    }
+
+    [Test]
+    [Arguments("static Inner() { _ = typeof(T); }", "The static constructor of 'Inner'")]
+    [Arguments(
+        "public static Inner operator +(Inner a, Inner b) { _ = default(T); return a; }",
+        "An operator of 'Inner'"
+    )]
+    public async Task AReaderWithoutASourceName_IsDescribed(string member, string reader)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            "[assembly: TranspileAssembly]\n" + NestedZeroValues.Replace("MEMBER", member)
+        );
+
+        var error = await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter))
+            .HasSingleItem();
 
         await Assert.That(error!.Message).StartsWith($"{reader} cannot read 'T'");
     }

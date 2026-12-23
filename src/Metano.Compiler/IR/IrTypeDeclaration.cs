@@ -63,12 +63,6 @@ public sealed record IrClassDeclaration(
     public IReadOnlyList<IrStatement>? StaticInitializer { get; init; }
 
     /// <summary>
-    /// Full-arity reified type parameters of this generic class (spec 011 FR-024,
-    /// stage 011d); empty when the class has no reified instance type parameters.
-    /// </summary>
-    public IReadOnlyList<IrReifiedTypeParameter> ReifiedTypeParameters { get; init; } = [];
-
-    /// <summary>
     /// Whether this class's instances carry their type arguments, so its
     /// constructions take them; how a target stores them is the target's choice.
     /// </summary>
@@ -76,17 +70,18 @@ public sealed record IrClassDeclaration(
 
     /// <summary>
     /// Whether this class, or a class deriving from it, carries type arguments, so that
-    /// its value equality tests the class through the type-argument-aware test. That test
-    /// does not see the arguments a target keeps elsewhere: TypeScript still stores them in
-    /// a per-instance slot, so its equality does not compare them yet (#724).
+    /// instances may differ only in them: its value equality compares them with the class.
     /// </summary>
     public bool ComparesTypeArguments { get; init; }
 
     /// <summary>
-    /// Base class's full-arity type arguments passed to <c>super</c> when the
-    /// base class defines a type-argument slot; <c>null</c> otherwise.
+    /// Base class's full-arity type arguments, stated by the derived class when the base
+    /// carries them; <c>null</c> otherwise.
     /// </summary>
     public IReadOnlyList<IrTypeRef>? BaseTypeArguments { get; init; }
+
+    /// <summary>Whether an ancestor declares base type arguments too.</summary>
+    public bool AncestorStatesBaseTypeArguments { get; init; }
 
     /// <summary>
     /// Whether this type has a public parameterless constructor (for <c>create</c>

@@ -49,7 +49,7 @@ a default literal uses its converted type. Reference-constrained type-parameter
 defaults do not add a trigger because their runtime default is always `null`.
 Reference-constrained `default(T)` and default literals MUST lower to `null` in
 every position, without a descriptor read or containing-instance capture.
-Reified class-slot reads require the same lexical-instance capture and MS0001
+Reads of a class's type argument require the same lexical-instance capture and MS0001
 safety checks as ordinary instance reads.
 
 This is intentionally asymmetric with standalone lambdas and method bodies:
@@ -57,7 +57,7 @@ the same default or recursive pattern there does not, by itself, add a reificati
 trigger. Without another trigger, `default(T)` can still emit `null` for `T=int`,
 whereas its local-function counterpart uses the descriptor and returns `0`.
 Adding a local function containing such a trigger can therefore add the class's
-hidden `$typeArgs` constructor parameter and instance slot. Unifying these shapes
+specialization at each construction site (spec 011 D33). Unifying these shapes
 is tracked by #722 for the remaining reified-parameter gaps and by #851 for
 generic-struct defaults.
 The committed [follow-up inventory](baseline/local-function-reification-followups.md)
@@ -1792,7 +1792,7 @@ Product requirements added after the migration (normative; each one is traced by
   event's backing field and a promoted record or primary-constructor parameter, MUST be a
   type-only declaration (`declare readonly x: number;`), and every constructor path MUST run
   one synthesized store per such field (its head store), right after `super(...)` and the
-  runtime type-argument slot, in
+  constructor's read of its type arguments, in
   the constructor that runs the C# initializers (not one chaining with `: this(...)`): first
   the promoted members in parameter order, then every other field in declaration order with its
   C# initializer, its default, its captured parameter, or `undefined!` when it has none. The

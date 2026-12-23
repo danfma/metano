@@ -4,11 +4,16 @@
  */
 import { describe, expect, test } from "bun:test";
 import { ArgumentException } from "#/system/exceptions/argument-exception.ts";
+import { Exception } from "#/system/exceptions/exception.ts";
 import { NotSupportedException } from "#/system/exceptions/index.ts";
 import { copyRecordWith } from "#/system/record-copy.ts";
 import { DecimalDefaultType } from "#/system/reflection/decimal-type-defaults.ts";
 import { getRuntimeType } from "#/system/reflection/get-runtime-type.ts";
 import { getRuntimeTypeFromType } from "#/system/reflection/get-runtime-type-from-type.ts";
+import { listType } from "#/system/collections/descriptors.ts";
+import { nullableType } from "#/system/reflection/nullable-type.ts";
+import { opaqueType } from "#/system/reflection/opaque-type.ts";
+import { unsupportedType } from "#/system/reflection/unsupported-type.ts";
 import {
   BooleanType,
   DecimalType,
@@ -298,11 +303,45 @@ describe("isSameClass", () => {
     expect(isSameClass(new ints<number>(), new Box<number>())).toBe(true);
   });
 
+  test("takes an argument the caller passed no descriptor for as matching any", () => {
+    const missing = new (specializeClass(Box, [undefined as unknown as RuntimeType<number>]))();
+
+    expect(isSameClass(missing, new ints<number>())).toBe(true);
+    expect(isSameClass(new ints<number>(), missing)).toBe(true);
+  });
+
   test("takes two descriptors of one primitive for one argument", () => {
     const left = new (specializeClass(Box, [DecimalType]))();
     const right = new (specializeClass(Box, [DecimalDefaultType]))();
 
     expect(isSameClass(left, right)).toBe(true);
+  });
+
+  test("matches an undescribed part at depth, on either side", () => {
+    const undescribed = new (specializeClass(Box, [listType(unsupportedType("UserId"))]))();
+    const described = new (specializeClass(Box, [listType(Int32Type)]))();
+
+    expect(isSameClass(undescribed, described)).toBe(true);
+    expect(isSameClass(described, undescribed)).toBe(true);
+  });
+
+  test("tells two described parts apart at depth", () => {
+    const ints = new (specializeClass(Box, [listType(nullableType(Int32Type))]))();
+    const texts = new (specializeClass(Box, [listType(nullableType(StringType))]))();
+
+    expect(isSameClass(ints, texts)).toBe(false);
+    expect(isSameClass(texts, ints)).toBe(false);
+  });
+
+  test("compares an opaqueType by name", () => {
+    const versions = specializeClass(Box, [listType(opaqueType("System.Version"))]);
+    const builders = specializeClass(Box, [listType(opaqueType("System.Text.StringBuilder"))]);
+
+    expect(isSameClass(new versions(), new versions())).toBe(true);
+    expect(isSameClass(new versions(), new builders())).toBe(false);
+    expect(isSameClass(new versions(), new (specializeClass(Box, [listType(Int32Type)]))())).toBe(
+      false,
+    );
   });
 
   test("rejects null, undefined and a plain object", () => {
@@ -361,14 +400,74 @@ describe("descriptors", () => {
     expect(ofInt.test(new Crate())).toBe(true);
   });
 
-  test("a slot is read before the prototype's arguments", () => {
-    const slotted: ClassType<Crate<unknown>> = { ...descriptor, slot: "$typeArguments$Crate" };
-    const crate = new (specializeClass(Crate, [Int32Type]))();
+  test("a closed test keeps a hand-written test that accepts null", () => {
+    const nullable: ClassType<Crate<unknown>> = {
+      ...descriptor,
+      test: (value: unknown): value is Crate<unknown> => value === null || value instanceof Crate,
+    };
 
-    Object.defineProperty(crate, "$typeArguments$Crate", { value: [StringType] });
+    expect(specialize(nullable, [Int32Type]).test(null)).toBe(true);
+  });
 
-    expect(specialize(slotted, [StringType]).test(crate)).toBe(true);
-    expect(specialize(slotted, [Int32Type]).test(crate)).toBe(false);
+  test("an unflagged class answers its open descriptor to typeof and GetType alike", () => {
+    class Plain<T> {
+      static get $runtimeType(): ClassType<Plain<unknown>> {
+        return plain;
+      }
+
+      declare readonly item: T;
+    }
+
+    const { carriesTypeArguments: _, ...rest } = descriptor;
+    const plain = { ...rest, ctor: Plain } as ClassType<Plain<unknown>>;
+    const specialized = specializeClass(Plain, [Int32Type]);
+
+    expect(getRuntimeTypeFromType(specialized)).toBe(plain);
+    expect(getRuntimeType(new specialized())).toBe(plain);
+  });
+
+  test("typeof of a specialization of a class extending null does not throw a TypeError", () => {
+    class Rootless extends (null as unknown as new () => object) {
+      static get $runtimeType(): ClassType<Crate<unknown>> {
+        return descriptor;
+      }
+    }
+
+    expect(() => getRuntimeTypeFromType(specializeClass(Rootless, [Int32Type]))).not.toThrow();
+  });
+
+  test("a descriptor of Metano < 6, which names a slot, is rejected", () => {
+    const slotted = { ...descriptor, slot: "$typeArguments$Crate" };
+
+    class Old {
+      static get $runtimeType(): ClassType<Old> {
+        return { ...slotted, ctor: Old } as unknown as ClassType<Old>;
+      }
+    }
+
+    expect(() => specialize(slotted, [StringType])).toThrow(/generated by Metano < 6/);
+    expect(() => specialize(slotted, [StringType])).toThrow(NotSupportedException);
+    expect(() => getRuntimeType(new Old())).toThrow(/generated by Metano < 6/);
+  });
+
+  test("typeof of a specialization of a Metano < 6 class is rejected", () => {
+    const { carriesTypeArguments: _, ...rest } = descriptor;
+
+    class Old {
+      static get $runtimeType(): ClassType<Old> {
+        return { ...rest, ctor: Old, slot: "$typeArguments$Old" } as unknown as ClassType<Old>;
+      }
+    }
+
+    expect(() => getRuntimeTypeFromType(specializeClass(Old, [Int32Type]))).toThrow(
+      /generated by Metano < 6/,
+    );
+  });
+
+  test("a `slot` that is not a name does not mark a descriptor of Metano < 6", () => {
+    const handWritten = { ...descriptor, slot: () => undefined };
+
+    expect(() => specialize(handWritten, [Int32Type])).not.toThrow();
   });
 
   test("a descriptor without the flag asks the prototype nothing", () => {
@@ -395,6 +494,32 @@ describe("a prototype that takes no cache", () => {
 });
 
 describe("chains", () => {
+  test("an instance without arguments caches the miss on its class", () => {
+    class Loose<T> {
+      item(): RuntimeType<T> {
+        return typeArgumentOf<T>(this, Loose, 0);
+      }
+    }
+
+    class Derived extends Loose<number> {}
+
+    expect(typeArgumentsOf(Derived, Loose)).toBeUndefined();
+    expect(Object.getOwnPropertySymbols(Derived.prototype)).toHaveLength(1);
+    expect(typeArgumentsOf(Derived, Loose)).toBeUndefined();
+    expect(() => new Derived().item()).toThrow(NotSupportedException);
+  });
+
+  test("a cached miss does not hide the arguments of a specialization or of a subclass", () => {
+    class Loose {}
+
+    expect(typeArgumentsOf(Loose, Loose)).toBeUndefined();
+
+    class Derived extends specializeClass(Loose, [Int32Type]) {}
+
+    expect(typeArgumentsOf(Derived, Loose)).toEqual([Int32Type]);
+    expect(typeArgumentsOf(specializeClass(Loose, [StringType]), Loose)).toEqual([StringType]);
+  });
+
   test("closing a specialization again replaces its arguments", () => {
     class Fresh<T> {
       item(): RuntimeType<T> {
@@ -483,5 +608,38 @@ describe("hand-written descriptors", () => {
     bare.prototype = null;
 
     expect(() => getRuntimeTypeFromType(bare)).toThrow(ArgumentException);
+  });
+});
+
+describe("the chain cache of a class over a built-in", () => {
+  const typeArguments = Symbol.for("metano:type-arguments");
+
+  class Failure<T> extends Error {
+    item(): RuntimeType<T> {
+      return typeArgumentOf<T>(this, Failure, 0);
+    }
+  }
+
+  class Carried<T> extends Exception {
+    item(): RuntimeType<T> {
+      return typeArgumentOf<T>(this, Carried, 0);
+    }
+  }
+
+  class Entries<T> extends Array<T> {}
+
+  test("specializing writes nothing on the built-in prototypes", () => {
+    const failure = new (specializeClass(Failure, [Int32Type]))<number>();
+    const carried = new (specializeClass(Carried, [StringType]))<string>();
+
+    typeArgumentsOf(specializeClass(Entries, [Int32Type]), Entries);
+    expect(() => new Failure<number>().item()).toThrow(NotSupportedException);
+
+    expect(failure.item()).toBe(Int32Type);
+    expect(carried.item()).toBe(StringType);
+
+    for (const builtIn of [Error, Exception, Array, Object]) {
+      expect(Object.hasOwn(builtIn.prototype, typeArguments)).toBe(false);
+    }
   });
 });

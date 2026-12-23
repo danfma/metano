@@ -317,16 +317,23 @@ public sealed record IrTypeParameterRef(string Name) : IrTypeRef
     /// </summary>
     public IrUnheldTypeParameter? Unheld { get; init; }
 
+    /// <summary>
+    /// The parameter is constrained to value types (<c>struct</c>, <c>unmanaged</c>), so
+    /// <c>T?</c> is <c>Nullable&lt;T&gt;</c>, a type of its own.
+    /// </summary>
+    public bool IsValueType { get; init; }
+
     /// <summary>Whether the C# code reads a descriptor here, held by it or not.</summary>
     public bool ReadsDescriptor => Scope is not IrTypeParameterScope.None || Unheld is not null;
 
     public bool Equals(IrTypeParameterRef? other) =>
         other is not null
         && Name == other.Name
+        && IsValueType == other.IsValueType
         && Scope == other.Scope
         && Unheld?.Cause == other.Unheld?.Cause;
 
-    public override int GetHashCode() => HashCode.Combine(Name, Scope, Unheld?.Cause);
+    public override int GetHashCode() => HashCode.Combine(Name, IsValueType, Scope, Unheld?.Cause);
 }
 
 /// <summary>

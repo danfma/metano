@@ -53,7 +53,7 @@ internal static class IrToTsRuntimeTypeReferences
             IrTypeParameterRef tp => TypeParameterTsResolver.Resolve(tp, scope),
             IrNullableTypeRef { Inner: var inner } => Of(inner, site, reachability, scope)
                 is { } innerDescriptor
-                ? IsValueType(inner)
+                ? IsNullableOfItsOwn(inner)
                     ? Helper("nullableType", innerDescriptor)
                     : innerDescriptor
                 : null,
@@ -260,10 +260,9 @@ internal static class IrToTsRuntimeTypeReferences
     /// <summary>
     /// <paramref name="allTypeArguments"/> past the type arguments of the generic types a
     /// class is nested in (<paramref name="containerArity"/> of them, which come first in
-    /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the slot's contents
-    /// and the arguments the constructor takes. Unchanged when no container is generic. The
-    /// one place the constructor's type arguments and a zero value's slot drop the
-    /// containers' arguments.
+    /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the arguments the
+    /// class is closed over. Unchanged when no container is generic. The one place a
+    /// construction drops the containers' arguments.
     /// </summary>
     internal static TsExpression OwnTypeArgumentsOf(
         TsExpression allTypeArguments,
@@ -472,7 +471,7 @@ internal static class IrToTsRuntimeTypeReferences
             && innerDesc
                 is TsCallExpression { Callee: TsRuntimeHelperReference { Name: "unsupportedType" } }
                 ? innerDesc
-            : IsValueType(inner) ? Helper("nullableType", innerDesc)
+            : IsNullableOfItsOwn(inner) ? Helper("nullableType", innerDesc)
             : innerDesc,
             IrNamedTypeRef { Origin: null, Semantics.IsTranspilable: true } named
                 when !reachability.Reaches(named.SupertypeKey) => Unsupported(type),
@@ -516,9 +515,14 @@ internal static class IrToTsRuntimeTypeReferences
     /// <summary><c>UnknownType</c>: the descriptor that matches every value (FR-008).</summary>
     internal static TsExpression Wildcard() => new TsRuntimeHelperReference("UnknownType");
 
-    private static bool IsValueType(IrTypeRef type) =>
+    /// <summary>
+    /// Whether <c>T?</c> of <paramref name="type"/> is <c>Nullable&lt;T&gt;</c>, a type with a
+    /// descriptor of its own, and not <c>T</c> annotated.
+    /// </summary>
+    private static bool IsNullableOfItsOwn(IrTypeRef type) =>
         type
             is IrPrimitiveTypeRef { Primitive: not (IrPrimitive.String or IrPrimitive.Object) }
                 or IrNamedTypeRef { Semantics.IsValueType: true }
+                or IrTypeParameterRef { IsValueType: true }
                 or IrNullableTypeRef;
 }

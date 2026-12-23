@@ -65,6 +65,7 @@ internal static partial class IrToTsClassBridge
         string typeName,
         IReadOnlyList<TsTypeParameter>? typeParameters,
         IrToTsBridgeContext context,
+        IrClassDeclaration owner,
         bool overridesBaseFactory = false
     )
     {
@@ -85,11 +86,9 @@ internal static partial class IrToTsClassBridge
             ? new TsNamedType(typeName, tps.Select(tp => (TsType)new TsNamedType(tp.Name)).ToList())
             : new TsNamedType(typeName);
 
-        IReadOnlyList<TsStatement> body =
-        [
-            destructureHeader,
-            new TsReturnStatement(new TsNewExpression(new TsIdentifier(typeName), ctorArgs)),
-        ];
+        var construction = ClassSpecialization.ConstructionInFactory(typeName, owner, ctorArgs);
+
+        IReadOnlyList<TsStatement> body = [destructureHeader, new TsReturnStatement(construction)];
 
         return new TsMethodMember(
             "create",

@@ -25,8 +25,9 @@ public sealed record MetanoDiagnostic(
 )
 {
     /// <summary>
-    /// Keeps only the first of these at a source location: code lowered more than once
-    /// reports the same construct in different words.
+    /// Keeps only the first of these of a code at a source location: code lowered more
+    /// than once reports the same construct in different words. The target that collects
+    /// the diagnostics applies it.
     /// </summary>
     public bool OncePerLocation { get; init; }
 
@@ -602,10 +603,11 @@ public static class DiagnosticCodes
     public const string ImportedNameClash = "MS0070";
 
     /// <summary>MS0050 — a hidden runtime type-descriptor parameter
-    /// (<c>T$type</c> or <c>$typeArgs</c>) was added to a member reachable by
-    /// JS callers (<c>[ExportedAsModule]</c>, a <c>[JsxComponentBuilder]</c>
-    /// interface member, a method converted to a <c>[JsCallable]</c> delegate,
-    /// or a public generic class constructor). JS callers may pass
+    /// (<c>T$type</c>) was added to a member reachable by JS callers
+    /// (<c>[ExportedAsModule]</c>, a <c>[JsxComponentBuilder]</c> interface
+    /// member or a method converted to a <c>[JsCallable]</c> delegate). A
+    /// generic class takes none: its arguments live on the prototype of the
+    /// closed class. JS callers may pass
     /// <c>UnknownType</c> as the wildcard descriptor (spec 011 FR-024).</summary>
     public const string ReifiedParameterOnInteropSurface = "MS0050";
 
@@ -617,10 +619,11 @@ public static class DiagnosticCodes
     /// <c>[Queryable]</c> lambda, public member of an <c>[EmitPackage]</c>
     /// library, or an override/implementation group containing one or a
     /// referenced-package member), or the code that would read the descriptor of a
-    /// class's parameter holds none: a nested type's instance member (in its static
-    /// members only <c>default(T)</c>), an extension block's member or a
-    /// <c>[PlainObject]</c>'s. An error at the question or library
-    /// member (spec 011 FR-024).</summary>
+    /// class's parameter holds none: a nested type's instance member, its static
+    /// member where the answer needs the argument (<c>typeof(T)</c>, <c>is T</c>,
+    /// <c>new T()</c>, <c>new T[n]</c>, a reified call, <c>default(T)</c>), an
+    /// extension block's member or a <c>[PlainObject]</c>'s. An error at the
+    /// question or library member (spec 011 FR-024).</summary>
     public const string UnreifiableTypeParameter = "MS0054";
 
     /// <summary>MS0071 — a user declaration or import takes the name of a runtime

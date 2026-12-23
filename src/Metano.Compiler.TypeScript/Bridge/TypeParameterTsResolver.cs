@@ -7,16 +7,15 @@ namespace Metano.Compiler.TypeScript.Bridge;
 
 /// <summary>
 /// Where a reified type parameter's runtime descriptor lives in TypeScript
-/// (spec 011 W5-5(b)): a method's trailing <c>T$type</c> parameter, a class
-/// instance's <c>this.$typeArguments$&lt;Class&gt;[i]</c> slot, or a
-/// constructor/field-initializer's <c>$typeArgs?.[i] ?? UnknownType</c>
-/// parameter read.
+/// (spec 011 W5-5(b)): a method's trailing <c>T$type</c> parameter, the arguments on a
+/// class instance's prototype (<c>typeArgumentOf&lt;T&gt;(this, Box, i)</c>), or a
+/// constructor/field-initializer's <c>$typeArgs?.[i] ?? UnknownType</c> read.
 /// </summary>
 internal enum TsTypeParameterScopeKind
 {
     Method,
-    ClassSlot,
-    CtorParam,
+    Instance,
+    Constructor,
 }
 
 /// <summary>
@@ -27,8 +26,7 @@ internal sealed record TsTypeParameterBinding(
     TsTypeParameterScopeKind Scope,
     int Position,
     string? HiddenParameterName = null,
-    string? SlotName = null,
-    string TypeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
+    string? ClassName = null
 );
 
 /// <summary>
@@ -91,11 +89,11 @@ internal sealed class TsTypeParameterScope
     }
 
     /// <summary>
-    /// Binds a class's full-arity type parameters to its instance slot
-    /// (<c>this.$typeArguments$&lt;Class&gt;[i]</c>).
+    /// Binds a class's full-arity type parameters to the arguments its instances carry
+    /// for <paramref name="className"/> (<c>typeArgumentOf&lt;T&gt;(this, Box, i)</c>).
     /// </summary>
-    public static TsTypeParameterScope ForClassSlot(
-        string slotName,
+    public static TsTypeParameterScope ForInstance(
+        string className,
         IReadOnlyList<string> typeParameterNames
     ) =>
         FromBindings(
@@ -103,30 +101,22 @@ internal sealed class TsTypeParameterScope
                 (name, index) =>
                     new TsTypeParameterBinding(
                         name,
-                        TsTypeParameterScopeKind.ClassSlot,
+                        TsTypeParameterScopeKind.Instance,
                         index,
-                        SlotName: slotName
+                        ClassName: className
                     )
             )
         );
 
     /// <summary>
-    /// Binds a class's full-arity type parameters to the constructor's
-    /// <c>$typeArgs</c> parameter (<c>$typeArgs?.[i] ?? UnknownType</c>).
+    /// Binds a class's full-arity type parameters to the <c>$typeArgs</c> a constructor
+    /// reads from <c>new.target</c>, or a zero value takes as a parameter (<c>$typeArgs?.[i] ?? UnknownType</c>).
     /// </summary>
-    public static TsTypeParameterScope ForCtorParam(
-        IReadOnlyList<string> typeParameterNames,
-        string typeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
-    ) =>
+    public static TsTypeParameterScope ForConstructor(IReadOnlyList<string> typeParameterNames) =>
         FromBindings(
             typeParameterNames.Select(
                 (name, index) =>
-                    new TsTypeParameterBinding(
-                        name,
-                        TsTypeParameterScopeKind.CtorParam,
-                        index,
-                        TypeArgsParameterName: typeArgsParameterName
-                    )
+                    new TsTypeParameterBinding(name, TsTypeParameterScopeKind.Constructor, index)
             )
         );
 
@@ -164,37 +154,45 @@ internal static class TypeParameterTsResolver
             TsTypeParameterScopeKind.Method => new TsIdentifier(
                 binding.HiddenParameterName ?? $"{binding.Name}$type"
             ),
-            TsTypeParameterScopeKind.ClassSlot => new TsElementAccess(
-                new TsPropertyAccess(
-                    new TsIdentifier("this"),
-                    binding.SlotName
-                        ?? throw new InvalidOperationException(
-                            $"ClassSlot binding for '{binding.Name}' is missing a slot name."
-                        )
-                ),
-                new TsLiteral(binding.Position.ToString(CultureInfo.InvariantCulture))
-            ),
-            TsTypeParameterScopeKind.CtorParam => DefaultingTypeArg(
-                binding.Position,
-                binding.TypeArgsParameterName
-            ),
+            TsTypeParameterScopeKind.Instance => InstanceTypeArgument(binding),
+            TsTypeParameterScopeKind.Constructor => DefaultingTypeArg(binding.Position),
             _ => null,
         };
     }
 
     /// <summary>
+    /// <c>typeArgumentOf&lt;T&gt;(this, Box, i)</c>: the argument the instance's class is
+    /// closed over, which throws on an instance created without it.
+    /// </summary>
+    private static TsExpression InstanceTypeArgument(TsTypeParameterBinding binding)
+    {
+        var className = binding.ClassName
+            ?? throw new InvalidOperationException(
+                $"Instance binding for '{binding.Name}' is missing its class."
+            );
+
+        return new TsCallExpression(
+            new TsRuntimeHelperReference("typeArgumentOf"),
+            [
+                new TsIdentifier("this"),
+                IrToTsExpressionBridge.TypeValueReference(className, origin: null),
+                new TsLiteral(binding.Position.ToString(CultureInfo.InvariantCulture)),
+            ],
+            TypeArguments: [new TsNamedType(binding.Name)]
+        );
+    }
+
+    /// <summary>
     /// Whether <paramref name="scope"/> can spell <paramref name="typeParameter"/>'s
-    /// descriptor, reporting nothing. An unheld one has no spelling.
+    /// descriptor, reporting nothing. For a parameter the reader holds: ask
+    /// <see cref="IrTypeParameterRef.Unheld"/> first.
     /// </summary>
     public static bool HasDescriptor(
         IrTypeParameterRef typeParameter,
         TsTypeParameterScope scope
     ) =>
-        typeParameter.Unheld is null
-        && (
-            scope.TryGet(typeParameter.Name) is not null
-            || typeParameter.Scope is IrTypeParameterScope.Method
-        );
+        scope.TryGet(typeParameter.Name) is not null
+        || typeParameter.Scope is IrTypeParameterScope.Method;
 
     /// <summary>
     /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>. A method's
@@ -221,7 +219,7 @@ internal static class TypeParameterTsResolver
         return typeParameter.Scope switch
         {
             IrTypeParameterScope.Method => new TsIdentifier($"{typeParameter.Name}$type"),
-            IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam => scope.IsSilent
+            IrTypeParameterScope.Instance or IrTypeParameterScope.Constructor => scope.IsSilent
                 ? null
                 : throw new InvalidOperationException(
                     $"Class type parameter '{typeParameter.Name}' has no binding at this emission site."
@@ -260,14 +258,11 @@ internal static class TypeParameterTsResolver
     /// <c>$typeArgs</c> tuple element with <c>UnknownType</c> as the fallback
     /// when omitted (spec 011 W5-5(i)).
     /// </summary>
-    public static TsExpression DefaultingTypeArg(
-        int index,
-        string typeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
-    ) =>
+    public static TsExpression DefaultingTypeArg(int index) =>
         new TsParenthesized(
             new TsBinaryExpression(
                 new TsElementAccess(
-                    new TsIdentifier(typeArgsParameterName),
+                    new TsIdentifier(IrToTsClassBridge.TypeArgsName),
                     new TsLiteral(index.ToString(CultureInfo.InvariantCulture)),
                     Optional: true
                 ),

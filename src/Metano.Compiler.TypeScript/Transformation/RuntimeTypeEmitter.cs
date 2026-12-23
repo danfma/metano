@@ -890,7 +890,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     {
         var self = new TsIdentifier(selfName);
         var selfType = SelfType(type, declaration.Name, ArgumentOf(type));
-        var slot = _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type);
+        var carriesTypeArguments = _context.ReifiedTypeAnalysis.CarriesTypeArguments(type);
 
         return new TsObjectLiteral([
             .. Identity("class", type),
@@ -907,14 +907,14 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             ),
             .. ContainerArityProperty(type),
             .. (
-                slot is not null
-                    ? [new TsObjectProperty("slot", new TsStringLiteral(slot))]
+                carriesTypeArguments
+                    ? [new TsObjectProperty("carriesTypeArguments", new TsLiteral("true"))]
                     : Array.Empty<TsObjectProperty>()
             ),
             new TsObjectProperty("isAbstract", BooleanLiteral(type.IsAbstract)),
             new TsObjectProperty("isValueType", BooleanLiteral(type.IsValueType)),
             .. Default(type, self),
-            .. Create(type, self, slot),
+            .. Create(type, self, carriesTypeArguments),
             new TsObjectProperty(
                 "test",
                 Predicate(
@@ -968,7 +968,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
     /// <summary>
     /// The descriptor's <paramref name="name"/> property for a struct: its
     /// <c>$default</c> factory, which takes the descriptor's type arguments when the
-    /// struct's zero value reads them or the struct is slot-reified (#851).
+    /// struct's zero value reads them or the struct carries type arguments (#851).
     /// </summary>
     private TsObjectProperty StructZeroValueProperty(
         string name,
@@ -983,15 +983,16 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             );
 
     /// <summary>
-    /// <c>create: () =&gt; new X()</c> (or <c>(typeArguments) =&gt; new X(typeArguments as ...)</c>
-    /// when <paramref name="slot"/> is present) for a concrete class with a public
+    /// <c>create: () =&gt; new X()</c> (or
+    /// <c>(typeArguments) =&gt; new (specializeClass(X, typeArguments as ...))()</c> when the
+    /// class carries its type arguments) for a concrete class with a public
     /// parameterless constructor (declared or implicit), and the zero-value factory for
     /// a struct (<see cref="StructZeroValueProperty"/>).
     /// </summary>
     private IEnumerable<TsObjectProperty> Create(
         INamedTypeSymbol type,
         TsExpression self,
-        string? slot
+        bool carriesTypeArguments
     )
     {
         var hasExplicitPublicParameterlessCtor = type.InstanceConstructors.Any(constructor =>
@@ -1018,16 +1019,12 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
         if (!creatable)
             return [];
 
-        if (slot is null)
+        if (!carriesTypeArguments)
+        {
             return [new TsObjectProperty("create", Thunk(new TsNewExpression(self, [])))];
+        }
 
-        var forwarded = ConstructorTypeArgsExpression(type);
-        var args = new List<TsExpression>();
-
-        if (DispatchedParameterlessSelector(type) is { } selector)
-            args.Add(new TsPropertyAccess(self, selector));
-
-        args.Add(forwarded);
+        var specialized = ClassSpecialization.Of(self, ConstructorTypeArgsExpression(type));
 
         return
         [
@@ -1035,7 +1032,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
                 "create",
                 new TsArrowFunction(
                     [new TsParameter(DescriptorTypeArgumentsName, null)],
-                    [new TsReturnStatement(new TsNewExpression(self, args))]
+                    [new TsReturnStatement(new TsNewExpression(specialized, []))]
                 )
             ),
         ];
@@ -1071,8 +1068,8 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
 
     /// <summary>
     /// The descriptor's type arguments as the class's constructor takes them: its own,
-    /// past those of the generic types it is nested in (#915), which its slot does not
-    /// hold.
+    /// past those of the generic types it is nested in (#915), which its specialization
+    /// does not hold.
     /// </summary>
     private TsCastExpression ConstructorTypeArgsExpression(INamedTypeSymbol type) =>
         TypeArgsCastExpression(
@@ -1081,13 +1078,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
                 new TsIdentifier(DescriptorTypeArgumentsName),
                 GenericContainers.ContainerArityOf(type)
             ),
-            type.TypeParameters
-        );
-
-    private TsCastExpression TypeArgsCastExpression(INamedTypeSymbol type) =>
-        TypeArgsCastExpression(
-            type,
-            new TsIdentifier(DescriptorTypeArgumentsName),
             type.TypeParameters
         );
 
@@ -1649,27 +1639,6 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             );
 
         return hasZeroMember ? zero : new TsCastExpression(zero, enumType);
-    }
-
-    private static string? DispatchedParameterlessSelector(INamedTypeSymbol type)
-    {
-        if (!IrConstructorExtractor.IsDispatchedSet(type))
-            return null;
-
-        var claims = TsOverloadCallSites.Claims?.For(type);
-
-        if (claims is null)
-            return null;
-
-        var ctors = IrConstructorExtractor.AllExplicitConstructors(type);
-
-        for (var i = 0; i < ctors.Count; i++)
-        {
-            if (ctors[i].Parameters.IsEmpty)
-                return claims.ConstructorNamesOf(i)?.Selector;
-        }
-
-        return null;
     }
 
     private static IEnumerable<TsObjectProperty> Identity(string kind, INamedTypeSymbol type) =>

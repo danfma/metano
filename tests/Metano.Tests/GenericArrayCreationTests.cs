@@ -118,7 +118,7 @@ public class GenericArrayCreationTests
 
         await Assert
             .That(files["slots.ts"])
-            .Contains("arrayWithDefaults<T>(arrayLength(n), this.$typeArguments$Slots[0])");
+            .Contains("arrayWithDefaults<T>(arrayLength(n), typeArgumentOf<T>(this, Slots, 0))");
 
         await Assert.That(files["arrays.ts"]).DoesNotContain("Array.from");
 

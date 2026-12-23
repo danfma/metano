@@ -2,7 +2,7 @@ namespace Metano.Tests;
 
 /// <summary>
 /// Instance property accessors of a reified generic class read its type
-/// arguments from the class's type-argument slot, as instance methods do
+/// arguments from the class's prototype, as instance methods do
 /// (spec 011 FR-024, #860).
 /// </summary>
 public class ReifiedAccessorScopeTests
@@ -130,22 +130,27 @@ public class ReifiedAccessorScopeTests
         """;
 
     [Test]
-    public async Task Accessors_ReadTheSlot_StoredMembersReadTypeArgs()
+    public async Task Accessors_ReadThePrototype_StoredMembersReadTypeArgs()
     {
         var files = TranspileHelper.Transpile(Source);
         var probes = files["probes.ts"];
 
         await Assert
             .That(probes)
-            .Contains("get name(): string {\n    return this.$typeArguments$Box[0].name;");
+            .Contains("get name(): string {\n    return typeArgumentOf<T>(this, Box, 0).name;");
+
         await Assert
             .That(probes)
-            .Contains("get inner(): string {\n    return this.$typeArguments$ListBox[0].name;");
+            .Contains(
+                "get inner(): string {\n    return typeArgumentOf<U>(this, ListBox, 0).name;"
+            );
+
         await Assert
             .That(probes)
-            .Contains("isType(value, this.$typeArguments$Box[0]) ? \"match\" : \"other\"");
+            .Contains("isType(value, typeArgumentOf<T>(this, Box, 0)) ? \"match\" : \"other\"");
+
         await Assert.That(probes).Contains("this.stored = ($typeArgs?.[0] ?? UnknownType).name;");
-        await Assert.That(probes).Contains("new Seen<number>([Int32Type])");
+        await Assert.That(probes).Contains("new (specializeClass(Seen, [Int32Type]))<number>()");
     }
 
     [Test]

@@ -1,12 +1,11 @@
-import { UnknownType, isType, type RuntimeType } from "metano-runtime";
+import { UnknownType, isType, typeArgumentOf, typeArgumentsOf, type RuntimeType } from "metano-runtime";
 
 export class Box<T> {
-  declare readonly $typeArguments$Box: readonly [RuntimeType<T>];
   declare private readonly _initType: RuntimeType;
   declare readonly ctorType: RuntimeType;
 
-  constructor($typeArgs?: readonly [RuntimeType<T>]) {
-    Object.defineProperty(this, "$typeArguments$Box", { value: $typeArgs, enumerable: false });
+  constructor() {
+    const $typeArgs = typeArgumentsOf<readonly [RuntimeType<T>]>(new.target, Box);
     this._initType = ($typeArgs?.[0] ?? UnknownType);
     this.ctorType = ($typeArgs?.[0] ?? UnknownType);
   }
@@ -16,16 +15,16 @@ export class Box<T> {
   }
 
   matches(o: Object): boolean {
-    return isType(o, this.$typeArguments$Box[0]);
+    return isType(o, typeArgumentOf<T>(this, Box, 0));
   }
 }
 
 // ---
-import { Int32Type } from "metano-runtime";
+import { Int32Type, specializeClass } from "metano-runtime";
 import { Box } from "./box.js";
 
 export function check(o: Object): boolean {
-  const box = new Box<number>([Int32Type]);
+  const box = new (specializeClass(Box, [Int32Type]))<number>();
 
   return box.matches(o) && box.ctorType === box.initType;
 }

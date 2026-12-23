@@ -487,7 +487,7 @@ public class CrtpStaticConstructionTests
     }
 
     [Test]
-    public async Task ReferencedStatic_OnASelfClassWithReifiedSlots_KeepsTheReceiverAndWarns()
+    public async Task ReferencedStatic_OnASelfClassCarryingTypeArguments_KeepsTheReceiverAndWarns()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
             Library,
@@ -1073,7 +1073,7 @@ public class CrtpStaticConstructionTests
     }
 
     [Test]
-    public async Task GenericSelfArgumentWithReifiedSlots_ReportsMs0054()
+    public async Task GenericSelfArgumentCarryingTypeArguments_ReportsMs0054()
     {
         var messages = LibraryMessages(
             """

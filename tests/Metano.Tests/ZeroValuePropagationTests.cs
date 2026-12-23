@@ -52,6 +52,7 @@ public class ZeroValuePropagationTests
         await Assert
             .That(make)
             .Contains("static inner<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+
         await Assert.That(make).Contains("static outer<U extends {}>(): Prop<U> {");
         await Assert.That(make).Contains("Make.inner<U>(unsupportedType(\"tp:U\"))");
         await Assert.That(make).Contains("static caller<U extends {}>(): Prop<U> {");
@@ -186,16 +187,21 @@ public class ZeroValuePropagationTests
         await Assert
             .That(make)
             .Contains("static asks<U extends {}>(o: Object, U$type: RuntimeType<U>)");
+
         await Assert
             .That(make)
             .Contains("static defaults<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+
         await Assert
             .That(make)
             .Contains("static callsOpen<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+
         await Assert
             .That(make)
             .Contains("static forwards<U extends {}>(U$type: RuntimeType<U>): Prop<U> {");
+
         await Assert.That(make).Contains("Make.forwards<number>(Int32Type)");
+
         await Assert
             .That(make)
             .Contains("static mixed<A extends {}, B extends {}>(B$type: RuntimeType<B>): number {");
@@ -277,6 +283,7 @@ public class ZeroValuePropagationTests
         await Assert
             .That(zeros)
             .Contains("static throughBase<U extends {}>(source: Base): Prop<U> {");
+
         await Assert
             .That(zeros)
             .Contains("static throughOverride<U extends {}>(source: Derived): Prop<U> {");
@@ -330,7 +337,7 @@ public class ZeroValuePropagationTests
     /// the caller belongs to.
     /// </summary>
     [Test]
-    public async Task GenericClassCallingAClosedMethod_TakesNoTypeArgumentSlot()
+    public async Task GenericClassCallingAClosedMethod_CarriesNoTypeArguments()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Package
@@ -358,6 +365,8 @@ public class ZeroValuePropagationTests
         await Assert.That(holder).Contains("get(): Prop<T> {");
         await Assert.That(holder).Contains("return Make.outer<T>();");
         await Assert.That(holder).DoesNotContain("$typeArgs");
+        await Assert.That(holder).DoesNotContain("typeArgumentOf");
+        await Assert.That(holder).DoesNotContain("specializeClass");
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
         await AssertTypeChecks(files);
@@ -437,10 +446,10 @@ public class ZeroValuePropagationTests
 
     /// <summary>
     /// Neither a closed instance method nor a derived class chain carries the zero
-    /// value on to a type-argument slot.
+    /// value on to the class's type arguments.
     /// </summary>
     [Test]
-    public async Task ClassesReachingAClosedMethod_TakeNoTypeArgumentSlotThroughInstancesOrBases()
+    public async Task ClassesReachingAClosedMethod_CarryNoTypeArgumentsThroughInstancesOrBases()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             Package
@@ -479,9 +488,15 @@ public class ZeroValuePropagationTests
         );
 
         await Assert.That(files["box.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["box.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["box.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["box.ts"]).Contains("read(): Prop<T> {");
         await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["holder.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["holder.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["derived.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["derived.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["derived.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["uses.ts"]).Contains("new Derived<number>()");
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
@@ -491,7 +506,7 @@ public class ZeroValuePropagationTests
     /// <summary>
     /// A generic local function takes no hidden parameter, so a zero value over its own
     /// type parameter, spelled in it or reached through a helper, gives its callers none
-    /// to pass on: not a method, not a class's constructor slot, and not a self-typed
+    /// to pass on: not a method, not a class's type arguments, and not a self-typed
     /// static.
     /// </summary>
     [Test]
@@ -559,6 +574,8 @@ public class ZeroValuePropagationTests
 
         await Assert.That(files["holder.ts"]).Contains("holderLocal<T>();");
         await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["holder.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["holder.ts"]).DoesNotContain("specializeClass");
         await Assert.That(files["node.ts"]).Contains("return new this()");
 
         await Assert.That(Errors(diagnostics)).IsEmpty();
@@ -610,7 +627,7 @@ public class ZeroValuePropagationTests
     }
 
     /// <summary>
-    /// A class slot-reified only for a zero value, built over a generic local function's
+    /// A class reified only for a zero value, built over a generic local function's
     /// own type parameter, takes no descriptor from the self-typed static around it.
     /// </summary>
     [Test]
@@ -647,7 +664,8 @@ public class ZeroValuePropagationTests
 
         await Assert
             .That(files["holder.ts"])
-            .Contains("constructor($typeArgs?: readonly [RuntimeType<T>])");
+            .Contains("Make.inner<T>(typeArgumentOf<T>(this, Holder, 0))");
+
         await Assert.That(files["node.ts"]).Contains("return new this()");
         await Assert.That(Errors(diagnostics)).IsEmpty();
 
@@ -746,7 +764,7 @@ public class ZeroValuePropagationTests
 
     /// <summary>
     /// A public generic class whose constructor reaches a zero value through a closed
-    /// method gains no constructor slot, so no MS0050 either.
+    /// method gains no constructor parameter, so no MS0050 either.
     /// </summary>
     [Test]
     public async Task PublicGenericClassConstructorCallingAClosedMethod_ReportsNoInteropWarning()
@@ -777,6 +795,8 @@ public class ZeroValuePropagationTests
 
         await Assert.That(files["holder.ts"]).Contains("Make.outer<T>()");
         await Assert.That(files["holder.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["holder.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["holder.ts"]).DoesNotContain("specializeClass");
         await Assert.That(Errors(diagnostics)).IsEmpty();
         await Assert.That(InteropWarnings(diagnostics)).IsEmpty();
 

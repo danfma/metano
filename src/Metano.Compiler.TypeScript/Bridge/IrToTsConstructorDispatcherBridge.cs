@@ -62,19 +62,16 @@ public static class IrToTsConstructorDispatcherBridge
         ConstructorSelectors selectors,
         IReadOnlyList<TsStatement>? implicitParameterlessBody,
         IrToTsBridgeContext context,
-        Func<IrConstructorDeclaration, TsJSDoc?>? signatureJSDoc = null,
-        string? typeArgumentSlot = null
+        Func<IrConstructorDeclaration, TsJSDoc?>? signatureJSDoc = null
     )
     {
         if (primary.Overloads is not { Count: > 0 })
             return null;
 
-        var hasSlot = typeArgumentSlot is not null && typeParameters.Count > 0;
         var scope = DispatchScopeOf(primary, typeParameters, context);
 
         var shadowed = new HashSet<IrConstructorDeclaration>(
-            ShadowedIn(primary, typeParameters, typeArgumentSlot, scope)
-                .Select(found => found.Overload),
+            ShadowedIn(primary, scope).Select(found => found.Overload),
             ReferenceEqualityComparer.Instance
         );
 
@@ -88,27 +85,16 @@ public static class IrToTsConstructorDispatcherBridge
         IReadOnlyList<TsConstructorOverload> implicitParameterless = implicitParameterlessBody
             is null
             ? []
-            :
-            [
-                new TsConstructorOverload(
-                    hasSlot ? IrToTsClassBridge.WithTypeArgsParam([], typeParameters) : []
-                ),
-            ];
+            : [new TsConstructorOverload([])];
 
         List<TsConstructorOverload> overloads =
         [
             .. declared.Select(ctor =>
-                BuildSelectorSignature(
-                    ctor,
-                    selectors,
-                    hasSlot ? typeParameters : null,
-                    context,
-                    signatureJSDoc
-                )
+                BuildSelectorSignature(ctor, selectors, context, signatureJSDoc)
             ),
             .. implicitParameterless,
             .. sorted.Select(ctor => new TsConstructorOverload(
-                SignatureParameters(ctor, hasSlot ? typeParameters : null, context),
+                SignatureParameters(ctor, context),
                 signatureJSDoc?.Invoke(ctor)
             )),
         ];
@@ -116,25 +102,16 @@ public static class IrToTsConstructorDispatcherBridge
         var body = new List<TsStatement>();
 
         if (implicitParameterlessBody is not null)
-            body.Add(BuildImplicitParameterlessBranch(implicitParameterlessBody, typeArgumentSlot));
+            body.Add(BuildImplicitParameterlessBranch(implicitParameterlessBody));
 
         foreach (var ctor in declared)
         {
-            body.Add(
-                BuildSelectorBranch(
-                    ctor,
-                    baseCall,
-                    selectors,
-                    typeParameters,
-                    typeArgumentSlot,
-                    context
-                )
-            );
+            body.Add(BuildSelectorBranch(ctor, baseCall, selectors, context));
         }
 
         foreach (var ctor in sorted)
         {
-            body.Add(BuildBranch(ctor, baseCall, typeParameters, typeArgumentSlot, scope, context));
+            body.Add(BuildBranch(ctor, baseCall, scope, context));
         }
 
         // Unmatched — match the legacy behavior: the bare TS `throw` so a
@@ -171,11 +148,9 @@ public static class IrToTsConstructorDispatcherBridge
     /// </summary>
     private static IReadOnlyList<TsConstructorParam> SignatureParameters(
         IrConstructorDeclaration ctor,
-        IReadOnlyList<IrTypeParameter>? slotTypeParameters,
         IrToTsBridgeContext context
-    )
-    {
-        var parameters = ctor
+    ) =>
+        ctor
             .Parameters.Select(p => new TsConstructorParam(
                 IrToTsNamingPolicy.ToParameterName(p.Parameter.Name),
                 IrToTsTypeMapper.MapParameterType(p.Parameter, context.TypeOverrides),
@@ -185,11 +160,6 @@ public static class IrToTsConstructorDispatcherBridge
             ))
             .ToList();
 
-        return slotTypeParameters is { Count: > 0 }
-            ? IrToTsClassBridge.WithTypeArgsParam(parameters, slotTypeParameters)
-            : parameters;
-    }
-
     /// <summary>
     /// <c>constructor(overload: typeof T.byTX, x: number)</c>: the overload
     /// addressed by its selector. The selector parameter takes a name none of
@@ -198,12 +168,11 @@ public static class IrToTsConstructorDispatcherBridge
     private static TsConstructorOverload BuildSelectorSignature(
         IrConstructorDeclaration ctor,
         ConstructorSelectors selectors,
-        IReadOnlyList<IrTypeParameter>? slotTypeParameters,
         IrToTsBridgeContext context,
         Func<IrConstructorDeclaration, TsJSDoc?>? signatureJSDoc
     )
     {
-        var parameters = SignatureParameters(ctor, slotTypeParameters, context);
+        var parameters = SignatureParameters(ctor, context);
 
         var selector = new TsConstructorParam(
             SelectorParameterName(parameters),
@@ -230,8 +199,6 @@ public static class IrToTsConstructorDispatcherBridge
         IrConstructorDeclaration ctor,
         DispatcherBaseCall baseCall,
         ConstructorSelectors selectors,
-        IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot,
         IrToTsBridgeContext context
     )
     {
@@ -247,13 +214,9 @@ public static class IrToTsConstructorDispatcherBridge
             new TsBinaryExpression(selectorArgument, "===", selectors.ReferenceTo(ctor))
         );
 
-        var slotReified = SlotReifiedParameters(ctor, typeParameters, typeArgumentSlot);
-        var arguments = OverloadArgumentShape.AfterSelector(ctor.PlainParameters, slotReified);
+        var arguments = OverloadArgumentShape.AfterSelector(ctor.PlainParameters);
 
-        return new TsIfStatement(
-            guard,
-            BuildBranchBody(ctor, arguments, baseCall, typeParameters, typeArgumentSlot, context)
-        );
+        return new TsIfStatement(guard, BuildBranchBody(ctor, arguments, baseCall, context));
     }
 
     /// <summary>
@@ -261,59 +224,25 @@ public static class IrToTsConstructorDispatcherBridge
     /// <c>if (args.length === 0) { …defaults…; return; }</c>.
     /// </summary>
     private static TsIfStatement BuildImplicitParameterlessBranch(
-        IReadOnlyList<TsStatement> parameterlessBody,
-        string? typeArgumentSlot
-    )
-    {
-        IReadOnlyList<IrReifiedTypeParameter>? slotReified = typeArgumentSlot is not null
-            ?
-            [
-                new IrReifiedTypeParameter(
-                    IrToTsClassBridge.TypeArgsParameterName,
-                    IrToTsClassBridge.TypeArgsParameterName,
-                    0,
-                    HasDefault: true
-                ),
-            ]
-            : null;
-
-        var body = new List<TsStatement>();
-
-        if (typeArgumentSlot is not null)
-        {
-            body.Add(
-                new TsVariableDeclaration(
-                    IrToTsClassBridge.TypeArgsParameterName,
-                    OverloadArgumentShape.ArgumentAt(0)
-                )
-            );
-
-            body.Add(IrToTsClassBridge.BuildSlotDefineProperty(typeArgumentSlot));
-        }
-
-        body.AddRange(parameterlessBody);
-        body.Add(new TsReturnStatement());
-
-        return new TsIfStatement(
-            new OverloadArgumentShape([], slotReified).Guard(TypeCheckScope.Empty),
-            body
+        IReadOnlyList<TsStatement> parameterlessBody
+    ) =>
+        new(
+            new OverloadArgumentShape([]).Guard(TypeCheckScope.Empty),
+            [.. parameterlessBody, new TsReturnStatement()]
         );
-    }
 
     private static TsIfStatement BuildBranch(
         IrConstructorDeclaration ctor,
         DispatcherBaseCall baseCall,
-        IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot,
         TypeCheckScope scope,
         IrToTsBridgeContext context
     )
     {
-        var arguments = ArgumentShapeOf(ctor, typeParameters, typeArgumentSlot);
+        var arguments = ArgumentShapeOf(ctor);
 
         return new TsIfStatement(
             arguments.Guard(scope),
-            BuildBranchBody(ctor, arguments, baseCall, typeParameters, typeArgumentSlot, context)
+            BuildBranchBody(ctor, arguments, baseCall, context)
         );
     }
 
@@ -328,29 +257,21 @@ public static class IrToTsConstructorDispatcherBridge
     > ShadowedConstructorsOf(
         IrConstructorDeclaration primary,
         IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot,
         IrToTsBridgeContext context
     ) =>
         primary.Overloads is not { Count: > 0 }
             ? []
-            : ShadowedIn(
-                primary,
-                typeParameters,
-                typeArgumentSlot,
-                DispatchScopeOf(primary, typeParameters, context)
-            );
+            : ShadowedIn(primary, DispatchScopeOf(primary, typeParameters, context));
 
     private static IReadOnlyList<ShadowedOverload<IrConstructorDeclaration>> ShadowedIn(
         IrConstructorDeclaration primary,
-        IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot,
         TypeCheckScope scope
     ) =>
         ShadowedDispatchOverloads.Find(
             OverloadDispatchOrder.Sort([primary, .. primary.Overloads ?? []], ctor =>
                 ctor.PlainParameters
             ),
-            ctor => ArgumentShapeOf(ctor, typeParameters, typeArgumentSlot).Guard(scope),
+            ctor => ArgumentShapeOf(ctor).Guard(scope),
             ctor => ShadowedDispatchOverloads.TakesValueReturningDelegate(ctor.PlainParameters)
         );
 
@@ -366,35 +287,8 @@ public static class IrToTsConstructorDispatcherBridge
             new[] { primary }.Concat(primary.Overloads ?? []).Select(ctor => ctor.PlainParameters)
         );
 
-    private static OverloadArgumentShape ArgumentShapeOf(
-        IrConstructorDeclaration ctor,
-        IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot
-    ) => new(ctor.PlainParameters, SlotReifiedParameters(ctor, typeParameters, typeArgumentSlot));
-
-    private static IReadOnlyList<IrReifiedTypeParameter>? SlotReifiedParameters(
-        IrConstructorDeclaration ctor,
-        IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot
-    )
-    {
-        if (typeArgumentSlot is null || typeParameters.Count == 0)
-            return null;
-
-        var declaredFixedCount = ctor.PlainParameters is [.., { IsRestParams: true }]
-            ? ctor.PlainParameters.Count - 1
-            : ctor.PlainParameters.Count;
-
-        return
-        [
-            new IrReifiedTypeParameter(
-                IrToTsClassBridge.TypeArgsParameterName,
-                IrToTsClassBridge.TypeArgsParameterName,
-                declaredFixedCount,
-                HasDefault: true
-            ),
-        ];
-    }
+    private static OverloadArgumentShape ArgumentShapeOf(IrConstructorDeclaration ctor) =>
+        new(ctor.PlainParameters);
 
     /// <summary>
     /// A branch's statements: the parameters bound from <paramref name="arguments"/>,
@@ -405,24 +299,10 @@ public static class IrToTsConstructorDispatcherBridge
         IrConstructorDeclaration ctor,
         OverloadArgumentShape arguments,
         DispatcherBaseCall baseCall,
-        IReadOnlyList<IrTypeParameter> typeParameters,
-        string? typeArgumentSlot,
         IrToTsBridgeContext context
     )
     {
-        var hasSlot = typeArgumentSlot is not null && typeParameters.Count > 0;
-
-        var declaredFixedCount = ctor.Parameters is [.., { Parameter.IsRestParams: true }]
-            ? ctor.Parameters.Count - 1
-            : ctor.Parameters.Count;
-
-        var invocation = LowerConstructorInvocation(
-            ctor,
-            chainDepth: 0,
-            baseCall,
-            typeArgumentSlot,
-            context
-        );
+        var invocation = LowerConstructorInvocation(ctor, chainDepth: 0, baseCall, context);
 
         var reads = new TsIdentifierReads(invocation);
 
@@ -439,22 +319,6 @@ public static class IrToTsConstructorDispatcherBridge
                 (TsStatement)BindParameter(arguments, entry.Parameter, entry.Index, context)
             )
             .ToList();
-
-        if (hasSlot)
-        {
-            branch.Add(
-                new TsVariableDeclaration(
-                    IrToTsClassBridge.TypeArgsParameterName,
-                    new TsCastExpression(
-                        arguments.ValueOf(declaredFixedCount),
-                        new TsUnionType([
-                            IrToTsClassBridge.TypeArgsTupleType(typeParameters),
-                            new TsNamedType("undefined"),
-                        ])
-                    )
-                )
-            );
-        }
 
         branch.AddRange(invocation);
         branch.Add(new TsReturnStatement());
@@ -524,11 +388,10 @@ public static class IrToTsConstructorDispatcherBridge
         IrConstructorDeclaration ctor,
         int chainDepth,
         DispatcherBaseCall baseCall,
-        string? typeArgumentSlot,
         IrToTsBridgeContext context
     ) =>
         TsTemporaries.Around(context, scoped =>
-            LowerConstructorInvocationInScope(ctor, chainDepth, baseCall, typeArgumentSlot, scoped)
+            LowerConstructorInvocationInScope(ctor, chainDepth, baseCall, scoped)
         );
 
     /// <summary>
@@ -541,21 +404,15 @@ public static class IrToTsConstructorDispatcherBridge
         IrConstructorDeclaration ctor,
         int chainDepth,
         DispatcherBaseCall baseCall,
-        string? typeArgumentSlot,
         IrToTsBridgeContext context
     )
     {
         var statements = new List<TsStatement>();
 
         if (ctor.ThisChain is { } chain)
-            statements.AddRange(
-                LowerThisChain(chain, chainDepth, baseCall, typeArgumentSlot, context)
-            );
+            statements.AddRange(LowerThisChain(chain, chainDepth, baseCall, context));
         else if (SuperCallOf(ctor, baseCall, context) is { } superCall)
             statements.AddRange(superCall.ToStatements());
-
-        if (chainDepth == 0 && typeArgumentSlot is not null)
-            statements.Add(IrToTsClassBridge.BuildSlotDefineProperty(typeArgumentSlot));
 
         // The constructor that runs the C# initializers stores the fields; a
         // record positional or C# 12 primary constructor also stores the
@@ -591,7 +448,6 @@ public static class IrToTsConstructorDispatcherBridge
         IrConstructorChain chain,
         int chainDepth,
         DispatcherBaseCall baseCall,
-        string? typeArgumentSlot,
         IrToTsBridgeContext context
     )
     {
@@ -620,9 +476,7 @@ public static class IrToTsConstructorDispatcherBridge
             );
         }
 
-        targetScope.AddRange(
-            LowerConstructorInvocation(target, chainDepth + 1, baseCall, typeArgumentSlot, context)
-        );
+        targetScope.AddRange(LowerConstructorInvocation(target, chainDepth + 1, baseCall, context));
 
         return [.. temporaries, new TsBlockStatement(targetScope)];
     }

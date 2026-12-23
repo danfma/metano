@@ -1627,17 +1627,51 @@ public sealed partial class IrExpressionExtractor
     private IrTypeParameterRef MapTypeParameterWithScope(ITypeParameterSymbol tp, SyntaxNode site)
     {
         if (!_context.ReifiedTypeAnalysis.IsEnabled)
-            return new IrTypeParameterRef(tp.Name);
+            return new IrTypeParameterRef(tp.Name) { IsValueType = tp.IsValueType };
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
         var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosing);
 
+        if (cause is not null && IsUncheckedStaticRead(enclosing!, site))
+            cause = null;
+
         return new IrTypeParameterRef(tp.Name)
         {
+            IsValueType = tp.IsValueType,
             Scope = scope,
             Unheld = cause is { } why ? UnheldTypeParameterOf(tp, why, enclosing!, site) : null,
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is a cast, or a test of a generic type, in a static
+    /// member: both already run without the descriptor, unchecked (MS0055) or erased
+    /// (MS0046), so a static member of a nested type keeps them.
+    /// </summary>
+    private bool IsUncheckedStaticRead(ISymbol enclosing, SyntaxNode site)
+    {
+        if (!Analysis.ReifiedTypeAnalysisResult.IsReadByStaticMember(enclosing))
+            return false;
+
+        var type = site;
+
+        while (type.Parent is TypeSyntax or TypeArgumentListSyntax)
+            type = type.Parent;
+
+        return type.Parent switch
+        {
+            CastExpressionSyntax cast => cast.Type == type,
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AsExpression) =>
+                binary.Right == type,
+            BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.IsExpression) =>
+                binary.Right == type && IsGenericallyTyped(type),
+            PatternSyntax => IsGenericallyTyped(type),
+            _ => false,
+        };
+    }
+
+    private bool IsGenericallyTyped(SyntaxNode type) =>
+        _semantic.GetTypeInfo(type).Type is not (null or ITypeParameterSymbol);
 
     private static IrUnheldTypeParameter UnheldTypeParameterOf(
         ITypeParameterSymbol tp,
@@ -1674,6 +1708,8 @@ public sealed partial class IrExpressionExtractor
                 $"The constructor of '{owner?.Name}'",
             IMethodSymbol { MethodKind: MethodKind.StaticConstructor } =>
                 $"The static constructor of '{owner?.Name}'",
+            IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } =>
+                $"An operator of '{owner?.Name}'",
             _ when owner is null => $"'{served.Name}'",
             _ => $"'{owner.Name}.{served.Name}'",
         };
@@ -5759,10 +5795,10 @@ public sealed partial class IrExpressionExtractor
                     Analysis.ReifiedSymbols.HasUnreferencedConstructorTypeParameter(ctor),
             };
 
-            // The TypeScript `create` factory of an [ObjectArgs] constructor does
-            // not forward these arguments yet, so they are inert on this path.
+            // The TypeScript `create` factory of an [ObjectArgs] constructor is called
+            // on the closed class, which it then constructs.
             return ApplyInitializer(
-                WithReifiedTypeArguments(objectArgsCreation, typeSymbol, ctor, creationSyntax),
+                WithReifiedTypeArguments(objectArgsCreation, typeSymbol, creationSyntax),
                 typeSymbol,
                 initializer
             );
@@ -5800,7 +5836,6 @@ public sealed partial class IrExpressionExtractor
                     Analysis.ReifiedSymbols.HasUnreferencedConstructorTypeParameter(ctor),
             },
             typeSymbol,
-            ctor,
             creationSyntax
         );
 
@@ -5814,14 +5849,12 @@ public sealed partial class IrExpressionExtractor
 
     /// <summary>
     /// Attaches to <paramref name="creation"/> the type arguments of a generic
-    /// class with reified type parameters, which its constructor stores in the
-    /// instance's type-argument slot. Runs before an object initializer wraps
-    /// the construction, so the initializer's setters read a defined slot.
+    /// class with reified type parameters, which the construction closes the class
+    /// over. Runs before an object initializer wraps the construction.
     /// </summary>
     private IrNewExpression WithReifiedTypeArguments(
         IrNewExpression creation,
         ITypeSymbol? typeSymbol,
-        IMethodSymbol? ctor,
         ExpressionSyntax creationSyntax
     )
     {
@@ -5833,27 +5866,11 @@ public sealed partial class IrExpressionExtractor
                 is { } reifiedNewArgs
         )
         {
-            return creation with
-            {
-                ReifiedTypeArguments = reifiedNewArgs,
-                ReifiedArgumentPosition = ReifiedArgumentPositionOf(ctor),
-            };
+            return creation with { ReifiedTypeArguments = reifiedNewArgs };
         }
 
         return creation;
     }
-
-    /// <summary>
-    /// Where the hidden <c>$typeArgs</c> argument goes: after the constructor's
-    /// parameters, or before its <c>params</c> rest parameter.
-    /// </summary>
-    private static int ReifiedArgumentPositionOf(IMethodSymbol? ctor) =>
-        ctor switch
-        {
-            null => 0,
-            { Parameters: [.., { IsParams: true }] } => ctor.Parameters.Length - 1,
-            _ => ctor.Parameters.Length,
-        };
 
     /// <summary>
     /// The source order to keep for a construction's arguments

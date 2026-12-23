@@ -718,16 +718,10 @@ public sealed record IrNewExpression(
     public IReadOnlyList<int>? EvaluationOrder { get; init; }
 
     /// <summary>
-    /// Runtime type descriptors passed to the constructor's trailing
-    /// <c>$typeArgs</c> tuple (spec 011 FR-024).
+    /// Runtime type descriptors the constructed class is closed over (spec 011 FR-024);
+    /// how a target passes them is its choice.
     /// </summary>
     public IReadOnlyList<IrTypeRef>? ReifiedTypeArguments { get; init; }
-
-    /// <summary>
-    /// The 0-based argument index where the <c>$typeArgs</c> tuple is
-    /// inserted (before any <c>params</c> rest parameter).
-    /// </summary>
-    public int ReifiedArgumentPosition { get; init; }
 
     /// <summary>
     /// True when this node represents a C# <c>default(S)</c> for a struct

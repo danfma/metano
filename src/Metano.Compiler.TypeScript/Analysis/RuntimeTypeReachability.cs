@@ -802,6 +802,16 @@ internal sealed partial class RuntimeTypeReachability
 
         var (scope, unheld) = _reifiedTypeAnalysis.ResolveScope(tp, enclosingMember);
 
+        // A static member holds no descriptor to check against, so its cast stays unchecked.
+        if (
+            unheld is not null
+            && enclosingMember is not null
+            && Metano.Compiler.Analysis.ReifiedTypeAnalysisResult.IsReadByStaticMember(
+                enclosingMember
+            )
+        )
+            return false;
+
         return unheld is not null || scope != IrTypeParameterScope.None;
     }
 

@@ -212,7 +212,6 @@ public sealed class CSharpSourceFrontend : ISourceFrontend
                     compilation,
                     assemblyWideTranspile,
                     target,
-                    typeNamesBySymbol,
                     diagnostics,
                     supportsReifiedTypeParameters: reifiedEnabled
                 );

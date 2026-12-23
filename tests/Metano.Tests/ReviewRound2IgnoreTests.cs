@@ -27,8 +27,9 @@ public class ReviewRound2IgnoreTests
         );
 
         await Assert.That(diagnostics).IsEmpty();
-        await Assert.That(files["box.ts"]).DoesNotContain("$typeArguments$Box");
         await Assert.That(files["box.ts"]).DoesNotContain("$typeArgs");
+        await Assert.That(files["box.ts"]).DoesNotContain("typeArgumentOf");
+        await Assert.That(files["box.ts"]).DoesNotContain("specializeClass");
     }
 
     [Test]

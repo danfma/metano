@@ -373,8 +373,8 @@ export const CreateInvoiceDto$runtimeType: PlainObjectType<CreateInvoiceDto> = {
   equality (recursively via `valueEquals` for nested records, `Decimal`, and
   `NaN`).
 - **Use `.with({ ... })` instead of object spread:** `item.with({ quantity: 3 })`
-  calls `copyRecordWith`, which preserves the class prototype, non-enumerable
-  type-argument slots, and any extra fields. Omitting a key keeps the existing
+  calls `copyRecordWith`, which preserves the class prototype (and so a generic
+  record's type arguments) and any extra fields. Omitting a key keeps the existing
   value; explicitly passing `{ field: undefined }` coerces that field to `null`.
 - **Never `structuredClone`, `{ ...record }`, or `Object.assign` a record:**
   Cloning or spreading a class instance strips its prototype, turning it into a

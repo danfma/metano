@@ -2834,9 +2834,13 @@ public static partial class IrToTsExpressionBridge
 
             return new TsCallExpression(
                 new TsPropertyAccess(
-                    TypeValueReference(
-                        objectArgsTarget.Name,
-                        IrToTsTypeMapper.TryResolveOrigin(objectArgsTarget)
+                    Specialized(
+                        TypeValueReference(
+                            objectArgsTarget.Name,
+                            IrToTsTypeMapper.TryResolveOrigin(objectArgsTarget)
+                        ),
+                        ne,
+                        context
                     ),
                     "create"
                 ),
@@ -2938,12 +2942,16 @@ public static partial class IrToTsExpressionBridge
             // A generic class's factory re-declares the class's type
             // parameters (FR-028), so the constructed type's arguments go on
             // its call (`Box.fromValue<string>(s)`).
-            var factoryCallee = new TsPropertyAccess(MapNewTarget(ne.Type), factory);
+            var factoryCallee = new TsPropertyAccess(
+                Specialized(MapNewTarget(ne.Type), ne, context),
+                factory
+            );
+
             var typeArguments = ConstructedTypeArgumentsOf(ne.Type, context);
 
             return InEvaluationOrder(ne, args, context, ordered => new TsCallExpression(
                 factoryCallee,
-                WithReifiedNewArguments(ordered, ne, context),
+                ordered,
                 TypeArguments: typeArguments
             ));
         }
@@ -2952,14 +2960,18 @@ public static partial class IrToTsExpressionBridge
         // C# type arguments: inference from the elements alone would narrow
         // the element type the later `add` calls must accept. So does a
         // generic class built with no arguments (`new Box<number>()`, a struct
-        // default), which has nothing to infer them from.
-        var explicitTypeArguments = KeepsTypeArguments(ne)
-            ? ConstructedTypeArgumentsOf(ne.Type, context)
-            : null;
+        // default), which has nothing to infer them from, and a specialization,
+        // whose descriptors say nothing to TypeScript about them.
+        var explicitTypeArguments =
+            KeepsTypeArguments(ne) || ne.ReifiedTypeArguments is { Count: > 0 }
+                ? ConstructedTypeArgumentsOf(ne.Type, context)
+                : null;
+
+        var constructed = Specialized(MapNewTarget(ne.Type), ne, context);
 
         return InEvaluationOrder(ne, args, context, ordered => new TsNewExpression(
-            MapNewTarget(ne.Type),
-            WithReifiedNewArguments(ordered, ne, context),
+            constructed,
+            ordered,
             explicitTypeArguments
         ));
     }

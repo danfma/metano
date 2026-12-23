@@ -2,7 +2,7 @@ using Metano.Compiler.Diagnostics;
 
 namespace Metano.Tests;
 
-public class ClassSlotLocalFunctionTests
+public class ClassTypeArgumentLocalFunctionTests
 {
     [Test]
     [Arguments("return Make(); T[] Make() => new T[n];")]
@@ -13,7 +13,7 @@ public class ClassSlotLocalFunctionTests
     [Arguments(
         "return new T[0]; System.Collections.Generic.IEnumerable<T> Items() { yield return (new T[n])[0]; }"
     )]
-    public async Task ClassSlotLocalFunction_KeepsSafetyDiagnostic(string body)
+    public async Task LocalFunctionReadingAClassParameter_KeepsSafetyDiagnostic(string body)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""
@@ -38,7 +38,7 @@ public class ClassSlotLocalFunctionTests
     }
 
     [Test]
-    public async Task ClassSlotLocalFunction_UsesLexicalThisTransitively()
+    public async Task LocalFunctionReadingAClassParameter_UsesLexicalThisTransitively()
     {
         var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             """
@@ -115,7 +115,7 @@ public class ClassSlotLocalFunctionTests
     }
 
     [Test]
-    public async Task JsxClassSlotArrayCapture_KeepsTransitiveSafetyDiagnostic()
+    public async Task JsxClassParameterArrayCapture_KeepsTransitiveSafetyDiagnostic()
     {
         var (_, diagnostics) = TranspileHelper.TranspileJsxWithDiagnostics(
             """

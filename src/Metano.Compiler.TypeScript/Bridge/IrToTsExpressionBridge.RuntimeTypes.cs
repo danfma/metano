@@ -302,29 +302,19 @@ public static partial class IrToTsExpressionBridge
         return result;
     }
 
-    private static IReadOnlyList<TsExpression> WithReifiedNewArguments(
-        IReadOnlyList<TsExpression> loweredArgs,
+    /// <summary>
+    /// <paramref name="openClass"/> closed over the type arguments <paramref name="ne"/>
+    /// constructs (<c>specializeClass(Box, [Int32Type])</c>); the class itself when it
+    /// carries none.
+    /// </summary>
+    private static TsExpression Specialized(
+        TsExpression openClass,
         IrNewExpression ne,
         IrToTsBridgeContext context
-    )
-    {
-        if (ne.ReifiedTypeArguments is not { Count: > 0 } reifiedArgs)
-            return loweredArgs;
-
-        var typeArgsTuple = BuildTypeArgsTuple(reifiedArgs, context);
-        var insertAt = ne.ReifiedArgumentPosition;
-        var result = new List<TsExpression>(Math.Max(loweredArgs.Count, insertAt) + 1);
-
-        for (var i = 0; i < insertAt; i++)
-            result.Add(i < loweredArgs.Count ? loweredArgs[i] : new TsIdentifier("undefined"));
-
-        result.Add(typeArgsTuple);
-
-        for (var i = insertAt; i < loweredArgs.Count; i++)
-            result.Add(loweredArgs[i]);
-
-        return result;
-    }
+    ) =>
+        ne.ReifiedTypeArguments is { Count: > 0 } reifiedArgs
+            ? ClassSpecialization.Of(openClass, BuildTypeArgsTuple(reifiedArgs, context))
+            : openClass;
 
     private static TsArrayLiteral BuildTypeArgsTuple(
         IReadOnlyList<IrTypeRef> reifiedArgs,

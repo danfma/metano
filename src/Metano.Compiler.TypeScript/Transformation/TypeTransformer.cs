@@ -218,7 +218,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     private bool IsRepeatedAtItsLocation(MetanoDiagnostic diagnostic) =>
         diagnostic is { OncePerLocation: true, Location: { } location }
         && _diagnostics.Any(reported =>
-            reported.OncePerLocation && location.Equals(reported.Location)
+            reported.OncePerLocation
+            && reported.Code == diagnostic.Code
+            && location.Equals(reported.Location)
         );
 
     /// <summary>
@@ -3619,11 +3621,11 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         IrClassDeclaration ir,
         IrToTsBridgeContext lowering
     ) =>
-        Context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type) is { } slotName
+        ClassSpecialization.CarriesTypeArguments(ir)
         && ir.TypeParameters is { Count: > 0 } typeParameters
             ? lowering.WithTypeParameters(
-                TsTypeParameterScope.ForClassSlot(
-                    slotName,
+                TsTypeParameterScope.ForInstance(
+                    Context.ResolveTsName(type),
                     [.. typeParameters.Select(typeParameter => typeParameter.Name)]
                 )
             )

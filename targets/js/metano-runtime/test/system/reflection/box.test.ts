@@ -11,7 +11,7 @@ import { nullableType } from "#/system/reflection/nullable-type.ts";
 import { Int32Type, Int64Type, UInt32Type } from "#/system/reflection/primitive-types.ts";
 import type { EnumType, PrimitiveType } from "#/system/reflection/runtime-type.ts";
 import { unbox } from "#/system/reflection/unbox.ts";
-import { ObjectType } from "#/system/reflection/well-known-types.ts";
+import { ObjectType, UnknownType } from "#/system/reflection/well-known-types.ts";
 
 function enumType(
   name: string,
@@ -159,6 +159,13 @@ describe("type tests over a box", () => {
   test("a nullable descriptor tests the box against its inner type", () => {
     expect(isType(box(1, Color), nullableType(Color))).toBe(true);
     expect(isType(box(1, Color), nullableType(Perms))).toBe(false);
+  });
+
+  test("null is of no type, also of a Nullable<T>, which a cast still accepts", () => {
+    expect(isType(null, nullableType(Int32Type))).toBe(false);
+    expect(isType(undefined, nullableType(Int32Type))).toBe(false);
+    expect(isType(null, UnknownType)).toBe(false);
+    expect(castTo(null, nullableType(Int32Type))).toBeNull();
   });
 
   test("a raw number keeps the descriptor's own test", () => {

@@ -86,6 +86,7 @@ internal static class UninitializedValueStorageDiagnostics
                 IsCapturedByCtor: false,
                 IsRequired: false,
                 Initializer: null,
+                ZeroValue: null,
             };
 
     /// <summary>An auto or field-backed property that nothing initializes.</summary>
@@ -94,6 +95,7 @@ internal static class UninitializedValueStorageDiagnostics
             is {
                 IsStatic: false,
                 Initializer: null,
+                ZeroValue: null,
                 Semantics: { IsRequired: false, IsIndexer: false, HoldsState: true },
             };
 
@@ -111,9 +113,13 @@ internal static class UninitializedValueStorageDiagnostics
         };
 
     private static bool LacksZeroValue(IrTypeRef type) =>
-        IsValueType(type) && IrToTsClassBridge.InstanceStorageDefault(type) is null;
+        CannotHoldNull(type) && IrToTsClassBridge.InstanceStorageDefault(type) is null;
 
-    private static bool IsValueType(IrTypeRef type) =>
+    /// <summary>
+    /// Whether C# gives storage of <paramref name="type"/> a zero value that is not <c>null</c>:
+    /// a value type, or a type parameter, which may be one.
+    /// </summary>
+    private static bool CannotHoldNull(IrTypeRef type) =>
         type switch
         {
             IrPrimitiveTypeRef

@@ -49,11 +49,35 @@ public static class IrFieldExtractor
             IsRequired: field.IsRequired,
             IsAssignedByInitAccessor: IsAssignedByInitAccessor(field, compilation),
             IsAssignedByStaticConstructor: IsAssignedByStaticConstructor(field, compilation),
-            IsCompileTimeConstant: field.IsConst
+            IsCompileTimeConstant: field.IsConst,
+            // Static state is built while its module loads, where no type argument is at hand.
+            ZeroValue: initializer is null && !field.IsStatic && compilation is not null
+                ? TryExtractZeroValue(field, compilation, context)
+                : null
         )
         {
             Attributes = IrAttributeExtractor.Extract(field),
         };
+    }
+
+    private static IrExpression? TryExtractZeroValue(
+        IFieldSymbol field,
+        Compilation compilation,
+        IrExtractionContext context
+    )
+    {
+        if (
+            field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+            is not VariableDeclaratorSyntax declarator
+        )
+            return null;
+
+        var model = compilation.GetSemanticModel(declarator.SyntaxTree);
+
+        return new IrExpressionExtractor(model, context).DeclaredZeroValueOf(
+            declarator,
+            field.Type
+        );
     }
 
     private static bool IsAssignedByInitAccessor(IFieldSymbol field, Compilation? compilation) =>

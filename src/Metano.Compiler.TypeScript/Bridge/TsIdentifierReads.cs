@@ -11,7 +11,8 @@ namespace Metano.Compiler.TypeScript.Bridge;
 /// <see cref="TsIdentifier"/> anywhere in its tree, plus every whole word of
 /// the raw code it carries as text (<see cref="TsLiteral"/>,
 /// <see cref="TsRawStatement"/>, <see cref="TsTemplate"/>,
-/// <see cref="TsInlineCodeText"/>). A member name after a dot or a string
+/// <see cref="TsInlineCodeText"/>), and apart from them the names its types
+/// write (<see cref="NamesType"/>). A member name after a dot or a string
 /// literal's value is not an identifier, and neither is a word of a comment
 /// baked into a raw statement. The answer errs toward "read" (a shadowing
 /// declaration counts too), so a caller that drops what is not mentioned never
@@ -23,6 +24,7 @@ internal sealed class TsIdentifierReads
 
     private readonly HashSet<string> _identifiers = new(StringComparer.Ordinal);
     private readonly List<string> _rawCode = [];
+    private readonly HashSet<string> _typeNames = new(StringComparer.Ordinal);
 
     public TsIdentifierReads(IEnumerable<TsStatement> fragment)
     {
@@ -37,11 +39,44 @@ internal sealed class TsIdentifierReads
             Regex.IsMatch(code, $@"(?<![\w$]){Regex.Escape(name)}(?![\w$])")
         );
 
+    /// <summary>Whether a type written in the fragment names <paramref name="name"/>.</summary>
+    public bool NamesType(string name) => _typeNames.Contains(name);
+
+    /// <summary>
+    /// Adds to <paramref name="names"/> the names <paramref name="type"/> writes, its type
+    /// arguments included.
+    /// </summary>
+    public static void CollectTypeNames(TsType type, HashSet<string> names)
+    {
+        if (type is TsNamedType named)
+            names.Add(named.Name);
+
+        foreach (var property in ChildrenOf(type.GetType()))
+        {
+            switch (property.GetValue(type))
+            {
+                case TsType child:
+                    CollectTypeNames(child, names);
+                    break;
+
+                case IEnumerable children:
+                    foreach (var child in children.OfType<TsType>())
+                        CollectTypeNames(child, names);
+
+                    break;
+            }
+        }
+    }
+
     private void Visit(object? node)
     {
         switch (node)
         {
-            case null or TsStringLiteral or TsType:
+            case null or TsStringLiteral:
+                return;
+            case TsType type:
+                CollectTypeNames(type, _typeNames);
+
                 return;
             case TsIdentifier identifier:
                 _identifiers.Add(identifier.Name);

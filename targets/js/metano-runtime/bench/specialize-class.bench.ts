@@ -6,7 +6,8 @@
  *
  * - `construct`: one `new`. `inline` closes the class at each construction, `hoisted` once
  *   before the loop, `two types` alternates two closed types at one site.
- * - `read`: one member read of the class's type argument.
+ * - `read`: one member read of the class's type argument, at one site that meets instances of
+ *   1, 4 or 50 closed types in turn.
  *
  * Usage: `bun run bench:specialize` (Bun) / `bun run bench:specialize:node` (Node.js)
  */
@@ -84,11 +85,37 @@ function construct(create: (index: number) => object): (operations: number) => v
   };
 }
 
-function read(instance: { itemType(): RuntimeType }): (operations: number) => void {
+type Reader = { itemType(): RuntimeType };
+
+/** One instance per closed type, `types` of them, read in turn at one site. */
+function read(
+  types: number,
+  create: (type: RuntimeType) => Reader,
+): (operations: number) => void {
+  const instances = Array.from({ length: types }, (_, position) =>
+    create(position === 0 ? Int32Type : { ...Int32Type, name: `Int32_${position}` }),
+  );
+
   return (operations) => {
+    let next = 0;
+
     for (let index = 0; index < operations; index++) {
-      sink += instance.itemType() === Int32Type ? 1 : 0;
+      sink += (instances[next] as Reader).itemType() === Int32Type ? 1 : 0;
+      next = next + 1 === types ? 0 : next + 1;
     }
+  };
+}
+
+function readCases(types: number): Record<string, () => string> {
+  const label = types === 1 ? "1 type" : `${types} types`;
+
+  return {
+    [`read, ${label}, slot (Metano < 6)`]: () =>
+      inNanoseconds(read(types, (type) => new Slotted([type]))),
+    [`read, ${label}, typeArgumentOf`]: () =>
+      inNanoseconds(
+        read(types, (type) => new (specializeClass(Specialized, [type]))() as Specialized),
+      ),
   };
 }
 
@@ -117,7 +144,7 @@ const Hoisted = specializeClass(Specialized, [Int32Type]);
 /** One measurement per case: its value and unit. */
 const CASES: Record<string, () => string> = {
   "construct, plain": () => inNanoseconds(construct(() => new Plain())),
-  "construct, slot (today)": () => inNanoseconds(construct(() => new Slotted([Int32Type]))),
+  "construct, slot (Metano < 6)": () => inNanoseconds(construct(() => new Slotted([Int32Type]))),
   "construct, specialized inline": () =>
     inNanoseconds(construct(() => new (specializeClass(Specialized, [Int32Type]))())),
   "construct, specialized hoisted": () => inNanoseconds(construct(() => new Hoisted())),
@@ -128,10 +155,11 @@ const CASES: Record<string, () => string> = {
           new (specializeClass(Specialized, [(index & 1) === 0 ? Int32Type : StringType]))(),
       ),
     ),
-  "read, slot (today)": () => inNanoseconds(read(new Slotted([Int32Type]))),
-  "read, typeArgumentOf": () => inNanoseconds(read(new Hoisted())),
+  ...readCases(1),
+  ...readCases(4),
+  ...readCases(50),
   "bytes, plain": () => inBytes(() => new Plain()),
-  "bytes, slot (today)": () => inBytes(() => new Slotted([Int32Type])),
+  "bytes, slot (Metano < 6)": () => inBytes(() => new Slotted([Int32Type])),
   "bytes, specialized": () => inBytes(() => new (specializeClass(Specialized, [Int32Type]))()),
 };
 

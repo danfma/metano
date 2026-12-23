@@ -108,14 +108,69 @@ public sealed partial class IrExpressionExtractor
             IsStructDefault = SpellsZeroValueThroughFactory(structType, zeroValue),
         };
 
-        ReportUnsetStructFields(
+        var reported = TryReportUnsetStructFields(
             syntax,
             structType,
             DescribedParametersOf(structType, typeArguments),
             viaZeroValueFactory: result.IsStructDefault
         );
 
+        if (!reported)
+            ReportZeroValueWithoutContainerArguments(syntax, structType);
+
         return result;
+    }
+
+    /// <summary>
+    /// The zero value of a field or auto-property declared without an initializer,
+    /// where <c>new S()</c> would not pass the type arguments it holds
+    /// (<see cref="ReifiedTypeAnalysisResult.ZeroValueHoldsTypeArguments(INamedTypeSymbol)"/>):
+    /// the struct's <c>$default</c> factory with those arguments. <c>null</c> for any
+    /// other type, and where an argument has no descriptor at the declaration, which
+    /// keeps the construction and its failure when the argument is asked for.
+    /// </summary>
+    public IrExpression? DeclaredZeroValueOf(SyntaxNode declaration, ITypeSymbol type)
+    {
+        var analysis = _context.ReifiedTypeAnalysis;
+
+        if (
+            !_context.EmitsStructZeroValue
+            || type is not INamedTypeSymbol { IsValueType: true } structType
+            || !analysis.ZeroValueTakesTypeArguments(structType)
+            || !analysis.ZeroValueHoldsTypeArguments(structType)
+        )
+            return null;
+
+        var typeArguments = analysis.TypeArgumentsForZeroValue(structType, argument =>
+            DescribableTypeArgumentOf(argument, declaration)
+        );
+
+        if (typeArguments is not null && LacksAReadArgument(structType, typeArguments))
+            return null;
+
+        return new IrNewExpression(
+            IrTypeRefMapper.Map(structType, _originResolver, _target),
+            [],
+            TypeArguments: structType.TypeArguments.Length > 0
+                ? [.. structType.TypeArguments.Select(MapElementType)]
+                : null
+        )
+        {
+            ReifiedTypeArguments = typeArguments,
+            IsStructDefault = true,
+        };
+    }
+
+    private bool LacksAReadArgument(
+        INamedTypeSymbol structType,
+        IReadOnlyList<IrTypeRef> typeArguments
+    )
+    {
+        var positions = _context.ReifiedTypeAnalysis.ZeroValueArgumentPositionsOf(structType);
+
+        return typeArguments
+            .Where((argument, i) => positions[i])
+            .Any(argument => ReferenceEquals(argument, UndescribedTypeArgument));
     }
 
     /// <summary>
@@ -219,13 +274,15 @@ public sealed partial class IrExpressionExtractor
         var reference = MapTypeParameterWithScope(parameter, site);
 
         if (
-            reference.Unheld is not null
-            || parameter.DeclaringType is not { } declaringType
-            || !_context.ReifiedTypeAnalysis.IsSlotReified(declaringType)
+            parameter.DeclaringType is not { } declaringType
             || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
             || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
         )
             return reference;
+
+        if (!_context.ReifiedTypeAnalysis.CarriesTypeArguments(declaringType))
+            // A type carrying nothing has no descriptor to miss: `null` is the answer.
+            return reference with { Unheld = null };
 
         return reference with
         {
@@ -253,11 +310,14 @@ public sealed partial class IrExpressionExtractor
 
         var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(parameter, enclosing);
 
-        // A nested type asks for none of its container's descriptors. An extension block's or a
-        // plain object's own member does, and is reported where the read would be written.
-        return cause is null
-            ? scope is not IrTypeParameterScope.None
-            : cause is not IrUnheldTypeParameterCause.ContainingType;
+        // An extension block's or a plain object's own member asks, and is reported where the
+        // read would be written.
+        return cause switch
+        {
+            null => scope is not IrTypeParameterScope.None,
+            IrUnheldTypeParameterCause.ContainingType => false,
+            _ => true,
+        };
     }
 
     /// <summary>
@@ -297,9 +357,9 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// Reports MS0001 when a field of the struct has no target default
     /// (<see cref="DefaultValuePolicy.UnsetFieldsOf"/>), so <c>default(S)</c> does
-    /// not give it its C# value.
+    /// not give it its C# value. <c>false</c> when the struct has no such field.
     /// </summary>
-    private void ReportUnsetStructFields(
+    private bool TryReportUnsetStructFields(
         SyntaxNode syntax,
         ITypeSymbol type,
         IReadOnlySet<ITypeParameterSymbol> describedParameters,
@@ -314,7 +374,7 @@ public sealed partial class IrExpressionExtractor
         );
 
         if (unset.Count == 0)
-            return;
+            return false;
 
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
@@ -326,13 +386,52 @@ public sealed partial class IrExpressionExtractor
                 syntax.GetLocation()
             )
         );
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reports MS0001 for a zero value of <paramref name="structType"/> built in a nested
+    /// type over a containing type's parameter: nothing there holds its descriptor, so the
+    /// value is built without it and throws when asked. A warning, not MS0054: it is
+    /// <c>null</c>-correct for a reference type, and a program that never asks runs.
+    /// </summary>
+    private void ReportZeroValueWithoutContainerArguments(
+        SyntaxNode syntax,
+        INamedTypeSymbol structType
+    )
+    {
+        if (
+            !_context.EmitsStructZeroValue
+            || _semantic.GetEnclosingSymbol(syntax.SpanStart) is not { } enclosing
+        )
+            return;
+
+        var missing = _context
+            .ReifiedTypeAnalysis.ZeroValueArgumentsOf(structType)
+            .SelectMany(ReifiedSymbols.CollectTypeParameters)
+            .FirstOrDefault(tp => ReifiedSymbols.IsContainerParameterOf(tp, enclosing));
+
+        if (missing is null)
+            return;
+
+        ExtractionDiagnostics.Report(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                $"'default({structType.ToDisplayString()})' is built without the descriptor of "
+                    + $"'{missing.Name}', a type parameter of a containing type: asking the value "
+                    + "for it throws.",
+                syntax.GetLocation()
+            )
+        );
     }
 
     /// <summary>
     /// Whether the descriptor of <paramref name="structType"/> carries its generic
-    /// containers' type arguments: a struct of this compilation that is not
-    /// slot-reified (<see cref="ZeroValueQueries.CarriesContainerArguments"/>). A
-    /// slot-reified struct's slot holds only its own arguments, so the runtime's
+    /// containers' type arguments: a struct of this compilation that does not carry
+    /// its own (<see cref="ZeroValueQueries.CarriesContainerArguments"/>). A carrying
+    /// struct is specialized over its own arguments only, so the runtime's
     /// <c>specialize</c> (<c>system/reflection/specialize.ts</c>) reads the containers'
     /// positions of its descriptor as <c>UnknownType</c>, and a default value cannot read
     /// them.
@@ -341,7 +440,7 @@ public sealed partial class IrExpressionExtractor
         SymbolEqualityComparer.Default.Equals(
             structType.ContainingAssembly,
             _semantic.Compilation.Assembly
-        ) && !_context.ReifiedTypeAnalysis.IsSlotReified(structType);
+        ) && !_context.ReifiedTypeAnalysis.CarriesTypeArguments(structType);
 
     private static void ReportUnrepresentableDefaultLiteral(SyntaxNode syntax, ITypeSymbol type) =>
         ExtractionDiagnostics.Report(

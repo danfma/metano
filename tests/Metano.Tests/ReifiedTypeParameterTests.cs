@@ -554,7 +554,7 @@ public class ReifiedTypeParameterTests
     }
 
     [Test]
-    public async Task ParamsCtorWithSlot_PlacesTypeArgsBeforeRest()
+    public async Task ParamsCtorOfACarryingClass_PassesOnlyItsOwnArguments()
     {
         var files = TranspileHelper.Transpile(
             """
@@ -580,7 +580,7 @@ public class ReifiedTypeParameterTests
 
         await Assert
             .That(files["app/probes.ts"])
-            .Contains("new ParamsBox<number>(\"L\", [Int32Type], 10, 20)");
+            .Contains("new (specializeClass(ParamsBox, [Int32Type]))<number>(\"L\", 10, 20)");
     }
 
     [Test]
@@ -646,7 +646,7 @@ public class ReifiedTypeParameterTests
     }
 
     [Test]
-    public async Task OverloadedGenericClassWithSlot_CallsParameterlessSelectorAndDefinesSlot()
+    public async Task OverloadedCarryingClass_CreateConstructsTheSpecialization()
     {
         var files = TranspileHelper.Transpile(
             """
@@ -677,11 +677,11 @@ public class ReifiedTypeParameterTests
 
         await Assert
             .That(boxTs)
-            .Contains(
-                "create: (typeArguments) => new OverBox(OverBox.byOverBoxDefault, typeArguments as"
-            );
+            .Contains("create: (typeArguments) => new (specializeClass(OverBox, typeArguments as");
 
-        await Assert.That(boxTs).Contains("Object.defineProperty(this, \"$typeArguments$OverBox\"");
+        await Assert
+            .That(boxTs)
+            .Contains("new (specializationOf(this, OverBox))<T>(OverBox.byOverBoxX, x)");
     }
 
     [Test]
@@ -779,7 +779,7 @@ public class ReifiedTypeParameterTests
     }
 
     [Test]
-    public async Task StructWithOverloadedAndParameterlessCtor_CreateUsesParameterlessSelector()
+    public async Task StructWithOverloadedAndParameterlessCtor_CreateConstructsTheSpecialization()
     {
         var files = TranspileHelper.Transpile(
             """
@@ -812,7 +812,7 @@ public class ReifiedTypeParameterTests
         await Assert
             .That(ts)
             .Contains(
-                "create: (typeArguments) => new OverStruct(OverStruct.byOverStructDefault, typeArguments as"
+                "create: (typeArguments) => new (specializeClass(OverStruct, typeArguments as"
             );
     }
 
