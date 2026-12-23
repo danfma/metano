@@ -75,6 +75,7 @@ public class DiagnosticReplayTests
 
         var first = await Run(otherSource: nested);
         var unchanged = await Run(otherSource: nested);
+
         var anotherFileChanged = await Run(
             otherSource: nested,
             thirdSource: "public record Third(int X);"

@@ -108,6 +108,7 @@ public class CollectionSlotInGenericClassTests
         await Assert
             .That(diagnostics.Select(d => d.Code))
             .Contains(DiagnosticCodes.AmbiguousRuntimeDispatch);
+
         await Assert.That(files["holder.ts"]).DoesNotContain("isType(args[0]");
     }
 }

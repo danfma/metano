@@ -1630,6 +1630,7 @@ public sealed partial class IrExpressionExtractor
             return new IrTypeParameterRef(tp.Name);
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
+
         var (scope, isUnheld) = _context.ReifiedTypeAnalysis.ResolveScope(
             tp,
             enclosing,
@@ -1654,6 +1655,7 @@ public sealed partial class IrExpressionExtractor
         var readerType = type.IsExtension ? type.ContainingType : type;
 
         var declaring = tp.DeclaringType!;
+
         var cause =
             declaring.IsExtension ? IrUnheldTypeParameterCause.ExtensionBlock
             : ReifiedSymbols.IsContainerParameterOf(tp, reader)

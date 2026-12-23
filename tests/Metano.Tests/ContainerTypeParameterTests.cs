@@ -165,6 +165,7 @@ public class ContainerTypeParameterTests
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
         await Assert.That(string.Concat(files.Values)).Contains(emitted);
     }
 

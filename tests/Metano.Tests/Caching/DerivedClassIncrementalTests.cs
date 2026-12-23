@@ -39,6 +39,7 @@ public class DerivedClassIncrementalTests : IDisposable
     public async Task DerivedClassThatStartsReadingItsTypeParameter_UpdatesTheCaller()
     {
         var before = await _build.Run(Sources("public class Derived<T> : Plain<T> { }"));
+
         var after = await _build.Run(
             Sources(
                 "public class Derived<T> : Plain<T> { public bool Is(object value) => value is T; }"

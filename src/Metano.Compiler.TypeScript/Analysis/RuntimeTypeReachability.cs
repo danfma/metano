@@ -799,6 +799,7 @@ internal sealed partial class RuntimeTypeReachability
             return false;
 
         var enclosingMember = model.GetEnclosingSymbol(cast.SpanStart);
+
         var (scope, isUnheld) = _reifiedTypeAnalysis.ResolveScope(
             tp,
             enclosingMember,
