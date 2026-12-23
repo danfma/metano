@@ -88,7 +88,7 @@ internal static partial class IrToTsClassBridge
 
         var construction = owner is null
             ? new TsNewExpression(new TsIdentifier(typeName), ctorArgs)
-            : IrToTsConstructorFactoryBridge.ConstructionInFactory(typeName, owner, ctorArgs);
+            : ClassSpecialization.ConstructionInFactory(typeName, owner, ctorArgs);
 
         IReadOnlyList<TsStatement> body = [destructureHeader, new TsReturnStatement(construction)];
 

@@ -1024,10 +1024,7 @@ internal sealed class RuntimeTypeEmitter(TypeScriptTransformContext context)
             return [new TsObjectProperty("create", Thunk(new TsNewExpression(self, [])))];
         }
 
-        var specialized = new TsCallExpression(
-            new TsRuntimeHelperReference("specializeClass"),
-            [self, ConstructorTypeArgsExpression(type)]
-        );
+        var specialized = ClassSpecialization.Of(self, ConstructorTypeArgsExpression(type));
 
         return
         [

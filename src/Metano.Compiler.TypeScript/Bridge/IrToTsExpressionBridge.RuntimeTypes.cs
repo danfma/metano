@@ -313,10 +313,7 @@ public static partial class IrToTsExpressionBridge
         IrToTsBridgeContext context
     ) =>
         ne.ReifiedTypeArguments is { Count: > 0 } reifiedArgs
-            ? new TsCallExpression(
-                new TsRuntimeHelperReference("specializeClass"),
-                [openClass, BuildTypeArgsTuple(reifiedArgs, context)]
-            )
+            ? ClassSpecialization.Of(openClass, BuildTypeArgsTuple(reifiedArgs, context))
             : openClass;
 
     private static TsArrayLiteral BuildTypeArgsTuple(

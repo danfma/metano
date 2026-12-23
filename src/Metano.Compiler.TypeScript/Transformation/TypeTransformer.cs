@@ -3621,7 +3621,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         IrClassDeclaration ir,
         IrToTsBridgeContext lowering
     ) =>
-        Context.ReifiedTypeAnalysis.CarriesTypeArguments(type)
+        ClassSpecialization.CarriesTypeArguments(ir)
         && ir.TypeParameters is { Count: > 0 } typeParameters
             ? lowering.WithTypeParameters(
                 TsTypeParameterScope.ForInstance(

@@ -101,7 +101,7 @@ internal sealed class IrToTsClassEmitter(
         var extendsType = IrToTsClassBridge.BuildExtends(ir);
         var claims = ClaimAndReport(type, ir);
 
-        var carriesTypeArguments = CarriesTypeArguments(ir);
+        var carriesTypeArguments = ClassSpecialization.CarriesTypeArguments(ir);
         var runtimeClassName = closedSelf?.RuntimeClassName ?? typeName;
 
         var classTypeParamNames = carriesTypeArguments
@@ -1381,9 +1381,6 @@ internal sealed class IrToTsClassEmitter(
         return new TsConstructor([], []);
     }
 
-    private static bool CarriesTypeArguments(IrClassDeclaration ir) =>
-        ir.CarriesTypeArguments && ir.TypeParameters is { Count: > 0 };
-
     /// <summary>
     /// <paramref name="constructor"/>, declaring first the type arguments of the class
     /// being constructed when its body reads them.
@@ -1546,7 +1543,9 @@ internal sealed class IrToTsClassEmitter(
         var zeroObject = BuildStructZeroObjectLiteral(
             type,
             ir,
-            CarriesTypeArguments(ir) ? SpecializedZeroClass(type, openClass) : openClass,
+            ClassSpecialization.CarriesTypeArguments(ir)
+                ? SpecializedZeroClass(type, openClass)
+                : openClass,
             takesTypeArguments ? declaredTypeParameters : null
         );
 
@@ -1569,15 +1568,12 @@ internal sealed class IrToTsClassEmitter(
         INamedTypeSymbol type,
         TsExpression openClass
     ) =>
-        new TsCallExpression(
-            new TsRuntimeHelperReference("specializeClass"),
-            [
-                openClass,
-                IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
-                    new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName),
-                    GenericContainers.ContainerArityOf(type)
-                ),
-            ]
+        ClassSpecialization.Of(
+            openClass,
+            IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
+                new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName),
+                GenericContainers.ContainerArityOf(type)
+            )
         );
 
     private TsExpression BuildStructZeroObjectLiteral(

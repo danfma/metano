@@ -113,7 +113,7 @@ internal static class IrToTsConstructorFactoryBridge
 
         var (accessibility, jsDoc) = VisibilityOf(overload, isWidened);
 
-        var construction = ConstructionInFactory(
+        var construction = ClassSpecialization.ConstructionInFactory(
             selectors.TypeName,
             type,
             [selectors.ReferenceTo(overload), .. parameters.Select(ForwardedArgument)]
@@ -174,38 +174,6 @@ internal static class IrToTsConstructorFactoryBridge
             parameter.Parameter.CanBeOmitted,
             parameter.Parameter.IsRestParams
         );
-
-    /// <summary>
-    /// The <c>new</c> of a static factory. A class that carries its type arguments
-    /// constructs the specialization the factory is called on:
-    /// <c>new (specializationOf(this, Box))&lt;T&gt;(…)</c>. A class nested in generic
-    /// types declares their parameters too, which its factory does not, so its type
-    /// arguments are left to inference.
-    /// </summary>
-    public static TsExpression ConstructionInFactory(
-        string typeName,
-        IrClassDeclaration type,
-        IReadOnlyList<TsExpression> arguments
-    )
-    {
-        if (!type.CarriesTypeArguments || type.TypeParameters is not { Count: > 0 } parameters)
-        {
-            return new TsNewExpression(new TsIdentifier(typeName), arguments);
-        }
-
-        IReadOnlyList<TsType>? typeArguments = type.ContainerTypeParameters is { Count: > 0 }
-            ? null
-            : [.. parameters.Select(parameter => (TsType)new TsNamedType(parameter.Name))];
-
-        return new TsNewExpression(
-            new TsCallExpression(
-                new TsRuntimeHelperReference("specializationOf"),
-                [new TsIdentifier("this"), new TsIdentifier(typeName)]
-            ),
-            arguments,
-            typeArguments
-        );
-    }
 
     private static TsExpression ForwardedArgument(TsParameter parameter)
     {

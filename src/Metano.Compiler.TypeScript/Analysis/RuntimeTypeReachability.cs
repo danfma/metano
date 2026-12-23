@@ -806,7 +806,9 @@ internal sealed partial class RuntimeTypeReachability
         if (
             unheld is not null
             && enclosingMember is not null
-            && Metano.Compiler.Analysis.ReifiedTypeAnalysisResult.IsReadByStaticMember(enclosingMember)
+            && Metano.Compiler.Analysis.ReifiedTypeAnalysisResult.IsReadByStaticMember(
+                enclosingMember
+            )
         )
             return false;
 
