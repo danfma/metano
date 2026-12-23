@@ -252,7 +252,12 @@ public sealed partial class IrExpressionExtractor
             enclosing?.ContainingType
         );
 
-        return isUnheld || scope is not IrTypeParameterScope.None;
+        if (!isUnheld)
+            return scope is not IrTypeParameterScope.None;
+
+        // A nested type asks for none of its container's descriptors. An extension block's or a
+        // plain object's own member does, and is reported where the read would be written.
+        return enclosing is null || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing);
     }
 
     /// <summary>
