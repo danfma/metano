@@ -1476,13 +1476,19 @@ internal sealed class IrToTsClassEmitter(
             return null;
 
         var named = new List<TsTypeParameter>();
+        var constraintNames = new HashSet<string>(StringComparer.Ordinal);
 
-        while (declared.Except(named).FirstOrDefault(p => reads.NamesType(p.Name)) is { } next)
+        while (
+            declared
+                .Except(named)
+                .FirstOrDefault(p => reads.NamesType(p.Name) || constraintNames.Contains(p.Name))
+                is { } next
+        )
         {
             named.Add(next);
 
             if (next.Constraint is { } constraint)
-                reads.CollectTypeNames(constraint);
+                TsIdentifierReads.CollectTypeNames(constraint, constraintNames);
         }
 
         return named.Count > 0 ? [.. declared.Where(named.Contains)] : null;

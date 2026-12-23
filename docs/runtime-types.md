@@ -198,6 +198,8 @@ Generated code still builds these without their type arguments, so asking one ab
 - the base of a class nested in a generic type, where it names the container's `T`
   (`Outer<T>.Inner : Cell<T>`);
 - a static or module field or property of a generic struct type;
+- in a nested type, a field or auto-property of a struct over the container's `T` declared
+  without an initializer (`Plain<T> F;`);
 - a generic class read from JSON.
 
 ## Public type of `$runtimeType` on the collection classes

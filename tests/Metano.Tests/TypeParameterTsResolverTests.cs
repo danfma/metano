@@ -59,7 +59,7 @@ public class TypeParameterTsResolverTests
     }
 
     [Test]
-    public async Task CtorParamScope_ResolvesWithUnknownTypeDefault()
+    public async Task ConstructorScope_ResolvesWithUnknownTypeDefault()
     {
         var scope = TsTypeParameterScope.ForConstructor(["T"]);
 

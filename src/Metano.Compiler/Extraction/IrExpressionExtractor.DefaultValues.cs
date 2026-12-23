@@ -108,7 +108,7 @@ public sealed partial class IrExpressionExtractor
             IsStructDefault = SpellsZeroValueThroughFactory(structType, zeroValue),
         };
 
-        var reported = ReportUnsetStructFields(
+        var reported = TryReportUnsetStructFields(
             syntax,
             structType,
             DescribedParametersOf(structType, typeArguments),
@@ -357,9 +357,9 @@ public sealed partial class IrExpressionExtractor
     /// <summary>
     /// Reports MS0001 when a field of the struct has no target default
     /// (<see cref="DefaultValuePolicy.UnsetFieldsOf"/>), so <c>default(S)</c> does
-    /// not give it its C# value.
+    /// not give it its C# value. <c>false</c> when the struct has no such field.
     /// </summary>
-    private bool ReportUnsetStructFields(
+    private bool TryReportUnsetStructFields(
         SyntaxNode syntax,
         ITypeSymbol type,
         IReadOnlySet<ITypeParameterSymbol> describedParameters,

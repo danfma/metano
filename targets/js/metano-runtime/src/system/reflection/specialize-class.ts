@@ -245,7 +245,6 @@ function chainOf(prototype: object | null, isStart = true): TypeArgumentLink | u
  */
 function cacheChain(prototype: object, found: TypeArgumentLink | undefined): TypeArgumentLink {
   // A miss names the prototype as `of`, which no class matches.
-  // A miss names the prototype as `of`, which no class matches.
   const chain: TypeArgumentLink = { of: prototype, ...found, owner: prototype };
 
   Reflect.defineProperty(prototype, TYPE_ARGUMENTS, { value: chain });

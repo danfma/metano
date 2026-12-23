@@ -17,12 +17,7 @@ internal sealed partial class LazyTypeInitializerLowering
     )
     {
         var slot = Access($"#{built.Name}$");
-
-        // Without a C# initializer the field already holds its zero value.
-        var defaultValue = storage.HasInitializer
-            ? IrToTsClassBridge.ComputeDefaultInitializer(storage.Type)
-            : built.Initializer;
-
+        var defaultValue = IrToTsClassBridge.ComputeDefaultInitializer(storage.Type);
         var widensToNull = defaultValue is null && !IsNullable(built.Type);
 
         var slotType = widensToNull
@@ -90,12 +85,7 @@ internal sealed partial class LazyTypeInitializerLowering
     )
     {
         var slot = Access(backingField.Name);
-
-        // Without a C# initializer the field already holds its zero value.
-        var defaultValue = property.Initializer is not null
-            ? IrToTsClassBridge.ComputeDefaultInitializer(property.Type)
-            : backingField.Initializer;
-
+        var defaultValue = IrToTsClassBridge.ComputeDefaultInitializer(property.Type);
         var slotDefault = defaultValue is null ? null : SlotDefault(defaultValue, slot);
 
         // Without a C# initializer the field holds its zero value, which the slot

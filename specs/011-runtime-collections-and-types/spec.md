@@ -133,11 +133,12 @@ Taken after a throwaway spike implemented a runtime `List<T>` end to end (resear
   - A class whose only construction is a zero value or a defaulted field still gets its arguments: `Cell<int>.$default([Int32Type])`, `new (specializeClass(Cell, [Int32Type]))()`.
   - No slot-collision `MS0001` and no class case of `MS0050`: a public generic class's constructor signature does not change.
   - `MS0054` also covers a static member of a nested type that needs a container's type argument to answer (`typeof(T)`, `o is T`, `new T()`, `new T[n]`, `new Cell<T>()`, a reified call), and `default(T)` where the container carries its arguments.
-  - A zero value of a struct over a container's `T` in a nested type (`default(Plain<T>)`, `new Plain<T>()` built from its default, a defaulted field) is not an error, whether or not the container carries `T`: it keeps the output of 5.x, without the descriptor, and reports `MS0001`. A constructor call over it stays `MS0054`.
+  - A zero value of a struct over a container's `T` in a nested type (`default(Plain<T>)`, `new Plain<T>()` built from its default, a field initialized with `default`) is not an error, whether or not the container carries `T`: it keeps the output of 5.x, without the descriptor, and reports `MS0001`. A constructor call over it stays `MS0054`.
   - **Not supported.** Each of these builds a value without its type arguments, as 5.x did, and reports nothing; asking it about `T` throws:
     - a `Cell<T>` field or auto-property of a generic class that does not itself carry `T`;
     - the base arguments of a class nested in a generic type that names a container's `T` (`Outer<T>.Inner : Cell<T>`): `$baseTypeArguments` states `unsupportedType("tp:T")` for it;
     - a static or module field or property of a generic struct type;
+    - in a nested type, a field or auto-property of a struct over a container's `T` declared without an initializer (`Plain<T> F;`);
     - a generic class read from JSON;
     - a generic class of a referenced package (#722).
 

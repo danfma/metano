@@ -26,8 +26,7 @@ internal sealed record TsTypeParameterBinding(
     TsTypeParameterScopeKind Scope,
     int Position,
     string? HiddenParameterName = null,
-    string? ClassName = null,
-    string TypeArgsName = IrToTsClassBridge.TypeArgsName
+    string? ClassName = null
 );
 
 /// <summary>
@@ -117,12 +116,7 @@ internal sealed class TsTypeParameterScope
         FromBindings(
             typeParameterNames.Select(
                 (name, index) =>
-                    new TsTypeParameterBinding(
-                        name,
-                        TsTypeParameterScopeKind.Constructor,
-                        index,
-                        TypeArgsName: IrToTsClassBridge.TypeArgsName
-                    )
+                    new TsTypeParameterBinding(name, TsTypeParameterScopeKind.Constructor, index)
             )
         );
 
@@ -161,10 +155,7 @@ internal static class TypeParameterTsResolver
                 binding.HiddenParameterName ?? $"{binding.Name}$type"
             ),
             TsTypeParameterScopeKind.Instance => InstanceTypeArgument(binding),
-            TsTypeParameterScopeKind.Constructor => DefaultingTypeArg(
-                binding.Position,
-                binding.TypeArgsName
-            ),
+            TsTypeParameterScopeKind.Constructor => DefaultingTypeArg(binding.Position),
             _ => null,
         };
     }
@@ -267,14 +258,11 @@ internal static class TypeParameterTsResolver
     /// <c>$typeArgs</c> tuple element with <c>UnknownType</c> as the fallback
     /// when omitted (spec 011 W5-5(i)).
     /// </summary>
-    public static TsExpression DefaultingTypeArg(
-        int index,
-        string typeArgsParameterName = IrToTsClassBridge.TypeArgsName
-    ) =>
+    public static TsExpression DefaultingTypeArg(int index) =>
         new TsParenthesized(
             new TsBinaryExpression(
                 new TsElementAccess(
-                    new TsIdentifier(typeArgsParameterName),
+                    new TsIdentifier(IrToTsClassBridge.TypeArgsName),
                     new TsLiteral(index.ToString(CultureInfo.InvariantCulture)),
                     Optional: true
                 ),

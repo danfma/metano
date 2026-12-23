@@ -668,7 +668,13 @@ public class UnheldTypeParameterReadTests
 
         await Assert
             .That(warning!.Message)
-            .StartsWith("'default(Marked<T>)' is built without the descriptor of 'T'");
+            .IsEqualTo(
+                "'default(Marked<T>)' is built without the descriptor of 'T', a type parameter "
+                    + "of a containing type: asking the value for it throws."
+            );
+
+        await Assert.That(warning.Location!.GetLineSpan().StartLinePosition.Line).IsEqualTo(14);
+        await Assert.That(warning.Location.GetLineSpan().StartLinePosition.Character).IsEqualTo(31);
     }
 
     [Test]
