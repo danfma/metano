@@ -294,6 +294,7 @@ public class CrossPackageMissingPackageTests
     public async Task CallIntoAProjectThatIsNotAPackage_IsAnError(bool images, bool emitPackage)
     {
         var packageAttribute = emitPackage ? "[assembly: EmitPackage(\"pkg-a\")]" : "";
+
         var library = $$"""
             using Metano.Annotations;
 
@@ -329,6 +330,7 @@ public class CrossPackageMissingPackageTests
             : "public static int Twice(this int value) => value * 2;";
 
         var attributes = block ? "Transpile, NoContainer" : "Transpile";
+
         var library = $$"""
             using Metano.Annotations;
 
