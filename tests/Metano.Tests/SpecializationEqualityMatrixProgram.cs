@@ -86,70 +86,6 @@ internal static class SpecializationEqualityMatrixProgram
         new("List<Pair<{0}?>>", IsValueTypeOnly: true, ["Color"]),
     ];
 
-    /// <summary>Different arguments, both described: the keys differ, as in .NET.</summary>
-    private static readonly (string Left, string Right)[] Distinct =
-    [
-        ("int", "string"),
-        ("int", "int?"),
-        ("int", "long"),
-        ("int", "decimal"),
-        ("int", "char"),
-        ("nint", "int"),
-        ("uint", "int"),
-        ("short", "int"),
-        ("byte", "sbyte"),
-        ("float", "double"),
-        ("ulong", "long"),
-        ("DateTime", "DateTimeOffset"),
-        ("DateOnly", "TimeOnly"),
-        ("Guid", "string"),
-        ("Color", "Shade"),
-        ("Color", "int"),
-        ("Color?", "Color"),
-        ("Mode", "string"),
-        ("Mode", "Power"),
-        ("Cls", "Rec"),
-        ("Cls", "Dto"),
-        ("Dto", "OtherDto"),
-        ("IShape", "IOther"),
-        ("object", "string"),
-        ("int?", "long?"),
-        ("Animal", "Dog"),
-        ("Outer.Nested", "Cls"),
-        ("List<int>", "List<string>"),
-        ("List<int>", "List<int?>"),
-        ("List<uint>", "List<int>"),
-        ("HashSet<int>", "List<int>"),
-        ("IReadOnlyList<int>", "List<int>"),
-        ("Dictionary<string, int>", "Dictionary<string, string>"),
-        ("Box<int>", "Box<string>"),
-        ("Pair<int>", "Pair<string>"),
-        ("Box<IHas<int>>", "Box<IOther>"),
-        ("List<Version>", "List<StringBuilder>"),
-    ];
-
-    /// <summary>
-    /// Different in .NET, equal here: a side has no runtime type descriptor (an array, a
-    /// tuple, a delegate, an interface of another library, a branded wrapper), which
-    /// matches any argument (spec 011 FR-024).
-    /// </summary>
-    private static readonly (string Left, string Right)[] Indistinct =
-    [
-        ("UserId", "int"),
-        ("UserId", "OtherId"),
-        ("Money", "decimal"),
-        ("Money", "Price"),
-        ("int[]", "string[]"),
-        ("int[]", "int"),
-        ("(int, string)", "(string, int)"),
-        ("Func<int>", "Func<string>"),
-        ("IEnumerable<int>", "IEnumerable<string>"),
-        ("Version", "StringBuilder"),
-    ];
-
-    /// <summary>Different in .NET, equal here: a generic interface's arguments are erased.</summary>
-    private static readonly (string Left, string Right)[] Erased = [("IHas<int>", "IHas<string>")];
-
     /// <summary>Checks per method of the program, so no generated function grows huge.</summary>
     private const int ChecksPerMethod = 40;
 
@@ -260,6 +196,70 @@ internal static class SpecializationEqualityMatrixProgram
         }
         """;
 
+    /// <summary>Different arguments, both described: the keys differ, as in .NET.</summary>
+    private static readonly (string Left, string Right)[] Distinct =
+    [
+        ("int", "string"),
+        ("int", "int?"),
+        ("int", "long"),
+        ("int", "decimal"),
+        ("int", "char"),
+        ("nint", "int"),
+        ("uint", "int"),
+        ("short", "int"),
+        ("byte", "sbyte"),
+        ("float", "double"),
+        ("ulong", "long"),
+        ("DateTime", "DateTimeOffset"),
+        ("DateOnly", "TimeOnly"),
+        ("Guid", "string"),
+        ("Color", "Shade"),
+        ("Color", "int"),
+        ("Color?", "Color"),
+        ("Mode", "string"),
+        ("Mode", "Power"),
+        ("Cls", "Rec"),
+        ("Cls", "Dto"),
+        ("Dto", "OtherDto"),
+        ("IShape", "IOther"),
+        ("object", "string"),
+        ("int?", "long?"),
+        ("Animal", "Dog"),
+        ("Outer.Nested", "Cls"),
+        ("List<int>", "List<string>"),
+        ("List<int>", "List<int?>"),
+        ("List<uint>", "List<int>"),
+        ("HashSet<int>", "List<int>"),
+        ("IReadOnlyList<int>", "List<int>"),
+        ("Dictionary<string, int>", "Dictionary<string, string>"),
+        ("Box<int>", "Box<string>"),
+        ("Pair<int>", "Pair<string>"),
+        ("Box<IHas<int>>", "Box<IOther>"),
+        ("List<Version>", "List<StringBuilder>"),
+    ];
+
+    /// <summary>
+    /// Different in .NET, equal here: a side has no runtime type descriptor (an array, a
+    /// tuple, a delegate, an interface of another library, a branded wrapper), which
+    /// matches any argument (spec 011 FR-024).
+    /// </summary>
+    private static readonly (string Left, string Right)[] Indistinct =
+    [
+        ("UserId", "int"),
+        ("UserId", "OtherId"),
+        ("Money", "decimal"),
+        ("Money", "Price"),
+        ("int[]", "string[]"),
+        ("int[]", "int"),
+        ("(int, string)", "(string, int)"),
+        ("Func<int>", "Func<string>"),
+        ("IEnumerable<int>", "IEnumerable<string>"),
+        ("Version", "StringBuilder"),
+    ];
+
+    /// <summary>Different in .NET, equal here: a generic interface's arguments are erased.</summary>
+    private static readonly (string Left, string Right)[] Erased = [("IHas<int>", "IHas<string>")];
+
     /// <summary>The source, whose <c>Probe.Run()</c> answers the cell count and the failures.</summary>
     public static string Source()
     {
@@ -281,6 +281,7 @@ internal static class SpecializationEqualityMatrixProgram
 
             program.Declare($"public class Field{index} {{ public SKey<{argument}> F; }}");
             program.Check($"{argument} static factory", Direct(argument), $"Key<{argument}>.Of()");
+
             program.Ways(
                 argument,
                 argument,
@@ -299,6 +300,7 @@ internal static class SpecializationEqualityMatrixProgram
                 Direct(argument),
                 $"Loose.Plain<{argument}>()"
             );
+
             program.CheckValues(
                 $"unconstrained List<{argument}?>",
                 Direct($"List<{argument}>"),
@@ -342,6 +344,7 @@ internal static class SpecializationEqualityMatrixProgram
         foreach (var (left, right) in Distinct)
         {
             program.Differ($"{left} != {right}", Direct(left), Direct(right));
+
             program.Differ(
                 $"{left} != {right}, generic",
                 $"Make.Plain<{left}>()",
@@ -352,6 +355,7 @@ internal static class SpecializationEqualityMatrixProgram
         foreach (var (left, right) in Indistinct.Concat(Erased))
         {
             program.CheckValues($"{left} ~ {right}", Direct(left), Direct(right));
+
             program.CheckValues(
                 $"{left} ~ {right}, generic",
                 $"Make.Plain<{left}>()",
@@ -433,11 +437,13 @@ internal static class SpecializationEqualityMatrixProgram
             Check($"{cell}, member of a generic class", direct, $"{maker}.Make()");
             Check($"{cell}, generic factory", direct, $"{factory}.Factory{arguments}()");
             Check($"{cell}, with", direct, $"{factory}.With{arguments}()");
+
             Check(
                 $"{cell}, base of a derived record",
                 $"new Sub<{type}>(\"a\")",
                 $"{factory}.Sub{arguments}()"
             );
+
             Check($"{cell}, struct", $"new SKey<{type}>(\"a\")", $"{factory}.SKey{arguments}()");
             Check($"{cell}, default struct", unnamed, $"{factory}.Default{arguments}()");
             Check($"{cell}, defaulted struct field", unnamed, $"{holder}.F");
@@ -452,6 +458,7 @@ internal static class SpecializationEqualityMatrixProgram
                         $"static void Part{index}()\n{{\n{string.Join("\n", checks)}\n}}"
                 )
                 .ToList();
+
             var calls = string.Concat(methods.Select((_, index) => $"Part{index}();\n"));
 
             return $$"""
