@@ -18,7 +18,7 @@ import {
   isSameClass,
   specializationOf,
   specializeClass,
-  typeArgOf,
+  typeArgumentOf,
   typeArgumentsOf,
 } from "#/system/reflection/specialize-class.ts";
 import { UnknownType } from "#/system/reflection/well-known-types.ts";
@@ -35,7 +35,7 @@ class Box<T> {
   }
 
   item(): RuntimeType<T> {
-    return typeArgOf<T>(this, Box, 0);
+    return typeArgumentOf<T>(this, Box, 0);
   }
 }
 
@@ -52,7 +52,7 @@ class Mid<T> extends Box<T> {
   }
 
   own(): RuntimeType<T> {
-    return typeArgOf<T>(this, Mid, 0);
+    return typeArgumentOf<T>(this, Mid, 0);
   }
 }
 
@@ -69,7 +69,7 @@ class Pair<U, V> extends Box<U> {
   }
 
   second(): RuntimeType<V> {
-    return typeArgOf<V>(this, Pair, 1);
+    return typeArgumentOf<V>(this, Pair, 1);
   }
 }
 
@@ -143,7 +143,7 @@ describe("specializeClass", () => {
 
     class Derived<T> extends Base {
       override describe(): unknown {
-        return typeArgOf<T>(this, Derived, 0);
+        return typeArgumentOf<T>(this, Derived, 0);
       }
     }
 
@@ -159,13 +159,13 @@ describe("specializeClass", () => {
       }
 
       item(): RuntimeType<T> {
-        return typeArgOf<T>(this, Sealed, 0);
+        return typeArgumentOf<T>(this, Sealed, 0);
       }
     }
 
     abstract class Shape<T> {
       item(): RuntimeType<T> {
-        return typeArgOf<T>(this, Shape, 0);
+        return typeArgumentOf<T>(this, Shape, 0);
       }
     }
 
@@ -226,7 +226,7 @@ describe("inheritance", () => {
     const Outer = (() => {
       class Box<T> {
         outer(): RuntimeType<T> {
-          return typeArgOf<T>(this, Box, 0);
+          return typeArgumentOf<T>(this, Box, 0);
         }
       }
 
@@ -240,7 +240,7 @@ describe("inheritance", () => {
     }
 
     expect(new Inner().outer()).toBe(Int32Type);
-    expect(() => typeArgOf(new Inner(), Box, 0)).toThrow(NotSupportedException);
+    expect(() => typeArgumentOf(new Inner(), Box, 0)).toThrow(NotSupportedException);
   });
 
   test("a hand-written derived class of a specialization inherits its arguments", () => {
@@ -258,7 +258,7 @@ describe("specializationOf", () => {
     }
 
     item(): RuntimeType<T> {
-      return typeArgOf<T>(this, Money, 0);
+      return typeArgumentOf<T>(this, Money, 0);
     }
   }
 
@@ -311,6 +311,10 @@ describe("isSameClass", () => {
     expect(isSameClass(box, undefined)).toBe(false);
     expect(isSameClass(box, {})).toBe(false);
   });
+
+  test("rejects an object without a prototype", () => {
+    expect(isSameClass(new ints<number>(), Object.create(null))).toBe(false);
+  });
 });
 
 describe("descriptors", () => {
@@ -320,7 +324,7 @@ describe("descriptors", () => {
     }
 
     item(): RuntimeType<T> {
-      return typeArgOf<T>(this, Crate, 0);
+      return typeArgumentOf<T>(this, Crate, 0);
     }
   }
 
@@ -332,6 +336,7 @@ describe("descriptors", () => {
     ctor: Crate,
     interfaces: [],
     typeParameters: ["T"],
+    carriesTypeArguments: true,
     isAbstract: false,
     isValueType: false,
     test: (value: unknown): value is Crate<unknown> => value instanceof Crate,
@@ -355,14 +360,36 @@ describe("descriptors", () => {
     expect(ofInt.test(new Crate())).toBe(true);
   });
 
-  test("the prototype's arguments come before the slot of an older class", () => {
+  test("a slot is read before the prototype's arguments", () => {
     const slotted: ClassType<Crate<unknown>> = { ...descriptor, slot: "$typeArguments$Crate" };
     const crate = new (specializeClass(Crate, [Int32Type]))();
 
     Object.defineProperty(crate, "$typeArguments$Crate", { value: [StringType] });
 
-    expect(specialize(slotted, [Int32Type]).test(crate)).toBe(true);
-    expect(specialize(slotted, [StringType]).test(crate)).toBe(false);
+    expect(specialize(slotted, [StringType]).test(crate)).toBe(true);
+    expect(specialize(slotted, [Int32Type]).test(crate)).toBe(false);
+  });
+
+  test("a descriptor without the flag asks the prototype nothing", () => {
+    const { carriesTypeArguments: _, ...unflagged } = descriptor;
+    const crate = new (specializeClass(Crate, [StringType]))();
+
+    expect(specialize(unflagged, [Int32Type]).test(crate)).toBe(true);
+  });
+});
+
+describe("a prototype that takes no cache", () => {
+  test("still answers the chain its class states", () => {
+    class Sealed extends Box<number> {
+      static $baseTypeArguments(): readonly RuntimeType[] {
+        return [Int32Type];
+      }
+    }
+
+    Object.freeze(Sealed.prototype);
+
+    expect(typeArgumentsOf(Sealed, Box)).toEqual([Int32Type]);
+    expect(typeArgumentsOf(Sealed, Box)).toEqual([Int32Type]);
   });
 });
 

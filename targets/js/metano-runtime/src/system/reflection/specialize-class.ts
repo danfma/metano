@@ -17,6 +17,11 @@ import type { ClassType, RuntimeType } from "./runtime-type.ts";
 /** A class, abstract or with a private constructor or not: all that specializing reads of it. */
 type ClassValue = { readonly prototype: object };
 
+/** A function with a prototype: what {@link specializeClass} and a class statement answer. */
+export function isClassValue(candidate: unknown): candidate is ClassValue {
+  return typeof candidate === "function" && candidate.prototype !== undefined;
+}
+
 interface TypeArgumentLink {
   readonly of: object;
   readonly args: ReadonlyArray<RuntimeType> | undefined;
@@ -38,7 +43,7 @@ let specializations: WeakMap<object, MemoNode<object>> | undefined;
 /**
  * `ctor` closed over `typeArguments`: `new (specializeClass(Box, [Int32Type]))<number>(1)`.
  * Memoized on the identity of the class and of each argument. Its instances answer `Box` as
- * their `constructor`. Without arguments it is `ctor`; a specialization passed in is closed
+ * their `constructor`. With `undefined` it is `ctor`; a specialization passed in is closed
  * over the new arguments instead of its own.
  */
 export function specializeClass<C extends ClassValue>(
@@ -50,13 +55,13 @@ export function specializeClass<C extends ClassValue>(
   }
 
   const memos = (specializations ??= new WeakMap());
-  const node = memoNodeFor(memos.get(ctor) ?? rootOf(memos, ctor), typeArguments);
+  const node = memoNodeFor(memos.get(ctor) ?? ensureMemoRoot(memos, ctor), typeArguments);
 
   return (node.value ??= createSpecialization(openClassOf(ctor), [...typeArguments])) as C;
 }
 
 /** The memo root of `ctor`'s class, which a specialization shares. */
-function rootOf(memos: WeakMap<object, MemoNode<object>>, ctor: ClassValue): MemoNode<object> {
+function ensureMemoRoot(memos: WeakMap<object, MemoNode<object>>, ctor: ClassValue): MemoNode<object> {
   const open = openClassOf(ctor);
   const root = memos.get(open) ?? {};
 
@@ -70,7 +75,7 @@ function rootOf(memos: WeakMap<object, MemoNode<object>>, ctor: ClassValue): Mem
  * The `index`-th type argument `declaring` is closed over on `instance`: what a member reading
  * its class's `T` asks. An instance created without type arguments throws.
  */
-export function typeArgOf<T>(
+export function typeArgumentOf<T>(
   instance: object,
   declaring: ClassValue,
   index: number,
@@ -88,19 +93,22 @@ export function typeArgOf<T>(
  * The type arguments `declaring` is closed over on the class `target` (a constructor's
  * `new.target`), or `undefined` when `target` was never given any.
  */
-export function typeArgumentsOf<A>(target: ClassValue, declaring: ClassValue): A | undefined {
+export function typeArgumentsOf<A extends ReadonlyArray<RuntimeType>>(
+  target: ClassValue,
+  declaring: ClassValue,
+): A | undefined {
   return argumentsIn(chainOf(target.prototype), declaring) as A | undefined;
 }
 
 /**
  * The class a static factory of `declaring` constructs, given its `this`: `receiver` when it is
- * a specialization of `declaring`, else `declaring` (no receiver, or a derived class).
+ * a specialization of `declaring`, else `declaring` (no receiver, or a derived class: a class
+ * written over a specialization of `Box`, `class Hand extends specializeClass(Box, [..])`,
+ * gets the open `Box`, not the specialization it extends).
  */
 export function specializationOf<C extends ClassValue>(receiver: unknown, declaring: C): C {
-  return typeof receiver === "function" &&
-    receiver.prototype !== undefined &&
-    openClassOf(receiver as ClassValue) === declaring
-    ? (receiver as unknown as C)
+  return isClassValue(receiver) && openClassOf(receiver) === declaring
+    ? (receiver as C)
     : declaring;
 }
 
@@ -119,7 +127,9 @@ export function isSameClass(left: object, right: unknown): boolean {
 
   return (
     own === other ||
-    (classPrototypeOf(own) === classPrototypeOf(other) &&
+    // `Object.create(null)` is an instance of no class.
+    (other !== null &&
+      classPrototypeOf(own) === classPrototypeOf(other) &&
       argumentsAgree(chainOf(own)?.args, chainOf(other)?.args))
   );
 }
@@ -132,20 +142,24 @@ export function openClassOf<C extends ClassValue>(ctor: C): C {
 }
 
 /**
- * The type arguments an instance of the class `open` describes carries: the ones on its
- * prototype chain, else the ones in the `$typeArguments$<Class>` slot of a class generated
- * before #724.
+ * The type arguments an instance of the class `open` describes carries: the ones in the
+ * `$typeArguments$<Class>` slot the descriptor names, else, for a descriptor that declares
+ * `carriesTypeArguments`, the ones on its prototype chain. Any other class is asked nothing.
  */
 export function instanceTypeArguments(
   instance: object,
   open: ClassType<unknown>,
 ): ReadonlyArray<RuntimeType> | undefined {
-  return (
-    argumentsIn(chainOf(Object.getPrototypeOf(instance)), open.ctor) ??
-    (open.slot === undefined
+  const slotted =
+    open.slot === undefined
       ? undefined
-      : (instance as Record<string, ReadonlyArray<RuntimeType> | undefined>)[open.slot])
-  );
+      : (instance as Record<string, ReadonlyArray<RuntimeType> | undefined>)[open.slot];
+
+  if (slotted !== undefined || !open.carriesTypeArguments) {
+    return slotted;
+  }
+
+  return argumentsIn(chainOf(Object.getPrototypeOf(instance)), open.ctor);
 }
 
 function createSpecialization(open: ClassValue, args: ReadonlyArray<RuntimeType>): ClassValue {
@@ -158,13 +172,17 @@ function createSpecialization(open: ClassValue, args: ReadonlyArray<RuntimeType>
   return specialized;
 }
 
-/** The chain of the class `ctor` closed over `args`. */
-function linkOf(ctor: object, args: ReadonlyArray<RuntimeType> | undefined): TypeArgumentLink {
+/** The chain of the class `ctor` closed over `args`, cached on `owner` when there is one. */
+function linkOf(
+  ctor: object,
+  args: ReadonlyArray<RuntimeType> | undefined,
+  owner?: object,
+): TypeArgumentLink {
   const base = Object.hasOwn(ctor, "$baseTypeArguments")
     ? linkOf(Object.getPrototypeOf(ctor), (ctor as DeclaresBaseArguments).$baseTypeArguments(args))
     : chainOf(Object.getPrototypeOf((ctor as ClassValue).prototype));
 
-  return { of: ctor, args, base };
+  return { of: ctor, args, base, owner };
 }
 
 /**
@@ -190,9 +208,11 @@ function chainOf(prototype: object): TypeArgumentLink | undefined {
     return chainOf(parent);
   }
 
-  const chain: TypeArgumentLink = { ...linkOf(ctor, undefined), owner: prototype };
+  const chain = linkOf(ctor, undefined, prototype);
 
-  Object.defineProperty(prototype, TYPE_ARGUMENTS, { value: chain });
+  // `Reflect` answers false where `Object` throws: a frozen or sealed prototype takes no
+  // cache, and its chain is computed on every read.
+  Reflect.defineProperty(prototype, TYPE_ARGUMENTS, { value: chain });
 
   return chain;
 }

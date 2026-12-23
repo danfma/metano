@@ -7,7 +7,7 @@ import type { RuntimeType } from "#/system/reflection/runtime-type";
 import {
   specializationOf,
   specializeClass,
-  typeArgOf,
+  typeArgumentOf,
   typeArgumentsOf,
 } from "#/system/reflection/specialize-class";
 import { UnknownType } from "#/system/reflection/well-known-types";
@@ -23,7 +23,7 @@ class Box<T> {
   }
 
   item(): RuntimeType<T> {
-    return typeArgOf<T>(this, Box, 0);
+    return typeArgumentOf<T>(this, Box, 0);
   }
 }
 

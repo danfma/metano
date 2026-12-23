@@ -37,7 +37,7 @@ export {
   isSameClass,
   specializationOf,
   specializeClass,
-  typeArgOf,
+  typeArgumentOf,
   typeArgumentsOf,
 } from "./specialize-class.ts";
 export * from "./specialize-collection.ts";

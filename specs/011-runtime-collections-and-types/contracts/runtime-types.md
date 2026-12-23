@@ -23,6 +23,7 @@ export type ClassType<T> = RuntimeTypeBase<T> & {
   readonly typeParameters: ReadonlyArray<string>;                       // open definition only; a class nested in generic types lists theirs first (#915)
   readonly typeArguments?: ReadonlyArray<RuntimeType>;                  // specialization only; the containers' first, UnknownType for a slotted class's (#915)
   readonly containerArity?: number;                                     // count of the containers' type parameters leading typeParameters (#915); absent: 0. A name shows only the class's own arguments
+  readonly carriesTypeArguments?: true;                                 // instances carry type arguments on the prototype chain (#724); absent: nothing walks it
   readonly slot?: string;                                               // "$typeArguments$<TS class name>" when the class defines a slot (never inferred from ctor.name); holds the class's own arguments only
   readonly isAbstract: boolean;
   readonly isValueType: boolean;                                        // C# struct lowered to a class
@@ -226,16 +227,16 @@ Preparation for keeping a generic class's type arguments on a specialized protot
 
 ```ts
 export function specializeClass<C extends { readonly prototype: object }>(ctor: C, typeArguments: ReadonlyArray<RuntimeType> | undefined): C;
-export function typeArgOf<T>(instance: object, declaring: { readonly prototype: object }, index: number): RuntimeType<T>;   // NotSupportedException on the open form
-export function typeArgumentsOf<A>(target: { readonly prototype: object }, declaring: { readonly prototype: object }): A | undefined;
+export function typeArgumentOf<T>(instance: object, declaring: { readonly prototype: object }, index: number): RuntimeType<T>;   // NotSupportedException on the open form
+export function typeArgumentsOf<A extends ReadonlyArray<RuntimeType>>(target: { readonly prototype: object }, declaring: { readonly prototype: object }): A | undefined;
 export function specializationOf<C extends { readonly prototype: object }>(receiver: unknown, declaring: C): C;           // a static factory's class
 export function isSameClass(left: object, right: unknown): boolean;                                                      // synthesized equals
 ```
 
-- `specializeClass(Box, [Int32Type])` is a subclass of `Box` without its own `constructor` property, so `obj.constructor === Box`. It is memoized on the identity of the class and of each argument, and copies no static. Without arguments it is `Box`; a specialization passed in is closed over the new arguments.
-- The arguments live on the prototype under `Symbol.for("metano:type-arguments")`, a chain `{ of, args, base?, owner? }` looked up by constructor and position. A class that derives from a generic one states its base's arguments in `static $baseTypeArguments(ownTypeArguments?)`; the chain computed from it is cached on that class's prototype with `owner` set, so a derived class never reads its base's cache.
-- `getRuntimeType` and a specialized descriptor's `test` read the prototype chain first and the `$typeArguments$<Class>` slot second.
-- `isSameClass` is true for two instances of one class whose type arguments match; a side without arguments matches any.
+- `specializeClass(Box, [Int32Type])` is a subclass of `Box` without its own `constructor` property, so `obj.constructor === Box`. It is memoized on the identity of the class and of each argument, and copies no static. With `undefined` it is `Box`; a specialization passed in is closed over the new arguments. `specializationOf(Hand, Box)`, for a class `Hand` written over a specialization of `Box`, answers the open `Box`.
+- The arguments live on the prototype under `Symbol.for("metano:type-arguments")`, a chain `{ of, args, base?, owner? }` looked up by constructor and position. A class that derives from a generic one states its base's arguments in `static $baseTypeArguments(ownTypeArguments?)`; the chain computed from it is cached on that class's prototype with `owner` set, so a derived class never reads its base's cache; a prototype that is not extensible takes no cache.
+- `getRuntimeType` and a specialized descriptor's `test` look for an instance's arguments only for a descriptor with `slot` or `carriesTypeArguments`: the `$typeArguments$<Class>` slot first, then, with the flag, the prototype chain. Any other generic class is asked nothing. Generated code does not set the flag yet.
+- `isSameClass` is true for two instances of one class whose type arguments match; a side without arguments matches any, and an object without a prototype is of no class.
 
 ## Exceptions (`metano-runtime/system/exceptions/*`)
 

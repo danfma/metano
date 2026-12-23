@@ -2,7 +2,7 @@ import { ArgumentException } from "../exceptions/argument-exception.ts";
 import { ownRuntimeType } from "./constructor-descriptor.ts";
 import type { RuntimeType } from "./runtime-type.ts";
 import { specialize } from "./specialize.ts";
-import { openClassOf, typeArgumentsOf } from "./specialize-class.ts";
+import { isClassValue, openClassOf, typeArgumentsOf } from "./specialize-class.ts";
 
 /**
  * The hand-written counterpart of C# `typeof(Foo)`: a descriptor itself (`Foo$runtimeType`), a
@@ -30,7 +30,7 @@ export function getRuntimeTypeFromType(constructorOrDescriptor: unknown): Runtim
 }
 
 function specializedRuntimeType(candidate: unknown): RuntimeType | undefined {
-  if (typeof candidate !== "function" || candidate.prototype === undefined) {
+  if (!isClassValue(candidate)) {
     return undefined;
   }
 
@@ -43,7 +43,7 @@ function specializedRuntimeType(candidate: unknown): RuntimeType | undefined {
   const descriptor = ownRuntimeType(open);
 
   return descriptor?.kind === "class"
-    ? specialize(descriptor, typeArgumentsOf<ReadonlyArray<RuntimeType>>(candidate, open) ?? [])
+    ? specialize(descriptor, typeArgumentsOf(candidate, open)!)
     : descriptor;
 }
 

@@ -12,7 +12,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { Int32Type, StringType } from "../dist/system/reflection/primitive-types.js";
-import { specializeClass, typeArgOf } from "../dist/system/reflection/specialize-class.js";
+import { specializeClass, typeArgumentOf } from "../dist/system/reflection/specialize-class.js";
 import type { RuntimeType } from "../dist/system/reflection/runtime-type.js";
 
 const WARMUP_RUNS = 5;
@@ -22,6 +22,7 @@ const INSTANCES_KEPT = 1024;
 const INSTANCES_WEIGHED = 200_000;
 
 const engine = typeof Bun === "undefined" ? `node ${process.versions.node}` : `bun ${Bun.version}`;
+
 const collectGarbage: () => void =
   typeof Bun === "undefined" ? (globalThis.gc ?? (() => {})) : () => Bun.gc(true);
 
@@ -49,7 +50,7 @@ class Specialized {
   value = 1;
 
   itemType(): RuntimeType {
-    return typeArgOf(this, Specialized, 0);
+    return typeArgumentOf(this, Specialized, 0);
   }
 }
 
@@ -128,7 +129,7 @@ const CASES: Record<string, () => string> = {
       ),
     ),
   "read, slot (today)": () => inNanoseconds(read(new Slotted([Int32Type]))),
-  "read, typeArgOf": () => inNanoseconds(read(new Hoisted())),
+  "read, typeArgumentOf": () => inNanoseconds(read(new Hoisted())),
   "bytes, plain": () => inBytes(() => new Plain()),
   "bytes, slot (today)": () => inBytes(() => new Slotted([Int32Type])),
   "bytes, specialized": () => inBytes(() => new (specializeClass(Specialized, [Int32Type]))()),

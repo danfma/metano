@@ -129,7 +129,7 @@ function getObjectType(value: object): RuntimeType {
  * pads the containers' positions.
  */
 function closedFor(value: object, own: RuntimeType | undefined): RuntimeType | undefined {
-  if (own?.kind === "class" && (own.slot !== undefined || own.typeParameters.length > 0)) {
+  if (own?.kind === "class" && (own.slot !== undefined || own.carriesTypeArguments)) {
     const typeArguments = instanceTypeArguments(value, own);
 
     return typeArguments !== undefined ? specialize(own, typeArguments) : own;
