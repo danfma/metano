@@ -32,7 +32,8 @@ using Metano.Annotations;
 ```
 
 - **`[assembly: TranspileAssembly]`** — marks the assembly for whole-project
-  transpilation (optional, but usually what you want)
+  transpilation; consumers import from a referenced project only when it has both
+  attributes
 - **`[assembly: EmitPackage(name, Version)]`** — the npm package name and the
   version specifier to use in consumer `package.json#dependencies`
 
@@ -418,14 +419,21 @@ after which the writer leaves it alone.
 
 ## Diagnostics you might hit
 
-### `MS0007` — Cross-package type without `[EmitPackage]`
+### `MS0007` — Cross-package type without a package
 
-If a referenced assembly has `[assembly: TranspileAssembly]` but **no**
-`[assembly: EmitPackage]`, the transpiler doesn't know what npm package name to
-use for imports. You'll get one `MS0007` error per type that's referenced from
-that assembly.
+A referenced project is a package only with `[assembly: TranspileAssembly]` and
+`[assembly: EmitPackage]`. Without `[EmitPackage]`, or with types marked
+`[Transpile]` and no `[TranspileAssembly]`, the transpiler has nothing to import
+from. You'll get one `MS0007` error per type whose name is left in the output of
+your project (TypeScript target).
 
-**Fix:** add `[assembly: EmitPackage("name")]` to the producer.
+What lowers away needs no package: an `[External]` binding, an `[Inline]` or
+`[Emit]` member, constructing a `[PlainObject]` or reading its members, or a
+binding its project does not transpile. An `[Import]` method brings its own
+import; an `[Import]` type still needs the package, which is where its binding is
+read from.
+
+**Fix:** add both attributes to the producer.
 
 ### `MS0008` — Conflicting namespaces under the same `[EmitInFile]` name
 

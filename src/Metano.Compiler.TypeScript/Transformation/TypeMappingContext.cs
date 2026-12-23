@@ -45,8 +45,7 @@ internal sealed class ConcurrentHashSet<T>(IEqualityComparer<T>? comparer = null
 /// <para>
 /// <see cref="CrossPackageMisses"/> and <see cref="CrossPackageDependencies"/> are concurrent
 /// because the file-group transformation loop fans out across worker threads
-/// (#21 — parallel TypeTransformer); resolver helpers in
-/// <c>IrTypeOriginResolverFactory</c> and <c>ImportCollector</c> populate both
+/// (#21 — parallel TypeTransformer); <c>ImportCollector</c> populates them
 /// from inside parallel iterations and the post-loop drain in <c>TypeTransformer</c>
 /// reads them once at the end.
 /// </para>
@@ -81,15 +80,16 @@ public sealed class TypeMappingContext(
         crossAssemblyOrigins;
 
     /// <summary>
-    /// Names of referenced assemblies that opted into transpilation but did not declare
-    /// <c>[EmitPackage]</c> for the active target. Carried from
+    /// Names of referenced assemblies whose transpiled types no consumer can import: they
+    /// lack <c>[TranspileAssembly]</c> or <c>[EmitPackage]</c> for the active target. Carried from
     /// <see cref="IrCompilation.AssembliesNeedingEmitPackage"/>.
     /// </summary>
     public IReadOnlySet<string> AssembliesNeedingEmitPackage { get; } =
         assembliesNeedingEmitPackage;
 
     /// <summary>
-    /// Cross-package origins the resolver could not match. Defaults to a
+    /// The names of the types a finished module refers to and no package declares
+    /// (<c>MS0007</c>), recorded by <see cref="ImportCollector"/>. Defaults to a
     /// <see cref="ConcurrentHashSet{T}"/> so writes from parallel worker
     /// threads stay safe.
     /// </summary>

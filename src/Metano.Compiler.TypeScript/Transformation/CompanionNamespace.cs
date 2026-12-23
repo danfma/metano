@@ -26,6 +26,12 @@ internal sealed class CompanionNamespace(string name, bool exported)
         nestedType.TypeKind is TypeKind.Enum ? _enums : _others;
 
     /// <summary>
+    /// The function and variable names the namespace declares more than once, which
+    /// TypeScript rejects (<see cref="ModuleValueNames"/>).
+    /// </summary>
+    public IEnumerable<string> RepeatedValueNames() => ModuleValueNames.Repeated(_others);
+
+    /// <summary>
     /// Adds the namespace to <paramref name="statements"/>, where the owner's own
     /// declarations start at <paramref name="ownerStart"/>.
     /// </summary>

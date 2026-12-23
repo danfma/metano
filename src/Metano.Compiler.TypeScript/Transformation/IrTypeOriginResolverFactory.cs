@@ -1,3 +1,4 @@
+using Metano.Annotations;
 using Metano.Compiler;
 using Metano.Compiler.Extraction;
 using Metano.Compiler.IR;
@@ -17,30 +18,26 @@ namespace Metano.Compiler.TypeScript.Transformation;
 ///   <see cref="IAssemblySymbol.Identity"/> version when the IR origin's
 ///   <see cref="IrTypeOrigin.VersionHint"/> is null, so the package.json writer
 ///   still pins a deterministic dependency range.</item>
-///   <item>Records cross-package misses (referenced assembly opted into
-///   transpilation but lacks <c>[EmitPackage]</c>) so the consumer can raise
-///   MS0007 at the right call site.</item>
+///   <item>Marks a type of a referenced project that is no package
+///   (<see cref="IrTypeOrigin.MissingPackageFor"/>). The import collector reports MS0007
+///   for a marked reference left in a finished module.</item>
 /// </list>
 /// </summary>
 public static class IrTypeOriginResolverFactory
 {
-    public static IrTypeOriginResolver Create(TypeMappingContext ctx) =>
+    public static IrTypeOriginResolver Create(
+        TypeMappingContext ctx,
+        IAssemblySymbol? currentAssembly
+    ) =>
         named =>
         {
             var key = named.OriginalDefinition;
             var stableKey = OriginKeyOf(named);
+
             if (!ctx.CrossAssemblyOrigins.TryGetValue(stableKey, out var origin))
-            {
-                var containingAssembly = key.ContainingAssembly;
-                if (
-                    containingAssembly is not null
-                    && ctx.AssembliesNeedingEmitPackage.Contains(containingAssembly.Name)
-                )
-                {
-                    ctx.CrossPackageMisses.Add(named.ToDisplayString());
-                }
-                return null;
-            }
+                return IsImportedFromNoPackage(ctx, key, currentAssembly)
+                    ? IrTypeOrigin.WithoutPackage(named.ToDisplayString())
+                    : null;
 
             // Record the version hint so package.json dependencies stay accurate
             // even when the IR path (rather than the legacy TypeMapper) is used.
@@ -64,12 +61,33 @@ public static class IrTypeOriginResolverFactory
         };
 
     /// <summary>
-    /// <see cref="Create"/>'s lookup without side effects: it records neither cross-package
-    /// misses nor version hints, for a pass that reads a type's shape without
-    /// emitting it (spec 013's claim pass).
+    /// <see cref="Create"/>'s lookup of a package origin without its side effect: it records
+    /// no version hint and marks no type of a project that is no package, for a pass that
+    /// reads a type's shape without emitting it (spec 013's claim pass).
     /// </summary>
     public static IrTypeOriginResolver CreateUnrecorded(TypeMappingContext ctx) =>
         named => ctx.CrossAssemblyOrigins.GetValueOrDefault(OriginKeyOf(named));
+
+    /// <summary>
+    /// Whether a reference to <paramref name="type"/> would have to import from a referenced
+    /// project that is no package. The assembly is compared as a symbol first: the current
+    /// one may bear the name of a referenced one. A type <c>[Ignore]</c> removes is reported
+    /// as MS0013. An <c>[Import]</c> type is no exception: its binding is read from
+    /// packages only, so the module it names is not imported from here.
+    /// </summary>
+    private static bool IsImportedFromNoPackage(
+        TypeMappingContext ctx,
+        INamedTypeSymbol type,
+        IAssemblySymbol? currentAssembly
+    ) =>
+        type.ContainingAssembly is { } assembly
+        && !SymbolEqualityComparer.Default.Equals(assembly, currentAssembly)
+        && ctx.AssembliesNeedingEmitPackage.Contains(assembly.Name)
+        && !IsIgnored(type);
+
+    private static bool IsIgnored(INamedTypeSymbol type) =>
+        type.HasIgnore(TargetLanguage.TypeScript)
+        || type.ContainingType is { } container && IsIgnored(container);
 
     private static string OriginKeyOf(INamedTypeSymbol named) =>
         named.OriginalDefinition.GetCrossAssemblyOriginKey();

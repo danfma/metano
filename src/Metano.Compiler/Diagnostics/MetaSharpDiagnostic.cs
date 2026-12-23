@@ -73,8 +73,9 @@ public static class DiagnosticCodes
     public const string InvalidModuleEntryPoint = "MS0006";
 
     /// <summary>MS0007 — Cross-package resolution failure: the name in <c>package.json</c>
-    /// diverges from the assembly's <c>[EmitPackage]</c>, OR a consumer references a type
-    /// from an assembly that does not declare <c>[EmitPackage]</c> for the active target.</summary>
+    /// diverges from the assembly's <c>[EmitPackage]</c>, OR a module keeps a reference to a
+    /// referenced project that is no package (no <c>[TranspileAssembly]</c> or no
+    /// <c>[EmitPackage]</c> for the active target).</summary>
     public const string CrossPackageResolution = "MS0007";
 
     /// <summary>MS0008 — Conflicting <c>[EmitInFile]</c> grouping: types sharing the same

@@ -729,10 +729,23 @@ public sealed class TypeScriptTransformContext(
 
     private IrTypeOriginResolver ComposeOriginResolver()
     {
-        var crossPackage = IrTypeOriginResolverFactory.Create(TypeMapping!);
+        var crossPackage = IrTypeOriginResolverFactory.Create(TypeMapping!, CurrentAssembly);
 
-        return type => crossPackage(type) ?? BclExportOriginOf(type);
+        return type =>
+        {
+            var origin = crossPackage(type);
+
+            if (origin is { NamesPackage: true })
+                return origin;
+
+            // An export the program declares for the type stands over the mark of a project
+            // that is no package: it names where the name comes from, or that no import does.
+            return IsExportedFromBcl(type) ? BclExportOriginOf(type) : origin;
+        };
     }
+
+    private bool IsExportedFromBcl(INamedTypeSymbol type) =>
+        TypeMapping!.BclExportMap.ContainsKey(type.OriginalDefinition.ToDisplayString());
 
     /// <summary>
     /// The origin of the <c>[ExportFromBcl]</c> entry for
@@ -755,16 +768,11 @@ public sealed class TypeScriptTransformContext(
 /// <summary>
 /// Bundle keyed by a flattened <c>[NoContainer]</c> function name (the
 /// camelCased member identifier the consumer file references). Carries
-/// the owning type's transpilable shape (namespace / file name) for
-/// own-assembly resolution and an optional <see cref="TsTypeOrigin"/>
-/// for cross-assembly entries — the latter routes the consumer's import
-/// line through the originating <c>[EmitPackage]</c> instead of a
-/// project-relative path.
+/// the owning type's transpilable shape (namespace / file name). Only this
+/// project's functions are registered: a call into a referenced package
+/// carries its package (<c>TsPackageFunctionReference</c>).
 /// </summary>
-public sealed record NoContainerExport(
-    IrTranspilableTypeRef Owner,
-    TsTypeOrigin? CrossPackageOrigin = null
-);
+public sealed record NoContainerExport(IrTranspilableTypeRef Owner);
 
 /// <summary>
 /// Thread-safe emitted-TypeScript <c>MS0002</c> backstop shared across

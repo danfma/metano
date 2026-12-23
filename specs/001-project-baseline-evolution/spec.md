@@ -563,7 +563,13 @@ Product requirements added after the migration (normative; each one is traced by
 - **FR-058** (LINQ static call form, #619, #657): `Enumerable.X(xs, ...)` /
   `Queryable.X(xs, ...)` for a method that has a pipe operator MUST lower to the same pipe as
   `xs.X(...)`, including when nested in a chain. A static call that names an argument reports
-  MS0001. The legacy fluent `Enumerable.from(...)` mappings no longer exist.
+  MS0001. The legacy fluent `Enumerable.from(...)` mappings no longer exist. An expression tree
+  that reads a member of a containerless class or extension container through the class name
+  MUST reach the function or variable the closure reaches (#961): the class itself may have no
+  runtime object, so the capture is an object holding that member alone, named after the class,
+  member and overload, and the module imports the member as for the closure. A call of an
+  `[Emit]` template through such a class has no function to capture, so the lambda gets no tree
+  (MS0024 for an explicit `[Queryable]`).
 
 - **FR-059** (target-typed `default`, #627, #372, #612, #409): A `default` literal and
   `default(T)` MUST lower to the default value of the type the compiler converts them to, at
@@ -625,13 +631,30 @@ Product requirements added after the migration (normative; each one is traced by
   `using` alias a file spells MUST bind an import (`Widget as W1`, `Widget as W2`), also beside
   an `[ImportAlias]` pin of the same type, and the type binds under its own name only where the
   file spells it so; a `[NoContainer]` factory named like an aliased type imports beside it. A
+  function of a nested containerless class is declared in the companion namespace of the class
+  around it, so every call and method group MUST reach it through that class (`Outer.answer()`),
+  in the same project or from a referenced package. Its members take no dispatcher: two functions
+  or variables of one name in that namespace, overloads included, MUST report `MS0001` (Error),
+  as MUST two that private or hoisted ones declare at module level; a `[Name]` on one of them
+  renames it. A
   type used as a value from a synthesized default (an enum's zero member) imports through its
   package origin. A template text MUST declare the receiver's type with the `$Type` placeholder
   (the exported name, never an alias, imported as a value) instead of naming it: the scan of the
   template text is retired, and Metano's own BCL mappings use the placeholder. Two project
   types printed under one name that one file refers to MUST report `MS0070` at the second
-  reference (an import by alias is a follow-up). Traced by the "Import resolution" row of the
-  feature-support matrix.
+  reference (an import by alias is a follow-up). A referenced project is a package only with
+  both `[assembly: TranspileAssembly]` and `[assembly: EmitPackage]` for the target. A
+  reference to a type or module member of any other transpiled referenced project, including
+  one that only marks types `[Transpile]`, that is left in a finished module MUST report
+  `MS0007` (Error, #961) instead of printing a name with no import. A reference that lowers
+  away asks for no package: an `[External]` binding, an `[Inline]` or `[Emit]` member, a
+  `[PlainObject]` construction or member read, a member of a binding class the project does
+  not transpile. That last exception covers members, not type names: an unmarked type of a
+  project that marks others reports `MS0007` when its name is left in the module. An
+  `[Import]` type of such a project still needs a package, since its binding is read from
+  packages only; an `[Import]` method carries its own import. A type the target ignores
+  reports `MS0013` alone. The rule covers the TypeScript target only.
+  Traced by the "Import resolution" row of the feature-support matrix.
 
 - **FR-063** (side-effect modules, #356, #368): The generated `package.json#sideEffects` MUST
   list the modules that run code when merely imported (a `[ModuleEntryPoint]` module, a

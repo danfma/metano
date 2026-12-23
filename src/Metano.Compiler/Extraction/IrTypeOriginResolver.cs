@@ -28,13 +28,5 @@ public static class IrTypeOriginResolverExtensions
     public static IrTypeOrigin? ResolveThroughOutermost(
         this IrTypeOriginResolver? resolver,
         INamedTypeSymbol type
-    )
-    {
-        var outermost = type;
-
-        while (outermost.ContainingType is { } container)
-            outermost = container;
-
-        return resolver?.Invoke(outermost);
-    }
+    ) => resolver?.Invoke(type.OutermostType());
 }

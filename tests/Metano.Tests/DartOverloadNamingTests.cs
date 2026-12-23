@@ -64,6 +64,51 @@ public class DartOverloadNamingTests
     }
 
     /// <summary>
+    /// A nested containerless class takes no dispatcher in TypeScript, so a <c>[Name]</c>
+    /// there names the function. Dart declares each overload apart, so it names them as
+    /// it does any overload group (#961).
+    /// </summary>
+    [Test]
+    [Arguments(
+        "public static int Foo() => 0; public static int Foo(int x) => x; "
+            + "public static int Foo(string s) => 1;",
+        "int fooDefault() => 0;\n\nint fooX(int x) => x;\n\nint fooS(String s) => 1;\n",
+        "Inner.fooX(1) + Inner.fooS('a')"
+    )]
+    [Arguments(
+        "public static int Foo(int x) => x; [Name(\"shown\")] public static int Foo(string s) => 1;",
+        "int fooX(int x) => x;\n\nint fooShown(String s) => 1;\n",
+        "Inner.fooX(1) + Inner.fooShown('a')"
+    )]
+    public async Task OverloadsOfANestedContainerlessClass_TakeOneNameEach(
+        string members,
+        string declarations,
+        string call
+    )
+    {
+        var (files, diagnostics) = DartTranspileHelper.Transpile(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public static class Outer
+            {
+                [NoContainer]
+                public static class Inner
+                {
+                    {{members}}
+                }
+
+                public static int Run() => Inner.Foo(1) + Inner.Foo("a");
+            }
+            """
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+        await Assert.That(files["inner.dart"].Trim()).IsEqualTo(declarations.Trim());
+        await Assert.That(files["outer.dart"]).Contains(call);
+    }
+
+    /// <summary>
     /// A <c>: this(...)</c> chain redirects to the named constructor of the
     /// overload it chains to — not the first one — with named arguments placed
     /// by position and a skipped default passed; a record's <c>copyWith</c>

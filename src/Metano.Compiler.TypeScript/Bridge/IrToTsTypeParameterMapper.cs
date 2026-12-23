@@ -119,9 +119,15 @@ internal static class IrToTsTypeParameterMapper
     /// a non-transpilable named type whose mapping binds no import (a BCL
     /// interface such as <c>IComparable&lt;T&gt;</c>, an <c>[Ignore]</c>d
     /// type). A BCL exception or comparer maps to its runtime class and stays.
+    /// An origin that only marks a missing package binds no import either.
     /// </summary>
     private static bool HasDeclaration(IrTypeRef constraint, TsType mapped) =>
         constraint is not IrNamedTypeRef { Semantics.IsTranspilable: false }
-        || mapped is not TsNamedType { Origin: null, RuntimeHelperBinding: null }
+        || mapped
+            is not TsNamedType
+            {
+                Origin: null or { NamesPackage: false },
+                RuntimeHelperBinding: null
+            }
         || BclExceptionClasses.IsBclException((IrNamedTypeRef)constraint);
 }

@@ -536,7 +536,7 @@ public static class IrModuleFunctionExtractor
         )
         {
             OverloadRef = claim?.Ref,
-            OverloadName = claim?.Name,
+            OverloadName = DispatcherNameOf(method, claim?.Name, context),
             SignatureText = claim?.SignatureText,
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
         };
@@ -894,7 +894,7 @@ public static class IrModuleFunctionExtractor
         )
         {
             OverloadRef = claim?.Ref,
-            OverloadName = claim?.Name,
+            OverloadName = DispatcherNameOf(method, claim?.Name, context),
             SignatureText = claim?.SignatureText,
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
             Visibility = IrVisibilityMapper.Map(method.DeclaredAccessibility),
@@ -990,4 +990,18 @@ public static class IrModuleFunctionExtractor
             _ => null,
         };
     }
+
+    /// <summary>
+    /// <paramref name="name"/>, or <c>null</c> where the overloads keep the names they
+    /// declare (<see cref="OverloadEmittedName.KeepsDeclaredNames"/>), so that a
+    /// <c>[Name]</c> on one of them names its function.
+    /// </summary>
+    private static IrOverloadName? DispatcherNameOf(
+        IMethodSymbol method,
+        IrOverloadName? name,
+        IrExtractionContext context
+    ) =>
+        OverloadEmittedName.KeepsDeclaredNames(method.ContainingType, context.GroupingPolicy)
+            ? null
+            : name;
 }

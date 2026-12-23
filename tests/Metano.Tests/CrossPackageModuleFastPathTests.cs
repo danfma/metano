@@ -926,12 +926,12 @@ public class CrossPackageModuleFastPathTests
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
 
-        await Assert.That(use).Contains("twiceX(1)");
-        await Assert.That(use).Contains("twiceX$pkg(21)");
-        await Assert.That(ImportedNames(use, "pkg-b/pkg-b")).IsEquivalentTo(["twiceX"]);
+        await Assert.That(use).Contains("twiceX$pkg(1)");
+        await Assert.That(use).Contains("twiceX(21)");
+        await Assert.That(ImportedNames(use, "pkg-a/pkg-a")).IsEquivalentTo(["twiceX"]);
 
         await Assert
-            .That(ImportedNames(use, "pkg-a/pkg-a"))
+            .That(ImportedNames(use, "pkg-b/pkg-b"))
             .IsEquivalentTo(["twiceX as twiceX$pkg"]);
 
         var libAFiles = TranspileHelper.Transpile(libASource);
@@ -964,8 +964,7 @@ public class CrossPackageModuleFastPathTests
 
     /// <summary>
     /// The fast path is imported by the package that declares it, so the order of the
-    /// references does not matter. The dispatcher <c>twice</c> resolves by its bare name,
-    /// where the first reference wins.
+    /// references does not matter.
     /// </summary>
     [Test]
     [Arguments(true)]

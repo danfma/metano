@@ -303,8 +303,51 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 EmitOwnerMemberGuards(nestedType, companion.SinkFor(nestedType));
         }
 
+        ReportRepeatedCompanionMembers(parent, companion);
         companion.PlaceAround(statements, ownerStart);
         ExposeHoistedNestedTypes(parent, statements, moduleLocal);
+    }
+
+    private void ReportRepeatedCompanionMembers(
+        INamedTypeSymbol parent,
+        CompanionNamespace companion
+    )
+    {
+        foreach (var name in companion.RepeatedValueNames())
+        {
+            ReportDiagnostic(
+                new MetanoDiagnostic(
+                    MetanoDiagnosticSeverity.Error,
+                    DiagnosticCodes.UnsupportedFeature,
+                    $"'{name}' is declared twice in the namespace of '{parent.ToDisplayString()}': "
+                        + "the members of its nested [NoContainer] classes share it, and an "
+                        + "overloaded function there has no dispatcher. Rename one with [Name], or "
+                        + "declare the class at the top level.",
+                    parent.Locations.FirstOrDefault()
+                )
+            );
+        }
+    }
+
+    private void ReportRepeatedModuleLocalNames(
+        INamedTypeSymbol primaryType,
+        IReadOnlyList<TsTopLevel> module
+    )
+    {
+        foreach (var name in ModuleValueNames.RepeatedModuleLocal(module))
+        {
+            ReportDiagnostic(
+                new MetanoDiagnostic(
+                    MetanoDiagnosticSeverity.Error,
+                    DiagnosticCodes.UnsupportedFeature,
+                    $"'{name}' is declared twice in the module of '{primaryType.ToDisplayString()}', "
+                        + "and one of them is an unexported declaration (a member of a private "
+                        + "or hoisted [NoContainer] class, or a private helper): an overloaded "
+                        + "function there has no dispatcher. Give each member a name of its own.",
+                    primaryType.Locations.FirstOrDefault()
+                )
+            );
+        }
     }
 
     private void ReportNestedTypeOfBrandedType(INamedTypeSymbol nestedType) =>
@@ -763,10 +806,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             typeNamesBySymbol,
             ir.BclExports,
             ir.ExternalImports,
-            ir.CrossAssemblyOrigins,
             compilation,
             ReportDiagnostic,
-            typeMappingContext,
             moduleFunctionClaims
         );
 
@@ -985,7 +1026,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
             IrTypeRefMapper.NamedDelegatePredicate = sym =>
                 SymbolHelper.IsTranspilable(sym, _assemblyWideTranspile, _currentAssembly)
-                || Context.OriginResolver?.Invoke(sym) is not null;
+                || Context.OriginResolver?.Invoke(sym) is { NamesPackage: true };
 
             // Group types by output file. Types decorated with
             // [EmitInFile("name")] share the same file; everything else gets
@@ -1123,10 +1164,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         directory.Length == 0 ? "<output root>" : directory;
 
     /// <summary>
-    /// Drains MS0007 cross-package misses recorded by
-    /// <c>TypeMapper.ResolveOrigin</c> while mapping types. One error
-    /// per unique miss; the message names the missing attribute and
-    /// the producing assembly so the user knows where to fix it.
+    /// Reports the MS0007 misses <see cref="ImportCollector"/> recorded where a finished
+    /// module keeps a reference no package declares. One error per type; the message names
+    /// the attributes the producing project lacks.
     /// </summary>
     private void DrainCrossPackageMisses(TypeMappingContext typeMappingContext)
     {
@@ -1142,9 +1182,10 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                     MetanoDiagnosticSeverity.Error,
                     DiagnosticCodes.CrossPackageResolution,
                     $"Cannot resolve cross-package import for type '{miss}': its containing "
-                        + $"assembly declares [TranspileAssembly] but no [EmitPackage] for the "
-                        + $"JavaScript target. Add [assembly: EmitPackage(\"<package-name>\")] to "
-                        + $"the producing project so consumers can import this type."
+                        + "project is not a package for the JavaScript target. Add "
+                        + "[assembly: TranspileAssembly] and "
+                        + "[assembly: EmitPackage(\"<package-name>\")] to the producing project "
+                        + "so consumers can import this type."
                 )
             );
         }
@@ -1753,6 +1794,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
             if (!anyEmitted)
                 return null;
+
+            ReportRepeatedModuleLocalNames(group.Types[0], statements);
 
             var emitter = new RuntimeTypeEmitter(Context);
             emitter.DecorateGroup(statements, classTargets);
@@ -3162,9 +3205,10 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
     /// shape. The group key is the overload identity the extractor recorded
     /// on every member (<see cref="IrOverloadRef"/>), so the group and its
     /// claimed names are decided once for the whole module. A member whose
-    /// barrel claim is missing — a type the barrel enumeration does not
-    /// cover — stays single and reports MS0001, since a dispatcher without
-    /// claimed fast paths could not branch.
+    /// barrel claim is missing — a nested class, which the barrel enumeration
+    /// does not cover — stays single, since a dispatcher without claimed fast
+    /// paths could not branch; a repeated name is reported where the namespace
+    /// is built (<see cref="ReportRepeatedCompanionMembers"/>).
     /// </summary>
     private void EmitModuleFunctions(
         INamedTypeSymbol type,
@@ -3183,20 +3227,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 || Context.ModuleFunctionClaims.ClaimOf(overload) is null
             )
             {
-                if (fn.OverloadRef is { } unresolved)
-                {
-                    Context.ReportDiagnostic(
-                        new MetanoDiagnostic(
-                            MetanoDiagnosticSeverity.Warning,
-                            DiagnosticCodes.UnsupportedFeature,
-                            $"The dispatched module group '{unresolved.MemberName}' of "
-                                + $"'{unresolved.DeclaringType.MetadataName}' has no barrel claim; the "
-                                + "overloads are emitted as separate exports and calls keep the "
-                                + "runtime dispatcher (spec 013 FR-032)."
-                        )
-                    );
-                }
-
                 singles.Add(fn);
                 continue;
             }
@@ -3674,10 +3704,8 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         IReadOnlyDictionary<string, string> typeNamesBySymbol,
         IReadOnlyDictionary<string, IrBclExport> bclExports,
         IReadOnlyDictionary<string, IrExternalImport> externalImports,
-        IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
         Compilation compilation,
         Action<MetanoDiagnostic> reportDiagnostic,
-        TypeMappingContext typeMappingContext,
         TsModuleFunctionClaims moduleFunctionClaims
     )
     {
@@ -3791,43 +3819,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             }
         }
 
-        // Cross-assembly [NoContainer] static classes shipped from a
-        // referenced [TranspileAssembly] + [EmitPackage] library. The
-        // consumer's flatten lowers their static-method calls to bare
-        // identifiers (`UI.Foo(x)` → `foo(x)`), but the type itself is
-        // not in `transpilableTypesDict` (own-assembly only). Without
-        // this scan, the consumer file emits the call but never imports
-        // the function — `tsc` errors. The per-assembly filter mirrors
-        // `CSharpSourceFrontend.EnumerateTranspilableReferencedAssemblies`.
-        // (#178)
-        var emitTargetValue = (int)TargetLanguage.TypeScript.ToEmitTarget();
-        foreach (var reference in compilation.References)
-        {
-            if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol asm)
-                continue;
-            if (SymbolEqualityComparer.Default.Equals(asm, compilation.Assembly))
-                continue;
-
-            var hasTranspileAssembly = asm.GetAttributes()
-                .Any(a =>
-                    a.AttributeClass?.Name is "TranspileAssemblyAttribute" or "TranspileAssembly"
-                );
-            if (!hasTranspileAssembly)
-                continue;
-
-            var packageInfo = SymbolHelper.GetEmitPackageInfo(asm, emitTargetValue);
-            if (packageInfo is null)
-                continue;
-
-            CollectTopLevelNoContainerExports(
-                asm.GlobalNamespace,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
-        }
-
         return (
             exports,
             synthesizedAliasesByFile.ToDictionary(
@@ -3836,108 +3827,6 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 StringComparer.Ordinal
             )
         );
-    }
-
-    private static void CollectTopLevelNoContainerExports(
-        INamespaceSymbol namespaceSymbol,
-        SymbolHelper.EmitPackageInfo packageInfo,
-        IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
-        Dictionary<string, NoContainerExport> exports,
-        TypeMappingContext typeMappingContext
-    )
-    {
-        foreach (var type in namespaceSymbol.GetTypeMembers())
-            VisitCrossAssemblyType(
-                type,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
-
-        foreach (var nestedNs in namespaceSymbol.GetNamespaceMembers())
-            CollectTopLevelNoContainerExports(
-                nestedNs,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
-    }
-
-    private static void VisitCrossAssemblyType(
-        INamedTypeSymbol type,
-        SymbolHelper.EmitPackageInfo packageInfo,
-        IReadOnlyDictionary<string, IrTypeOrigin> crossAssemblyOrigins,
-        Dictionary<string, NoContainerExport> exports,
-        TypeMappingContext typeMappingContext
-    )
-    {
-        if (
-            type.DeclaredAccessibility == Accessibility.Public
-            && SymbolHelper.IsContainerless(type)
-        )
-        {
-            var originKey = type.GetCrossAssemblyOriginKey();
-
-            if (crossAssemblyOrigins.TryGetValue(originKey, out var typeOrigin))
-            {
-                // Stage the version hint so the import collector's
-                // ConfirmCrossPackageDependency can promote this package into
-                // #dependencies when it emits the function import (resolving the
-                // owning type as a *type* never happens for a flattened
-                // [NoContainer] facade, so the type-ref resolver path that
-                // normally stages the hint is bypassed here). Mirror that
-                // resolver's fallback: prefer the explicit
-                // [EmitPackage(Version=...)], else the source assembly's MSBuild
-                // identity version.
-                if (typeOrigin.VersionHint is { Length: > 0 } versionHint)
-                    typeMappingContext.CrossPackageVersionHints[packageInfo.Name] = versionHint;
-                else if (type.ContainingAssembly is { } sourceAsm)
-                    typeMappingContext.CrossPackageVersionHints[packageInfo.Name] =
-                        RoslynTypeQueries.FormatAssemblyVersion(sourceAsm);
-
-                // Full-namespace layout (D1, ADR-0025) minus the producer's declared
-                // exports subpath root (spec 008).
-                var subPath = PathNaming.ComputeExportedSubPath(
-                    packageInfo.SubpathRoot,
-                    typeOrigin.Namespace ?? ""
-                );
-
-                var origin = new TsTypeOrigin(packageInfo.Name, subPath);
-                var stub = new IrTranspilableTypeRef(
-                    Key: originKey,
-                    TsName: SymbolHelper.GetNameOverride(type, TargetLanguage.TypeScript)
-                        ?? type.Name,
-                    Namespace: typeOrigin.Namespace ?? "",
-                    FileName: SymbolHelper.ToKebabCase(
-                        SymbolHelper.GetNameOverride(type, TargetLanguage.TypeScript) ?? type.Name
-                    ),
-                    IsStringEnum: false
-                );
-
-                foreach (var member in type.GetMembers().OfType<IMethodSymbol>())
-                {
-                    if (!SymbolHelper.IsExportedModuleFunction(member, TargetLanguage.TypeScript))
-                        continue;
-
-                    var fnName = IrToTsNamingPolicy.ToFunctionName(member);
-                    // First-wins: own-assembly entries already registered take priority.
-                    if (exports.ContainsKey(fnName))
-                        continue;
-                    exports.Add(fnName, new NoContainerExport(stub, origin));
-                }
-            }
-        }
-
-        foreach (var nested in type.GetTypeMembers())
-            VisitCrossAssemblyType(
-                nested,
-                packageInfo,
-                crossAssemblyOrigins,
-                exports,
-                typeMappingContext
-            );
     }
 
     /// <summary>

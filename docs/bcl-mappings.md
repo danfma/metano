@@ -764,7 +764,12 @@ tree to an operator that reads one, drops it for an operator that reads none
 (`queryable.Aggregate(seed, func)` runs `aggregate(seed, func)`), and reports
 when the tree would land in another argument's slot
 (`queryable.ToDictionary(k)`, where `toMap` would read it as the value
-selector). A `System.Linq` method with neither a pipe operator nor a
+selector). A tree that reads a member of a containerless class or extension
+container (`x => Extras.Twice(x)`) captures an object holding only that member,
+under a name made of the class, member and overload (`PkgA$Extras$Twice$0`), so
+a provider calls what the closure calls; a call of an `[Emit]` template through
+such a class leaves the lambda without a tree (`MS0024` when `[Queryable]` asked
+for one). A `System.Linq` method with neither a pipe operator nor a
 declarative mapping for the overload called (`Join`, `GroupJoin`, `ToLookup`,
 `SequenceEqual`, `Cast`, `OfType`, …) reports `MS0001`, in the
 extension and in the static form, instead of becoming a member call (where
