@@ -609,7 +609,7 @@ This amendment supersedes #701's "byte-identical output" / "current classificati
   | `SortedSet` / `SortedDictionary` / `SortedList` alone | ≤ 2.5 / 3.0 / 2.5 KB (proposed) |
   | `ConcurrentDictionary` alone (with the shared hash core, without `Dictionary`) | ≤ 3.5 KB (proposed) |
   | one exception class (`throw new InvalidOperationException()`, literal getter) | ≤ 0.65 KB (raised from 0.5 KB in stage 011a: the real class with its full contract literal measured 0.58–0.60 KB) |
-  | `isType` + `getRuntimeType` + one class descriptor | ≤ 2648 B (#960: raised from 2584 B after `ownRuntimeType`'s `registered` lookup and `$typeName` `name`/`namespace` derivation; was 2584 B in #915 and 2294 B in stage 011d) |
+  | `isType` + `getRuntimeType` + one class descriptor | ≤ 3133 B (#724: raised for the type arguments read from the prototype chain, with Bun 1.5.0 3101 B; #960: 2648 B after `ownRuntimeType`'s `registered` lookup and `$typeName` `name`/`namespace` derivation; was 2584 B in #915 and 2294 B in stage 011d) |
   | one primitive descriptor (`Int32Type` with `isInt32`) | ≤ 235 B (re-measured for stage 011d, W5-9 R6: bun 213 B / esbuild 211 B + 10%; +`default`/`create: () => 0` on `Int32Type`) |
   | `registeredClassType` + one library class descriptor | ≤ 263 B (#966: measured bun 239 B / esbuild 236 B + 10%) |
   | constructor self-registration prologue + one class descriptor | ≤ 327 B (#966: measured bun 297 B / esbuild 296 B + 10%) |

@@ -187,6 +187,7 @@ box.constructor === Box; // true: GetType(), JSON and comparers still see Box
 - `new Box()` without arguments still constructs, but a member that needs the argument throws
   `NotSupportedException`. The same holds after `structuredClone`, which drops the prototype.
 - `with` (`copyRecordWith`) keeps the prototype and so the arguments.
+- `o is T` is false for `null`, also where `T` is `int?`; a cast to it accepts `null`.
 - Records of one closed type are equal wherever each was built. An argument with no runtime
   descriptor (an array, a tuple, a delegate, a branded or `[InlineWrapper]` wrapper, an
   interface of another library) matches anything, at any depth: `Box<UserId>` equals

@@ -85,7 +85,7 @@ The collection factories (`listType`, `dictionaryType`, `hashSetType`, `queueTyp
 ### Operations
 
 ```ts
-export const isType = <T>(value: unknown, type: RuntimeType<T>): value is T => type.test(value);  // no dispatch on kind
+export const isType = <T>(value: unknown, type: RuntimeType<T>): value is T => value != null && type.test(value);  // no dispatch on kind; null is of no type (C# `null is int?` is false)
 export function createInstance<T>(type: RuntimeType<T>): T;                        // FR-024: calls type.create(); throws MissingMethodException when absent
 export function isAssignableFrom(target: RuntimeType, source: RuntimeType): boolean;  // Type.IsAssignableFrom; reads the data (including CollectionType classes & interfaces for nested collection covariance); type arguments and class specializations compared by isSameConstruction
 export function asType<T>(value: unknown, type: RuntimeType<T>): T | null;   // FR-026

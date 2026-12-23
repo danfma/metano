@@ -3,10 +3,12 @@ import type { RuntimeType } from "./runtime-type.ts";
 
 /**
  * C# `value is T`: the single entry point every type test goes through. A box of `T` is tested
- * as its raw value; a box of another type stays a box (see {@link unboxFor}).
+ * as its raw value; a box of another type stays a box (see {@link unboxFor}). `null` and
+ * `undefined` are of no type, also of a `Nullable<T>`, whose descriptor `test` accepts them
+ * for a cast (C# `null is int?` is false).
  */
 export function isType<T>(value: unknown, type: RuntimeType<T>): value is T {
-  return type.test(unboxFor(value, type));
+  return value != null && type.test(unboxFor(value, type));
 }
 
 /**
