@@ -25,7 +25,7 @@ public static class ContainingInstanceUsage
     /// <summary>Instance reads in a body, including deferred nested bodies.</summary>
     public static bool Contains(IEnumerable<IrStatement> body) => body.Any(Contains);
 
-    /// <summary>Only a class-slot descriptor is stored on the containing instance.</summary>
+    /// <summary>Only a class parameter's descriptor is read from the containing instance.</summary>
     public static bool RequiresInstance(IrTypeParameterScope scope) =>
         scope == IrTypeParameterScope.Instance;
 

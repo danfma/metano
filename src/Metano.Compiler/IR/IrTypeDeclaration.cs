@@ -63,12 +63,6 @@ public sealed record IrClassDeclaration(
     public IReadOnlyList<IrStatement>? StaticInitializer { get; init; }
 
     /// <summary>
-    /// Full-arity reified type parameters of this generic class (spec 011 FR-024,
-    /// stage 011d); empty when the class has no reified instance type parameters.
-    /// </summary>
-    public IReadOnlyList<IrReifiedTypeParameter> ReifiedTypeParameters { get; init; } = [];
-
-    /// <summary>
     /// Whether this class's instances carry their type arguments, so its
     /// constructions take them; how a target stores them is the target's choice.
     /// </summary>
@@ -87,7 +81,7 @@ public sealed record IrClassDeclaration(
     public IReadOnlyList<IrTypeRef>? BaseTypeArguments { get; init; }
 
     /// <summary>Whether an ancestor declares base type arguments too.</summary>
-    public bool OverridesBaseTypeArguments { get; init; }
+    public bool AncestorStatesBaseTypeArguments { get; init; }
 
     /// <summary>
     /// Whether this type has a public parameterless constructor (for <c>create</c>

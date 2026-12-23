@@ -118,13 +118,12 @@ public static class IrClassExtractor
 
         constructor = WithFinalPrimaryChainTargets(constructor);
 
-        var baseTypeArguments =
-            type.BaseType is { IsGenericType: true } bt
-            && context.ReifiedTypeAnalysis.CarriesTypeArguments(bt.OriginalDefinition)
-                ? bt
-                    .TypeArguments.Select(arg => IrTypeRefMapper.Map(arg, originResolver, target))
-                    .ToList()
-                : null;
+        var baseTypeArguments = HasCarryingBase(type, context)
+            ? type.BaseType!.TypeArguments.Select(arg =>
+                    IrTypeRefMapper.Map(arg, originResolver, target)
+                )
+                .ToList()
+            : null;
 
         return new IrClassDeclaration(
             type.Name,
@@ -142,13 +141,12 @@ public static class IrClassExtractor
         {
             ConstructedRoots = MultiplyConstructedInterfaces.RootsOf(type, context),
             StaticInitializer = IrStaticConstructorExtractor.Extract(type, context),
-            ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(type),
             CarriesTypeArguments = context.ReifiedTypeAnalysis.CarriesTypeArguments(type),
             ComparesTypeArguments = context.ReifiedTypeAnalysis.CarriesTypeArgumentsInHierarchy(
                 type
             ),
             BaseTypeArguments = baseTypeArguments,
-            OverridesBaseTypeArguments =
+            AncestorStatesBaseTypeArguments =
                 baseTypeArguments is not null && AncestorGivesTypeArguments(type, context),
             HasParameterlessCtor = context.ReifiedTypeAnalysis.HasParameterlessCtor(type),
             Printing = IrRecordPrintingExtractor.Extract(type, semantics, context),
@@ -161,6 +159,10 @@ public static class IrClassExtractor
         };
     }
 
+    private static bool HasCarryingBase(INamedTypeSymbol type, IrExtractionContext context) =>
+        type.BaseType is { IsGenericType: true } baseType
+        && context.ReifiedTypeAnalysis.CarriesTypeArguments(baseType.OriginalDefinition);
+
     /// <summary>
     /// Whether a class between <paramref name="type"/> and the root declares base type
     /// arguments of its own, which those of <paramref name="type"/> override.
@@ -172,10 +174,7 @@ public static class IrClassExtractor
     {
         for (var ancestor = type.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
         {
-            if (
-                ancestor.BaseType is { IsGenericType: true } grandparent
-                && context.ReifiedTypeAnalysis.CarriesTypeArguments(grandparent.OriginalDefinition)
-            )
+            if (HasCarryingBase(ancestor, context))
                 return true;
         }
 

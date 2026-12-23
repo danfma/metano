@@ -45,7 +45,7 @@ internal class RaSeen<T>
 
 /// <summary>
 /// Instance property accessors of a reified generic class read its type
-/// arguments from the class's type-argument slot, as instance methods do
+/// arguments from the class's type arguments, as instance methods do
 /// (#860), also when an object initializer sets them.
 /// </summary>
 public static class ReifiedAccessorProbes

@@ -10,6 +10,24 @@ namespace Metano.Tests;
 /// </summary>
 public class UnheldTypeParameterReadTests
 {
+    private const string NestedZeroValues = """
+        public struct Plain<V>
+        {
+            public V Value;
+            public bool Holds(object o) => o is V;
+        }
+
+        public sealed class Outer<T>
+        {
+            public bool Is(object value) => value is T;
+
+            public sealed class Inner
+            {
+                MEMBER
+            }
+        }
+        """;
+
     [Test]
     [Arguments("public string Seen { get; } = \"\"; public Inner() => Seen = typeof(T).Name;")]
     [Arguments("public string Name() => typeof(T).Name;")]
@@ -595,24 +613,6 @@ public class UnheldTypeParameterReadTests
 
         await Assert.That(files["outer.ts"]).Contains("return new Outer<T>();");
     }
-
-    private const string NestedZeroValues = """
-        public struct Plain<V>
-        {
-            public V Value;
-            public bool Holds(object o) => o is V;
-        }
-
-        public sealed class Outer<T>
-        {
-            public bool Is(object value) => value is T;
-
-            public sealed class Inner
-            {
-                MEMBER
-            }
-        }
-        """;
 
     /// <summary>
     /// C# gives the argument's zero value, which a nested type cannot spell: the value is

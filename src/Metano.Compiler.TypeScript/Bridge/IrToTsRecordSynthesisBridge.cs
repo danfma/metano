@@ -327,8 +327,7 @@ public static class IrToTsRecordSynthesisBridge
     /// <c>instanceof</c> test would let <c>base.equals(derived)</c> pass).
     /// <c>false</c> for <c>null</c>. Where <paramref name="comparesTypeArguments"/>, the one
     /// clause is <c>isSameClass(this, other)</c>, which compares the type arguments on the
-    /// prototypes; those in the instance slot, which generated code writes today, are not
-    /// compared.
+    /// prototypes.
     /// </summary>
     internal static TsExpression[] ExactClassClauses(
         TsExpression other,

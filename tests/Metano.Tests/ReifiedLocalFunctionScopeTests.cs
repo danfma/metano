@@ -15,7 +15,7 @@ public class ReifiedLocalFunctionScopeTests
     [Arguments(
         "return null; static System.Collections.Generic.IEnumerable<System.Type> Kinds() { yield return typeof(T); }"
     )]
-    public async Task StaticLocalClassSlot_KeepsDiagnostic(string body)
+    public async Task StaticLocalReadingAClassParameter_KeepsDiagnostic(string body)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             $$"""

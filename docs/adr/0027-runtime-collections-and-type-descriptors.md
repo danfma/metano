@@ -2,6 +2,7 @@
 
 **Status:** Proposed
 **Date:** 2026-11-01
+**Amended by:** [ADR-0031](0031-generic-class-type-arguments-on-the-prototype.md) (type arguments of generated generic classes)
 
 ## Context
 

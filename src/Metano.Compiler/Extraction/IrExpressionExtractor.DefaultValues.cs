@@ -281,6 +281,7 @@ public sealed partial class IrExpressionExtractor
             return reference;
 
         if (!_context.ReifiedTypeAnalysis.CarriesTypeArguments(declaringType))
+            // A type carrying nothing has no descriptor to miss: `null` is the answer.
             return reference with { Unheld = null };
 
         return reference with

@@ -260,10 +260,9 @@ internal static class IrToTsRuntimeTypeReferences
     /// <summary>
     /// <paramref name="allTypeArguments"/> past the type arguments of the generic types a
     /// class is nested in (<paramref name="containerArity"/> of them, which come first in
-    /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the slot's contents
-    /// and the arguments the constructor takes. Unchanged when no container is generic. The
-    /// one place the constructor's type arguments and a zero value's slot drop the
-    /// containers' arguments.
+    /// its descriptor's type arguments, #915): <c>typeArgs?.slice(n)</c>, the arguments the
+    /// class is closed over. Unchanged when no container is generic. The one place a
+    /// construction drops the containers' arguments.
     /// </summary>
     internal static TsExpression OwnTypeArgumentsOf(
         TsExpression allTypeArguments,

@@ -26,7 +26,7 @@ internal static partial class IrToTsClassBridge
     /// reads them from, and the parameter a struct's zero value or a derived class's
     /// <c>$baseTypeArguments</c> takes them in.
     /// </summary>
-    public const string TypeArgsParameterName = "$typeArgs";
+    public const string TypeArgsName = "$typeArgs";
 
     /// <summary>
     /// Builds <c>readonly [RuntimeType&lt;T&gt;, ...]</c>, the full-arity type arguments of
@@ -57,7 +57,7 @@ internal static partial class IrToTsClassBridge
         IReadOnlyList<IrTypeParameter> typeParameters
     ) =>
         new TsVariableDeclaration(
-            TypeArgsParameterName,
+            TypeArgsName,
             new TsCallExpression(
                 new TsRuntimeHelperReference("typeArgumentsOf"),
                 [new TsIdentifier("new.target"), declaringClass],

@@ -109,7 +109,7 @@ internal sealed class IrToTsClassEmitter(
             : [];
 
         var ctorLowering = carriesTypeArguments
-            ? lowering.WithTypeParameters(TsTypeParameterScope.ForCtorParam(classTypeParamNames))
+            ? lowering.WithTypeParameters(TsTypeParameterScope.ForConstructor(classTypeParamNames))
             : lowering;
 
         var instanceLowering = carriesTypeArguments
@@ -1391,11 +1391,7 @@ internal sealed class IrToTsClassEmitter(
         IrClassDeclaration ir
     )
     {
-        if (
-            !new TsIdentifierReads(constructor.Body).Mentions(
-                IrToTsClassBridge.TypeArgsParameterName
-            )
-        )
+        if (!new TsIdentifierReads(constructor.Body).Mentions(IrToTsClassBridge.TypeArgsName))
         {
             return constructor;
         }
@@ -1448,25 +1444,18 @@ internal sealed class IrToTsClassEmitter(
         );
 
         var reads = new TsIdentifierReads(body);
-        var readsOwnArguments = reads.Mentions(IrToTsClassBridge.TypeArgsParameterName);
+        var readsOwnArguments = reads.Mentions(IrToTsClassBridge.TypeArgsName);
 
         return new TsMethodMember(
             "$baseTypeArguments",
             readsOwnArguments
-                ?
-                [
-                    new TsParameter(
-                        IrToTsClassBridge.TypeArgsParameterName,
-                        argumentsType,
-                        Optional: true
-                    ),
-                ]
+                ? [new TsParameter(IrToTsClassBridge.TypeArgsName, argumentsType, Optional: true)]
                 : [],
             argumentsType,
             body,
             Static: true,
             TypeParameters: NamedTypeParameters(ir, reads),
-            Override: ir.OverridesBaseTypeArguments
+            Override: ir.AncestorStatesBaseTypeArguments
         );
     }
 
@@ -1531,7 +1520,7 @@ internal sealed class IrToTsClassEmitter(
                 ? new List<TsParameter>
                 {
                     new(
-                        IrToTsClassBridge.TypeArgsParameterName,
+                        IrToTsClassBridge.TypeArgsName,
                         IrToTsClassBridge.TypeArgsTupleType(described),
                         Optional: true
                     ),
@@ -1571,7 +1560,7 @@ internal sealed class IrToTsClassEmitter(
         ClassSpecialization.Of(
             openClass,
             IrToTsRuntimeTypeReferences.OwnTypeArgumentsOf(
-                new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName),
+                new TsIdentifier(IrToTsClassBridge.TypeArgsName),
                 GenericContainers.ContainerArityOf(type)
             )
         );
@@ -1688,7 +1677,7 @@ internal sealed class IrToTsClassEmitter(
                             new TsCallExpression(
                                 new TsPropertyAccess(
                                     new TsElementAccess(
-                                        new TsIdentifier(IrToTsClassBridge.TypeArgsParameterName),
+                                        new TsIdentifier(IrToTsClassBridge.TypeArgsName),
                                         new TsLiteral(i.ToString(CultureInfo.InvariantCulture)),
                                         Optional: true
                                     ),
@@ -1796,7 +1785,9 @@ internal sealed class IrToTsClassEmitter(
             return null;
 
         var scope = enclosingTypeParameters is not null
-            ? TsTypeParameterScope.ForCtorParam([.. enclosingTypeParameters.Select(tp => tp.Name)])
+            ? TsTypeParameterScope.ForConstructor([
+                .. enclosingTypeParameters.Select(tp => tp.Name),
+            ])
             : TsTypeParameterScope.Empty;
 
         TsExpression DescriptorAt(IrTypeRef argument, int position) =>

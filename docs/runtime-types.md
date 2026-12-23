@@ -192,6 +192,14 @@ box.constructor === Box; // true: GetType(), JSON and comparers still see Box
 - A consumer does not specialize the generic classes of a referenced library; a library class
   that asks about `T` throws when built from another package (#722).
 
+Generated code still builds these without their type arguments, so asking one about `T` throws:
+
+- a `Cell<T>` field or auto-property of a generic class that does not itself carry `T`;
+- the base of a class nested in a generic type, where it names the container's `T`
+  (`Outer<T>.Inner : Cell<T>`);
+- a static or module field or property of a generic struct type;
+- a generic class read from JSON.
+
 ## Public type of `$runtimeType` on the collection classes
 
 The static `$runtimeType` getter of `List`, `Dictionary`, `HashSet`, `Queue`, `Stack`, `ReadOnlyList`, `ConcurrentDictionary`, `SortedSet`, `SortedDictionary` and `SortedList` is typed plain `RuntimeType` (`RuntimeType<unknown>`), so that a generated closed subclass can declare its own getter under `strict`, even when collection members make its type arguments invariant. The value is the same collection descriptor, but code that reads `.collection` or `.interfaces` from it no longer type-checks until it narrows on `kind`:

@@ -718,8 +718,8 @@ public sealed record IrNewExpression(
     public IReadOnlyList<int>? EvaluationOrder { get; init; }
 
     /// <summary>
-    /// Runtime type descriptors passed to the constructor's trailing
-    /// <c>$typeArgs</c> tuple (spec 011 FR-024).
+    /// Runtime type descriptors the constructed class is closed over (spec 011 FR-024);
+    /// how a target passes them is its choice.
     /// </summary>
     public IReadOnlyList<IrTypeRef>? ReifiedTypeArguments { get; init; }
 

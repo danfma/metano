@@ -2,7 +2,7 @@ namespace Metano.Compiler.TypeScript.AST;
 
 /// <summary>
 /// Where a constructor path stores the instance fields (W10-1): right after
-/// <c>super(...)</c> and the type-argument slot, in the constructor that runs
+/// <c>super(...)</c> and the type-argument binding, in the constructor that runs
 /// the C# initializers (not one chaining with <c>: this(...)</c>). Carries
 /// the values that path binds: <see cref="Promoted"/> members (stored first,
 /// in parameter order) and <see cref="Captured"/> parameter fields (stored in

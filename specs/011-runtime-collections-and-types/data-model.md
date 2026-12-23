@@ -113,9 +113,10 @@ classDiagram
         IReadOnlyList~IrReifiedTypeParameter~ ReifiedTypeParameters
     }
     class IrClassDeclaration {
-        IReadOnlyList~IrReifiedTypeParameter~ ReifiedTypeParameters
-        string? TypeArgumentSlot
+        bool CarriesTypeArguments
+        bool ComparesTypeArguments
         IReadOnlyList~IrTypeRef~ BaseTypeArguments
+        bool AncestorStatesBaseTypeArguments
     }
     class IrRuntimeQuestion {
         IrTypeRef Tested

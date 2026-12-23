@@ -80,12 +80,21 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
       open.test(value) &&
       // An unflagged class carries nothing to compare. Read here: the call to
       // `instanceTypeArguments` costs on this hot path (about 1 ns a test).
-      (!carriesTypeArguments ||
-        // A hand-written `test` may accept null, which carries no argument to compare.
-        value === null ||
-        value === undefined ||
-        slotMatches(instanceTypeArguments(value as object, open), own)),
+      (!carriesTypeArguments || argumentsMatch(value, open, own)),
   };
+}
+
+/** Whether `value`'s arguments are `own`; a hand-written `test` may accept null, which has none. */
+function argumentsMatch(
+  value: unknown,
+  open: ClassType<unknown>,
+  own: ReadonlyArray<RuntimeType>,
+): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    slotMatches(instanceTypeArguments(value as object, open), own)
+  );
 }
 
 /**

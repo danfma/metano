@@ -1,8 +1,9 @@
 namespace Metano.Compiler.IR;
 
 /// <summary>
-/// A type parameter that is reified at runtime via a hidden <c>RuntimeType</c>
-/// parameter or class slot (spec 011 FR-024, stage 011d).
+/// A type parameter that is reified at runtime (spec 011 FR-024, stage 011d): a
+/// method's takes a hidden <c>RuntimeType</c> parameter, a class's is held by the
+/// closed class its instances are built from.
 /// </summary>
 /// <param name="Name">The C# type parameter name (e.g. <c>T</c>).</param>
 /// <param name="HiddenParameterName">The emitted hidden parameter name (e.g. <c>T$type</c>).</param>
@@ -30,7 +31,7 @@ public enum IrTypeParameterScope
     Instance,
 
     /// <summary>Resolved in a constructor, which reads the arguments of the class it constructs.</summary>
-    CtorParam,
+    Constructor,
 
     /// <summary>
     /// The self parameter of a self-typed static member (spec 001 FR-113): the receiver

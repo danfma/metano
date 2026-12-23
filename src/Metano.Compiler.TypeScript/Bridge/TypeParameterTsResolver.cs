@@ -15,7 +15,7 @@ internal enum TsTypeParameterScopeKind
 {
     Method,
     Instance,
-    CtorParam,
+    Constructor,
 }
 
 /// <summary>
@@ -27,7 +27,7 @@ internal sealed record TsTypeParameterBinding(
     int Position,
     string? HiddenParameterName = null,
     string? ClassName = null,
-    string TypeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
+    string TypeArgsName = IrToTsClassBridge.TypeArgsName
 );
 
 /// <summary>
@@ -110,21 +110,18 @@ internal sealed class TsTypeParameterScope
         );
 
     /// <summary>
-    /// Binds a class's full-arity type parameters to the constructor's
-    /// <c>$typeArgs</c> parameter (<c>$typeArgs?.[i] ?? UnknownType</c>).
+    /// Binds a class's full-arity type parameters to the <c>$typeArgs</c> a constructor
+    /// reads from <c>new.target</c>, or a zero value takes as a parameter (<c>$typeArgs?.[i] ?? UnknownType</c>).
     /// </summary>
-    public static TsTypeParameterScope ForCtorParam(
-        IReadOnlyList<string> typeParameterNames,
-        string typeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
-    ) =>
+    public static TsTypeParameterScope ForConstructor(IReadOnlyList<string> typeParameterNames) =>
         FromBindings(
             typeParameterNames.Select(
                 (name, index) =>
                     new TsTypeParameterBinding(
                         name,
-                        TsTypeParameterScopeKind.CtorParam,
+                        TsTypeParameterScopeKind.Constructor,
                         index,
-                        TypeArgsParameterName: typeArgsParameterName
+                        TypeArgsName: IrToTsClassBridge.TypeArgsName
                     )
             )
         );
@@ -164,9 +161,9 @@ internal static class TypeParameterTsResolver
                 binding.HiddenParameterName ?? $"{binding.Name}$type"
             ),
             TsTypeParameterScopeKind.Instance => InstanceTypeArgument(binding),
-            TsTypeParameterScopeKind.CtorParam => DefaultingTypeArg(
+            TsTypeParameterScopeKind.Constructor => DefaultingTypeArg(
                 binding.Position,
-                binding.TypeArgsParameterName
+                binding.TypeArgsName
             ),
             _ => null,
         };
@@ -231,7 +228,7 @@ internal static class TypeParameterTsResolver
         return typeParameter.Scope switch
         {
             IrTypeParameterScope.Method => new TsIdentifier($"{typeParameter.Name}$type"),
-            IrTypeParameterScope.Instance or IrTypeParameterScope.CtorParam => scope.IsSilent
+            IrTypeParameterScope.Instance or IrTypeParameterScope.Constructor => scope.IsSilent
                 ? null
                 : throw new InvalidOperationException(
                     $"Class type parameter '{typeParameter.Name}' has no binding at this emission site."
@@ -272,7 +269,7 @@ internal static class TypeParameterTsResolver
     /// </summary>
     public static TsExpression DefaultingTypeArg(
         int index,
-        string typeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
+        string typeArgsParameterName = IrToTsClassBridge.TypeArgsName
     ) =>
         new TsParenthesized(
             new TsBinaryExpression(

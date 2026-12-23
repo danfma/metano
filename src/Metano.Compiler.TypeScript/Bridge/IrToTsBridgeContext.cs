@@ -80,8 +80,8 @@ internal sealed record IrToTsBridgeContext(
 
     /// <summary>
     /// Whether the class being emitted tests an exact class through <c>isSameClass</c>
-    /// (<see cref="IrClassDeclaration.ComparesTypeArguments"/>), which compares no type
-    /// arguments while they live in the instance slot.
+    /// (<see cref="IrClassDeclaration.ComparesTypeArguments"/>), which compares the type
+    /// arguments on the two prototypes.
     /// </summary>
     public bool ComparesTypeArguments { get; init; }
 

@@ -5794,10 +5794,10 @@ public sealed partial class IrExpressionExtractor
                     Analysis.ReifiedSymbols.HasUnreferencedConstructorTypeParameter(ctor),
             };
 
-            // The TypeScript `create` factory of an [ObjectArgs] constructor does
-            // not forward these arguments yet, so they are inert on this path.
+            // The TypeScript `create` factory of an [ObjectArgs] constructor is called
+            // on the closed class, which it then constructs.
             return ApplyInitializer(
-                WithReifiedTypeArguments(objectArgsCreation, typeSymbol, ctor, creationSyntax),
+                WithReifiedTypeArguments(objectArgsCreation, typeSymbol, creationSyntax),
                 typeSymbol,
                 initializer
             );
@@ -5835,7 +5835,6 @@ public sealed partial class IrExpressionExtractor
                     Analysis.ReifiedSymbols.HasUnreferencedConstructorTypeParameter(ctor),
             },
             typeSymbol,
-            ctor,
             creationSyntax
         );
 
@@ -5855,7 +5854,6 @@ public sealed partial class IrExpressionExtractor
     private IrNewExpression WithReifiedTypeArguments(
         IrNewExpression creation,
         ITypeSymbol? typeSymbol,
-        IMethodSymbol? ctor,
         ExpressionSyntax creationSyntax
     )
     {

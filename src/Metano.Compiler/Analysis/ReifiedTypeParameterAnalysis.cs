@@ -31,7 +31,6 @@ public sealed class ReifiedTypeParameterAnalysis
         reifiedClassParams: new Dictionary<INamedTypeSymbol, IReadOnlyList<IrReifiedTypeParameter>>(
             SymbolEqualityComparer.Default
         ),
-        carryingClasses: new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default),
         parameterlessCtors: new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default),
         unreifiableMembers: new HashSet<ISymbol>(SymbolEqualityComparer.Default),
         staticClassReifiedParams: new Dictionary<
@@ -256,12 +255,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     {
                         var targetType = model.GetTypeInfo(bin.Right).Type;
 
-                        RecordTypeTestTrigger(
-                            targetType,
-                            currentOwner,
-                            bin.Right.GetLocation(),
-                            isNewConstraint: false
-                        );
+                        RecordTypeTestTrigger(targetType, currentOwner, bin.Right.GetLocation());
 
                         break;
                     }
@@ -273,8 +267,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
-                            typePattern.Type.GetLocation(),
-                            isNewConstraint: false
+                            typePattern.Type.GetLocation()
                         );
 
                         break;
@@ -286,8 +279,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         RecordTypeTestTrigger(
                             model.GetTypeInfo(patternType).Type,
                             currentOwner,
-                            patternType.GetLocation(),
-                            isNewConstraint: false
+                            patternType.GetLocation()
                         );
 
                         break;
@@ -306,8 +298,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
-                            declPattern.Type.GetLocation(),
-                            isNewConstraint: false
+                            declPattern.Type.GetLocation()
                         );
 
                         break;
@@ -328,12 +319,7 @@ public sealed class ReifiedTypeParameterAnalysis
 
                         var targetType = model.GetTypeInfo(cast.Type).Type;
 
-                        RecordTypeTestTrigger(
-                            targetType,
-                            currentOwner,
-                            cast.Type.GetLocation(),
-                            isNewConstraint: false
-                        );
+                        RecordTypeTestTrigger(targetType, currentOwner, cast.Type.GetLocation());
 
                         break;
                     }
@@ -945,14 +931,13 @@ public sealed class ReifiedTypeParameterAnalysis
         private void RecordTypeTestTrigger(
             ITypeSymbol? type,
             ISymbol enclosingMember,
-            Location location,
-            bool isNewConstraint
+            Location location
         )
         {
             if (type is INamedTypeSymbol { TypeArguments.Length: 0, ContainingType: not null })
                 return;
 
-            RecordTypeTrigger(type, enclosingMember, location, isNewConstraint);
+            RecordTypeTrigger(type, enclosingMember, location, isNewConstraint: false);
         }
 
         private void RecordTypeTrigger(
@@ -1296,7 +1281,6 @@ public sealed class ReifiedTypeParameterAnalysis
                 INamedTypeSymbol,
                 IReadOnlyList<IrReifiedTypeParameter>
             >(SymbolEqualityComparer.Default);
-            var carryingClasses = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
             var parameterlessCtors = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 
             foreach (var type in _allGenericTypes)
@@ -1309,8 +1293,6 @@ public sealed class ReifiedTypeParameterAnalysis
                     && classSet.Count > 0
                 )
                 {
-                    carryingClasses.Add(type.OriginalDefinition);
-
                     var list = new List<IrReifiedTypeParameter>(type.TypeParameters.Length);
 
                     for (var i = 0; i < type.TypeParameters.Length; i++)
@@ -1486,7 +1468,6 @@ public sealed class ReifiedTypeParameterAnalysis
                 isEnabled: true,
                 reifiedMethodParams: reifiedMethodParams,
                 reifiedClassParams: reifiedClassParams,
-                carryingClasses: carryingClasses,
                 parameterlessCtors: parameterlessCtors,
                 unreifiableMembers: _unreifiableSites,
                 staticClassReifiedParams: staticClassReifiedParams
@@ -1980,7 +1961,6 @@ public sealed class ReifiedTypeAnalysisResult
         INamedTypeSymbol,
         IReadOnlyList<IrReifiedTypeParameter>
     > _reifiedClassParams;
-    private readonly IReadOnlySet<INamedTypeSymbol> _carryingClasses;
     private readonly IReadOnlySet<INamedTypeSymbol> _parameterlessCtors;
     private readonly IReadOnlySet<ISymbol> _unreifiableMembers;
     private readonly IReadOnlyDictionary<
@@ -1999,7 +1979,6 @@ public sealed class ReifiedTypeAnalysisResult
             INamedTypeSymbol,
             IReadOnlyList<IrReifiedTypeParameter>
         > reifiedClassParams,
-        IReadOnlySet<INamedTypeSymbol> carryingClasses,
         IReadOnlySet<INamedTypeSymbol> parameterlessCtors,
         IReadOnlySet<ISymbol> unreifiableMembers,
         IReadOnlyDictionary<
@@ -2011,8 +1990,7 @@ public sealed class ReifiedTypeAnalysisResult
         IsEnabled = isEnabled;
         _reifiedMethodParams = reifiedMethodParams;
         _reifiedClassParams = reifiedClassParams;
-        _carryingClasses = carryingClasses;
-        _carryingHierarchyRoots = SelfAndAncestorsOf(carryingClasses);
+        _carryingHierarchyRoots = SelfAndAncestorsOf(reifiedClassParams.Keys);
         _parameterlessCtors = parameterlessCtors;
         _unreifiableMembers = unreifiableMembers;
         _staticClassReifiedParams = staticClassReifiedParams;
@@ -2052,7 +2030,7 @@ public sealed class ReifiedTypeAnalysisResult
     /// construction closes its class over its type arguments.
     /// </summary>
     public bool CarriesTypeArguments(INamedTypeSymbol type) =>
-        _carryingClasses.Contains(type.OriginalDefinition);
+        _reifiedClassParams.ContainsKey(type.OriginalDefinition);
 
     /// <summary>
     /// Whether <paramref name="type"/>, or a class of this compilation deriving from it,
@@ -2186,7 +2164,6 @@ public sealed class ReifiedTypeAnalysisResult
     {
         var entries = Entries("method", _reifiedMethodParams, list => string.Join(",", list))
             .Concat(Entries("class", _reifiedClassParams, list => string.Join(",", list)))
-            .Concat(_carryingClasses.Select(type => $"carries:{KeyOf(type)}"))
             .Concat(Entries("static-class", _staticClassReifiedParams, NamesOf))
             .Concat(Entries("zero", ZeroValueParameters, NamesOf))
             .Concat(_parameterlessCtors.Select(type => $"ctor:{KeyOf(type)}"))
@@ -2292,25 +2269,19 @@ public sealed class ReifiedTypeAnalysisResult
         ISymbol? enclosingMember
     )
     {
+        if (!IsEnabled)
+            return (IrTypeParameterScope.None, null);
+
         var scope = DeclaredScopeOf(tp, enclosingMember);
 
-        // A static member of a nested type has no instance to read and takes no hidden
-        // parameter for a container's argument. An operator reports that on its own.
         if (
             scope is IrTypeParameterScope.None
-            && enclosingMember is not null
-            && ReifiedSymbols.MemberOf(enclosingMember)
-                is { IsStatic: true }
-                    and not IMethodSymbol
-                    {
-                        MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion
-                    }
-            && ReifiedSymbols.IsContainerParameterOf(tp, enclosingMember)
+            && IsContainerReadInStaticMember(tp, enclosingMember)
         )
             return (scope, IrUnheldTypeParameterCause.ContainingType);
 
         var readsFromClass =
-            scope is IrTypeParameterScope.Instance or IrTypeParameterScope.CtorParam;
+            scope is IrTypeParameterScope.Instance or IrTypeParameterScope.Constructor;
 
         if (!readsFromClass || enclosingMember is null)
             return (scope, null);
@@ -2319,6 +2290,21 @@ public sealed class ReifiedTypeAnalysisResult
 
         return cause is null ? (scope, null) : (IrTypeParameterScope.None, cause);
     }
+
+    /// <summary>
+    /// Whether <paramref name="member"/> is a static member of a nested type reading a
+    /// container's parameter: it has no instance to read and takes no hidden parameter
+    /// for it. An operator reports that on its own.
+    /// </summary>
+    private static bool IsContainerReadInStaticMember(ITypeParameterSymbol tp, ISymbol? member) =>
+        member is not null
+        && ReifiedSymbols.MemberOf(member)
+            is { IsStatic: true }
+                and not IMethodSymbol
+                {
+                    MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion
+                }
+        && ReifiedSymbols.IsContainerParameterOf(tp, member);
 
     /// <summary>
     /// Why <paramref name="reader"/> holds no descriptor of the class parameter
@@ -2382,11 +2368,9 @@ public sealed class ReifiedTypeAnalysisResult
             return IrTypeParameterScope.None;
 
         if (rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor })
-            return IrTypeParameterScope.CtorParam;
+            return IrTypeParameterScope.Constructor;
 
-        return _carryingClasses.Contains(definition)
-            ? IrTypeParameterScope.Instance
-            : IrTypeParameterScope.None;
+        return IrTypeParameterScope.Instance;
     }
 
     private static HashSet<INamedTypeSymbol> SelfAndAncestorsOf(IEnumerable<INamedTypeSymbol> types)

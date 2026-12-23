@@ -446,7 +446,7 @@ public class ZeroValuePropagationTests
 
     /// <summary>
     /// Neither a closed instance method nor a derived class chain carries the zero
-    /// value on to a type-argument slot.
+    /// value on to the class's type arguments.
     /// </summary>
     [Test]
     public async Task ClassesReachingAClosedMethod_CarryNoTypeArgumentsThroughInstancesOrBases()
@@ -506,7 +506,7 @@ public class ZeroValuePropagationTests
     /// <summary>
     /// A generic local function takes no hidden parameter, so a zero value over its own
     /// type parameter, spelled in it or reached through a helper, gives its callers none
-    /// to pass on: not a method, not a class's constructor slot, and not a self-typed
+    /// to pass on: not a method, not a class's type arguments, and not a self-typed
     /// static.
     /// </summary>
     [Test]
@@ -627,7 +627,7 @@ public class ZeroValuePropagationTests
     }
 
     /// <summary>
-    /// A class slot-reified only for a zero value, built over a generic local function's
+    /// A class reified only for a zero value, built over a generic local function's
     /// own type parameter, takes no descriptor from the self-typed static around it.
     /// </summary>
     [Test]
@@ -764,7 +764,7 @@ public class ZeroValuePropagationTests
 
     /// <summary>
     /// A public generic class whose constructor reaches a zero value through a closed
-    /// method gains no constructor slot, so no MS0050 either.
+    /// method gains no constructor parameter, so no MS0050 either.
     /// </summary>
     [Test]
     public async Task PublicGenericClassConstructorCallingAClosedMethod_ReportsNoInteropWarning()

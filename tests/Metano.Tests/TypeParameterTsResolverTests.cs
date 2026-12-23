@@ -61,7 +61,7 @@ public class TypeParameterTsResolverTests
     [Test]
     public async Task CtorParamScope_ResolvesWithUnknownTypeDefault()
     {
-        var scope = TsTypeParameterScope.ForCtorParam(["T"]);
+        var scope = TsTypeParameterScope.ForConstructor(["T"]);
 
         var resolved = TypeParameterTsResolver.ResolveParameter("T", scope);
 
@@ -70,7 +70,7 @@ public class TypeParameterTsResolverTests
 
     [Test]
     [Arguments(IrTypeParameterScope.Instance)]
-    [Arguments(IrTypeParameterScope.CtorParam)]
+    [Arguments(IrTypeParameterScope.Constructor)]
     public async Task ClassTypeParameterWithoutABinding_Throws(IrTypeParameterScope scope) =>
         await Assert
             .That(() =>
