@@ -3569,6 +3569,7 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
             sink,
             WithClassTypeArguments(type, ir, lowering)
         );
+
         return true;
     }
 
