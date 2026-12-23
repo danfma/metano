@@ -80,7 +80,10 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
       (carriesTypeArguments
         ? slotMatches(instanceTypeArguments(value as object, open), own)
         : slot === undefined ||
-          slotMatches((value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot], own)),
+          slotMatches(
+            (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot],
+            own,
+          )),
   };
 }
 
