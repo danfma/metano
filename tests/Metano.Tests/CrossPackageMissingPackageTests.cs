@@ -205,6 +205,7 @@ public class CrossPackageMissingPackageTests
 
             public class Money { }
             """;
+
         var consumer = $$"""
             using Metano.Annotations;
             using Lib;
@@ -246,6 +247,7 @@ public class CrossPackageMissingPackageTests
 
             public interface IShape { }
             """;
+
         var consumer = Consumer("public static T Keep<T>(T value) where T : IShape => value;");
 
         var (files, diagnostics) = TranspileAgainst(consumer, images, [("", library)]);
@@ -271,6 +273,7 @@ public class CrossPackageMissingPackageTests
 
             public interface IShape { }
             """;
+
         var consumer = Consumer("public static T Keep<T>(T value) where T : IShape => value;");
 
         var (_, diagnostics) = TranspileAgainst(consumer, images, [("", library)]);

@@ -648,7 +648,9 @@ Product requirements added after the migration (normative; each one is traced by
   one that only marks types `[Transpile]`, that is left in a finished module MUST report
   `MS0007` (Error, #961) instead of printing a name with no import. A reference that lowers
   away asks for no package: an `[External]` binding, an `[Inline]` or `[Emit]` member, a
-  `[PlainObject]` construction or member read, a binding the project does not transpile. An
+  `[PlainObject]` construction or member read, a member of a binding class the project does
+  not transpile. That last exception covers members, not type names: an unmarked type of a
+  project that marks others reports `MS0007` when its name is left in the module. An
   `[Import]` type of such a project still needs a package, since its binding is read from
   packages only; an `[Import]` method carries its own import. A type the target ignores
   reports `MS0013` alone. The rule covers the TypeScript target only.
