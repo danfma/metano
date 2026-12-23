@@ -1936,12 +1936,7 @@ internal sealed class IrToTsClassEmitter(
         }
 
         return ir.BaseType is IrCollectionTypeRef collection
-            ? CollectionTypeArgumentSlots.AppendToSuper(
-                call,
-                collection,
-                lowering.RuntimeTypes,
-                lowering.TypeParameters
-            )
+            ? CollectionTypeArgumentSlots.AppendToSuper(call, collection, lowering.RuntimeTypes)
             : call;
     }
 

@@ -1630,7 +1630,7 @@ public sealed partial class IrExpressionExtractor
             return new IrTypeParameterRef(tp.Name);
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
-        var (scope, slotIndex, declaringTypeName) = _context.ReifiedTypeAnalysis.ResolveScope(
+        var (scope, isUnheld) = _context.ReifiedTypeAnalysis.ResolveScope(
             tp,
             enclosing,
             enclosing?.ContainingType
@@ -1639,9 +1639,33 @@ public sealed partial class IrExpressionExtractor
         return new IrTypeParameterRef(tp.Name)
         {
             Scope = scope,
-            SlotIndex = slotIndex,
-            DeclaringTypeName = declaringTypeName,
+            Unheld = isUnheld ? UnheldTypeParameterOf(tp, enclosing!, site) : null,
         };
+    }
+
+    private static IrUnheldTypeParameter UnheldTypeParameterOf(
+        ITypeParameterSymbol tp,
+        ISymbol reader,
+        SyntaxNode site
+    )
+    {
+        var member = ReifiedSymbols.MemberOf(reader);
+        var type = member.ContainingType;
+        var readerType = type.IsExtension ? type.ContainingType : type;
+
+        var declaring = tp.DeclaringType!;
+        var cause =
+            declaring.IsExtension ? IrUnheldTypeParameterCause.ExtensionBlock
+            : ReifiedSymbols.IsContainerParameterOf(tp, reader)
+                ? IrUnheldTypeParameterCause.ContainingType
+            : IrUnheldTypeParameterCause.PlainObject;
+
+        return new IrUnheldTypeParameter(
+            $"{readerType.Name}.{member.Name}",
+            cause,
+            declaring.Name,
+            IrSourceSpanLocations.From(site.GetLocation())
+        );
     }
 
     private IrTypeRef MapTypeWithReifiedScope(ITypeSymbol type, SyntaxNode site)
@@ -1651,41 +1675,24 @@ public sealed partial class IrExpressionExtractor
         if (!_context.ReifiedTypeAnalysis.IsEnabled)
             return mapped;
 
-        var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
-        var enclosingType = enclosing?.ContainingType;
-        return StampTypeParameterScopes(mapped, type, enclosing, enclosingType);
+        return StampTypeParameterScopes(mapped, type, site);
     }
 
     private IrTypeRef StampTypeParameterScopes(
         IrTypeRef mapped,
         ITypeSymbol symbol,
-        ISymbol? enclosingMember,
-        INamedTypeSymbol? enclosingType
+        SyntaxNode site
     )
     {
         switch (mapped)
         {
             case IrTypeParameterRef when symbol is ITypeParameterSymbol tp:
-            {
-                var (scope, slotIndex, declaringTypeName) =
-                    _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosingMember, enclosingType);
-                return new IrTypeParameterRef(tp.Name)
-                {
-                    Scope = scope,
-                    SlotIndex = slotIndex,
-                    DeclaringTypeName = declaringTypeName,
-                };
-            }
+                return MapTypeParameterWithScope(tp, site);
             case IrNullableTypeRef nullable
                 when symbol is INamedTypeSymbol { TypeArguments: [var innerSym] }:
                 return nullable with
                 {
-                    Inner = StampTypeParameterScopes(
-                        nullable.Inner,
-                        innerSym,
-                        enclosingMember,
-                        enclosingType
-                    ),
+                    Inner = StampTypeParameterScopes(nullable.Inner, innerSym, site),
                 };
             case IrArrayTypeRef arr when symbol is IArrayTypeSymbol arrSym:
                 return arr with
@@ -1693,8 +1700,7 @@ public sealed partial class IrExpressionExtractor
                     ElementType = StampTypeParameterScopes(
                         arr.ElementType,
                         arrSym.ElementType,
-                        enclosingMember,
-                        enclosingType
+                        site
                     ),
                 };
             case IrCollectionTypeRef col
@@ -1704,13 +1710,7 @@ public sealed partial class IrExpressionExtractor
                 {
                     TypeArguments = col
                         .TypeArguments.Select(
-                            (a, i) =>
-                                StampTypeParameterScopes(
-                                    a,
-                                    colSym.TypeArguments[i],
-                                    enclosingMember,
-                                    enclosingType
-                                )
+                            (a, i) => StampTypeParameterScopes(a, colSym.TypeArguments[i], site)
                         )
                         .ToList(),
                 };
@@ -1720,14 +1720,12 @@ public sealed partial class IrExpressionExtractor
                     TypeArguments = StampTypeArgumentScopes(
                         named.TypeArguments,
                         namedSym.TypeArguments,
-                        enclosingMember,
-                        enclosingType
+                        site
                     ),
                     ContainerTypeArguments = StampTypeArgumentScopes(
                         named.ContainerTypeArguments,
                         GenericContainers.TypeArgumentsOf(namedSym),
-                        enclosingMember,
-                        enclosingType
+                        site
                     ),
                 };
             default:
@@ -1744,20 +1742,14 @@ public sealed partial class IrExpressionExtractor
     private IReadOnlyList<IrTypeRef>? StampTypeArgumentScopes(
         IReadOnlyList<IrTypeRef>? mapped,
         IReadOnlyList<ITypeSymbol> argumentSymbols,
-        ISymbol? enclosingMember,
-        INamedTypeSymbol? enclosingType
+        SyntaxNode site
     ) =>
         mapped is { Count: > 0 } && mapped.Count == argumentSymbols.Count
             ?
             [
                 .. mapped.Select(
                     (argument, position) =>
-                        StampTypeParameterScopes(
-                            argument,
-                            argumentSymbols[position],
-                            enclosingMember,
-                            enclosingType
-                        )
+                        StampTypeParameterScopes(argument, argumentSymbols[position], site)
                 ),
             ]
             : mapped;

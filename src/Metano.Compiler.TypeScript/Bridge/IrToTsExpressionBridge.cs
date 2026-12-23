@@ -1940,8 +1940,7 @@ public static partial class IrToTsExpressionBridge
                 call,
                 stage.Operator,
                 collection,
-                context.RuntimeTypes,
-                context.TypeParameters
+                context.RuntimeTypes
             )
             : call;
 
@@ -2779,12 +2778,7 @@ public static partial class IrToTsExpressionBridge
         return BoundBefore(
             ordered.Bindings,
             ne.Type is IrCollectionTypeRef collection
-                ? CollectionTypeArgumentSlots.Append(
-                    construction,
-                    collection,
-                    context.RuntimeTypes,
-                    context.TypeParameters
-                )
+                ? CollectionTypeArgumentSlots.Append(construction, collection, context.RuntimeTypes)
                 : construction,
             context
         );
@@ -3254,8 +3248,7 @@ public static partial class IrToTsExpressionBridge
             template = CollectionTypeArgumentSlots.AppendToTemplate(
                 template,
                 collection,
-                runtimeTypes,
-                context.TypeParameters
+                runtimeTypes
             );
 
         var referencedArgumentIndices = TsTemplatePlaceholder.ReferencedArgumentIndices(

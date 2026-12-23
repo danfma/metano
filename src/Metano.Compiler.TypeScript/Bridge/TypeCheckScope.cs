@@ -47,10 +47,12 @@ internal sealed record TypeCheckScope(
         this with
         {
             RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
-            DescriptorScope = TsTypeParameterScope.ForClassSlot(
-                "$analysis",
-                [.. TypeParameters.Select(typeParameter => typeParameter.Name)]
-            ),
+            DescriptorScope = TsTypeParameterScope
+                .ForClassSlot(
+                    "$analysis",
+                    [.. TypeParameters.Select(typeParameter => typeParameter.Name)]
+                )
+                .Silently(),
         };
 
     /// <summary>

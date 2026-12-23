@@ -242,8 +242,7 @@ internal sealed class JsonTypeDescriptorBuilder(
                 {
                     Kind = concrete,
                 },
-                _context.RuntimeTypes,
-                TsTypeParameterScope.Empty
+                _context.RuntimeTypes
             )
             : factory;
 

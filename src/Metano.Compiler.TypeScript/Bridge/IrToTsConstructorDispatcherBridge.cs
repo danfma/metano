@@ -722,12 +722,7 @@ public static class IrToTsConstructorDispatcherBridge
             );
 
         return call is not null && baseCall.CollectionBase is { } collection
-            ? CollectionTypeArgumentSlots.AppendToSuper(
-                call,
-                collection,
-                context.RuntimeTypes,
-                context.TypeParameters
-            )
+            ? CollectionTypeArgumentSlots.AppendToSuper(call, collection, context.RuntimeTypes)
             : call;
     }
 }

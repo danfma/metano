@@ -609,8 +609,9 @@ public static class DiagnosticCodes
     /// <c>[JsCallable]</c>, <c>[ModuleEntryPoint]</c>, operator,
     /// <c>[Queryable]</c> lambda, public member of an <c>[EmitPackage]</c>
     /// library, or an override/implementation group containing one or a
-    /// referenced-package member), or the parameter belongs to a type containing
-    /// the nested type whose member asks. An error at the question or library
+    /// referenced-package member), or the code that would read the descriptor of a
+    /// class's parameter holds none: a nested type's member, an extension block's
+    /// member or a <c>[PlainObject]</c>'s. An error at the question or library
     /// member (spec 011 FR-024).</summary>
     public const string UnreifiableTypeParameter = "MS0054";
 

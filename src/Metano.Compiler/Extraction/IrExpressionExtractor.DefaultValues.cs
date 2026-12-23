@@ -32,9 +32,7 @@ public sealed partial class IrExpressionExtractor
 
         if (type is ITypeParameterSymbol { IsReferenceType: false } tp)
         {
-            ReportContainerDefaultRead(tp, syntax);
-
-            return new IrReifiedDefaultExpression(MapTypeParameterWithScope(tp, syntax));
+            return new IrReifiedDefaultExpression(DefaultedTypeParameterOf(tp, syntax));
         }
 
         if (type.IsReferenceType || IsNullableType(type))
@@ -208,25 +206,31 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// Reports <c>default(T)</c> in a nested type where <c>T</c> belongs to a containing
-    /// type that carries its arguments: the zero value of the argument is known there,
-    /// and the nested type cannot read it. A <c>T</c> nothing carries defaults to
-    /// <c>null</c> everywhere.
+    /// The <c>T</c> of a <c>default(T)</c>. In a nested type, a <c>T</c> of a containing
+    /// type that carries its arguments is a read of a descriptor nothing there holds, in a
+    /// static member too: the zero value of the argument is known to C#, and <c>null</c>
+    /// is not it. A <c>T</c> nothing carries defaults to <c>null</c> everywhere.
     /// </summary>
-    private void ReportContainerDefaultRead(ITypeParameterSymbol parameter, SyntaxNode site)
+    private IrTypeParameterRef DefaultedTypeParameterOf(
+        ITypeParameterSymbol parameter,
+        SyntaxNode site
+    )
     {
+        var reference = MapTypeParameterWithScope(parameter, site);
+
         if (
-            parameter.DeclaringType is not { } declaringType
+            reference.Unheld is not null
+            || parameter.DeclaringType is not { } declaringType
             || !_context.ReifiedTypeAnalysis.ReifiesTypeParametersOf(declaringType)
             || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
-            || ReifiedSymbols.MemberOf(enclosing).IsStatic
             || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
         )
-            return;
+            return reference;
 
-        ExtractionDiagnostics.Report(
-            ContainerTypeParameterRead.Diagnostic(parameter, enclosing, site.GetLocation())
-        );
+        return reference with
+        {
+            Unheld = UnheldTypeParameterOf(parameter, enclosing, site),
+        };
     }
 
     /// <summary>
@@ -242,11 +246,13 @@ public sealed partial class IrExpressionExtractor
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
 
-        var scope = _context
-            .ReifiedTypeAnalysis.ResolveScope(parameter, enclosing, enclosing?.ContainingType)
-            .Scope;
+        var (scope, isUnheld) = _context.ReifiedTypeAnalysis.ResolveScope(
+            parameter,
+            enclosing,
+            enclosing?.ContainingType
+        );
 
-        return scope is not IrTypeParameterScope.None;
+        return isUnheld || scope is not IrTypeParameterScope.None;
     }
 
     /// <summary>

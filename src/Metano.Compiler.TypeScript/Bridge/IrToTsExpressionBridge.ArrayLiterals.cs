@@ -56,8 +56,7 @@ public static partial class IrToTsExpressionBridge
                     TypeArguments: CollectionTypeArguments(collection, context)
                 ),
                 collection,
-                context.RuntimeTypes,
-                context.TypeParameters
+                context.RuntimeTypes
             );
 
     /// <summary>

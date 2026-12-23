@@ -21,8 +21,7 @@ public static partial class IrToTsExpressionBridge
             ? CollectionTypeArgumentSlots.AppendToMappedResult(
                 expression,
                 collection,
-                context.RuntimeTypes,
-                context.TypeParameters
+                context.RuntimeTypes
             )
             : expression;
 
@@ -92,10 +91,8 @@ public static partial class IrToTsExpressionBridge
                     context.RuntimeTypes,
                     context.TypeParameters
                 ),
-            IrRuntimeTypeTest.Reified
-            {
-                TypeParameter: { Scope: not IrTypeParameterScope.None } tp,
-            } => TypeParameterTsResolver.Resolve(tp, context.TypeParameters),
+            IrRuntimeTypeTest.Reified { TypeParameter: { ReadsDescriptor: true } tp } =>
+                TypeParameterTsResolver.Resolve(tp, context.TypeParameters),
             _ => null,
         }
             is { } descriptor

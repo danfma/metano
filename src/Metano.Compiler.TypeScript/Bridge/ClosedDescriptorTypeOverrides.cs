@@ -29,8 +29,9 @@ internal sealed class ClosedDescriptorTypeOverrides(
     private bool CanStateExactly(IrTypeRef type) =>
         type switch
         {
-            IrTypeParameterRef parameter => TypeParameterTsResolver.Resolve(parameter, scope)
-                is not null,
+            // A type position writes no read: an unheld parameter still has its name.
+            IrTypeParameterRef parameter => parameter.Unheld is not null
+                || TypeParameterTsResolver.Resolve(parameter, scope) is not null,
             IrNamedTypeRef named => HasNameableDescriptor(named),
             IrNullableTypeRef => false,
             _ => true,

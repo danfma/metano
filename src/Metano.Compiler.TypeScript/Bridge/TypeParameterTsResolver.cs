@@ -46,8 +46,30 @@ internal sealed class TsTypeParameterScope
         new Dictionary<string, TsTypeParameterBinding>(StringComparer.Ordinal)
     );
 
-    private TsTypeParameterScope(IReadOnlyDictionary<string, TsTypeParameterBinding> bindings) =>
+    /// <summary>
+    /// The scope of a site that writes no read of a class type parameter: a runtime
+    /// collection's type argument slot, which takes <c>UnknownType</c> where nothing
+    /// describes the argument.
+    /// </summary>
+    public static readonly TsTypeParameterScope Silent = Empty.Silently();
+
+    private TsTypeParameterScope(
+        IReadOnlyDictionary<string, TsTypeParameterBinding> bindings,
+        bool isSilent = false
+    )
+    {
         _bindings = bindings;
+        IsSilent = isSilent;
+    }
+
+    /// <summary>
+    /// Whether a read this scope has no binding for is left unwritten instead of
+    /// reported: the site writes no read, or only analyses what it would write.
+    /// </summary>
+    public bool IsSilent { get; }
+
+    /// <summary>These bindings in a silent scope (<see cref="IsSilent"/>).</summary>
+    public TsTypeParameterScope Silently() => new(_bindings, isSilent: true);
 
     /// <summary>
     /// Creates a scope from explicit <paramref name="bindings"/>; later entries
@@ -169,23 +191,32 @@ internal static class TypeParameterTsResolver
 
     /// <summary>
     /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>. A method's
-    /// own parameter outside the scope names its hidden parameter; a class's has no spelling
-    /// without the binding of the class being emitted, so a site that passes a scope without
-    /// it is a compiler defect. Returns <c>null</c> when the type parameter is not reified.
+    /// own parameter outside the scope names its hidden parameter. A read by code that holds
+    /// no descriptor of it (<see cref="IrTypeParameterRef.Unheld"/>) reports MS0054: this is
+    /// where the read would be written. Any other class parameter has no spelling without the
+    /// binding of the class being emitted, so a site that passes a scope without it is a
+    /// compiler defect. Returns <c>null</c> when the type parameter is not reified, and in a
+    /// silent scope when no read can be written.
     /// </summary>
     public static TsExpression? Resolve(
         IrTypeParameterRef typeParameter,
         TsTypeParameterScope scope
     )
     {
+        if (typeParameter.Unheld is { } unheld)
+            return scope.IsSilent
+                ? null
+                : UnheldTypeParameterReads.Report(typeParameter.Name, unheld);
+
         if (ResolveParameter(typeParameter.Name, scope) is { } scoped)
             return scoped;
 
         return typeParameter.Scope switch
         {
             IrTypeParameterScope.Method => new TsIdentifier($"{typeParameter.Name}$type"),
-            IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam =>
-                throw new InvalidOperationException(
+            IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam => scope.IsSilent
+                ? null
+                : throw new InvalidOperationException(
                     $"Class type parameter '{typeParameter.Name}' has no binding at this emission site."
                 ),
             _ => null,

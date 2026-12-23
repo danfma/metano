@@ -92,15 +92,6 @@ public sealed class ReifiedTypeParameterAnalysis
             SymbolEqualityComparer.Default
         );
 
-        /// <summary>
-        /// The reads of a container's type parameter from a nested type, by place and
-        /// parameter, with the member that reads (MS0054).
-        /// </summary>
-        private readonly Dictionary<
-            (Location Location, ITypeParameterSymbol Parameter),
-            ISymbol
-        > _containerReads = [];
-
         private HashSet<IMethodSymbol>? _closedGroupMembers;
 
         public Collector(Compilation compilation, bool assemblyWideTranspile, TargetLanguage target)
@@ -1075,26 +1066,9 @@ public sealed class ReifiedTypeParameterAnalysis
             bool Seeds(TriggerSite trigger) =>
                 seeds(trigger) && (reifiedByQuestions is not null || !trigger.IsZeroValue);
 
-            // A nested type holds no descriptor of its container's type arguments: a read
-            // there reifies nothing and is reported (MS0054).
-            bool MarkRead(ITypeParameterSymbol tp, ISymbol reader, Location location)
-            {
-                if (!ReifiedSymbols.IsContainerParameterOf(tp, reader))
-                    return Mark(ResolveTypeParameterOwner(tp, reader), tp);
-
-                _containerReads.TryAdd((location, tp), reader);
-
-                return false;
-            }
-
             // Seed from direct triggers.
             foreach (var trigger in _triggers.Where(Seeds))
-            {
-                if (trigger.IsZeroValue)
-                    Mark(trigger.Owner, trigger.TypeParameter);
-                else
-                    MarkRead(trigger.TypeParameter, trigger.EnclosingMember, trigger.Location);
-            }
+                Mark(trigger.Owner, trigger.TypeParameter);
 
             // Fixpoint propagation.
             var changed = true;
@@ -1211,7 +1185,9 @@ public sealed class ReifiedTypeParameterAnalysis
                     {
                         foreach (var tp in ReifiedSymbols.CollectTypeParameters(argument))
                         {
-                            if (MarkRead(tp, call.Caller, call.Location))
+                            var owner = ResolveTypeParameterOwner(tp, call.Caller);
+
+                            if (Mark(owner, tp))
                                 changed = true;
                         }
                     }
@@ -1244,7 +1220,9 @@ public sealed class ReifiedTypeParameterAnalysis
                     {
                         foreach (var tp in ReifiedSymbols.CollectTypeParameters(arg))
                         {
-                            if (MarkRead(tp, newEdge.Caller, newEdge.Location))
+                            var owner = ResolveTypeParameterOwner(tp, newEdge.Caller);
+
+                            if (Mark(owner, tp))
                                 changed = true;
                         }
                     }
@@ -1489,10 +1467,6 @@ public sealed class ReifiedTypeParameterAnalysis
                 if (
                     trigger.Owner is IFieldSymbol or IPropertySymbol
                     && trigger.Owner.IsStatic
-                    && !ReifiedSymbols.IsContainerParameterOf(
-                        trigger.TypeParameter,
-                        trigger.EnclosingMember
-                    )
                     && !SymbolEqualityComparer.Default.Equals(
                         trigger.Owner,
                         trigger.EnclosingMember
@@ -1511,7 +1485,6 @@ public sealed class ReifiedTypeParameterAnalysis
                 }
             }
 
-            ReportContainerReads(diagnostics);
             classifier.ReportCallSites(selfTyped, reifiedClassParams, diagnostics);
             classifier.ReportHidingStatics(selfTyped, diagnostics);
 
@@ -1548,17 +1521,6 @@ public sealed class ReifiedTypeParameterAnalysis
                 ),
             };
         }
-
-        private void ReportContainerReads(List<MetanoDiagnostic> diagnostics) =>
-            diagnostics.AddRange(
-                _containerReads.Select(read =>
-                    ContainerTypeParameterRead.Diagnostic(
-                        read.Key.Parameter,
-                        read.Value,
-                        read.Key.Location
-                    )
-                )
-            );
 
         private void ValidateReifiedCallSiteDescriptors(
             Dictionary<IMethodSymbol, IReadOnlyList<IrReifiedTypeParameter>> reifiedMethodParams,
@@ -2338,81 +2300,81 @@ public sealed class ReifiedTypeAnalysisResult
         return targetType.TypeArguments.Select(mapType).ToList();
     }
 
-    public (IrTypeParameterScope Scope, int SlotIndex, string? DeclaringTypeName) ResolveScope(
+    /// <summary>
+    /// Where the descriptor of <paramref name="tp"/> is read in
+    /// <paramref name="enclosingMember"/>. <c>IsUnheld</c> marks a read of a class's
+    /// parameter by code with no instance slot of it — a nested type, an extension block or
+    /// a <c>[PlainObject]</c>: <c>Scope</c> is <see cref="IrTypeParameterScope.None"/> there.
+    /// </summary>
+    public (IrTypeParameterScope Scope, bool IsUnheld) ResolveScope(
         ITypeParameterSymbol tp,
         ISymbol? enclosingMember,
         INamedTypeSymbol? enclosingType
     )
     {
+        var scope = DeclaredScopeOf(tp, enclosingMember);
+
+        if (
+            scope is IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam
+            && (
+                tp.DeclaringType!.IsExtension
+                || tp.DeclaringType.HasPlainObject()
+                || enclosingMember is not null
+                    && ReifiedSymbols.IsContainerParameterOf(tp, enclosingMember)
+            )
+        )
+            return (IrTypeParameterScope.None, true);
+
+        return (scope, false);
+    }
+
+    private IrTypeParameterScope DeclaredScopeOf(ITypeParameterSymbol tp, ISymbol? enclosingMember)
+    {
         if (!IsEnabled)
-            return (IrTypeParameterScope.None, -1, null);
+            return IrTypeParameterScope.None;
 
         if (tp.DeclaringMethod is { } declaringMethod)
         {
-            var reified = ReifiedParametersOf(declaringMethod);
-
-            if (reified.Any(r => r.Name == tp.Name))
-                return (IrTypeParameterScope.Method, -1, null);
-
-            return (IrTypeParameterScope.None, -1, null);
+            return ReifiedParametersOf(declaringMethod).Any(r => r.Name == tp.Name)
+                ? IrTypeParameterScope.Method
+                : IrTypeParameterScope.None;
         }
 
         if (SelfTyped.IsReceiverOf(tp, enclosingMember))
-            return (IrTypeParameterScope.Receiver, -1, null);
+            return IrTypeParameterScope.Receiver;
 
-        if (tp.DeclaringType is { } declaringType)
+        if (tp.DeclaringType is not { } declaringType)
+            return IrTypeParameterScope.None;
+
+        var rootMember = enclosingMember is null ? null : ReifiedSymbols.MemberOf(enclosingMember);
+
+        if (rootMember is { IsStatic: true })
         {
-            var rootMember = enclosingMember is null
-                ? null
-                : ReifiedSymbols.MemberOf(enclosingMember);
+            var reified = rootMember is IMethodSymbol staticMethod
+                ? ReifiedParametersOf(staticMethod)
+                : [];
 
-            if (rootMember is { IsStatic: true })
-            {
-                var reified = rootMember is IMethodSymbol staticMethod
-                    ? ReifiedParametersOf(staticMethod)
-                    : [];
-
-                if (reified.Any(r => r.Name == tp.Name))
-                    return (IrTypeParameterScope.Method, -1, null);
-
-                return (IrTypeParameterScope.None, -1, null);
-            }
-
-            if (
-                enclosingMember is not null
-                && ReifiedSymbols.IsContainerParameterOf(tp, enclosingMember)
-            )
-                return (IrTypeParameterScope.None, -1, null);
-
-            if (
-                rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor }
-                && _reifiedClassParams.TryGetValue(
-                    declaringType.OriginalDefinition,
-                    out var ctorClassParams
-                )
-            )
-            {
-                var idx = declaringType.OriginalDefinition.TypeParameters.IndexOf(tp);
-
-                if (idx >= 0 && idx < ctorClassParams.Count)
-                    return (IrTypeParameterScope.CtorParam, idx, null);
-            }
-
-            if (
-                _reifiedClassParams.TryGetValue(
-                    declaringType.OriginalDefinition,
-                    out var classParams
-                ) && _classSlots.TryGetValue(declaringType.OriginalDefinition, out var slotName)
-            )
-            {
-                var idx = declaringType.OriginalDefinition.TypeParameters.IndexOf(tp);
-
-                if (idx >= 0 && idx < classParams.Count)
-                    return (IrTypeParameterScope.ClassSlot, idx, slotName);
-            }
+            return reified.Any(r => r.Name == tp.Name)
+                ? IrTypeParameterScope.Method
+                : IrTypeParameterScope.None;
         }
 
-        return (IrTypeParameterScope.None, -1, null);
+        var definition = declaringType.OriginalDefinition;
+
+        if (!_reifiedClassParams.TryGetValue(definition, out var classParams))
+            return IrTypeParameterScope.None;
+
+        var index = definition.TypeParameters.IndexOf(tp);
+
+        if (index < 0 || index >= classParams.Count)
+            return IrTypeParameterScope.None;
+
+        if (rootMember is IMethodSymbol { MethodKind: MethodKind.Constructor })
+            return IrTypeParameterScope.CtorParam;
+
+        return _classSlots.ContainsKey(definition)
+            ? IrTypeParameterScope.ClassSlot
+            : IrTypeParameterScope.None;
     }
 
     private static IEnumerable<string> Entries<TKey, TValue>(
