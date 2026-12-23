@@ -2293,6 +2293,7 @@ public sealed class ReifiedTypeAnalysisResult
     )
     {
         var scope = DeclaredScopeOf(tp, enclosingMember);
+
         var readsClassSlot =
             scope is IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam;
 

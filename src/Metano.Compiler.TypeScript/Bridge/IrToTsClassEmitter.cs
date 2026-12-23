@@ -102,6 +102,7 @@ internal sealed class IrToTsClassEmitter(
         var claims = ClaimAndReport(type, ir);
 
         var slotName = DeclaredSlotNameOf(type, ir);
+
         var classTypeParamNames = slotName is not null
             ? ir.TypeParameters!.Select(tp => tp.Name).ToList()
             : [];
