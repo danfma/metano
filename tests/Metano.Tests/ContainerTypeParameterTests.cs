@@ -330,6 +330,32 @@ public class ContainerTypeParameterTests
     }
 
     [Test]
+    public async Task ReadingTheTypeParameterOfAnOuterContainer_IsReported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public sealed class Middle
+                {
+                    public sealed class Inner
+                    {
+                        public bool Is(object value) => value is T;
+                    }
+                }
+            }
+            """
+        );
+
+        var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
+        var error = await Assert.That(reported).HasSingleItem();
+
+        await Assert.That(error!.Message).Contains("its containing type 'Outer'");
+    }
+
+    [Test]
     public async Task Dart_ReportsNoUnheldRead()
     {
         var (_, diagnostics) = DartTranspileHelper.Transpile(
