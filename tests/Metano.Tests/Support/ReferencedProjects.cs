@@ -14,15 +14,18 @@ public static class ReferencedProjects
     /// <summary>
     /// Transpiles <paramref name="consumer"/> against <paramref name="libraries"/> and
     /// prints what <c>Use.run()</c> returns when the output runs. A library without a
-    /// package name is not installed: the output must not import from it.
+    /// package name is not installed: the output must not import from it. With
+    /// <paramref name="aliases"/>, each library is referenced under the
+    /// <c>extern alias</c> at its index.
     /// </summary>
     public static async Task<string> RunUse(
         string consumer,
         bool images,
-        (string Package, string Source)[] libraries
+        (string Package, string Source)[] libraries,
+        string[]? aliases = null
     )
     {
-        var (files, diagnostics) = TranspileAgainst(consumer, images, libraries);
+        var (files, diagnostics) = TranspileAgainst(consumer, images, libraries, aliases: aliases);
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
@@ -54,12 +57,21 @@ public static class ReferencedProjects
         string consumer,
         bool images,
         (string Package, string Source)[] libraries,
-        string? libraryAssemblyName = null
+        string? libraryAssemblyName = null,
+        string[]? aliases = null
     )
     {
         var references = libraries.Select(
             (library, index) =>
-                ReferenceTo(library.Source, libraryAssemblyName ?? "Library" + index, images)
+            {
+                var reference = ReferenceTo(
+                    library.Source,
+                    libraryAssemblyName ?? "Library" + index,
+                    images
+                );
+
+                return aliases is null ? reference : reference.WithAliases([aliases[index]]);
+            }
         );
 
         var compilation = CSharpCompilation.Create(

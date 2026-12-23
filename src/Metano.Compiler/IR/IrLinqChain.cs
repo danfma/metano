@@ -162,11 +162,14 @@ public sealed record IrQueryableMeta(
 /// <summary>
 /// One captured value referenced from inside a lambda body. With <see cref="MemberName"/>
 /// set, the capture is an object holding <see cref="Value"/> under that member alone: a
-/// member of a module-shaped class, which has no runtime object of its own.
+/// member of a module-shaped class, which has no runtime object of its own. With
+/// <see cref="ReadsLive"/> set, <see cref="Value"/> is a module variable, read again each
+/// time the capture is read, as the closure reads it.
 /// </summary>
 public sealed record IrQueryableCapture(
     string Name,
     IrExpression Value,
     IrTypeRef? Type,
-    string? MemberName = null
+    string? MemberName = null,
+    bool ReadsLive = false
 );

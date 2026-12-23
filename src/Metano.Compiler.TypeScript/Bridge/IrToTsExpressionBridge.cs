@@ -2007,7 +2007,7 @@ public static partial class IrToTsExpressionBridge
 
         var key = IrExprTreeNamingPolicy.MemberCasing(member, TargetLanguage.TypeScript);
 
-        return new TsObjectLiteral([new TsObjectProperty(key, value)]);
+        return new TsObjectLiteral([new TsObjectProperty(key, value, Getter: capture.ReadsLive)]);
     }
 
     private static TsExpression MapExprTree(IrExprTreeNode node) =>

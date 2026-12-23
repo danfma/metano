@@ -45,39 +45,48 @@ internal sealed partial class IrExpressionTreeExtractor
     {
         if (bound is IMethodSymbol method && method.HasEmit())
         {
-            Bail(member, "[Emit] method");
+            LeaveToTheClosure(member, "[Emit] method");
             return null;
         }
 
         var key = bound.OriginalDefinition;
 
-        if (!_captures.TryGetValue(key, out var existing))
-        {
-            var value = WithoutSixtyFourBitConversion(_valueExtractor.Extract(member));
-
-            existing = new IrQueryableCapture(
+        return CaptureOnce(key, () =>
+            new IrQueryableCapture(
                 ModuleMemberCaptureName(key),
-                value,
+                WithoutSixtyFourBitConversion(_valueExtractor.Extract(member)),
                 Type: null,
-                MemberName: bound.Name
-            );
+                MemberName: bound.Name,
+                ReadsLive: bound is IPropertySymbol or IFieldSymbol { IsConst: false }
+            )
+        );
+    }
 
-            _captures[key] = existing;
-            _captureOrder.Add(existing);
-        }
-
-        return new IrExprCapture(existing.Name, existing.Type);
+    /// <summary>
+    /// Drops the tree of a body it cannot describe. A target that reads trees reports
+    /// that where the tree was asked for; the Dart target reads none.
+    /// </summary>
+    private void LeaveToTheClosure(SyntaxNode offending, string unsupportedKind)
+    {
+        if (_target is Metano.Annotations.TargetLanguage.Dart)
+            _failed = true;
+        else
+            Bail(offending, unsupportedKind);
     }
 
     /// <summary>
     /// A name that depends on the member alone: lambdas walked apart may be merged into one
-    /// stage, whose captures are matched by name. <c>$</c> keeps it apart from C# names.
+    /// stage, whose captures are matched by name. <c>$</c> keeps it apart from C# names. The
+    /// assembly is part of it where two referenced projects declare a type of one full name.
     /// </summary>
-    private static string ModuleMemberCaptureName(ISymbol member)
+    private string ModuleMemberCaptureName(ISymbol member)
     {
         var container = member
             .ContainingType.ToDisplayString(QualifiedContainerName)
             .Replace('.', '$');
+
+        if (IsDeclaredByTwoAssemblies(member.ContainingType))
+            container = $"{member.ContainingAssembly.Name.Replace('.', '$')}${container}";
 
         var overloads = member
             .ContainingType.GetMembers(member.Name)
@@ -88,5 +97,19 @@ internal sealed partial class IrExpressionTreeExtractor
         var name = $"{container}${member.Name}";
 
         return overloads.Count > 1 ? $"{name}${overloads.IndexOf(member.ToDisplayString())}" : name;
+    }
+
+    private bool IsDeclaredByTwoAssemblies(INamedTypeSymbol type)
+    {
+        var outermost = type;
+
+        while (outermost.ContainingType is { } container)
+            outermost = container;
+
+        var metadataName = outermost.ContainingNamespace.IsGlobalNamespace
+            ? outermost.MetadataName
+            : $"{outermost.ContainingNamespace.ToDisplayString()}.{outermost.MetadataName}";
+
+        return _semantic.Compilation.GetTypesByMetadataName(metadataName).Length > 1;
     }
 }

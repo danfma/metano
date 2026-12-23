@@ -795,16 +795,29 @@ internal sealed partial class IrExpressionTreeExtractor
 
     private IrExprTreeNode CaptureSymbol(ExpressionSyntax syntax, ISymbol symbol)
     {
-        var key = symbol.OriginalDefinition;
-        if (!_captures.TryGetValue(key, out var existing))
+        return CaptureOnce(symbol.OriginalDefinition, () =>
+            new IrQueryableCapture(
+                symbol.Name,
+                WithoutSixtyFourBitConversion(_valueExtractor.Extract(syntax)),
+                MapType(syntax)
+            )
+        );
+    }
+
+    /// <summary>
+    /// The reference to the capture of <paramref name="key"/>, which <paramref name="create"/>
+    /// builds the first time the body reads it.
+    /// </summary>
+    private IrExprCapture CaptureOnce(ISymbol key, Func<IrQueryableCapture> create)
+    {
+        if (!_captures.TryGetValue(key, out var capture))
         {
-            var typeRef = MapType(syntax);
-            var value = WithoutSixtyFourBitConversion(_valueExtractor.Extract(syntax));
-            existing = new IrQueryableCapture(symbol.Name, value, typeRef);
-            _captures[key] = existing;
-            _captureOrder.Add(existing);
+            capture = create();
+            _captures[key] = capture;
+            _captureOrder.Add(capture);
         }
-        return new IrExprCapture(existing.Name, existing.Type);
+
+        return new IrExprCapture(capture.Name, capture.Type);
     }
 
     /// <summary>

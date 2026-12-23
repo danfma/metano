@@ -518,6 +518,163 @@ public class CrossPackageCallBindingTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExpressionTreeOverAModuleVariable_ReadsItAsTheClosureDoes(bool images)
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-a")]
+
+            namespace PkgA;
+
+            [NoContainer]
+            public static class Extras
+            {
+                public static int Counter = 10;
+
+                public static void Bump() => Counter++;
+            }
+            """;
+        const string consumer = """
+            using System.Linq;
+            using Metano.Annotations;
+            using PkgA;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static IQueryable<int> Query(IQueryable<int> items) =>
+                    items.Select(x => x + Extras.Counter);
+
+                public static void Change() => Extras.Bump();
+            }
+            """;
+
+        var (files, _) = TranspileAgainst(consumer, images, [("pkg-a", library)]);
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { compileLambdaBody } from 'metano-runtime/system/linq';
+            import { Use } from './app/use.ts';
+
+            const result = Use.query([1]) as any;
+            const tree = compileLambdaBody(result[Symbol.for('metano-runtime/system/linq:stages')][0].queryable);
+            Use.change();
+            console.log(JSON.stringify([Array.from(result), [1].map(tree)]));
+            """,
+            [("pkg-a", TranspileHelper.Transpile(library))]
+        );
+
+        await Assert.That(output).IsEqualTo("[[12],[12]]");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExpressionTreeOverTwoContainersOfOneName_CapturesBoth(bool images)
+    {
+        static string Library(string package, int factor) =>
+            $$"""
+                using Metano.Annotations;
+
+                [assembly: TranspileAssembly]
+                [assembly: EmitPackage("{{package}}")]
+
+                namespace Shared;
+
+                [NoContainer]
+                public static class Calc
+                {
+                    public static int Scale(int value) => value * {{factor}};
+                }
+                """;
+
+        const string consumer = """
+            extern alias a;
+            extern alias b;
+            using System.Linq;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static IQueryable<int> Query(IQueryable<int> items) =>
+                    items.Select(x => a::Shared.Calc.Scale(x) + b::Shared.Calc.Scale(x));
+            }
+            """;
+
+        var (files, _) = TranspileAgainst(
+            consumer,
+            images,
+            [("pkg-a", Library("pkg-a", 2)), ("pkg-b", Library("pkg-b", 100))],
+            aliases: ["a", "b"]
+        );
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { compileLambdaBody } from 'metano-runtime/system/linq';
+            import { Use } from './app/use.ts';
+
+            const result = Use.query([1, 2]) as any;
+            const tree = compileLambdaBody(result[Symbol.for('metano-runtime/system/linq:stages')][0].queryable);
+            console.log(JSON.stringify([Array.from(result), [1, 2].map(tree)]));
+            """,
+            [
+                ("pkg-a", TranspileHelper.Transpile(Library("pkg-a", 2))),
+                ("pkg-b", TranspileHelper.Transpile(Library("pkg-b", 100))),
+            ]
+        );
+
+        await Assert.That(output).IsEqualTo("[[102,204],[102,204]]");
+    }
+
+    [Test]
+    public async Task ExplicitTreeOverAnEmitTemplate_IsAnErrorOnlyWhereTheTreeIsRead()
+    {
+        const string source = """
+            using System;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            [NoContainer]
+            public static class Sql
+            {
+                [Emit("($0 * 2)")]
+                public static int Twice(int value) => value * 2;
+            }
+
+            public static class Probe
+            {
+                public static int Run([Queryable] Func<int, int> selector) => selector(1);
+
+                public static int Call() => Run(x => Sql.Twice(x));
+            }
+            """;
+
+        var (_, typeScript) = TranspileHelper.TranspileWithDiagnostics(source);
+        var (_, dart) = DartTranspileHelper.Transpile(source);
+
+        await Assert
+            .That(typeScript)
+            .Contains(d => d.Code == DiagnosticCodes.UnsupportedQueryableBody);
+        await Assert
+            .That(dart)
+            .DoesNotContain(d => d.Code == DiagnosticCodes.UnsupportedQueryableBody);
+    }
+
+    [Test]
     public async Task ExpressionTreeOverAnEmitTemplateOfAContainer_IsLeftToTheClosure()
     {
         var files = TranspileHelper.Transpile(
