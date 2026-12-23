@@ -105,14 +105,27 @@ public sealed partial class ImportCollector
             .ToHashSet(Ordinal);
     }
 
+    /// <summary>
+    /// Stands for a member's name, which binds nothing in the module and so must not
+    /// count as an identifier the file takes.
+    /// </summary>
+    private const string Placeholder = "_";
+
+    private const string IdentifierStart = @"\p{L}\p{Nl}_$";
+
+    private const string IdentifierPart = IdentifierStart + @"\p{Mn}\p{Mc}\p{Nd}\p{Pc}";
+
     private static TsTopLevel WithoutMemberNames(TsTopLevel statement) =>
         statement switch
         {
-            TsClass declared => declared with { Members = [.. declared.Members.Select(Unnamed)] },
+            TsClass declared => declared with
+            {
+                Members = [.. declared.Members.Select(WithoutName)],
+            },
             TsInterface declared => declared with
             {
-                Properties = [.. declared.Properties.Select(p => p with { Name = "_" })],
-                Methods = declared.Methods?.Select(m => m with { Name = "_" }).ToList(),
+                Properties = [.. declared.Properties.Select(p => p with { Name = Placeholder })],
+                Methods = declared.Methods?.Select(m => m with { Name = Placeholder }).ToList(),
             },
             TsNamespaceDeclaration declared => declared with
             {
@@ -121,19 +134,31 @@ public sealed partial class ImportCollector
             _ => statement,
         };
 
-    private static TsClassMember Unnamed(TsClassMember member) =>
+    private static TsClassMember WithoutName(TsClassMember member) =>
         member switch
         {
-            TsFieldMember field => field with { Name = "_" },
-            TsGetterMember getter => getter with { Name = "_" },
-            TsSetterMember setter => setter with { Name = "_" },
-            TsMethodMember method => method with { Name = "_" },
+            TsFieldMember field => field with { Name = Placeholder },
+            TsGetterMember getter => getter with { Name = Placeholder },
+            TsSetterMember setter => setter with { Name = Placeholder },
+            TsMethodMember method => method with { Name = Placeholder },
             _ => member,
         };
 
-    /// <summary>An identifier that no dot precedes (a spread's <c>...</c> aside).</summary>
+    /// <summary>
+    /// An identifier that no dot precedes (a spread's <c>...</c> aside). The first
+    /// lookbehind keeps a match from starting inside an identifier; the second rejects a
+    /// member name, which follows one dot and not two.
+    /// </summary>
     [GeneratedRegex(
-        @"(?<![\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$])(?<!(?<!\.)\.)[\p{L}\p{Nl}_$][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}$]*"
+        "(?<!["
+            + IdentifierPart
+            + "])"
+            + @"(?<!(?<!\.)\.)"
+            + "["
+            + IdentifierStart
+            + "]["
+            + IdentifierPart
+            + "]*"
     )]
     private static partial Regex IdentifierToken();
 }

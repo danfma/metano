@@ -1157,10 +1157,9 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
         directory.Length == 0 ? "<output root>" : directory;
 
     /// <summary>
-    /// Drains MS0007 cross-package misses recorded by
-    /// <c>TypeMapper.ResolveOrigin</c> while mapping types. One error
-    /// per unique miss; the message names the missing attribute and
-    /// the producing assembly so the user knows where to fix it.
+    /// Reports the MS0007 misses <see cref="ImportCollector"/> recorded where a finished
+    /// module keeps a reference no package declares. One error per type; the message names
+    /// the attributes the producing project lacks.
     /// </summary>
     private void DrainCrossPackageMisses(TypeMappingContext typeMappingContext)
     {

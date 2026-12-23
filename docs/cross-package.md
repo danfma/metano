@@ -424,9 +424,14 @@ after which the writer leaves it alone.
 A referenced project is a package only with `[assembly: TranspileAssembly]` and
 `[assembly: EmitPackage]`. Without `[EmitPackage]`, or with types marked
 `[Transpile]` and no `[TranspileAssembly]`, the transpiler has nothing to import
-from. You'll get one `MS0007` error per transpiled type that's referenced from
-that project. Ambient bindings need no package: an `[External]` or `[Import]`
-type, or a containerless class whose members all lower at the call site.
+from. You'll get one `MS0007` error per type whose name is left in the output of
+your project (TypeScript target).
+
+What lowers away needs no package: an `[External]` binding, an `[Inline]` or
+`[Emit]` member, constructing a `[PlainObject]` or reading its members, or a
+binding its project does not transpile. An `[Import]` method brings its own
+import; an `[Import]` type still needs the package, which is where its binding is
+read from.
 
 **Fix:** add both attributes to the producer.
 

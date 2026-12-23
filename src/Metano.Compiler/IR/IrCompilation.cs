@@ -57,8 +57,8 @@ namespace Metano.Compiler.IR;
 /// <param name="AssembliesNeedingEmitPackage">Set of names of referenced assemblies
 /// whose types are transpiled but cannot be imported: <c>[TranspileAssembly]</c> without
 /// <c>[EmitPackage]</c> for the active target, or types marked <c>[Transpile]</c> without
-/// <c>[TranspileAssembly]</c>. A backend reports <c>MS0007</c> for a reference to a
-/// transpiled type of one of these.</param>
+/// <c>[TranspileAssembly]</c>. A backend reports <c>MS0007</c> for a reference to one
+/// of these that is left in a module it emits.</param>
 /// <param name="Diagnostics">Diagnostics raised during extraction (e.g.,
 /// conflicts in <c>[EmitInFile]</c> groupings, malformed
 /// <c>[Import]</c> attributes).</param>

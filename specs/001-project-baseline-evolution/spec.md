@@ -641,11 +641,15 @@ Product requirements added after the migration (normative; each one is traced by
   template text is retired, and Metano's own BCL mappings use the placeholder. Two project
   types printed under one name that one file refers to MUST report `MS0070` at the second
   reference (an import by alias is a follow-up). A referenced project is a package only with
-  both `[assembly: TranspileAssembly]` and `[assembly: EmitPackage]` for the target; a
-  reference to a transpiled type of any other referenced project, including one marked only
-  `[Transpile]`, MUST report `MS0007` (Error, #961) instead of printing a name with no import.
-  A `[Transpile]` type that needs no import stays valid there: an `[External]` or `[Import]`
-  binding, or a containerless class whose members all lower at the call site.
+  both `[assembly: TranspileAssembly]` and `[assembly: EmitPackage]` for the target. A
+  reference to a type or module member of any other transpiled referenced project, including
+  one that only marks types `[Transpile]`, that is left in a finished module MUST report
+  `MS0007` (Error, #961) instead of printing a name with no import. A reference that lowers
+  away asks for no package: an `[External]` binding, an `[Inline]` or `[Emit]` member, a
+  `[PlainObject]` construction or member read, a binding the project does not transpile. An
+  `[Import]` type of such a project still needs a package, since its binding is read from
+  packages only; an `[Import]` method carries its own import. A type the target ignores
+  reports `MS0013` alone. The rule covers the TypeScript target only.
   Traced by the "Import resolution" row of the feature-support matrix.
 
 - **FR-063** (side-effect modules, #356, #368): The generated `package.json#sideEffects` MUST
