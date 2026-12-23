@@ -1649,7 +1649,7 @@ public sealed partial class IrExpressionExtractor
     /// </summary>
     private bool IsUncheckedStaticRead(ISymbol enclosing, SyntaxNode site)
     {
-        if (!ReifiedSymbols.MemberOf(enclosing).IsStatic)
+        if (!Analysis.ReifiedTypeAnalysisResult.IsReadByStaticMember(enclosing))
             return false;
 
         var type = site;

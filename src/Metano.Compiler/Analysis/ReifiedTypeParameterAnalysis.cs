@@ -2274,6 +2274,14 @@ public sealed class ReifiedTypeAnalysisResult
     }
 
     /// <summary>
+    /// Whether the member <paramref name="reader"/> sits in is static. The root member
+    /// decides: a lambda in a static member is not static itself, and a static local
+    /// function in an instance member is.
+    /// </summary>
+    public static bool IsReadByStaticMember(ISymbol reader) =>
+        ReifiedSymbols.MemberOf(reader).IsStatic;
+
+    /// <summary>
     /// Where the descriptor of <paramref name="tp"/> is read in
     /// <paramref name="enclosingMember"/>. <c>Unheld</c> marks a read of a class's
     /// parameter by code with no instance of it, and says why: <c>Scope</c> is

@@ -457,6 +457,11 @@ public class UnheldTypeParameterReadTests
         DiagnosticCodes.UncheckedCast
     )]
     [Arguments(
+        "public static System.Func<object, T> Cast() => value => (T)value;",
+        "value as T",
+        DiagnosticCodes.UncheckedCast
+    )]
+    [Arguments(
         "public static bool Is(object value) => value is System.Collections.Generic.List<T>;",
         "return isType(value, listType(UnknownType));",
         DiagnosticCodes.ErasedTypeArgumentTest
@@ -471,6 +476,37 @@ public class UnheldTypeParameterReadTests
 
         await Assert.That(diagnostics.Select(d => d.Code)).IsEquivalentTo([reported]);
         await Assert.That(files["outer.ts"]).Contains(emitted);
+    }
+
+    /// <summary>
+    /// A static local function belongs to the member around it: in an instance member its
+    /// cast is the instance member's, reported once as unreifiable.
+    /// </summary>
+    [Test]
+    public async Task ACastInAStaticLocalFunctionOfAnInstanceMember_IsReportedOnlyAsUnreifiable()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    public T Row(object value)
+                    {
+                        static T Cast(object held) => (T)held;
+
+                        return Cast(value);
+                    }
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Select(d => d.Code))
+            .IsEquivalentTo([DiagnosticCodes.UnreifiableTypeParameter]);
     }
 
     private static (
