@@ -86,6 +86,7 @@ internal static class UninitializedValueStorageDiagnostics
                 IsCapturedByCtor: false,
                 IsRequired: false,
                 Initializer: null,
+                ZeroValue: null,
             };
 
     /// <summary>An auto or field-backed property that nothing initializes.</summary>
@@ -94,6 +95,7 @@ internal static class UninitializedValueStorageDiagnostics
             is {
                 IsStatic: false,
                 Initializer: null,
+                ZeroValue: null,
                 Semantics: { IsRequired: false, IsIndexer: false, HoldsState: true },
             };
 

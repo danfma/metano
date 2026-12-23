@@ -40,6 +40,7 @@ public static class IrPropertyExtractor
         IReadOnlyList<IrStatement>? getterBody = null;
         IReadOnlyList<IrStatement>? setterBody = null;
         IrExpression? initializer = null;
+        IrExpression? zeroValue = null;
 
         if (context.Compilation is { } compilation && syntax is not null)
         {
@@ -82,6 +83,8 @@ public static class IrPropertyExtractor
 
             if (syntax.Initializer is not null)
                 initializer = exprExtractor.ExtractStandalone(syntax.Initializer.Value);
+            else if (getterBody is null && setterBody is null)
+                zeroValue = exprExtractor.DeclaredZeroValueOf(syntax, prop.Type);
         }
 
         return new IrPropertyDeclaration(
@@ -95,7 +98,8 @@ public static class IrPropertyExtractor
             GetterBody: getterBody,
             SetterBody: setterBody,
             Semantics: semantics,
-            IsOptional: prop.HasOptional()
+            IsOptional: prop.HasOptional(),
+            ZeroValue: zeroValue
         )
         {
             Attributes = IrAttributeExtractor.Extract(prop),

@@ -1463,7 +1463,8 @@ internal sealed class IrToTsClassEmitter(
                 : [],
             argumentsType,
             body,
-            Static: true
+            Static: true,
+            Override: ir.OverridesBaseTypeArguments
         );
     }
 

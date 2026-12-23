@@ -1,0 +1,186 @@
+using Metano.Tests.Support;
+
+namespace Metano.Tests;
+
+/// <summary>
+/// Generic classes keep their type arguments on the prototype of a specialization (#724):
+/// every construction passes them, whichever way it is written. The expected values are
+/// the C# ones; <c>tests/Conformance/probes/SpecializationProbes.cs</c> holds the same
+/// shapes against .NET under Bun and Node.
+/// </summary>
+public class SpecializationBehaviorTests
+{
+    [Test]
+    public async Task DerivedClassesWithOverloadsAndParams_PassTheirBaseTypeArguments()
+    {
+        var output = await Run(
+            """
+            public class Box<T>
+            {
+                public bool Is(object o) => o is T;
+            }
+
+            public class Over<T> : Box<T>
+            {
+                public Over(int x) { }
+                public Over(string s) { }
+            }
+
+            public class DerivedOver : Over<int>
+            {
+                public DerivedOver(int x) : base(x) { }
+                public DerivedOver(string s) : base(s) { }
+            }
+
+            public class Named<T> : Box<T>
+            {
+                public int Count;
+                public Named(params int[] items) => Count = items.Length;
+            }
+
+            public class ParamsDerived : Named<int>
+            {
+                public ParamsDerived() : base(1, 2, 3) { }
+            }
+
+            public class VirtualBase
+            {
+                public string Seen;
+                public VirtualBase() => Seen = Describe();
+                public virtual string Describe() => "base";
+            }
+
+            public class VirtualDerived<T> : VirtualBase
+            {
+                public override string Describe() => typeof(T).Name;
+            }
+
+            public static class Probe
+            {
+                public static string Run() =>
+                    $"{new DerivedOver(1).Is(1)}|{new DerivedOver("q").Is("q")}"
+                    + $"|{new ParamsDerived().Count}|{new ParamsDerived().Is(1)}"
+                    + $"|{new VirtualDerived<string>().Seen}";
+            }
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("True|False|3|True|String");
+    }
+
+    /// <summary>
+    /// A field or auto-property without an initializer, whose struct type carries type
+    /// arguments, starts at the specialized zero value.
+    /// </summary>
+    [Test]
+    public async Task FieldsWithoutAnInitializer_StartAtTheSpecializedZeroValue()
+    {
+        var output = await Run(
+            """
+            public struct Cell<T>
+            {
+                public int Size;
+                public string Name() => typeof(T).Name;
+            }
+
+            public struct Holding
+            {
+                public Cell<int> Inner;
+            }
+
+            public struct HoldingWithCtor
+            {
+                public Cell<int> Inner;
+                public int Number;
+                public HoldingWithCtor(int number) => Number = number;
+            }
+
+            public class Fields
+            {
+                public Cell<double> Field;
+                public Cell<string> Property { get; set; }
+                public static Cell<long> Static;
+                public Holding Nested;
+            }
+
+            public class Lazy
+            {
+                public static Cell<bool> Deferred;
+                public static int Built;
+                static Lazy() => Built = 1;
+            }
+
+            [ExportedAsModule]
+            public static class Variables
+            {
+                public static Cell<int> Variable;
+                public static string Read() => Variable.Name();
+            }
+
+            public class Generic<T>
+            {
+                public Cell<T> Field;
+                public bool Is(object o) => o is T;
+            }
+
+            public static class Probe
+            {
+                public static string Run()
+                {
+                    var fields = new Fields();
+
+                    return $"{fields.Field.Name()}|{fields.Property.Name()}|{Fields.Static.Name()}"
+                        + $"|{fields.Nested.Inner.Name()}|{new Holding().Inner.Name()}"
+                        + $"|{new HoldingWithCtor(1).Inner.Name()}|{Lazy.Deferred.Name()}"
+                        + $"|{Variables.Read()}|{new Generic<int>().Field.Name()}";
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(output)
+            .IsEqualTo("Double|String|Int64|Int32|Int32|Int32|Boolean|Int32|Int32");
+    }
+
+    /// <summary>
+    /// A consumer compiled with <c>noImplicitOverride</c> accepts a class whose base
+    /// already states what it gives its own base.
+    /// </summary>
+    [Test]
+    public async Task BaseTypeArgumentsOfADeeperDerivedClass_AreMarkedOverride()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            [assembly: TranspileAssembly]
+
+            public class Box<T>
+            {
+                public bool Is(object o) => o is T;
+            }
+
+            public class Numbers<T> : Box<int>
+            {
+                public bool Second(object o) => o is T;
+            }
+
+            public class Leaf : Numbers<string> { }
+            """
+        );
+
+        await Assert.That(files["numbers.ts"]).Contains("static $baseTypeArguments()");
+        await Assert.That(files["leaf.ts"]).Contains("static override $baseTypeArguments()");
+    }
+
+    private static async Task<string> Run(string source)
+    {
+        var files = TranspileHelper.Transpile(
+            "using Metano.Annotations;\n[assembly: TranspileAssembly]\n" + source
+        );
+
+        return await BunTestRunner.Run(
+            files,
+            "import { Probe } from './probe.ts';\nconsole.log(Probe.run());"
+        );
+    }
+}

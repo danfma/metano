@@ -2045,6 +2045,29 @@ public sealed class ReifiedTypeAnalysisResult
         CarriesTypeArguments(structType) || ZeroValueTypeParametersOf(structType).Count > 0;
 
     /// <summary>
+    /// Whether the zero value of <paramref name="structType"/> holds type arguments:
+    /// it carries its own, or one of the structs it is built from does. Constructing
+    /// it without them would leave that class in its open form.
+    /// </summary>
+    public bool ZeroValueHoldsTypeArguments(INamedTypeSymbol structType) =>
+        ZeroValueHoldsTypeArguments(structType, new(SymbolEqualityComparer.Default));
+
+    private bool ZeroValueHoldsTypeArguments(
+        INamedTypeSymbol structType,
+        HashSet<ITypeSymbol> visited
+    ) =>
+        CarriesTypeArguments(structType)
+        || visited.Add(structType.OriginalDefinition)
+            && structType
+                .GetMembers()
+                .OfType<IFieldSymbol>()
+                .Any(field =>
+                    !field.IsStatic
+                    && field.Type is INamedTypeSymbol { IsValueType: true } nested
+                    && ZeroValueHoldsTypeArguments(nested, visited)
+                );
+
+    /// <summary>
     /// Whether <paramref name="structType"/>'s zero value is built by its
     /// <c>$default</c> factory, not by its construction: the struct declares a
     /// constructor (#802), or its zero value reads a type argument's default (#851).

@@ -119,6 +119,58 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
+    /// The zero value of a field or auto-property declared without an initializer,
+    /// where <c>new S()</c> would not pass the type arguments it holds
+    /// (<see cref="ReifiedTypeAnalysisResult.ZeroValueHoldsTypeArguments(INamedTypeSymbol)"/>):
+    /// the struct's <c>$default</c> factory with those arguments. <c>null</c> for any
+    /// other type, and where an argument has no descriptor at the declaration, which
+    /// keeps the construction and its failure when the argument is asked for.
+    /// </summary>
+    public IrExpression? DeclaredZeroValueOf(SyntaxNode declaration, ITypeSymbol type)
+    {
+        var analysis = _context.ReifiedTypeAnalysis;
+
+        if (
+            !_context.EmitsStructZeroValue
+            || type is not INamedTypeSymbol { IsValueType: true } structType
+            || !analysis.ZeroValueTakesTypeArguments(structType)
+            || !analysis.ZeroValueHoldsTypeArguments(structType)
+        )
+            return null;
+
+        var typeArguments = analysis.TypeArgumentsForZeroValue(structType, argument =>
+            DescribableTypeArgumentOf(argument, declaration)
+        );
+
+        if (typeArguments is not null && LacksAReadArgument(structType, typeArguments))
+            return null;
+
+        return new IrNewExpression(
+            IrTypeRefMapper.Map(structType, _originResolver, _target),
+            [],
+            TypeArguments: structType.TypeArguments.Length > 0
+                ? [.. structType.TypeArguments.Select(MapElementType)]
+                : null
+        )
+        {
+            ReifiedTypeArguments = typeArguments,
+            IsStructDefault = true,
+        };
+    }
+
+    private bool LacksAReadArgument(
+        INamedTypeSymbol structType,
+        IReadOnlyList<IrTypeRef> typeArguments
+    )
+    {
+        var positions = _context.ReifiedTypeAnalysis.ZeroValueArgumentPositionsOf(structType);
+
+        return typeArguments
+            .Where((argument, i) => positions[i])
+            .Any(argument => ReferenceEquals(argument, UndescribedTypeArgument));
+    }
+
+    /// <summary>
     /// Whether the zero value of <paramref name="structType"/> is built by its
     /// <c>$default</c> factory: a struct that declares a constructor already spells
     /// it so (<paramref name="zeroValue"/>), and a struct whose zero value reads type

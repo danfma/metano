@@ -86,6 +86,9 @@ public sealed record IrClassDeclaration(
     /// </summary>
     public IReadOnlyList<IrTypeRef>? BaseTypeArguments { get; init; }
 
+    /// <summary>Whether an ancestor declares base type arguments too.</summary>
+    public bool OverridesBaseTypeArguments { get; init; }
+
     /// <summary>
     /// Whether this type has a public parameterless constructor (for <c>create</c>
     /// emission on its runtime descriptor, spec 011 FR-024).

@@ -73,7 +73,7 @@ internal static partial class IrToTsClassBridge
         {
             var (initializer, store) = prop.Initializer is { } init
                 ? MapInitializer(init, prop.IsStatic, context)
-                : (StorageDefault(prop.Type, prop.IsStatic), null);
+                : (StorageDefault(prop.Type, prop.IsStatic, prop.ZeroValue, context), null);
 
             return
             [
@@ -264,7 +264,7 @@ internal static partial class IrToTsClassBridge
             ? ConstructorScopeAliases.InScope(initializerContext.ShadowedImports, () =>
                 MapInitializer(init, prop.IsStatic, initializerContext)
             )
-            : (StorageDefault(prop.Type, prop.IsStatic), null);
+            : (StorageDefault(prop.Type, prop.IsStatic, prop.ZeroValue, initializerContext), null);
 
         // An accessor body may write `field`, even without a setter (`??=`).
         var writtenByAccessors =
@@ -588,7 +588,7 @@ internal static partial class IrToTsClassBridge
                 : (null, null);
 
         if (!field.IsCapturedByCtor)
-            initializer ??= StorageDefault(field.Type, field.IsStatic);
+            initializer ??= StorageDefault(field.Type, field.IsStatic, field.ZeroValue, context);
 
         var (accessibility, jsdoc) = IrToTsVisibilityMapper.Map(field.Visibility);
 
@@ -605,8 +605,18 @@ internal static partial class IrToTsClassBridge
         );
     }
 
-    private static TsExpression? StorageDefault(IrTypeRef type, bool isStatic) =>
-        isStatic ? ComputeDefaultInitializer(type) : InstanceStorageDefault(type);
+    private static TsExpression? StorageDefault(
+        IrTypeRef type,
+        bool isStatic,
+        IrExpression? zeroValue,
+        IrToTsBridgeContext context
+    )
+    {
+        if (zeroValue is not null)
+            return IrToTsExpressionBridge.Map(zeroValue, context);
+
+        return isStatic ? ComputeDefaultInitializer(type) : InstanceStorageDefault(type);
+    }
 
     /// <summary>
     /// A member's C# initializer as its class field holds it, and as the constructor

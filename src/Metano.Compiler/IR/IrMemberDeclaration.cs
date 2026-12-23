@@ -148,12 +148,17 @@ public sealed record IrPropertyDeclaration(
     IReadOnlyList<IrStatement>? GetterBody = null,
     IReadOnlyList<IrStatement>? SetterBody = null,
     IrPropertySemantics? Semantics = null,
-    bool IsOptional = false
+    bool IsOptional = false,
+    IrExpression? ZeroValue = null
 ) : IrMemberDeclaration(Name, Visibility, IsStatic);
 
 /// <summary>
 /// A field declaration.
 /// </summary>
+/// <param name="ZeroValue">What a field without an initializer starts at, where
+/// constructing its struct type would not pass the type arguments it holds
+/// (<c>Cell&lt;int&gt;</c>); <c>null</c> everywhere else. An auto-property has the
+/// same.</param>
 /// <param name="IsCapturedByCtor">When <c>true</c>, this field's
 /// <see cref="Initializer"/> is a bare identifier that names a constructor
 /// parameter (DI-style: <c>private readonly IFoo _foo = foo;</c>). The
@@ -190,7 +195,8 @@ public sealed record IrFieldDeclaration(
     bool IsRequired = false,
     bool IsAssignedByInitAccessor = false,
     bool IsCompileTimeConstant = false,
-    bool IsAssignedByStaticConstructor = false
+    bool IsAssignedByStaticConstructor = false,
+    IrExpression? ZeroValue = null
 ) : IrMemberDeclaration(Name, Visibility, IsStatic);
 
 /// <summary>

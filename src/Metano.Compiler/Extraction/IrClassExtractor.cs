@@ -148,6 +148,8 @@ public static class IrClassExtractor
                 type
             ),
             BaseTypeArguments = baseTypeArguments,
+            OverridesBaseTypeArguments =
+                baseTypeArguments is not null && AncestorGivesTypeArguments(type, context),
             HasParameterlessCtor = context.ReifiedTypeAnalysis.HasParameterlessCtor(type),
             Printing = IrRecordPrintingExtractor.Extract(type, semantics, context),
             ClosedCases = ExtractClosedCases(type, originResolver, target),
@@ -157,6 +159,27 @@ public static class IrClassExtractor
                 target
             ),
         };
+    }
+
+    /// <summary>
+    /// Whether a class between <paramref name="type"/> and the root declares base type
+    /// arguments of its own, which those of <paramref name="type"/> override.
+    /// </summary>
+    private static bool AncestorGivesTypeArguments(
+        INamedTypeSymbol type,
+        IrExtractionContext context
+    )
+    {
+        for (var ancestor = type.BaseType; ancestor is not null; ancestor = ancestor.BaseType)
+        {
+            if (
+                ancestor.BaseType is { IsGenericType: true } grandparent
+                && context.ReifiedTypeAnalysis.CarriesTypeArguments(grandparent.OriginalDefinition)
+            )
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
