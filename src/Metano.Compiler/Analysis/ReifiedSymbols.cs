@@ -95,27 +95,13 @@ internal static class ReifiedSymbols
     /// </summary>
     public static bool IsContainerParameterOf(ITypeParameterSymbol parameter, ISymbol reader)
     {
-        if (parameter.DeclaringType is not { } declaring)
-            return false;
-
         var member = MemberOf(reader);
+        var type = member as INamedTypeSymbol ?? member.ContainingType;
 
-        for (
-            var container = (member as INamedTypeSymbol ?? member.ContainingType)?.ContainingType;
-            container is not null;
-            container = container.ContainingType
-        )
-        {
-            if (
-                SymbolEqualityComparer.Default.Equals(
-                    container.OriginalDefinition,
-                    declaring.OriginalDefinition
-                )
-            )
-                return true;
-        }
-
-        return false;
+        return type is not null
+            && GenericContainers
+                .TypeParametersOf(type.OriginalDefinition)
+                .Contains(parameter.OriginalDefinition, SymbolEqualityComparer.Default);
     }
 
     /// <summary>

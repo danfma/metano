@@ -2082,10 +2082,6 @@ public sealed class ReifiedTypeAnalysisResult
     /// </summary>
     public bool IsSlotReified(INamedTypeSymbol type) => TypeArgumentSlotOf(type) is not null;
 
-    /// <summary>Whether <paramref name="type"/>'s instances carry any type argument.</summary>
-    public bool ReifiesTypeParametersOf(INamedTypeSymbol type) =>
-        _reifiedClassParams.ContainsKey(type.OriginalDefinition);
-
     /// <summary>
     /// Whether <paramref name="type"/>, or a class of this compilation deriving from it,
     /// is slot-reified: its instances may differ only in the type arguments they carry.

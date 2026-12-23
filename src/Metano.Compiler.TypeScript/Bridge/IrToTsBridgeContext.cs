@@ -79,8 +79,9 @@ internal sealed record IrToTsBridgeContext(
     public ClosedSelfLowering? ClosedSelf { get; init; }
 
     /// <summary>
-    /// Whether the class being emitted tests an exact class with its type arguments
-    /// (<see cref="IrClassDeclaration.ComparesTypeArguments"/>).
+    /// Whether the class being emitted tests an exact class through <c>isSameClass</c>
+    /// (<see cref="IrClassDeclaration.ComparesTypeArguments"/>), which compares no type
+    /// arguments while they live in the instance slot.
     /// </summary>
     public bool ComparesTypeArguments { get; init; }
 

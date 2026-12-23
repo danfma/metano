@@ -346,8 +346,9 @@ public static class IrToTsRecordSynthesisBridge
     }
 
     /// <summary>
-    /// <c>isSameClass(this, other)</c>: the exact class, closed over the same type
-    /// arguments; <c>false</c> for <c>null</c>.
+    /// <c>isSameClass(this, other)</c>: the exact class, <c>false</c> for <c>null</c>. It
+    /// compares the type arguments on the prototypes; those in the instance slot, which
+    /// generated code writes today, are not compared.
     /// </summary>
     internal static TsExpression SameClassTest(TsExpression other) =>
         new TsCallExpression(

@@ -103,18 +103,15 @@ internal sealed class IrToTsClassEmitter(
 
         var slotName = SlotNameOf(type);
         var hasSlot = slotName is not null && ir.TypeParameters is { Count: > 0 };
-        var runtimeClassName = closedSelf?.RuntimeClassName ?? typeName;
         var classTypeParamNames = hasSlot ? ir.TypeParameters!.Select(tp => tp.Name).ToList() : [];
 
         var ctorLowering = hasSlot
-            ? lowering.WithTypeParameters(
-                TsTypeParameterScope.ForCtorParam(classTypeParamNames, runtimeClassName)
-            )
+            ? lowering.WithTypeParameters(TsTypeParameterScope.ForCtorParam(classTypeParamNames))
             : lowering;
 
         var instanceLowering = hasSlot
             ? lowering.WithTypeParameters(
-                TsTypeParameterScope.ForClassSlot(slotName!, classTypeParamNames, runtimeClassName)
+                TsTypeParameterScope.ForClassSlot(slotName!, classTypeParamNames)
             )
             : lowering;
 
@@ -275,7 +272,7 @@ internal sealed class IrToTsClassEmitter(
 
         statements.Add(
             new TsClass(
-                runtimeClassName,
+                closedSelf?.RuntimeClassName ?? typeName,
                 EmittedConstructor(ir, body.Constructor, explicitCtors),
                 body.Members,
                 Exported: closedSelf is null,

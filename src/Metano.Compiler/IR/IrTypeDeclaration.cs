@@ -76,7 +76,9 @@ public sealed record IrClassDeclaration(
 
     /// <summary>
     /// Whether this class, or a class deriving from it, carries type arguments, so that
-    /// its value equality compares them along with the exact class.
+    /// its value equality tests the class through the type-argument-aware test. That test
+    /// does not see the arguments a target keeps elsewhere: TypeScript still stores them in
+    /// a per-instance slot, so its equality does not compare them yet (#724).
     /// </summary>
     public bool ComparesTypeArguments { get; init; }
 

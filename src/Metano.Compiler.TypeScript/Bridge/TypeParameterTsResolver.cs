@@ -20,9 +20,7 @@ internal enum TsTypeParameterScopeKind
 }
 
 /// <summary>
-/// One type parameter binding in the active TypeScript scope. A class's carries
-/// <paramref name="ClassName"/>, the class the module declares, which is not the
-/// type's public name for a closed family.
+/// One type parameter binding in the active TypeScript scope.
 /// </summary>
 internal sealed record TsTypeParameterBinding(
     string Name,
@@ -30,7 +28,6 @@ internal sealed record TsTypeParameterBinding(
     int Position,
     string? HiddenParameterName = null,
     string? SlotName = null,
-    string? ClassName = null,
     string TypeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
 );
 
@@ -99,8 +96,7 @@ internal sealed class TsTypeParameterScope
     /// </summary>
     public static TsTypeParameterScope ForClassSlot(
         string slotName,
-        IReadOnlyList<string> typeParameterNames,
-        string? className = null
+        IReadOnlyList<string> typeParameterNames
     ) =>
         FromBindings(
             typeParameterNames.Select(
@@ -109,8 +105,7 @@ internal sealed class TsTypeParameterScope
                         name,
                         TsTypeParameterScopeKind.ClassSlot,
                         index,
-                        SlotName: slotName,
-                        ClassName: className
+                        SlotName: slotName
                     )
             )
         );
@@ -121,7 +116,6 @@ internal sealed class TsTypeParameterScope
     /// </summary>
     public static TsTypeParameterScope ForCtorParam(
         IReadOnlyList<string> typeParameterNames,
-        string? className = null,
         string typeArgsParameterName = IrToTsClassBridge.TypeArgsParameterName
     ) =>
         FromBindings(
@@ -131,7 +125,6 @@ internal sealed class TsTypeParameterScope
                         name,
                         TsTypeParameterScopeKind.CtorParam,
                         index,
-                        ClassName: className,
                         TypeArgsParameterName: typeArgsParameterName
                     )
             )

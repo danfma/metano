@@ -221,7 +221,7 @@ public sealed partial class IrExpressionExtractor
         if (
             reference.Unheld is not null
             || parameter.DeclaringType is not { } declaringType
-            || !_context.ReifiedTypeAnalysis.ReifiesTypeParametersOf(declaringType)
+            || !_context.ReifiedTypeAnalysis.IsSlotReified(declaringType)
             || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
             || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
         )

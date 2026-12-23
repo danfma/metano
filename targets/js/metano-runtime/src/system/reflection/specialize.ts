@@ -9,7 +9,8 @@ let memo: MemoNode<ClassType<unknown>> | undefined;
 /**
  * A closed specialization of an open generic class descriptor (`Box<Int32>`). Memoized on the
  * identity of the open type and of each argument. Checks the type arguments the instance
- * carries ({@link instanceTypeArguments}) and forwards the arguments to `open.default` and `open.create` when present.
+ * carries ({@link instanceTypeArguments}) and forwards the arguments to `open.default` and
+ * `open.create` when present.
  *
  * A class nested in generic types takes their arguments first (`Outer<Int32>.Inner<String>`
  * is `[Int32, String]`, `open.containerArity` counting the containers'), and its name shows

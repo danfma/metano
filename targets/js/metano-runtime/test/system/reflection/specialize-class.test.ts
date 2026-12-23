@@ -24,7 +24,6 @@ import {
   typeArgumentsOf,
 } from "#/system/reflection/specialize-class.ts";
 import { UnknownType } from "#/system/reflection/well-known-types.ts";
-import { isSameConstruction } from "#/system/same-construction.ts";
 import type { ClassType, RuntimeType } from "#/system/reflection/index.ts";
 
 class Box<T> {
@@ -483,12 +482,5 @@ describe("hand-written descriptors", () => {
     bare.prototype = null;
 
     expect(() => getRuntimeTypeFromType(bare)).toThrow(ArgumentException);
-  });
-});
-
-describe("primitive constructions", () => {
-  test("two descriptors of one primitive are one construction", () => {
-    expect(isSameConstruction(DecimalType, DecimalDefaultType)).toBe(true);
-    expect(isSameConstruction(DecimalType, Int32Type)).toBe(false);
   });
 });

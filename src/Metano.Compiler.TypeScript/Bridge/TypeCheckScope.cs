@@ -31,16 +31,6 @@ internal sealed record TypeCheckScope(
         Analysis.RuntimeTypeReachabilityResult.Empty;
 
     /// <summary>
-    /// This scope for an analysis that only compares the rendered checks and
-    /// writes none of them: nothing is asserted as reached.
-    /// </summary>
-    public TypeCheckScope ForAnalysis() =>
-        this with
-        {
-            RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
-        };
-
-    /// <summary>
     /// The parameter lists of every overload the dispatcher tries
     /// (<see cref="WithDelegateAritiesOf"/>), which a delegate argument's
     /// arity test is told apart against; <c>null</c> outside a dispatcher.
@@ -53,6 +43,16 @@ internal sealed record TypeCheckScope(
     /// is a function.
     /// </summary>
     public DelegateArityRange? DelegateArity { get; init; }
+
+    /// <summary>
+    /// This scope for an analysis that only compares the rendered checks and
+    /// writes none of them: nothing is asserted as reached.
+    /// </summary>
+    public TypeCheckScope ForAnalysis() =>
+        this with
+        {
+            RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
+        };
 
     /// <summary>
     /// This scope over a dispatcher of overloads taking
