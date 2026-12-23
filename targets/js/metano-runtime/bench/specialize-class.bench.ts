@@ -117,7 +117,7 @@ const Hoisted = specializeClass(Specialized, [Int32Type]);
 /** One measurement per case: its value and unit. */
 const CASES: Record<string, () => string> = {
   "construct, plain": () => inNanoseconds(construct(() => new Plain())),
-  "construct, slot (today)": () => inNanoseconds(construct(() => new Slotted([Int32Type]))),
+  "construct, slot (Metano < 6)": () => inNanoseconds(construct(() => new Slotted([Int32Type]))),
   "construct, specialized inline": () =>
     inNanoseconds(construct(() => new (specializeClass(Specialized, [Int32Type]))())),
   "construct, specialized hoisted": () => inNanoseconds(construct(() => new Hoisted())),
@@ -128,10 +128,10 @@ const CASES: Record<string, () => string> = {
           new (specializeClass(Specialized, [(index & 1) === 0 ? Int32Type : StringType]))(),
       ),
     ),
-  "read, slot (today)": () => inNanoseconds(read(new Slotted([Int32Type]))),
+  "read, slot (Metano < 6)": () => inNanoseconds(read(new Slotted([Int32Type]))),
   "read, typeArgumentOf": () => inNanoseconds(read(new Hoisted())),
   "bytes, plain": () => inBytes(() => new Plain()),
-  "bytes, slot (today)": () => inBytes(() => new Slotted([Int32Type])),
+  "bytes, slot (Metano < 6)": () => inBytes(() => new Slotted([Int32Type])),
   "bytes, specialized": () => inBytes(() => new (specializeClass(Specialized, [Int32Type]))()),
 };
 

@@ -1,7 +1,7 @@
-import { Int32Type } from "#/system/reflection/primitive-types.ts";
-import { specializeClass } from "#/system/reflection/specialize-class.ts";
 import { describe, expect, test } from "bun:test";
 import { copyRecordWith } from "#/system/record-copy.ts";
+import { Int32Type } from "#/system/reflection/primitive-types.ts";
+import { specializeClass } from "#/system/reflection/specialize-class.ts";
 
 class Shape {
   constructor(readonly name: string | null) {}
@@ -99,9 +99,9 @@ describe("copyRecordWith", () => {
   });
 
   test("keeps the type arguments on the prototype of a specialization", () => {
-    class Shape {}
+    class Marker {}
 
-    const source = new (specializeClass(Shape, [Int32Type]))();
+    const source = new (specializeClass(Marker, [Int32Type]))();
     const copy = copyRecordWith(source);
 
     expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(source));

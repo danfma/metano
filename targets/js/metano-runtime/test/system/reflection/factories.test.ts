@@ -83,7 +83,7 @@ describe("withImplementers", () => {
   });
 });
 
-describe("specialize slot matching and create forwarding (W5-5 a, f)", () => {
+describe("specialize argument matching and create forwarding (W5-5 a, f)", () => {
   class Box<T> {
     static get $runtimeType(): ClassType<Box<unknown>> {
       return Box$rt;

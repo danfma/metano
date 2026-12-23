@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { ArgumentException } from "#/system/exceptions/argument-exception.ts";
+import { Exception } from "#/system/exceptions/exception.ts";
 import { NotSupportedException } from "#/system/exceptions/index.ts";
 import { copyRecordWith } from "#/system/record-copy.ts";
 import { DecimalDefaultType } from "#/system/reflection/decimal-type-defaults.ts";
@@ -549,5 +550,38 @@ describe("hand-written descriptors", () => {
     bare.prototype = null;
 
     expect(() => getRuntimeTypeFromType(bare)).toThrow(ArgumentException);
+  });
+});
+
+describe("the chain cache of a class over a built-in", () => {
+  const typeArguments = Symbol.for("metano:type-arguments");
+
+  class Failure<T> extends Error {
+    item(): RuntimeType<T> {
+      return typeArgumentOf<T>(this, Failure, 0);
+    }
+  }
+
+  class Carried<T> extends Exception {
+    item(): RuntimeType<T> {
+      return typeArgumentOf<T>(this, Carried, 0);
+    }
+  }
+
+  class Entries<T> extends Array<T> {}
+
+  test("specializing writes nothing on the built-in prototypes", () => {
+    const failure = new (specializeClass(Failure, [Int32Type]))<number>();
+    const carried = new (specializeClass(Carried, [StringType]))<string>();
+
+    typeArgumentsOf(specializeClass(Entries, [Int32Type]), Entries);
+    expect(() => new Failure<number>().item()).toThrow(NotSupportedException);
+
+    expect(failure.item()).toBe(Int32Type);
+    expect(carried.item()).toBe(StringType);
+
+    for (const builtIn of [Error, Exception, Array, Object]) {
+      expect(Object.hasOwn(builtIn.prototype, typeArguments)).toBe(false);
+    }
   });
 });
