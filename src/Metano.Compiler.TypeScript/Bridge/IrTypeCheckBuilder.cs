@@ -44,7 +44,7 @@ internal static class IrTypeCheckBuilder
                 type,
                 staticType: null,
                 scope.RuntimeTypes,
-                scope.DescriptorScope
+                TsTypeParameterScope.Silent
             ),
             _ when scope.TypeOverrides?.TryResolve(type) is TsNamedType exported =>
                 new TsBinaryExpression(
@@ -69,7 +69,7 @@ internal static class IrTypeCheckBuilder
                 type,
                 staticType: null,
                 scope.RuntimeTypes,
-                scope.DescriptorScope
+                TsTypeParameterScope.Silent
             ) ?? TypeofObject(value),
         };
 

@@ -27,10 +27,7 @@ internal sealed record FunctionOverloadShape(
     public static FunctionOverloadShape Of(IrMethodDeclaration method) =>
         new(
             method.Parameters,
-            TypeCheckScope.ForMethod(method, [], typeOverrides: null) with
-            {
-                RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
-            },
+            TypeCheckScope.ForMethod(method, [], typeOverrides: null).ForAnalysis(),
             method.Semantics.IsOperator
         )
         {
@@ -40,10 +37,7 @@ internal sealed record FunctionOverloadShape(
     public static FunctionOverloadShape Of(IrModuleFunction function) =>
         new(
             function.Parameters,
-            new TypeCheckScope(function.TypeParameters ?? [], null)
-            {
-                RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
-            },
+            new TypeCheckScope(function.TypeParameters ?? [], null).ForAnalysis(),
             IsOperator: false
         )
         {

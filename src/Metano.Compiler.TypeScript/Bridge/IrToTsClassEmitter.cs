@@ -1276,7 +1276,6 @@ internal sealed class IrToTsClassEmitter(
                 new TypeCheckScope(ir.TypeParameters ?? [], BclOverrides)
                 {
                     RuntimeTypes = _groupLowering.RuntimeTypes,
-                    DescriptorScope = _groupLowering.TypeParameters,
                 },
                 claims.FastPathNameOf,
                 _groupLowering

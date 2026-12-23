@@ -362,7 +362,6 @@ public static class IrToTsConstructorDispatcherBridge
         new TypeCheckScope(typeParameters, context.TypeOverrides)
         {
             RuntimeTypes = context.RuntimeTypes,
-            DescriptorScope = context.TypeParameters,
         }.WithDelegateAritiesOf(
             new[] { primary }.Concat(primary.Overloads ?? []).Select(ctor => ctor.PlainParameters)
         );

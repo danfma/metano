@@ -49,9 +49,12 @@ internal sealed class TsTypeParameterScope
     /// <summary>
     /// The scope of a site that writes no read of a class type parameter: a runtime
     /// collection's type argument slot, which takes <c>UnknownType</c> where nothing
-    /// describes the argument.
+    /// describes the argument, and a dispatcher's type check, which admits any value.
     /// </summary>
-    public static readonly TsTypeParameterScope Silent = Empty.Silently();
+    public static readonly TsTypeParameterScope Silent = new(
+        new Dictionary<string, TsTypeParameterBinding>(StringComparer.Ordinal),
+        isSilent: true
+    );
 
     private TsTypeParameterScope(
         IReadOnlyDictionary<string, TsTypeParameterBinding> bindings,
@@ -63,13 +66,10 @@ internal sealed class TsTypeParameterScope
     }
 
     /// <summary>
-    /// Whether a read this scope has no binding for is left unwritten instead of
-    /// reported: the site writes no read, or only analyses what it would write.
+    /// Whether the site writes no read: a class parameter has no spelling there, and a
+    /// read of an unheld one is not reported.
     /// </summary>
     public bool IsSilent { get; }
-
-    /// <summary>These bindings in a silent scope (<see cref="IsSilent"/>).</summary>
-    public TsTypeParameterScope Silently() => new(_bindings, isSilent: true);
 
     /// <summary>
     /// Creates a scope from explicit <paramref name="bindings"/>; later entries

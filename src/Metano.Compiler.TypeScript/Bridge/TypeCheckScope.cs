@@ -31,28 +31,13 @@ internal sealed record TypeCheckScope(
         Analysis.RuntimeTypeReachabilityResult.Empty;
 
     /// <summary>
-    /// The bindings of the enclosing class's type parameters, which a check naming
-    /// one (<c>o is List&lt;T&gt;</c>) reads its descriptor through;
-    /// <see cref="TsTypeParameterScope.Empty"/> outside a class.
-    /// </summary>
-    public TsTypeParameterScope DescriptorScope { get; init; } = TsTypeParameterScope.Empty;
-
-    /// <summary>
     /// This scope for an analysis that only compares the rendered checks and
-    /// writes none of them: nothing is asserted as reached, and each class type
-    /// parameter has a spelling of its own, so two checks differ when their type
-    /// parameters do.
+    /// writes none of them: nothing is asserted as reached.
     /// </summary>
     public TypeCheckScope ForAnalysis() =>
         this with
         {
             RuntimeTypes = Analysis.RuntimeTypeReachabilityResult.Unchecked,
-            DescriptorScope = TsTypeParameterScope
-                .ForClassSlot(
-                    "$analysis",
-                    [.. TypeParameters.Select(typeParameter => typeParameter.Name)]
-                )
-                .Silently(),
         };
 
     /// <summary>
@@ -97,7 +82,6 @@ internal sealed record TypeCheckScope(
         ForMethod(method, TypeParameters, TypeOverrides) with
         {
             RuntimeTypes = RuntimeTypes,
-            DescriptorScope = DescriptorScope,
             DispatchedParameterLists = DispatchedParameterLists,
         };
 }
