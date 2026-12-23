@@ -9,8 +9,8 @@ let memo: MemoNode<ClassType<unknown>> | undefined;
 /**
  * A closed specialization of an open generic class descriptor (`Box<Int32>`). Memoized on the
  * identity of the open type and of each argument. Checks the type arguments the instance
- * carries (its slot, and for a `carriesTypeArguments` class {@link instanceTypeArguments}) and forwards the arguments to `open.default` and
- * `open.create` when present.
+ * carries (its slot, and for a `carriesTypeArguments` class {@link instanceTypeArguments})
+ * and forwards the arguments to `open.default` and `open.create` when present.
  *
  * A class nested in generic types takes their arguments first (`Outer<Int32>.Inner<String>`
  * is `[Int32, String]`, `open.containerArity` counting the containers'), and its name shows
@@ -76,15 +76,11 @@ function closeOver<T>(open: ClassType<T>, closedArgs: ReadonlyArray<RuntimeType>
     ...(create !== undefined ? { create: () => create(closedArgs) } : {}),
     test: (value: unknown): value is T =>
       open.test(value) &&
-      slotMatches(
-        // The slot is read here unless the chain can answer: the call costs a slotted class 1 ns.
-        carriesTypeArguments
-          ? instanceTypeArguments(value as object, open)
-          : slot === undefined
-            ? undefined
-            : (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot],
-        own,
-      ),
+      // An unflagged class reads only its slot, and none means nothing to compare.
+      (carriesTypeArguments
+        ? slotMatches(instanceTypeArguments(value as object, open), own)
+        : slot === undefined ||
+          slotMatches((value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[slot], own)),
   };
 }
 
