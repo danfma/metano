@@ -1,7 +1,4 @@
 using Metano.Compiler.Diagnostics;
-using Metano.Compiler.TypeScript;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using static Metano.Tests.Support.ReferencedProjects;
 
 namespace Metano.Tests;
@@ -191,4 +188,337 @@ public class CrossPackageCallBindingTests
         ("pkg-a", PackageA),
         ("pkg-b", PackageB),
     ];
+
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task SameNameInTwoPackages_EachCallReachesItsOwnPackage(bool images, bool reversed)
+    {
+        const string consumer = """
+            using System;
+            using Metano.Annotations;
+            using PkgA;
+            using PkgB;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static string Run()
+                {
+                    Func<int, string> a = CalcA.Shout;
+                    Func<int, string> b = CalcB.Shout;
+
+                    return CalcA.Twice(1) + "," + CalcB.Twice(1) + "," + CalcA.Shout(1) + ","
+                        + CalcB.Shout(1) + "," + a(1) + "," + b(1) + "," + 1.Tag() + ","
+                        + "s".Tag();
+                }
+            }
+            """;
+
+        var libraries = reversed ? TwoPackages.Reverse().ToArray() : TwoPackages;
+
+        var output = await RunUse(consumer, images, libraries);
+
+        await Assert
+            .That(output)
+            .IsEqualTo("a-int,b-int,a-shout,b-shout,a-shout,b-shout,a-tag,b-tag");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task NameTheConsumerDeclaresToo_ReferencedCallReachesThePackage(bool images)
+    {
+        const string consumer = """
+            using Metano.Annotations;
+            using PkgB;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            [NoContainer]
+            public static class Mine
+            {
+                public static string Shout(int x) => "own-shout";
+            }
+
+            public static class Use
+            {
+                public static string Run() => Mine.Shout(1) + "," + CalcB.Shout(1);
+            }
+            """;
+
+        var output = await RunUse(consumer, images, [("pkg-b", PackageB)]);
+
+        await Assert.That(output).IsEqualTo("own-shout,b-shout");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExtensionBlockMemberOfAContainerlessClass_IsImportedFromItsPackage(
+        bool images
+    )
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-a")]
+
+            namespace PkgA;
+
+            [NoContainer]
+            public static class Blocks
+            {
+                extension(int value)
+                {
+                    public string Blocky() => "block" + value;
+                }
+            }
+            """;
+
+        const string consumer = """
+            using Metano.Annotations;
+            using PkgA;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static string Run() => 1.Blocky();
+            }
+            """;
+
+        var output = await RunUse(consumer, images, [("pkg-a", library)]);
+
+        await Assert.That(output).IsEqualTo("block1");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task MembersOfANestedContainerlessClass_AreReachedThroughTheirContainer(
+        bool images
+    )
+    {
+        var consumer = $$"""
+            using System;
+            using Metano.Annotations;
+            using static PkgA.Outer.Middle.Inner;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static string Run()
+                {
+                    Func<string> group = Baz;
+
+                    return {{NestedCalls}};
+                }
+            }
+            """;
+
+        var output = await RunUse(consumer, images, [("pkg-a", NestedContainers)]);
+
+        await Assert.That(output).IsEqualTo("rootundergenericrecordbazbazbaz5");
+    }
+
+    [Test]
+    public async Task MembersOfANestedContainerlessClassOfTheProject_AreReachedThroughIt()
+    {
+        var source =
+            NestedContainers.Replace("[assembly: EmitPackage(\"pkg-a\")]", "")
+            + """
+
+                public static class Use
+                {
+                    public static string Run() =>
+                        Outer.Middle.Inner.Baz() + Top.Under.Foo() + Generic<int>.Inside.Bar();
+                }
+                """;
+
+        var files = TranspileHelper.Transpile(source);
+
+        const string driver = """
+            import { Use } from './pkg-a/use.ts';
+
+            console.log(Use.run());
+            """;
+
+        var output = await Support.BunTestRunner.Run(files, driver);
+
+        await Assert.That(output).IsEqualTo("bazundergeneric");
+    }
+
+    [Test]
+    [Arguments(
+        "public static string Twice(int x) => \"\"; public static string Twice(string s) => s;",
+        ""
+    )]
+    [Arguments(
+        "public static string Twice(int x) => \"\";",
+        "[NoContainer] public static class Other { public static string Twice(int x) => \"\"; }"
+    )]
+    public async Task TwoNestedFunctionsOfOneName_AreAnError(string members, string sibling)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public static class Outer
+            {
+                [NoContainer]
+                public static class Inner
+                {
+                    {{members}}
+                }
+
+                {{sibling}}
+            }
+            """
+        );
+
+        await Assert
+            .That(
+                diagnostics.Where(d =>
+                    d.Code == DiagnosticCodes.UnsupportedFeature
+                    && d.Severity == MetanoDiagnosticSeverity.Error
+                )
+            )
+            .IsNotEmpty();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ExpressionTreeOverAReferencedContainer_CallsWhatTheClosureCalls(bool images)
+    {
+        var consumer = $$"""
+            using System.Linq;
+            using Metano.Annotations;
+            using PkgA;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                {{Queries}}
+            }
+            """;
+
+        var (files, diagnostics) = TranspileAgainst(
+            consumer,
+            images,
+            [("pkg-a", QueriedContainers)]
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        var library =
+            (IReadOnlyDictionary<string, string>)TranspileHelper.Transpile(QueriedContainers);
+
+        var output = await Support.BunTestRunner.Run(files, QueryDriver, [("pkg-a", library)]);
+
+        await Assert.That(output).IsEqualTo(QueryResults);
+    }
+
+    [Test]
+    public async Task ExpressionTreeOverAContainerOfTheProject_CallsWhatTheClosureCalls()
+    {
+        var source = $$"""
+            using System.Linq;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                [ExportedAsModule]
+                public static class Extras
+                {
+                    public static int Counter = 10;
+
+                    public static int Twice(int value) => value * 2;
+
+                    public static int Twice(string value) => value.Length * 2;
+
+                    public static int Thrice(int value) => value * 3;
+
+                    [NoContainer]
+                    public static class Deep
+                    {
+                        public static int Next(int value) => value + 1;
+                    }
+                }
+
+                public static class Use
+                {
+                    {{Queries}}
+                }
+            }
+            """;
+
+        var files = TranspileHelper.Transpile(source);
+        var output = await Support.BunTestRunner.Run(files, QueryDriver);
+
+        await Assert.That(output).IsEqualTo(QueryResults);
+    }
+
+    [Test]
+    public async Task ExpressionTreeOverAnEmitTemplateOfAContainer_IsLeftToTheClosure()
+    {
+        var files = TranspileHelper.Transpile(
+            """
+            using System.Linq;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App
+            {
+                [ExportedAsModule]
+                public static class Extras
+                {
+                    [Emit("($0 * 7)")]
+                    public static int Seven(int value) => value * 7;
+                }
+
+                public static class Use
+                {
+                    public static IQueryable<int> Run(IQueryable<int> items) =>
+                        items.Select(x => Extras.Seven(x));
+                }
+            }
+            """
+        );
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { Use } from './app/use.ts';
+
+            const result = Use.run([1, 2]) as any;
+            const stage = result[Symbol.for('metano-runtime/system/linq:stages')][0];
+            console.log(JSON.stringify([Array.from(result), stage.queryable ?? null]));
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("[[7,14],null]");
+    }
 }
