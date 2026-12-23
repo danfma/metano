@@ -683,7 +683,10 @@ public static class IrModuleFunctionExtractor
             Body: body,
             Semantics: semantics,
             Attributes: IrAttributeExtractor.Extract(method)
-        );
+        )
+        {
+            ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
+        };
     }
 
     /// <summary>

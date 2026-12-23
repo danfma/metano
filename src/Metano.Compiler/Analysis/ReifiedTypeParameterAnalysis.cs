@@ -411,11 +411,28 @@ public sealed class ReifiedTypeParameterAnalysis
                     {
                         if (model.GetSymbolInfo(inv).Symbol is IMethodSymbol callee)
                         {
-                            _callEdges.Add(new CallEdge(currentOwner, callee, inv.GetLocation()));
+                            _callEdges.Add(
+                                new CallEdge(
+                                    currentOwner,
+                                    CalledDeclaration.Of(callee),
+                                    inv.GetLocation()
+                                )
+                            );
                         }
 
                         break;
                     }
+
+                    // A collection initializer calls Add with no invocation syntax.
+                    case InitializerExpressionSyntax initializer
+                        when initializer.IsKind(SyntaxKind.CollectionInitializerExpression):
+                        ScanInitializerAdds(initializer, model, currentOwner);
+                        break;
+
+                    // So does an interpolated string handler for its Append calls.
+                    case InterpolatedStringExpressionSyntax interpolated:
+                        ScanHandlerAppends(interpolated, model, currentOwner);
+                        break;
 
                     // A method group, qualified or not: an unqualified generic one (Is<U>)
                     // is a GenericNameSyntax, so every SimpleNameSyntax counts.
@@ -425,9 +442,11 @@ public sealed class ReifiedTypeParameterAnalysis
                         if (
                             node.Parent is not InvocationExpressionSyntax
                             && model.GetOperation(node)
-                                is IMethodReferenceOperation { Method: var methodGroup }
+                                is IMethodReferenceOperation { Method: var referenced }
                         )
                         {
+                            var methodGroup = CalledDeclaration.Of(referenced);
+
                             _callEdges.Add(
                                 new CallEdge(
                                     currentOwner,
@@ -449,6 +468,43 @@ public sealed class ReifiedTypeParameterAnalysis
                         break;
                     }
                 }
+            }
+        }
+
+        private void ScanInitializerAdds(
+            InitializerExpressionSyntax initializer,
+            SemanticModel model,
+            ISymbol owner
+        )
+        {
+            foreach (var element in initializer.Expressions)
+            {
+                if (model.GetCollectionInitializerSymbolInfo(element).Symbol is IMethodSymbol add)
+                    _callEdges.Add(
+                        new CallEdge(owner, CalledDeclaration.Of(add), element.GetLocation())
+                    );
+            }
+        }
+
+        private void ScanHandlerAppends(
+            InterpolatedStringExpressionSyntax interpolated,
+            SemanticModel model,
+            ISymbol owner
+        )
+        {
+            if (model.GetOperation(interpolated) is not IInterpolatedStringOperation operation)
+                return;
+
+            foreach (var append in operation.Parts.OfType<IInterpolatedStringAppendOperation>())
+            {
+                if (append.AppendCall is IInvocationOperation call)
+                    _callEdges.Add(
+                        new CallEdge(
+                            owner,
+                            CalledDeclaration.Of(call.TargetMethod),
+                            append.Syntax.GetLocation()
+                        )
+                    );
             }
         }
 
@@ -1420,6 +1476,12 @@ public sealed class ReifiedTypeParameterAnalysis
                 var nonParamsCount = hasParams
                     ? orig.Parameters.Length - 1
                     : orig.Parameters.Length;
+                // The function lifted from an extension block's instance member declares
+                // the block's receiver first.
+                var liftedReceiverCount = orig
+                    is { IsStatic: false, ContainingType.IsExtension: true }
+                    ? 1
+                    : 0;
                 var hasOptionalPreceding = orig
                     .Parameters.Take(nonParamsCount)
                     .Any(p => p.IsOptional);
@@ -1432,7 +1494,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         new IrReifiedTypeParameter(
                             orderedTps[i].Name,
                             $"{orderedTps[i].Name}$type",
-                            nonParamsCount + i,
+                            liftedReceiverCount + nonParamsCount + i,
                             hasOptionalPreceding
                         )
                     );
@@ -2208,8 +2270,23 @@ public sealed class ReifiedTypeAnalysisResult
     public bool IsUnreifiable(ISymbol member) =>
         _unreifiableMembers.Contains(member.OriginalDefinition);
 
-    public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(IMethodSymbol method) =>
-        _reifiedMethodParams.TryGetValue(method.OriginalDefinition, out var list) ? list : [];
+    public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(IMethodSymbol method)
+    {
+        var definition = CalledDeclaration.Of(method).OriginalDefinition;
+
+        return _reifiedMethodParams.TryGetValue(definition, out var list) ? list : [];
+    }
+
+    /// <summary>
+    /// The type parameters of its generic static class that <paramref name="method"/>
+    /// takes a descriptor of.
+    /// </summary>
+    public IReadOnlyList<ITypeParameterSymbol> StaticClassParametersOf(IMethodSymbol method)
+    {
+        var definition = method.OriginalDefinition;
+
+        return _staticClassReifiedParams.TryGetValue(definition, out var list) ? list : [];
+    }
 
     public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(INamedTypeSymbol type) =>
         _reifiedClassParams.TryGetValue(type.OriginalDefinition, out var list) ? list : [];
@@ -2233,24 +2310,22 @@ public sealed class ReifiedTypeAnalysisResult
     /// parameters, in parameter order: the containing type's reified parameters of a
     /// static member first, then the method's own. <c>null</c> when it passes none.
     /// </summary>
-    public IReadOnlyList<ITypeSymbol>? ReifiedTypeArgumentSymbolsForCall(IMethodSymbol callee)
+    public IReadOnlyList<ITypeSymbol>? ReifiedTypeArgumentSymbolsForCall(IMethodSymbol call)
     {
+        var callee = CalledDeclaration.Of(call);
         var orig = callee.OriginalDefinition;
+        var reified = ReifiedParametersOf(orig);
 
-        if (!_reifiedMethodParams.TryGetValue(orig, out var reified) || reified.Count == 0)
+        if (reified.Count == 0)
             return null;
 
         var args = new List<ITypeSymbol>(reified.Count);
 
-        if (
-            orig.IsStatic
-            && _staticClassReifiedParams.TryGetValue(orig, out var staticClassTps)
-            && callee.ContainingType.IsGenericType
-        )
+        if (orig.IsStatic && callee.ContainingType.IsGenericType)
         {
             var containingDef = orig.ContainingType;
 
-            foreach (var ctp in staticClassTps)
+            foreach (var ctp in StaticClassParametersOf(orig))
             {
                 var idx = containingDef.TypeParameters.IndexOf(ctp);
                 args.Add(callee.ContainingType.TypeArguments[idx]);
