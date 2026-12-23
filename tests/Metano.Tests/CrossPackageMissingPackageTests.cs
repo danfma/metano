@@ -234,6 +234,53 @@ public class CrossPackageMissingPackageTests
     [Test]
     [Arguments(false)]
     [Arguments(true)]
+    public async Task ConstraintNoProjectDeclares_IsDropped(bool images)
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            namespace Lib;
+
+            [Transpile]
+            public class Other { }
+
+            public interface IShape { }
+            """;
+        var consumer = Consumer("public static T Keep<T>(T value) where T : IShape => value;");
+
+        var (files, diagnostics) = TranspileAgainst(consumer, images, [("", library)]);
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        await Assert.That(files["app/use.ts"]).DoesNotContain("IShape");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ConstraintOfAProjectThatIsNotAPackage_IsAnError(bool images)
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace Lib;
+
+            public interface IShape { }
+            """;
+        var consumer = Consumer("public static T Keep<T>(T value) where T : IShape => value;");
+
+        var (_, diagnostics) = TranspileAgainst(consumer, images, [("", library)]);
+
+        await AssertReportsMissingPackage(diagnostics, "Lib.IShape");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task InternalFunctionSeenByTheConsumer_IsAnError(bool images)
     {
         var (_, diagnostics) = TranspileAgainst(
