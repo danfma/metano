@@ -229,7 +229,12 @@ public sealed partial class IrExpressionExtractor
 
         return reference with
         {
-            Unheld = UnheldTypeParameterOf(parameter, enclosing, site),
+            Unheld = UnheldTypeParameterOf(
+                parameter,
+                IrUnheldTypeParameterCause.ContainingType,
+                enclosing,
+                site
+            ),
         };
     }
 
@@ -246,18 +251,13 @@ public sealed partial class IrExpressionExtractor
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
 
-        var (scope, isUnheld) = _context.ReifiedTypeAnalysis.ResolveScope(
-            parameter,
-            enclosing,
-            enclosing?.ContainingType
-        );
-
-        if (!isUnheld)
-            return scope is not IrTypeParameterScope.None;
+        var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(parameter, enclosing);
 
         // A nested type asks for none of its container's descriptors. An extension block's or a
         // plain object's own member does, and is reported where the read would be written.
-        return enclosing is null || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing);
+        return cause is null
+            ? scope is not IrTypeParameterScope.None
+            : cause is not IrUnheldTypeParameterCause.ContainingType;
     }
 
     /// <summary>

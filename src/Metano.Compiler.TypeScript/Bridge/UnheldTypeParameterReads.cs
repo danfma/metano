@@ -23,10 +23,13 @@ internal static class UnheldTypeParameterReads
             new MetanoDiagnostic(
                 MetanoDiagnosticSeverity.Error,
                 DiagnosticCodes.UnreifiableTypeParameter,
-                $"'{read.Reader}' cannot read '{typeParameter}', {Reason(read)}, "
+                $"{read.Reader} cannot read '{typeParameter}', {Reason(read)}, "
                     + "or pass the descriptor explicitly.",
                 read.Location is { } span ? IrSourceSpanLocations.ToLocation(span) : null
             )
+            {
+                OncePerLocation = true,
+            }
         );
 
         return new TsRuntimeHelperReference("UnknownType");
@@ -43,8 +46,10 @@ internal static class UnheldTypeParameterReads
                 "a type parameter of its extension block: an extension member holds no "
                     + "descriptor of the block's type arguments. Declare a type parameter on the "
                     + "member",
-            _ => $"a type parameter of the [PlainObject] '{read.DeclaringType}': a plain object "
-                + "holds no descriptor of its type arguments. Declare a type parameter on the "
-                + "member",
+            IrUnheldTypeParameterCause.PlainObject =>
+                $"a type parameter of the [PlainObject] '{read.DeclaringType}': a plain object "
+                    + "holds no descriptor of its type arguments. Declare a type parameter on the "
+                    + "member",
+            _ => throw new InvalidOperationException($"Unknown cause '{read.Cause}'."),
         };
 }

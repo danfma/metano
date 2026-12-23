@@ -101,17 +101,18 @@ internal sealed class IrToTsClassEmitter(
         var extendsType = IrToTsClassBridge.BuildExtends(ir);
         var claims = ClaimAndReport(type, ir);
 
-        var slotName = SlotNameOf(type);
-        var hasSlot = slotName is not null && ir.TypeParameters is { Count: > 0 };
-        var classTypeParamNames = hasSlot ? ir.TypeParameters!.Select(tp => tp.Name).ToList() : [];
+        var slotName = DeclaredSlotNameOf(type, ir);
+        var classTypeParamNames = slotName is not null
+            ? ir.TypeParameters!.Select(tp => tp.Name).ToList()
+            : [];
 
-        var ctorLowering = hasSlot
+        var ctorLowering = slotName is not null
             ? lowering.WithTypeParameters(TsTypeParameterScope.ForCtorParam(classTypeParamNames))
             : lowering;
 
-        var instanceLowering = hasSlot
+        var instanceLowering = slotName is not null
             ? lowering.WithTypeParameters(
-                TsTypeParameterScope.ForClassSlot(slotName!, classTypeParamNames)
+                TsTypeParameterScope.ForClassSlot(slotName, classTypeParamNames)
             )
             : lowering;
 
@@ -124,7 +125,7 @@ internal sealed class IrToTsClassEmitter(
             ctorLowering
         );
 
-        if (hasSlot && !emitsDispatcher)
+        if (slotName is not null && !emitsDispatcher)
             ctorParams = IrToTsClassBridge.WithTypeArgsParam(ctorParams, ir.TypeParameters!);
 
         ctorLowering = ctorLowering with
@@ -246,17 +247,23 @@ internal sealed class IrToTsClassEmitter(
 
         if (
             ir.Semantics.IsValueType
-            && (hasSlot || _context.RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(type)))
+            && (
+                slotName is not null
+                || _context.RuntimeTypes.Reaches(RuntimeTypeReachability.KeyOf(type))
+            )
         )
         {
             classMembers.Add(BuildStructZeroFactory(type, ir, typeName));
         }
 
-        if (hasSlot && !ReportTypeArgumentSlotCollisionIfAny(type, slotName!, classMembers))
+        if (
+            slotName is not null
+            && !ReportTypeArgumentSlotCollisionIfAny(type, slotName, classMembers)
+        )
         {
             classMembers.Insert(
                 0,
-                IrToTsClassBridge.BuildSlotDeclaration(slotName!, ir.TypeParameters!)
+                IrToTsClassBridge.BuildSlotDeclaration(slotName, ir.TypeParameters!)
             );
         }
 
@@ -1438,6 +1445,10 @@ internal sealed class IrToTsClassEmitter(
     private string? SlotNameOf(INamedTypeSymbol type) =>
         _context.ReifiedTypeAnalysis.TypeArgumentSlotOf(type);
 
+    /// <summary>The slot's name, for a type that declares type parameters to fill it.</summary>
+    private string? DeclaredSlotNameOf(INamedTypeSymbol type, IrClassDeclaration ir) =>
+        ir.TypeParameters is { Count: > 0 } ? SlotNameOf(type) : null;
+
     /// <summary>
     /// The struct's static <c>$default</c> factory: its C# zero value, taking the
     /// type-argument descriptors it reads (#851) in the declared order, its generic
@@ -1459,8 +1470,7 @@ internal sealed class IrToTsClassEmitter(
             typeParameters?.Select(tp => (TsType)new TsNamedType(tp.Name)).ToList()
         );
 
-        var slotName = SlotNameOf(type);
-        var hasSlot = slotName is not null && ir.TypeParameters is { Count: > 0 };
+        var slotName = DeclaredSlotNameOf(type, ir);
 
         // A struct whose zero value reads a type argument's default (#851) takes the
         // arguments here only: its construction stays unreified.
@@ -1489,7 +1499,7 @@ internal sealed class IrToTsClassEmitter(
 
         List<TsStatement> body;
 
-        if (hasSlot)
+        if (slotName is not null)
         {
             body =
             [
@@ -1499,7 +1509,7 @@ internal sealed class IrToTsClassEmitter(
                         new TsPropertyAccess(new TsIdentifier("Object"), "defineProperty"),
                         [
                             new TsIdentifier("instance"),
-                            new TsStringLiteral(slotName!),
+                            new TsStringLiteral(slotName),
                             new TsObjectLiteral([
                                 new TsObjectProperty("value", SlotTypeArguments(type)),
                                 new TsObjectProperty("enumerable", new TsLiteral("false")),

@@ -312,8 +312,8 @@ public sealed record IrTypeParameterRef(string Name) : IrTypeRef
 
     /// <summary>
     /// Set where the C# code reads the descriptor of a class's type parameter and the code
-    /// being extracted holds none (<see cref="IrUnheldTypeParameterCause"/>). Not part of
-    /// equality.
+    /// being extracted holds none (<see cref="IrUnheldTypeParameterCause"/>). Equality
+    /// compares its cause, not where it is read.
     /// </summary>
     public IrUnheldTypeParameter? Unheld { get; init; }
 
@@ -321,15 +321,19 @@ public sealed record IrTypeParameterRef(string Name) : IrTypeRef
     public bool ReadsDescriptor => Scope is not IrTypeParameterScope.None || Unheld is not null;
 
     public bool Equals(IrTypeParameterRef? other) =>
-        other is not null && Name == other.Name && Scope == other.Scope;
+        other is not null
+        && Name == other.Name
+        && Scope == other.Scope
+        && Unheld?.Cause == other.Unheld?.Cause;
 
-    public override int GetHashCode() => HashCode.Combine(Name, Scope);
+    public override int GetHashCode() => HashCode.Combine(Name, Scope, Unheld?.Cause);
 }
 
 /// <summary>
 /// A read of a type parameter by code that holds no descriptor of it.
 /// </summary>
-/// <param name="Reader">The reading member, as <c>Type.Member</c>.</param>
+/// <param name="Reader">How a message names the reading member, such as
+/// <c>'Type.Member'</c>.</param>
 /// <param name="Cause">Why the reader holds no descriptor.</param>
 /// <param name="DeclaringType">The name of the type that declares the parameter; empty
 /// for an extension block.</param>

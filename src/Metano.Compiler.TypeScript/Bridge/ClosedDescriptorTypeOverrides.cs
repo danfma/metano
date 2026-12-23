@@ -31,7 +31,7 @@ internal sealed class ClosedDescriptorTypeOverrides(
         {
             // A type position writes no read: an unheld parameter still has its name.
             IrTypeParameterRef parameter => parameter.Unheld is not null
-                || TypeParameterTsResolver.Resolve(parameter, scope) is not null,
+                || TypeParameterTsResolver.HasDescriptor(parameter, scope),
             IrNamedTypeRef named => HasNameableDescriptor(named),
             IrNullableTypeRef => false,
             _ => true,

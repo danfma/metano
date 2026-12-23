@@ -7,8 +7,9 @@
  * A chain names, per class of an instance's hierarchy, the arguments it is closed over. A class
  * deriving from a generic one states its base's arguments in a static
  * `$baseTypeArguments(ownTypeArguments)`, which computes them from the ones it is given and
- * must not ask for its own class's chain (C# type arguments cannot require it); a chain computed from it is cached on that class's
- * prototype with its `owner`, so a derived class never reads its base's cache.
+ * must not ask for its own class's chain (C# type arguments cannot require it); a chain
+ * computed from it is cached on that class's prototype with its `owner`, so a derived class
+ * never reads its base's cache.
  */
 import { NotSupportedException } from "../exceptions/not-supported-exception.ts";
 import { type MemoNode, memoNodeFor } from "../identity-memo.ts";
@@ -124,7 +125,7 @@ export function specializationOf<C extends ClassValue>(receiver: unknown, declar
 /**
  * The runtime-type test of a synthesized record `equals`: `right` is an instance of the exact
  * class of `left`, closed over the same type arguments. A side without type arguments matches
- * any.
+ * any. Only the arguments on the prototypes are compared, not those in an instance slot.
  */
 export function isSameClass(left: object, right: unknown): boolean {
   if (right === null || right === undefined) {
@@ -132,7 +133,7 @@ export function isSameClass(left: object, right: unknown): boolean {
   }
 
   const own: object = Object.getPrototypeOf(left);
-  const other: object = Object.getPrototypeOf(right);
+  const other: object | null = Object.getPrototypeOf(right);
 
   return (
     own === other ||

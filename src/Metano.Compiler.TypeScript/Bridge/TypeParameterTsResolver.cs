@@ -183,6 +183,20 @@ internal static class TypeParameterTsResolver
     }
 
     /// <summary>
+    /// Whether <paramref name="scope"/> can spell <paramref name="typeParameter"/>'s
+    /// descriptor, reporting nothing. An unheld one has no spelling.
+    /// </summary>
+    public static bool HasDescriptor(
+        IrTypeParameterRef typeParameter,
+        TsTypeParameterScope scope
+    ) =>
+        typeParameter.Unheld is null
+        && (
+            scope.TryGet(typeParameter.Name) is not null
+            || typeParameter.Scope is IrTypeParameterScope.Method
+        );
+
+    /// <summary>
     /// Resolves <paramref name="typeParameter"/> using <paramref name="scope"/>. A method's
     /// own parameter outside the scope names its hidden parameter. A read by code that holds
     /// no descriptor of it (<see cref="IrTypeParameterRef.Unheld"/>) reports MS0054: this is

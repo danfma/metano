@@ -210,16 +210,15 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
 
         lock (_diagnosticsLock)
         {
-            if (!_diagnostics.Contains(diagnostic) && !IsSecondUnreifiableReadAt(diagnostic))
+            if (!_diagnostics.Contains(diagnostic) && !IsRepeatedAtItsLocation(diagnostic))
                 _diagnostics.Add(diagnostic);
         }
     }
 
-    /// <summary>One MS0054 per source location, whichever read of it is reported first.</summary>
-    private bool IsSecondUnreifiableReadAt(MetanoDiagnostic diagnostic) =>
-        diagnostic is { Code: DiagnosticCodes.UnreifiableTypeParameter, Location: { } location }
+    private bool IsRepeatedAtItsLocation(MetanoDiagnostic diagnostic) =>
+        diagnostic is { OncePerLocation: true, Location: { } location }
         && _diagnostics.Any(reported =>
-            reported.Code == diagnostic.Code && location.Equals(reported.Location)
+            reported.OncePerLocation && location.Equals(reported.Location)
         );
 
     /// <summary>

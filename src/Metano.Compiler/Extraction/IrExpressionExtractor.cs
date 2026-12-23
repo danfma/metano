@@ -1630,44 +1630,53 @@ public sealed partial class IrExpressionExtractor
             return new IrTypeParameterRef(tp.Name);
 
         var enclosing = _semantic.GetEnclosingSymbol(site.SpanStart);
-
-        var (scope, isUnheld) = _context.ReifiedTypeAnalysis.ResolveScope(
-            tp,
-            enclosing,
-            enclosing?.ContainingType
-        );
+        var (scope, cause) = _context.ReifiedTypeAnalysis.ResolveScope(tp, enclosing);
 
         return new IrTypeParameterRef(tp.Name)
         {
             Scope = scope,
-            Unheld = isUnheld ? UnheldTypeParameterOf(tp, enclosing!, site) : null,
+            Unheld = cause is { } why ? UnheldTypeParameterOf(tp, why, enclosing!, site) : null,
         };
     }
 
     private static IrUnheldTypeParameter UnheldTypeParameterOf(
         ITypeParameterSymbol tp,
+        IrUnheldTypeParameterCause cause,
         ISymbol reader,
         SyntaxNode site
-    )
-    {
-        var member = ReifiedSymbols.MemberOf(reader);
-        var type = member.ContainingType;
-        var readerType = type.IsExtension ? type.ContainingType : type;
-
-        var declaring = tp.DeclaringType!;
-
-        var cause =
-            declaring.IsExtension ? IrUnheldTypeParameterCause.ExtensionBlock
-            : ReifiedSymbols.IsContainerParameterOf(tp, reader)
-                ? IrUnheldTypeParameterCause.ContainingType
-            : IrUnheldTypeParameterCause.PlainObject;
-
-        return new IrUnheldTypeParameter(
-            $"{readerType.Name}.{member.Name}",
+    ) =>
+        new(
+            DescriptionOfReader(ReifiedSymbols.MemberOf(reader)),
             cause,
-            declaring.Name,
+            tp.DeclaringType!.Name,
             IrSourceSpanLocations.From(site.GetLocation())
         );
+
+    /// <summary>
+    /// How a message names <paramref name="member"/>: the constructor of its type, or
+    /// <c>'Type.Member'</c>, under the property or event an accessor or backing field serves.
+    /// </summary>
+    private static string DescriptionOfReader(ISymbol member)
+    {
+        var type = member.ContainingType;
+        var owner = type is { IsExtension: true } ? type.ContainingType : type;
+
+        var served = member switch
+        {
+            IMethodSymbol { AssociatedSymbol: { } associated } => associated,
+            IFieldSymbol { AssociatedSymbol: { } associated } => associated,
+            _ => member,
+        };
+
+        return member switch
+        {
+            IMethodSymbol { MethodKind: MethodKind.Constructor } =>
+                $"The constructor of '{owner?.Name}'",
+            IMethodSymbol { MethodKind: MethodKind.StaticConstructor } =>
+                $"The static constructor of '{owner?.Name}'",
+            _ when owner is null => $"'{served.Name}'",
+            _ => $"'{owner.Name}.{served.Name}'",
+        };
     }
 
     private IrTypeRef MapTypeWithReifiedScope(ITypeSymbol type, SyntaxNode site)

@@ -8,7 +8,7 @@ namespace Metano.Tests;
 /// reported (MS0054) where the read would be written, and code that reads none is left
 /// as it was (#724).
 /// </summary>
-public class ContainerTypeParameterTests
+public class UnheldTypeParameterReadTests
 {
     [Test]
     [Arguments("public string Seen { get; } = \"\"; public Inner() => Seen = typeof(T).Name;")]
@@ -425,5 +425,114 @@ public class ContainerTypeParameterTests
         );
 
         await Assert.That(output).IsEqualTo("String|String|True|False");
+    }
+
+    [Test]
+    [Arguments(
+        "public static string Name() => typeof(T).Name;",
+        "return throwError(new Error(\"Unsupported expression: TypeOfExpression\")).name;",
+        null
+    )]
+    [Arguments(
+        "public static bool Is(object value) => value is T;",
+        "return throwError(new Error(\"Unsupported expression: IsExpression\"));",
+        DiagnosticCodes.UnsupportedFeature
+    )]
+    [Arguments(
+        "public static T Cast(object value) => (T)value;",
+        "return value as T;",
+        DiagnosticCodes.UncheckedCast
+    )]
+    [Arguments(
+        "public static T New() => new T();",
+        "return throwError(new Error(\"Unsupported expression: NewTypeParameter\"));",
+        null
+    )]
+    [Arguments(
+        "public static T[] Sized() => new T[1];",
+        "return throwError(new Error(\"Unsupported expression: ArrayCreationExpression\"));",
+        DiagnosticCodes.UnsupportedFeature
+    )]
+    [Arguments(
+        "public static bool Is(object value) => value is System.Collections.Generic.List<T>;",
+        "return isType(value, listType(UnknownType));",
+        DiagnosticCodes.ErasedTypeArgumentTest
+    )]
+    [Arguments(
+        "public static object Make() => new Cell<T>();",
+        "return new Cell<T>([unsupportedType(\"tp:T\")]);",
+        null
+    )]
+    [Arguments(
+        "public static bool Call(object value) => Probe.Is<T>(value);",
+        "return Probe.is<T>(value, unsupportedType(\"tp:T\"));",
+        null
+    )]
+    public async Task AStaticMemberOfANestedType_KeepsWhatItEmittedForAContainerTypeParameter(
+        string member,
+        string emitted,
+        string? reported
+    )
+    {
+        var (files, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public sealed class Cell<TValue>
+            {
+                public bool Holds(object value) => value is TValue;
+            }
+
+            public static class Probe
+            {
+                public static bool Is<TValue>(object value) => value is TValue;
+            }
+
+            public sealed class Outer<T>
+                where T : new()
+            {
+                public static class Helper
+                {
+                    {{member}}
+                }
+            }
+            """
+        );
+
+        // The reified `Cell` reports its hidden constructor parameter in every row.
+        string[] expected = reported is null
+            ? [DiagnosticCodes.ReifiedParameterOnInteropSurface]
+            : [DiagnosticCodes.ReifiedParameterOnInteropSurface, reported];
+
+        await Assert.That(diagnostics.Select(d => d.Code)).IsEquivalentTo(expected);
+        await Assert.That(files["outer.ts"]).Contains(emitted);
+    }
+
+    [Test]
+    [Arguments("public Der() => Seen = typeof(T).Name;", "The constructor of 'Der'")]
+    [Arguments("public string Name => typeof(T).Name;", "'Der.Name'")]
+    [Arguments("public string Name { get; } = typeof(T).Name;", "'Der.Name'")]
+    public async Task TheReader_IsNamedAsTheCodeDeclaresIt(string member, string reader)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public sealed class Der
+                {
+                    public string? Seen;
+
+                    {{member}}
+                }
+            }
+            """
+        );
+
+        var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
+        var error = await Assert.That(reported).HasSingleItem();
+
+        await Assert.That(error!.Message).StartsWith($"{reader} cannot read 'T'");
     }
 }

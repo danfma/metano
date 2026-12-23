@@ -2089,21 +2089,6 @@ public sealed class ReifiedTypeAnalysisResult
     public bool IsSlotReifiedInHierarchy(INamedTypeSymbol type) =>
         _slotHierarchyRoots.Contains(type.OriginalDefinition);
 
-    private static HashSet<INamedTypeSymbol> SelfAndAncestorsOf(IEnumerable<INamedTypeSymbol> types)
-    {
-        var found = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-
-        foreach (var type in types)
-        {
-            var current = type;
-
-            while (current is not null && found.Add(current.OriginalDefinition))
-                current = current.BaseType;
-        }
-
-        return found;
-    }
-
     /// <summary>
     /// Whether the struct's <c>$default</c> takes its type arguments: a slot-reified
     /// struct always does, and so does one whose zero value reads a type argument's
@@ -2298,30 +2283,45 @@ public sealed class ReifiedTypeAnalysisResult
 
     /// <summary>
     /// Where the descriptor of <paramref name="tp"/> is read in
-    /// <paramref name="enclosingMember"/>. <c>IsUnheld</c> marks a read of a class's
-    /// parameter by code with no instance slot of it — a nested type, an extension block or
-    /// a <c>[PlainObject]</c>: <c>Scope</c> is <see cref="IrTypeParameterScope.None"/> there.
+    /// <paramref name="enclosingMember"/>. <c>Unheld</c> marks a read of a class's
+    /// parameter by code with no instance slot of it, and says why: <c>Scope</c> is
+    /// <see cref="IrTypeParameterScope.None"/> there.
     /// </summary>
-    public (IrTypeParameterScope Scope, bool IsUnheld) ResolveScope(
+    public (IrTypeParameterScope Scope, IrUnheldTypeParameterCause? Unheld) ResolveScope(
         ITypeParameterSymbol tp,
-        ISymbol? enclosingMember,
-        INamedTypeSymbol? enclosingType
+        ISymbol? enclosingMember
     )
     {
         var scope = DeclaredScopeOf(tp, enclosingMember);
+        var readsClassSlot =
+            scope is IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam;
 
-        if (
-            scope is IrTypeParameterScope.ClassSlot or IrTypeParameterScope.CtorParam
-            && (
-                tp.DeclaringType!.IsExtension
-                || tp.DeclaringType.HasPlainObject()
-                || enclosingMember is not null
-                    && ReifiedSymbols.IsContainerParameterOf(tp, enclosingMember)
-            )
-        )
-            return (IrTypeParameterScope.None, true);
+        if (!readsClassSlot || enclosingMember is null)
+            return (scope, null);
 
-        return (scope, false);
+        var cause = UnheldCauseOf(tp, enclosingMember);
+
+        return cause is null ? (scope, null) : (IrTypeParameterScope.None, cause);
+    }
+
+    /// <summary>
+    /// Why <paramref name="reader"/> holds no descriptor of the class parameter
+    /// <paramref name="tp"/>, or <c>null</c> when it holds one.
+    /// </summary>
+    private static IrUnheldTypeParameterCause? UnheldCauseOf(
+        ITypeParameterSymbol tp,
+        ISymbol reader
+    )
+    {
+        var declaring = tp.DeclaringType!;
+
+        if (declaring.IsExtension)
+            return IrUnheldTypeParameterCause.ExtensionBlock;
+
+        if (ReifiedSymbols.IsContainerParameterOf(tp, reader))
+            return IrUnheldTypeParameterCause.ContainingType;
+
+        return declaring.HasPlainObject() ? IrUnheldTypeParameterCause.PlainObject : null;
     }
 
     private IrTypeParameterScope DeclaredScopeOf(ITypeParameterSymbol tp, ISymbol? enclosingMember)
@@ -2371,6 +2371,21 @@ public sealed class ReifiedTypeAnalysisResult
         return _classSlots.ContainsKey(definition)
             ? IrTypeParameterScope.ClassSlot
             : IrTypeParameterScope.None;
+    }
+
+    private static HashSet<INamedTypeSymbol> SelfAndAncestorsOf(IEnumerable<INamedTypeSymbol> types)
+    {
+        var found = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+
+        foreach (var type in types)
+        {
+            var current = type;
+
+            while (current is not null && found.Add(current.OriginalDefinition))
+                current = current.BaseType;
+        }
+
+        return found;
     }
 
     private static IEnumerable<string> Entries<TKey, TValue>(

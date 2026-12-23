@@ -800,13 +800,9 @@ internal sealed partial class RuntimeTypeReachability
 
         var enclosingMember = model.GetEnclosingSymbol(cast.SpanStart);
 
-        var (scope, isUnheld) = _reifiedTypeAnalysis.ResolveScope(
-            tp,
-            enclosingMember,
-            enclosingMember?.ContainingType
-        );
+        var (scope, unheld) = _reifiedTypeAnalysis.ResolveScope(tp, enclosingMember);
 
-        return isUnheld || scope != IrTypeParameterScope.None;
+        return unheld is not null || scope != IrTypeParameterScope.None;
     }
 
     private void Reach(DescribableType type)

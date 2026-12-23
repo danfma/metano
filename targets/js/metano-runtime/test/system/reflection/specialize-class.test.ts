@@ -467,6 +467,7 @@ describe("hand-written descriptors", () => {
     }
 
     const closed: ClassType<Closing> = { ...descriptor, ctor: Closing, name: "Closed" };
+
     const closing = {
       ...descriptor,
       ctor: Closing,

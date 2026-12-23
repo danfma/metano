@@ -25,6 +25,12 @@ public sealed record MetanoDiagnostic(
 )
 {
     /// <summary>
+    /// Keeps only the first of these at a source location: code lowered more than once
+    /// reports the same construct in different words.
+    /// </summary>
+    public bool OncePerLocation { get; init; }
+
+    /// <summary>
     /// Formats the diagnostic in Roslyn-compatible style:
     /// path/to/file.cs(line,col): warning MS0001: message
     /// </summary>
@@ -611,8 +617,9 @@ public static class DiagnosticCodes
     /// <c>[Queryable]</c> lambda, public member of an <c>[EmitPackage]</c>
     /// library, or an override/implementation group containing one or a
     /// referenced-package member), or the code that would read the descriptor of a
-    /// class's parameter holds none: a nested type's member, an extension block's
-    /// member or a <c>[PlainObject]</c>'s. An error at the question or library
+    /// class's parameter holds none: a nested type's instance member (in its static
+    /// members only <c>default(T)</c>), an extension block's member or a
+    /// <c>[PlainObject]</c>'s. An error at the question or library
     /// member (spec 011 FR-024).</summary>
     public const string UnreifiableTypeParameter = "MS0054";
 
