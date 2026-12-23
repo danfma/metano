@@ -14,6 +14,7 @@ public class ContainerTypeParameterTests
     [Arguments("public string Name() => typeof(T).Name;")]
     [Arguments("public static string Name() => typeof(T).Name;")]
     [Arguments("public bool Is(object value) => value is T;")]
+    [Arguments("public T Cast(object value) => (T)value;")]
     [Arguments("public bool Call(object value) => Probe.Is<T>(value);")]
     [Arguments("public object Make() => new Cell<T>();")]
     [Arguments("public System.Func<object, bool> Test() => value => value is T;")]
@@ -49,6 +50,55 @@ public class ContainerTypeParameterTests
         await Assert.That(error!.Severity).IsEqualTo(MetanoDiagnosticSeverity.Error);
         await Assert.That(error.Message).Contains("'T'");
         await Assert.That(error.Message).Contains("its containing type 'Outer'");
+    }
+
+    [Test]
+    [Arguments("public T? Zero() => default(T);")]
+    [Arguments("public T? Zero() { T? value = default; return value; }")]
+    public async Task DefaultOfACarriedContainerTypeParameter_IsReported(string member)
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            $$"""
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public bool Is(object value) => value is T;
+
+                public sealed class Inner
+                {
+                    {{member}}
+                }
+            }
+            """
+        );
+
+        var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
+        var error = await Assert.That(reported).HasSingleItem();
+
+        await Assert.That(error!.Message).Contains("'Inner.Zero' cannot read 'T'");
+    }
+
+    [Test]
+    public async Task DefaultOfAContainerTypeParameterNothingCarries_IsNotReported()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    public T? Zero() => default(T);
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter))
+            .IsEmpty();
     }
 
     [Test]

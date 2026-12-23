@@ -1549,26 +1549,16 @@ public sealed class ReifiedTypeParameterAnalysis
             };
         }
 
-        private void ReportContainerReads(List<MetanoDiagnostic> diagnostics)
-        {
-            foreach (var ((location, parameter), reader) in _containerReads)
-            {
-                var member = ReifiedSymbols.MemberOf(reader);
-
-                diagnostics.Add(
-                    new MetanoDiagnostic(
-                        MetanoDiagnosticSeverity.Error,
-                        DiagnosticCodes.UnreifiableTypeParameter,
-                        $"'{member.ContainingType.Name}.{member.Name}' cannot read "
-                            + $"'{parameter.Name}', a type parameter of its containing type "
-                            + $"'{parameter.DeclaringType!.Name}': a nested type holds no "
-                            + "descriptor of its container's type arguments. Declare a type "
-                            + "parameter on the nested type, or pass the descriptor explicitly.",
-                        location
+        private void ReportContainerReads(List<MetanoDiagnostic> diagnostics) =>
+            diagnostics.AddRange(
+                _containerReads.Select(read =>
+                    ContainerTypeParameterRead.Diagnostic(
+                        read.Key.Parameter,
+                        read.Value,
+                        read.Key.Location
                     )
-                );
-            }
-        }
+                )
+            );
 
         private void ValidateReifiedCallSiteDescriptors(
             Dictionary<IMethodSymbol, IReadOnlyList<IrReifiedTypeParameter>> reifiedMethodParams,
@@ -2129,6 +2119,10 @@ public sealed class ReifiedTypeAnalysisResult
     /// construction fills its type-argument slot.
     /// </summary>
     public bool IsSlotReified(INamedTypeSymbol type) => TypeArgumentSlotOf(type) is not null;
+
+    /// <summary>Whether <paramref name="type"/>'s instances carry any type argument.</summary>
+    public bool ReifiesTypeParametersOf(INamedTypeSymbol type) =>
+        _reifiedClassParams.ContainsKey(type.OriginalDefinition);
 
     /// <summary>
     /// Whether <paramref name="type"/>, or a class of this compilation deriving from it,

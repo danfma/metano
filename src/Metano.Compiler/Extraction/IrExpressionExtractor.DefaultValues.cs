@@ -31,7 +31,11 @@ public sealed partial class IrExpressionExtractor
             return new IrLiteral(null, IrLiteralKind.Default);
 
         if (type is ITypeParameterSymbol { IsReferenceType: false } tp)
+        {
+            ReportContainerDefaultRead(tp, syntax);
+
             return new IrReifiedDefaultExpression(MapTypeParameterWithScope(tp, syntax));
+        }
 
         if (type.IsReferenceType || IsNullableType(type))
             return new IrLiteral(null, IrLiteralKind.Null);
@@ -201,6 +205,28 @@ public sealed partial class IrExpressionExtractor
             .All(tp => IsDescriptorInScopeAt(tp, site));
 
         return describable ? MapTypeWithReifiedScope(argument, site) : UndescribedTypeArgument;
+    }
+
+    /// <summary>
+    /// Reports <c>default(T)</c> in a nested type where <c>T</c> belongs to a containing
+    /// type that carries its arguments: the zero value of the argument is known there,
+    /// and the nested type cannot read it. A <c>T</c> nothing carries defaults to
+    /// <c>null</c> everywhere.
+    /// </summary>
+    private void ReportContainerDefaultRead(ITypeParameterSymbol parameter, SyntaxNode site)
+    {
+        if (
+            parameter.DeclaringType is not { } declaringType
+            || !_context.ReifiedTypeAnalysis.ReifiesTypeParametersOf(declaringType)
+            || _semantic.GetEnclosingSymbol(site.SpanStart) is not { } enclosing
+            || ReifiedSymbols.MemberOf(enclosing).IsStatic
+            || !ReifiedSymbols.IsContainerParameterOf(parameter, enclosing)
+        )
+            return;
+
+        ExtractionDiagnostics.Report(
+            ContainerTypeParameterRead.Diagnostic(parameter, enclosing, site.GetLocation())
+        );
     }
 
     /// <summary>

@@ -84,7 +84,7 @@ The containing member or type carrying `[Ignore(<that target>)]` suppresses the 
 
 1. A runtime question about `T` (`is T`, `as T`, a `T` pattern, `typeof(T)`, `(T)x`, `new T()`) in a body that cannot carry a hidden parameter: an `[Emit]` / `[Import]` extern, an `[External]` interface member, a `[JsCallable]` delegate body, a `[ModuleEntryPoint]`, an operator, an explicit interface implementation of an `[External]` interface, a `[Queryable]` lambda, or (for 3.0 without a package manifest) a public exported member of an `[EmitPackage]` library whose own body would need a hidden `T$type`.
 2. The same question in a member of an override / implementation group where another member of the group is one of the above, or where the group's interface or base member comes from a **referenced package** whose emitted signature has no hidden parameter.
-3. A member of a nested type that needs the descriptor of a type parameter of a type containing it (`typeof(T)`, `is T`, `new T()`, `default(T)`, or passing `T` to a reified method or constructor, in `Outer<T>.Inner<U>`): a nested type holds no descriptor of its container's type arguments. Naming `T` as a type argument of the nested type's base type is not reported (#724).
+3. A member of a nested type that needs the descriptor of a type parameter of a type containing it (`typeof(T)`, `is T`, `(T)x`, `new T()`, or passing `T` to a reified method or constructor, in `Outer<T>.Inner<U>`; `default(T)` too where the containing type carries its type arguments): a nested type holds no descriptor of its container's type arguments. Naming `T` as a type argument of the nested type's base type is not reported (#724).
 
 **MS0055 — UncheckedCast** (Warning; see OD-21).
 
