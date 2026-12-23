@@ -308,7 +308,7 @@ reads every identifier their text spells outside the deferred names, adds the na
 imports bind, and imports the fast path as itself when it is free or as `twiceX$pkg` when it is
 not. Reading the text covers what no walk of the tree does — templates, `Js.Code`, a binding an
 inlined body brings in, a parameter the lowering renamed — and nothing outside the file takes part,
-so a group served from the cache matches a clean build. A property or a word of a string that
+so a group served from the cache matches a clean build. An object key or a word of a string that
 equals the name costs an alias, never a wrong binding. Every other module function of a referenced
 package, dispatcher or not, takes the same protection (#961): each call imports from the package
 that declares what C# bound; a call left to a referenced project that is no package reports

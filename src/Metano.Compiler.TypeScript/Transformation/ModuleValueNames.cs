@@ -14,8 +14,9 @@ internal static class ModuleValueNames
         RepeatedGroups(declarations).Select(group => group.Key);
 
     /// <summary>
-    /// The repeated names of a module that at least one unexported declaration claims:
-    /// a <c>private</c> or hoisted nested class, declared at module level.
+    /// The repeated names of a module that at least one unexported declaration claims: a
+    /// member of a <c>private</c> or hoisted nested class, declared at module level, or a
+    /// private helper function.
     /// </summary>
     public static IEnumerable<string> RepeatedModuleLocal(IEnumerable<TsTopLevel> module) =>
         RepeatedGroups(module)

@@ -61,9 +61,9 @@ public static class IrTypeOriginResolverFactory
         };
 
     /// <summary>
-    /// <see cref="Create"/>'s lookup without side effects: it records neither cross-package
-    /// misses nor version hints, for a pass that reads a type's shape without
-    /// emitting it (spec 013's claim pass).
+    /// <see cref="Create"/>'s lookup of a package origin without its side effect: it records
+    /// no version hint and marks no type of a project that is no package, for a pass that
+    /// reads a type's shape without emitting it (spec 013's claim pass).
     /// </summary>
     public static IrTypeOriginResolver CreateUnrecorded(TypeMappingContext ctx) =>
         named => ctx.CrossAssemblyOrigins.GetValueOrDefault(OriginKeyOf(named));

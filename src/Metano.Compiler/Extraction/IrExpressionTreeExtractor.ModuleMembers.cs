@@ -81,12 +81,7 @@ internal sealed partial class IrExpressionTreeExtractor
     /// </summary>
     private string ModuleMemberCaptureName(ISymbol member)
     {
-        var container = member
-            .ContainingType.ToDisplayString(QualifiedContainerName)
-            .Replace('.', '$');
-
-        if (IsDeclaredByTwoAssemblies(member.ContainingType))
-            container = $"{member.ContainingAssembly.Name.Replace('.', '$')}${container}";
+        var container = ContainerCaptureName(member);
 
         var overloads = member
             .ContainingType.GetMembers(member.Name)
@@ -99,14 +94,15 @@ internal sealed partial class IrExpressionTreeExtractor
         return overloads.Count > 1 ? $"{name}${overloads.IndexOf(member.ToDisplayString())}" : name;
     }
 
-    private bool IsDeclaredByTwoAssemblies(INamedTypeSymbol type)
+    private string ContainerCaptureName(ISymbol member)
     {
-        var outermost = type.OutermostType();
+        var name = member.ContainingType.ToDisplayString(QualifiedContainerName).Replace('.', '$');
 
-        var metadataName = outermost.ContainingNamespace.IsGlobalNamespace
-            ? outermost.MetadataName
-            : $"{outermost.ContainingNamespace.ToDisplayString()}.{outermost.MetadataName}";
-
-        return _semantic.Compilation.GetTypesByMetadataName(metadataName).Length > 1;
+        return IsDeclaredByTwoAssemblies(member.ContainingType)
+            ? $"{member.ContainingAssembly.Name.Replace('.', '$')}${name}"
+            : name;
     }
+
+    private bool IsDeclaredByTwoAssemblies(INamedTypeSymbol type) =>
+        _semantic.Compilation.GetTypesByMetadataName(IrTypeKeys.Of(type).MetadataName).Length > 1;
 }

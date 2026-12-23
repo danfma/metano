@@ -119,6 +119,14 @@ public sealed record OverloadGroupingPolicy(
     /// </summary>
     public bool SeparatesUndispatchedOverrideOverloads { get; init; }
 
+    /// <summary>
+    /// Whether the overloads of a nested containerless class keep the names they declare,
+    /// because the target gives them no dispatcher: a <c>[Name]</c> there names the function
+    /// instead of pinning a suffix (#961). <c>false</c>, the answer for a <c>null</c> target,
+    /// for a target that names the overloads of such a class as those of any group (Dart).
+    /// </summary>
+    public bool NestedContainerlessKeepsDeclaredNames { get; init; }
+
     /// <summary>The policy of a target that supplies no synthesized member names.</summary>
     public static OverloadGroupingPolicy For(TargetLanguage? target) => new(target, null);
 

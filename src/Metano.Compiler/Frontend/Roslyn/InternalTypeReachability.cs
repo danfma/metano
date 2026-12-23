@@ -107,20 +107,10 @@ internal sealed class InternalTypeReachability : ITranspiledReferenceRule
 
     private void Reach(INamedTypeSymbol type)
     {
-        var container = OutermostContainer(type.OriginalDefinition);
+        var container = type.OriginalDefinition.OutermostType();
 
         if (IsCandidate(container) && _reached.Add(container))
             _pending.Enqueue(container);
-    }
-
-    private static INamedTypeSymbol OutermostContainer(INamedTypeSymbol type)
-    {
-        var outermost = type;
-
-        while (outermost.ContainingType is { } container)
-            outermost = container;
-
-        return outermost;
     }
 
     /// <summary>

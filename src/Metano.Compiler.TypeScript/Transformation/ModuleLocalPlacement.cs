@@ -113,7 +113,7 @@ internal sealed class ModuleLocalPlacement(
     }
 
     private bool IsInOwnerModule(INamedTypeSymbol type) =>
-        SymbolEqualityComparer.Default.Equals(OutermostContainer(type), owner);
+        SymbolEqualityComparer.Default.Equals(type.OutermostType(), owner);
 
     /// <summary>
     /// The types whose declarations the load-time code of <paramref name="nestedType"/>
@@ -190,15 +190,5 @@ internal sealed class ModuleLocalPlacement(
         }
 
         return null;
-    }
-
-    private static INamedTypeSymbol OutermostContainer(INamedTypeSymbol type)
-    {
-        var current = type;
-
-        while (current.ContainingType is not null)
-            current = current.ContainingType;
-
-        return current;
     }
 }

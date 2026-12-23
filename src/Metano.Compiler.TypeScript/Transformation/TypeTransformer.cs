@@ -333,10 +333,10 @@ public sealed class TypeTransformer(IrCompilation ir, Compilation compilation)
                 new MetanoDiagnostic(
                     MetanoDiagnosticSeverity.Error,
                     DiagnosticCodes.UnsupportedFeature,
-                    $"'{name}' is declared twice in the module of '{primaryType.ToDisplayString()}': "
-                        + "the members of its private or hoisted [NoContainer] classes are "
-                        + "declared there, and an overloaded function has no dispatcher. Give "
-                        + "each member a name of its own.",
+                    $"'{name}' is declared twice in the module of '{primaryType.ToDisplayString()}', "
+                        + "and one of them is an unexported declaration (a member of a private "
+                        + "or hoisted [NoContainer] class, or a private helper): an overloaded "
+                        + "function there has no dispatcher. Give each member a name of its own.",
                     primaryType.Locations.FirstOrDefault()
                 )
             );

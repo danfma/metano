@@ -1485,7 +1485,7 @@ public sealed partial class ImportCollector(
         TsTypeOrigin origin
     )
     {
-        if (ReportsMissingPackage(origin))
+        if (TryRecordMissingPackage(origin))
             return;
 
         if (crossPackageOrigins.TryGetValue(name, out var existing))
@@ -1510,7 +1510,7 @@ public sealed partial class ImportCollector(
     /// A marked reference has survived into the module, where its import would be written:
     /// records the MS0007 miss. A reference that lowered away never gets here.
     /// </summary>
-    private bool ReportsMissingPackage(TsTypeOrigin origin)
+    private bool TryRecordMissingPackage(TsTypeOrigin origin)
     {
         if (origin.MissingPackageFor is not { } type)
             return false;
@@ -2285,7 +2285,7 @@ public sealed partial class ImportCollector(
 
                 break;
             case TsPackageFunctionReference packageFunction:
-                if (!ReportsMissingPackage(packageFunction.Origin))
+                if (!TryRecordMissingPackage(packageFunction.Origin))
                     sink.PackageFunctions.Add(packageFunction);
 
                 break;

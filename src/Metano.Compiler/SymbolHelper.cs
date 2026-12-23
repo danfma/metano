@@ -1954,10 +1954,10 @@ public static partial class SymbolHelper
         SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
 
     /// <summary>
-    /// Whether the project that declares <paramref name="type"/> emits it: the type or
-    /// a type around it has <c>[Transpile]</c>, or the assembly has
-    /// <c>[TranspileAssembly]</c>, and none of them is an ambient or <c>[Import]</c>
-    /// binding.
+    /// Whether the project that declares <paramref name="type"/> emits it. The type is no
+    /// ambient and no <c>[Import]</c> binding, and either it has <c>[Transpile]</c> (or its
+    /// assembly <c>[TranspileAssembly]</c>) or the type around it is emitted by the same
+    /// rule.
     /// </summary>
     public static bool IsTranspiledByItsProject(INamedTypeSymbol type) =>
         !type.IsAmbient()

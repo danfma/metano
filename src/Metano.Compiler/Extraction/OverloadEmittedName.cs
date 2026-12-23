@@ -51,8 +51,9 @@ public static class OverloadEmittedName
     /// <paramref name="type"/> pins a suffix (its group is emitted behind a
     /// dispatcher, or as fast paths): transpiled, and not <c>[External]</c>
     /// (it emits nothing, so several C# overloads can bind one JavaScript
-    /// function by <c>[Name]</c>), <c>[JsCallable]</c>, <c>[PlainObject]</c> or a nested
-    /// containerless class (no dispatcher either). A target that keeps only the primary of such a
+    /// function by <c>[Name]</c>), <c>[JsCallable]</c>, <c>[PlainObject]</c> or, where the
+    /// target gives it none (<see cref="KeepsDeclaredNames"/>), a nested containerless class
+    /// (no dispatcher either). A target that keeps only the primary of such a
     /// group declares it under the name call sites spell from this rule.
     /// </summary>
     public static bool PinsOverloadSuffixes(INamedTypeSymbol type, OverloadGroupingPolicy policy) =>
@@ -60,5 +61,12 @@ public static class OverloadEmittedName
         && !type.IsAmbient()
         && !type.HasJsCallable()
         && !type.HasPlainObject()
-        && !type.IsNestedContainerless();
+        && !KeepsDeclaredNames(type, policy);
+
+    /// <summary>
+    /// Whether the overloads of <paramref name="type"/> keep the names they declare
+    /// (<see cref="OverloadGroupingPolicy.NestedContainerlessKeepsDeclaredNames"/>).
+    /// </summary>
+    public static bool KeepsDeclaredNames(INamedTypeSymbol type, OverloadGroupingPolicy policy) =>
+        policy.NestedContainerlessKeepsDeclaredNames && type.IsNestedContainerless();
 }

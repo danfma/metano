@@ -300,7 +300,7 @@ public class CrossPackageMissingPackageTests
 
         // The reference has the consumer's own assembly name, as the packaged consumer of
         // the build smoke test has.
-        var (_, diagnostics) = TranspileAgainst(
+        var (files, diagnostics) = TranspileAgainst(
             consumer,
             images,
             [("", library)],
@@ -310,6 +310,17 @@ public class CrossPackageMissingPackageTests
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
             .IsEmpty();
+
+        var output = await Support.BunTestRunner.Run(
+            files,
+            """
+            import { Use } from './app/use.ts';
+
+            console.log(Use.run());
+            """
+        );
+
+        await Assert.That(output).IsEqualTo("63,own");
     }
 
     [Test]

@@ -536,7 +536,7 @@ public static class IrModuleFunctionExtractor
         )
         {
             OverloadRef = claim?.Ref,
-            OverloadName = DispatcherNameOf(method, claim?.Name),
+            OverloadName = DispatcherNameOf(method, claim?.Name, context),
             SignatureText = claim?.SignatureText,
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
         };
@@ -894,7 +894,7 @@ public static class IrModuleFunctionExtractor
         )
         {
             OverloadRef = claim?.Ref,
-            OverloadName = DispatcherNameOf(method, claim?.Name),
+            OverloadName = DispatcherNameOf(method, claim?.Name, context),
             SignatureText = claim?.SignatureText,
             ReifiedTypeParameters = context.ReifiedTypeAnalysis.ReifiedParametersOf(method),
             Visibility = IrVisibilityMapper.Map(method.DeclaredAccessibility),
@@ -992,9 +992,16 @@ public static class IrModuleFunctionExtractor
     }
 
     /// <summary>
-    /// A nested containerless class has no dispatcher, so a <c>[Name]</c> on one of its
-    /// overloads names the function instead of pinning a suffix.
+    /// <paramref name="name"/>, or <c>null</c> where the overloads keep the names they
+    /// declare (<see cref="OverloadEmittedName.KeepsDeclaredNames"/>), so that a
+    /// <c>[Name]</c> on one of them names its function.
     /// </summary>
-    private static IrOverloadName? DispatcherNameOf(IMethodSymbol method, IrOverloadName? name) =>
-        method.ContainingType.IsNestedContainerless() ? null : name;
+    private static IrOverloadName? DispatcherNameOf(
+        IMethodSymbol method,
+        IrOverloadName? name,
+        IrExtractionContext context
+    ) =>
+        OverloadEmittedName.KeepsDeclaredNames(method.ContainingType, context.GroupingPolicy)
+            ? null
+            : name;
 }

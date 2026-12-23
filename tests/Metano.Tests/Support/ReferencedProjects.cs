@@ -14,18 +14,15 @@ public static class ReferencedProjects
     /// <summary>
     /// Transpiles <paramref name="consumer"/> against <paramref name="libraries"/> and
     /// prints what <c>Use.run()</c> returns when the output runs. A library without a
-    /// package name is not installed: the output must not import from it. With
-    /// <paramref name="aliases"/>, each library is referenced under the
-    /// <c>extern alias</c> at its index.
+    /// package name is not installed: the output must not import from it.
     /// </summary>
     public static async Task<string> RunUse(
         string consumer,
         bool images,
-        (string Package, string Source)[] libraries,
-        string[]? aliases = null
+        (string Package, string Source)[] libraries
     )
     {
-        var (files, diagnostics) = TranspileAgainst(consumer, images, libraries, aliases: aliases);
+        var (files, diagnostics) = TranspileAgainst(consumer, images, libraries);
 
         await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
