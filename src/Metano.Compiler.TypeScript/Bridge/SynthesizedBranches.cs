@@ -53,17 +53,10 @@ internal static class SynthesizedBranches
     ) =>
         synthesized.SynthesizedKind switch
         {
-            IrSynthesizedValueMember.Equals => comparesTypeArguments
-                ? All(CountIs("===", 1), IrToTsRecordSynthesisBridge.SameClassTest(Argument))
-                : All(
-                    CountIs("===", 1),
-                    new TsBinaryExpression(Argument, "!=", new TsLiteral("null")),
-                    new TsBinaryExpression(
-                        PrototypeOf(Argument),
-                        "===",
-                        PrototypeOf(new TsIdentifier("this"))
-                    )
-                ),
+            IrSynthesizedValueMember.Equals => All([
+                CountIs("===", 1),
+                .. IrToTsRecordSynthesisBridge.ExactClassClauses(Argument, comparesTypeArguments),
+            ]),
             IrSynthesizedValueMember.Copy => new TsBinaryExpression(
                 CountIs("===", 0),
                 "||",
