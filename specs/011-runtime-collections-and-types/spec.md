@@ -132,7 +132,8 @@ Taken after a throwaway spike implemented a runtime `List<T>` end to end (resear
   - The descriptor states `carriesTypeArguments: true`. A descriptor with a `slot` key (Metano < 6) is rejected: regenerate the package.
   - A class whose only construction is a zero value or a defaulted field still gets its arguments: `Cell<int>.$default([Int32Type])`, `new (specializeClass(Cell, [Int32Type]))()`.
   - No slot-collision `MS0001` and no class case of `MS0050`: a public generic class's constructor signature does not change.
-  - `MS0054` also covers a static member of a nested type that needs a container's type argument to answer (`typeof(T)`, `o is T`, `new T()`, `new T[n]`, `new Cell<T>()`, a reified call), and `default(T)` or a zero value over a container's `T` where the container carries its arguments.
+  - `MS0054` also covers a static member of a nested type that needs a container's type argument to answer (`typeof(T)`, `o is T`, `new T()`, `new T[n]`, `new Cell<T>()`, a reified call), and `default(T)` where the container carries its arguments.
+  - A zero value of a struct over a container's `T` in a nested type (`default(Plain<T>)`, `new Plain<T>()` built from its default, a defaulted field) is not an error, whether or not the container carries `T`: it keeps the output of 5.x, without the descriptor, and reports `MS0001`. A constructor call over it stays `MS0054`.
   - Known gap: a `Cell<T>` field of a generic class that does not itself carry `T` is initialized with the open class and throws when asked.
 
 ## User Scenarios & Testing *(mandatory)*

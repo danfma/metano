@@ -458,12 +458,6 @@ public class GenericStructDefaultTests
             public bool Matches(object value) => value is T;
 
             public Prop<T> Own() => default;
-
-            [Transpile]
-            public class Inner
-            {
-                public Prop<T> Read() => default;
-            }
         }
 
         [Transpile, PlainObject]
@@ -486,9 +480,9 @@ public class GenericStructDefaultTests
     /// <summary>
     /// Sites no descriptor of the zero value's type argument reaches: an operator,
     /// a conversion and a static constructor take no hidden parameter; a type
-    /// parameter owned by a type does not start carrying its type arguments for a zero value alone (the struct's
-    /// own member, a <c>[PlainObject]</c> member); a nested class of a carrying one
-    /// reports MS0054; a parameter default runs before the descriptors are bound;
+    /// parameter owned by a type does not start carrying its type arguments for a zero
+    /// value alone (the struct's own member, a <c>[PlainObject]</c> member); a parameter
+    /// default runs before the descriptors are bound;
     /// and a value tuple has no descriptor with a default. Each reads none and
     /// reports the field it leaves unset; only a class reified for its own runtime
     /// question passes the argument it carries.
@@ -524,20 +518,13 @@ public class GenericStructDefaultTests
 
         await Assert.That(sites).Contains("return Prop.$default<[number, number]>().value;");
 
-        // The nested class's outer one carries 'T', so its read is not answered with null.
-        var error = await Assert
+        await Assert
             .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
-            .HasSingleItem();
-
-        await Assert.That(error!.Code).IsEqualTo(DiagnosticCodes.UnreifiableTypeParameter);
-        await Assert.That(error.Message).StartsWith("'Inner.Read' cannot read 'T'");
+            .IsEmpty();
 
         await Assert
             .That(
-                diagnostics.Where(d =>
-                    d.Code == DiagnosticCodes.ReifiedParameterOnInteropSurface
-                    && !d.Message.Contains("'Matcher'")
-                )
+                diagnostics.Where(d => d.Code == DiagnosticCodes.ReifiedParameterOnInteropSurface)
             )
             .IsEmpty();
 
@@ -554,6 +541,47 @@ public class GenericStructDefaultTests
                 "'default(Prop<U>)' has no target default for field '_value'.",
                 "'default(Prop<(int, int)>)' has no target default for field '_value'.",
             ]);
+    }
+
+    [Test]
+    public async Task ANestedClassOfACarryingOne_WarnsAboutTheFieldItLeavesUnset()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [Transpile]
+            public struct Prop<T>
+            {
+                private T _value;
+
+                public T Value => _value;
+            }
+
+            [Transpile]
+            public class Matcher<T>
+                where T : struct
+            {
+                public bool Matches(object value) => value is T;
+
+                [Transpile]
+                public class Inner
+                {
+                    public Prop<T> Read() => default;
+                }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+
+        await Assert
+            .That(
+                diagnostics
+                    .Where(d => d.Code == DiagnosticCodes.UnsupportedFeature)
+                    .Select(d => d.Message)
+            )
+            .IsEquivalentTo(["'default(Prop<T>)' has no target default for field '_value'."]);
     }
 
     /// <summary>

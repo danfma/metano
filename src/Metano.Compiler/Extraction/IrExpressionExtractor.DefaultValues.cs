@@ -98,7 +98,7 @@ public sealed partial class IrExpressionExtractor
     {
         var typeArguments = _context.EmitsStructZeroValue
             ? _context.ReifiedTypeAnalysis.TypeArgumentsForZeroValue(structType, argument =>
-                DescribableTypeArgumentOf(argument, syntax, reportsContainerReads: true)
+                DescribableTypeArgumentOf(argument, syntax)
             )
             : null;
 
@@ -108,12 +108,15 @@ public sealed partial class IrExpressionExtractor
             IsStructDefault = SpellsZeroValueThroughFactory(structType, zeroValue),
         };
 
-        ReportUnsetStructFields(
+        var reported = ReportUnsetStructFields(
             syntax,
             structType,
             DescribedParametersOf(structType, typeArguments),
             viaZeroValueFactory: result.IsStructDefault
         );
+
+        if (!reported)
+            ReportZeroValueWithoutContainerArguments(syntax, structType);
 
         return result;
     }
@@ -248,15 +251,11 @@ public sealed partial class IrExpressionExtractor
     /// <paramref name="site"/>: a type parameter may have no descriptor in scope
     /// (<see cref="IsDescriptorInScopeAt"/>).
     /// </summary>
-    private IrTypeRef DescribableTypeArgumentOf(
-        ITypeSymbol argument,
-        SyntaxNode site,
-        bool reportsContainerReads = false
-    )
+    private IrTypeRef DescribableTypeArgumentOf(ITypeSymbol argument, SyntaxNode site)
     {
         var describable = ReifiedSymbols
             .CollectTypeParameters(argument)
-            .All(tp => IsDescriptorInScopeAt(tp, site, reportsContainerReads));
+            .All(tp => IsDescriptorInScopeAt(tp, site));
 
         return describable ? MapTypeWithReifiedScope(argument, site) : UndescribedTypeArgument;
     }
@@ -299,15 +298,9 @@ public sealed partial class IrExpressionExtractor
     /// Whether <paramref name="parameter"/>'s descriptor is in scope at
     /// <paramref name="site"/>: reified there, which a container's parameter never is in
     /// a nested type, and outside a parameter's default value (which runs before the
-    /// trailing descriptor parameters are bound). With
-    /// <paramref name="reportsContainerReads"/>, a carried container's parameter counts
-    /// too: the read is written and reports MS0054, as <c>default(T)</c> does there.
+    /// trailing descriptor parameters are bound).
     /// </summary>
-    private bool IsDescriptorInScopeAt(
-        ITypeParameterSymbol parameter,
-        SyntaxNode site,
-        bool reportsContainerReads
-    )
+    private bool IsDescriptorInScopeAt(ITypeParameterSymbol parameter, SyntaxNode site)
     {
         if (ReifiedSymbols.IsInParameterDefault(site))
             return false;
@@ -321,8 +314,7 @@ public sealed partial class IrExpressionExtractor
         return cause switch
         {
             null => scope is not IrTypeParameterScope.None,
-            IrUnheldTypeParameterCause.ContainingType => reportsContainerReads
-                && _context.ReifiedTypeAnalysis.CarriesTypeArguments(parameter.DeclaringType!),
+            IrUnheldTypeParameterCause.ContainingType => false,
             _ => true,
         };
     }
@@ -366,7 +358,7 @@ public sealed partial class IrExpressionExtractor
     /// (<see cref="DefaultValuePolicy.UnsetFieldsOf"/>), so <c>default(S)</c> does
     /// not give it its C# value.
     /// </summary>
-    private void ReportUnsetStructFields(
+    private bool ReportUnsetStructFields(
         SyntaxNode syntax,
         ITypeSymbol type,
         IReadOnlySet<ITypeParameterSymbol> describedParameters,
@@ -381,7 +373,7 @@ public sealed partial class IrExpressionExtractor
         );
 
         if (unset.Count == 0)
-            return;
+            return false;
 
         ExtractionDiagnostics.Report(
             new MetanoDiagnostic(
@@ -390,6 +382,45 @@ public sealed partial class IrExpressionExtractor
                 $"'default({type.ToDisplayString()})' has no target default for "
                     + $"{(unset.Count == 1 ? "field" : "fields")} "
                     + $"{string.Join(", ", unset.Select(name => $"'{name}'"))}.",
+                syntax.GetLocation()
+            )
+        );
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reports MS0001 for a zero value of <paramref name="structType"/> built in a nested
+    /// type over a containing type's parameter: nothing there holds its descriptor, so the
+    /// value is built without it and throws when asked. A warning, not MS0054: it is
+    /// <c>null</c>-correct for a reference type, and a program that never asks runs.
+    /// </summary>
+    private void ReportZeroValueWithoutContainerArguments(
+        SyntaxNode syntax,
+        INamedTypeSymbol structType
+    )
+    {
+        if (
+            !_context.EmitsStructZeroValue
+            || _semantic.GetEnclosingSymbol(syntax.SpanStart) is not { } enclosing
+        )
+            return;
+
+        var missing = _context
+            .ReifiedTypeAnalysis.ZeroValueArgumentsOf(structType)
+            .SelectMany(ReifiedSymbols.CollectTypeParameters)
+            .FirstOrDefault(tp => ReifiedSymbols.IsContainerParameterOf(tp, enclosing));
+
+        if (missing is null)
+            return;
+
+        ExtractionDiagnostics.Report(
+            new MetanoDiagnostic(
+                MetanoDiagnosticSeverity.Warning,
+                DiagnosticCodes.UnsupportedFeature,
+                $"'default({structType.ToDisplayString()})' is built without the descriptor of "
+                    + $"'{missing.Name}', a type parameter of a containing type: asking the value "
+                    + "for it throws.",
                 syntax.GetLocation()
             )
         );

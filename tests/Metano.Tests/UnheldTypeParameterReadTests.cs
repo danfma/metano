@@ -578,21 +578,61 @@ public class UnheldTypeParameterReadTests
         }
         """;
 
-    /// <summary>C# gives the argument's zero value, which a nested type cannot spell.</summary>
+    /// <summary>
+    /// C# gives the argument's zero value, which a nested type cannot spell: the value is
+    /// built without the descriptor and the site warns. <c>null</c> is right for a
+    /// reference type, so an unrelated question in the container does not make it an error.
+    /// </summary>
     [Test]
     [Arguments("public object? Row() => default(Plain<T>).Value;")]
     [Arguments("public object Row() => new Plain<T>();")]
     [Arguments("public static object? Row() => default(Plain<T>).Value;")]
-    public async Task AZeroValueOverACarriedContainerArgument_IsReported(string member)
+    [Arguments("public Plain<T> Kept = default; public object? Row() => Kept.Value;")]
+    public async Task AZeroValueOverACarriedContainerArgument_IsAWarning(string member)
     {
         var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
             "[assembly: TranspileAssembly]\n" + NestedZeroValues.Replace("MEMBER", member)
         );
 
-        var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
-        var error = await Assert.That(reported).HasSingleItem();
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
 
-        await Assert.That(error!.Message).Contains("'Inner.Row' cannot read 'T'");
+        await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .IsNotEmpty();
+    }
+
+    /// <summary>A struct with no field to spell is silent about its fields, not about 'T'.</summary>
+    [Test]
+    public async Task AZeroValueOfAStructWithoutFieldsOfTheArgument_WarnsAboutTheDescriptor()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithDiagnostics(
+            """
+            [assembly: TranspileAssembly]
+
+            public struct Marked<V>
+            {
+                public bool Holds(object o) => o is V;
+            }
+
+            public sealed class Outer<T>
+            {
+                public sealed class Inner
+                {
+                    public object Row() => default(Marked<T>);
+                }
+            }
+            """
+        );
+
+        var warning = await Assert
+            .That(diagnostics.Where(d => d.Code == DiagnosticCodes.UnsupportedFeature))
+            .HasSingleItem();
+
+        await Assert
+            .That(warning!.Message)
+            .StartsWith("'default(Marked<T>)' is built without the descriptor of 'T'");
     }
 
     [Test]
