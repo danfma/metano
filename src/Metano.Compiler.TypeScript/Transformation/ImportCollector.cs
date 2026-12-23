@@ -1485,6 +1485,9 @@ public sealed partial class ImportCollector(
         TsTypeOrigin origin
     )
     {
+        if (ReportsMissingPackage(origin))
+            return;
+
         if (crossPackageOrigins.TryGetValue(name, out var existing))
         {
             if (
@@ -1501,6 +1504,20 @@ public sealed partial class ImportCollector(
         }
 
         crossPackageOrigins[name] = origin;
+    }
+
+    /// <summary>
+    /// A marked reference has survived into the module, where its import would be written:
+    /// records the MS0007 miss. A reference that lowered away never gets here.
+    /// </summary>
+    private bool ReportsMissingPackage(TsTypeOrigin origin)
+    {
+        if (origin.MissingPackageFor is not { } type)
+            return false;
+
+        _typeMappingContext.CrossPackageMisses.Add(type);
+
+        return true;
     }
 
     private static IReadOnlyDictionary<string, string>? BuildExternalImportAliases(
@@ -2268,7 +2285,9 @@ public sealed partial class ImportCollector(
 
                 break;
             case TsPackageFunctionReference packageFunction:
-                sink.PackageFunctions.Add(packageFunction);
+                if (!ReportsMissingPackage(packageFunction.Origin))
+                    sink.PackageFunctions.Add(packageFunction);
+
                 break;
             case TsIdentifier bareId when sink.IsLocallyBound(bareId.Name):
                 // A parameter, local, loop variable or caught value: never an export.
@@ -2578,7 +2597,7 @@ public sealed partial class ImportCollector(
             // this it would be mis-registered as an intra-project name and emit a
             // dangling local import. The tag is a value (used as `<Counter />`).
             if (jsx.Origin is { } origin)
-                sink.CrossPackageOrigins[jsx.TagName] = origin;
+                StageOrigin(sink.CrossPackageOrigins, jsx.TagName, origin);
             else
                 sink.Names.Add(jsx.TagName);
             sink.ValueNames.Add(jsx.TagName);

@@ -1943,49 +1943,18 @@ public static partial class SymbolHelper
         SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, assembly);
 
     /// <summary>
-    /// Whether a reference to <paramref name="type"/> from another project needs an import
-    /// from a package of the project that declares it. A project with
-    /// <c>[TranspileAssembly]</c> is taken to emit every type. Without it, only a type
-    /// marked <c>[Transpile]</c> that is emitted needs one: an ambient <c>[External]</c> or
-    /// <c>[Import]</c> binding, and a containerless class whose members all lower at the call
-    /// site, leave nothing to import.
+    /// Whether the project that declares <paramref name="type"/> emits it: the type or
+    /// a type around it has <c>[Transpile]</c>, or the assembly has
+    /// <c>[TranspileAssembly]</c>, and none of them is an ambient or <c>[Import]</c>
+    /// binding.
     /// </summary>
-    public static bool NeedsImportFromItsProject(this INamedTypeSymbol type)
-    {
-        if (type.ContainingAssembly?.HasTranspileAssembly() == true)
-            return true;
-
-        var outermost = type;
-
-        while (outermost.ContainingType is { } container)
-            outermost = container;
-
-        if (!HasTranspile(outermost) || outermost.HasExternal() || outermost.HasImport())
-            return false;
-
-        return !outermost.IsContainerless()
-            || outermost
-                .GetMembers()
-                .Concat(outermost.ExtensionBlockMembers())
-                .Any(IsEmittedModuleMember);
-    }
-
-    /// <summary>
-    /// Whether a member of a containerless class, or of one of its extension blocks, is
-    /// declared in its module, so that another file has to import it.
-    /// </summary>
-    private static bool IsEmittedModuleMember(ISymbol member) =>
-        member.DeclaredAccessibility == Accessibility.Public
-        && !member.HasExternal()
-        && !member.IsInlineMember()
-        && member switch
-        {
-            IMethodSymbol method => method.MethodKind == MethodKind.Ordinary
-                && !method.IsInlinedAtCallSite(),
-            IFieldSymbol field => !field.IsConst && !field.IsImplicitlyDeclared,
-            IPropertySymbol => true,
-            _ => false,
-        };
+    public static bool IsTranspiledByItsProject(INamedTypeSymbol type) =>
+        !type.IsAmbient()
+        && !HasImport(type)
+        && (
+            IsTranspiledPackageType(type)
+            || type.ContainingType is { } container && IsTranspiledByItsProject(container)
+        );
 
     private static bool IsTranspiledPackageType(INamedTypeSymbol type) =>
         HasTranspile(type) || type.ContainingAssembly?.HasTranspileAssembly() == true;

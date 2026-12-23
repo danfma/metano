@@ -50,6 +50,13 @@ public static partial class IrToTsExpressionBridge
             ? TypeScriptNaming.EscapeIfReserved(memberName)
             : memberName;
 
+        var package = IrToTsTypeMapper.TryResolveOrigin(container);
+        var namesNoPackage = package?.MissingPackageFor is not null;
+
+        // Nothing of the referenced project declares the name, so no package is missing.
+        if (namesNoPackage && origin.IsNotEmittedByItsProject)
+            return new TsIdentifier(name);
+
         if (
             origin.IsTranspiledDataMember
             || origin.IsDeclaringTypeExtensionContainer
@@ -57,8 +64,7 @@ public static partial class IrToTsExpressionBridge
         )
             return ModuleExportReference(name, container);
 
-        return
-            origin.IsModuleFunction && IrToTsTypeMapper.TryResolveOrigin(container) is { } package
+        return package is not null && (origin.IsModuleFunction || namesNoPackage)
             ? new TsPackageFunctionReference(name, package)
             : new TsIdentifier(name);
     }

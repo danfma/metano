@@ -195,6 +195,7 @@ public sealed record IrBaseExpression() : IrExpression;
 /// <param name="IsForeignMember">The member comes from a referenced .NET assembly (the BCL or a third-party library) that the toolchain neither transpiles nor binds — no <c>[External]</c>, <c>[Import]</c>, <c>[Emit]</c> or <c>[Name]</c> binding on the member, no <c>[External]</c>, <c>[Import]</c>, <c>[NoContainer]</c> or <c>[ExportFromBcl]</c> binding for its type: the target has no declaration of it, so a backend can lower it only through a declarative mapping.</param>
 /// <param name="IsDeclaringTypeExtensionContainer">The member is a static method, or a static field or property that is module state, of a static class that declares extension members (classic or in a C# 14 block) and is not containerless. A backend that emits such a class as a module (TypeScript) flattens the call or the module-variable access like a <c>[NoContainer]</c> one; a backend that keeps the class (Dart) ignores the flag.</param>
 /// <param name="IsModuleFunction">The member is a function a module-shaped class exports, which another file imports by name. A backend that flattens a call to one into an import takes the package of the declaring type, not the bare name.</param>
+/// <param name="IsNotEmittedByItsProject">No project emits a declaration of the member, so a bare reference to it names what the host provides: the member or its type is a binding (<c>[External]</c>, <c>[Import]</c>), the member is <c>[Ignore]</c>d, or its type is not one its project transpiles (no <c>[Transpile]</c> on it or a container, no <c>[assembly: TranspileAssembly]</c>).</param>
 /// <param name="IsCompileTimeConstant">The member is a field declared with the C# <c>const</c> modifier — its value is a compile-time constant (see <see cref="IrFieldDeclaration.IsCompileTimeConstant"/>). A backend that keeps a module-scope constant's source name (#390) reads this flag instead of re-reading Roslyn; distinct from locals' <c>IrVariableDeclaration.IsConst</c>, which only means "never reassigned".</param>
 public sealed record IrMemberOrigin(
     string DeclaringTypeFullName,
@@ -219,7 +220,8 @@ public sealed record IrMemberOrigin(
     bool IsInitializerWrite = false,
     bool IsCompileTimeConstant = false,
     bool IsDeclaringTypeExtensionContainer = false,
-    bool IsModuleFunction = false
+    bool IsModuleFunction = false,
+    bool IsNotEmittedByItsProject = false
 )
 {
     /// <summary>The bound member's result type, including inferred generic arguments.</summary>

@@ -729,7 +729,7 @@ public sealed class TypeScriptTransformContext(
 
     private IrTypeOriginResolver ComposeOriginResolver()
     {
-        var crossPackage = IrTypeOriginResolverFactory.Create(TypeMapping!);
+        var crossPackage = IrTypeOriginResolverFactory.Create(TypeMapping!, CurrentAssembly);
 
         return type => crossPackage(type) ?? BclExportOriginOf(type);
     }

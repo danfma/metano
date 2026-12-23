@@ -4368,7 +4368,8 @@ public sealed partial class IrExpressionExtractor
             IsDeclaringTypeExtensionContainer: isDeclaringTypeExtensionContainer,
             IsModuleFunction: isDeclaringTypeNoContainer
                 && symbol is IMethodSymbol moduleFunction
-                && moduleFunction.IsExportedModuleFunction(_target)
+                && moduleFunction.IsExportedModuleFunction(_target),
+            IsNotEmittedByItsProject: IsNotEmittedByItsProject(symbol)
         )
         {
             Span = _memberUseSite is { } site
@@ -4390,6 +4391,15 @@ public sealed partial class IrExpressionExtractor
                         or Accessibility.ProtectedAndInternal,
         };
     }
+
+    /// <summary>
+    /// See <see cref="IrMemberOrigin.IsNotEmittedByItsProject"/>.
+    /// </summary>
+    private bool IsNotEmittedByItsProject(ISymbol symbol) =>
+        symbol.HasExternal()
+        || SymbolHelper.HasImport(symbol)
+        || SymbolHelper.HasIgnore(symbol, _target)
+        || !SymbolHelper.IsTranspiledByItsProject(symbol.ContainingType);
 
     /// <summary>
     /// A field or property, other than an enum member or an indexer, whose
