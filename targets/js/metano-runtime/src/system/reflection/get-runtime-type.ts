@@ -129,15 +129,30 @@ function getObjectType(value: object): RuntimeType {
  * pads the containers' positions.
  */
 function closedFor(value: object, own: RuntimeType | undefined): RuntimeType | undefined {
-  if (own?.kind === "class" && (own.slot !== undefined || own.carriesTypeArguments)) {
-    const typeArguments = instanceTypeArguments(value, own);
+  if (own?.kind === "class") {
+    if (own.carriesTypeArguments) {
+      return closedOver(own, instanceTypeArguments(value, own));
+    }
 
-    return typeArguments !== undefined ? specialize(own, typeArguments) : own;
+    // Read here, not through `instanceTypeArguments`: that call costs a slotted class 6 ns on Bun.
+    if (own.slot !== undefined) {
+      return closedOver(
+        own,
+        (value as Record<string, ReadonlyArray<RuntimeType> | undefined>)[own.slot],
+      );
+    }
   }
 
   return (
     (own as { closeFor?: (instance: object) => RuntimeType } | undefined)?.closeFor?.(value) ?? own
   );
+}
+
+function closedOver(
+  own: ClassType<unknown>,
+  typeArguments: ReadonlyArray<RuntimeType> | undefined,
+): RuntimeType {
+  return typeArguments !== undefined ? specialize(own, typeArguments) : own;
 }
 
 function getDecimalType(value: object): RuntimeType | undefined {
