@@ -47,6 +47,7 @@ public class DerivedClassIncrementalTests : IDisposable
         );
 
         await Assert.That(before.CallerText).DoesNotContain("Int32Type");
+
         await Assert
             .That(after.CallerText)
             .Contains("new (specializeClass(Derived, [Int32Type]))<number>()");
@@ -61,6 +62,7 @@ public class DerivedClassIncrementalTests : IDisposable
         await Assert
             .That(before.CallerText)
             .Contains("new (specializeClass(Derived, [Int32Type]))<number>()");
+
         await Assert.That(after.CallerText).DoesNotContain("Int32Type");
     }
 

@@ -138,14 +138,17 @@ public class ReifiedAccessorScopeTests
         await Assert
             .That(probes)
             .Contains("get name(): string {\n    return typeArgumentOf<T>(this, Box, 0).name;");
+
         await Assert
             .That(probes)
             .Contains(
                 "get inner(): string {\n    return typeArgumentOf<U>(this, ListBox, 0).name;"
             );
+
         await Assert
             .That(probes)
             .Contains("isType(value, typeArgumentOf<T>(this, Box, 0)) ? \"match\" : \"other\"");
+
         await Assert.That(probes).Contains("this.stored = ($typeArgs?.[0] ?? UnknownType).name;");
         await Assert.That(probes).Contains("new (specializeClass(Seen, [Int32Type]))<number>()");
     }

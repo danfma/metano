@@ -785,6 +785,7 @@ public class GenericStructDefaultTests
 
         await Assert.That(probes).Contains("static of<U extends {}>(): string {");
         await Assert.That(probes).Contains("pair: Prop.$default<[T, number]>([UnknownType]),");
+
         await Assert
             .That(probes)
             .Contains("entry: Prop.$default<readonly [T, number]>([UnknownType]),");

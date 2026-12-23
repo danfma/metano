@@ -2946,6 +2946,7 @@ public static partial class IrToTsExpressionBridge
                 Specialized(MapNewTarget(ne.Type), ne, context),
                 factory
             );
+
             var typeArguments = ConstructedTypeArgumentsOf(ne.Type, context);
 
             return InEvaluationOrder(ne, args, context, ordered => new TsCallExpression(

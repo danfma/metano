@@ -52,6 +52,7 @@ public class TypeParameterTsResolverTests
         await Assert
             .That(PrintExpression(first!))
             .IsEqualTo("typeArgumentOf<TFirst>(this, Pair, 0);");
+
         await Assert
             .That(PrintExpression(second!))
             .IsEqualTo("typeArgumentOf<TSecond>(this, Pair, 1);");

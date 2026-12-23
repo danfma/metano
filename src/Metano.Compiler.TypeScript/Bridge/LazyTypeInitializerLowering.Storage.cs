@@ -89,6 +89,7 @@ internal sealed partial class LazyTypeInitializerLowering
     )
     {
         var slot = Access(backingField.Name);
+
         var defaultValue = property.Initializer is not null
             ? IrToTsClassBridge.ComputeDefaultInitializer(property.Type)
             : backingField.Initializer;

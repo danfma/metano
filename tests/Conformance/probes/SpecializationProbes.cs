@@ -109,11 +109,11 @@ internal class SpecPrivate<T>
 
     private SpecPrivate(int value) => _value = value;
 
+    public int Value => _value;
+
     public static SpecPrivate<T> Make(int value) => new(value);
 
     public bool Is(object o) => o is T;
-
-    public int Value => _value;
 }
 
 internal class SpecObjectArgs<T>
@@ -156,9 +156,10 @@ internal struct SpecHoldingWithCtor
 internal class SpecFields
 {
     public SpecCell<decimal> Field;
-    public SpecCell<string> Property { get; set; }
     public static SpecCell<long> Static;
     public SpecHolding Nested;
+
+    public SpecCell<string> Property { get; set; }
 }
 
 internal class SpecGenericFields<T>

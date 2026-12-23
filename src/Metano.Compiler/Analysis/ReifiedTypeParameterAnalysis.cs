@@ -255,24 +255,28 @@ public sealed class ReifiedTypeParameterAnalysis
                             || bin.IsKind(SyntaxKind.AsExpression):
                     {
                         var targetType = model.GetTypeInfo(bin.Right).Type;
+
                         RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             bin.Right.GetLocation(),
                             isNewConstraint: false
                         );
+
                         break;
                     }
 
                     case TypePatternSyntax typePattern:
                     {
                         var targetType = model.GetTypeInfo(typePattern.Type).Type;
+
                         RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             typePattern.Type.GetLocation(),
                             isNewConstraint: false
                         );
+
                         break;
                     }
 
@@ -298,12 +302,14 @@ public sealed class ReifiedTypeParameterAnalysis
                     case DeclarationPatternSyntax declPattern:
                     {
                         var targetType = model.GetTypeInfo(declPattern.Type).Type;
+
                         RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             declPattern.Type.GetLocation(),
                             isNewConstraint: false
                         );
+
                         break;
                     }
 
@@ -321,12 +327,14 @@ public sealed class ReifiedTypeParameterAnalysis
                             break;
 
                         var targetType = model.GetTypeInfo(cast.Type).Type;
+
                         RecordTypeTestTrigger(
                             targetType,
                             currentOwner,
                             cast.Type.GetLocation(),
                             isNewConstraint: false
                         );
+
                         break;
                     }
 
