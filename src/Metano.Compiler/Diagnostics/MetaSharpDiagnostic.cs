@@ -616,12 +616,11 @@ public static class DiagnosticCodes
     /// <c>[JsCallable]</c>, <c>[ModuleEntryPoint]</c>, operator,
     /// <c>[Queryable]</c> lambda, public member of an <c>[EmitPackage]</c>
     /// library, or an override/implementation group containing one or a
-    /// referenced-package member that takes none), or the code that would read the
-    /// descriptor of a
+    /// referenced-package member that takes none), a parameter the referenced member
+    /// of its group does not take, or the code that would read the descriptor of a
     /// class's parameter holds none: a nested type's instance member (in its static
     /// members only <c>default(T)</c>), an extension block's member or a
-    /// <c>[PlainObject]</c>'s. An error at the question or library
-    /// member; a warning, once per method, for the calls to a non-public generic of
+    /// <c>[PlainObject]</c>'s. An error at the question or library member; a warning, once per method, for the calls to a non-public generic of
     /// a library referenced without its sources (spec 011 FR-024).</summary>
     public const string UnreifiableTypeParameter = "MS0054";
 

@@ -1,4 +1,7 @@
+using Metano.Annotations;
+using Metano.Compiler.Analysis;
 using Metano.Compiler.Diagnostics;
+using Microsoft.CodeAnalysis;
 
 namespace Metano.Tests;
 
@@ -448,45 +451,322 @@ public class ReducedCallDescriptorTests
     }
 
     [Test]
-    [Arguments("false")]
-    [Arguments("base.Both<T>(o)")]
-    public async Task OverrideInAPackageThatExportsIt_ReportsOnlyWhenItForwards(string body)
+    public async Task ExportedOverrideInAPackage_ThatAsksNothing_KeepsItsSignature()
     {
-        const string library = """
+        var diagnostics = DiagnoseExportedOverride("false");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task ExportedOverrideInAPackage_ThatForwards_ReportsMS0054()
+    {
+        var diagnostics = DiagnoseExportedOverride("base.Both<T>(o)");
+
+        await Assert
+            .That(diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error))
+            .Contains(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
+    }
+
+    [Test]
+    [Arguments("typeof(U) == typeof(int)", "typeof(T) == typeof(string)", "T")]
+    [Arguments("typeof(T) == typeof(int)", "typeof(U) == typeof(string)", "U")]
+    [Arguments("typeof(U) == typeof(int)", "Ask<T>()", "T")]
+    public async Task OverrideThatAsksOutsideTheReferencedList_ReportsMS0054(
+        string baseAsks,
+        string overrideAsks,
+        string outside
+    )
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            TwoParameterLibrary(baseAsks),
+            TwoParameterConsumer(
+                $$"""
+                public class D : Base
+                {
+                    private static bool Ask<V>() => typeof(V) == typeof(int);
+
+                    internal override bool Two<T, U>() => {{overrideAsks}};
+                }
+                """
+            )
+        );
+
+        await AssertReportsOutside(diagnostics, outside);
+    }
+
+    [Test]
+    public async Task SecondOverrideThatAsksOutsideTheReferencedList_ReportsMS0054()
+    {
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            TwoParameterLibrary("typeof(U) == typeof(int)"),
+            TwoParameterConsumer(
+                """
+                public class D : Base
+                {
+                    internal override bool Two<T, U>() => typeof(U) == typeof(int);
+                }
+
+                public sealed class E : D
+                {
+                    internal override bool Two<T, U>() => typeof(T) == typeof(int);
+                }
+                """
+            )
+        );
+
+        await AssertReportsOutside(diagnostics, "T");
+    }
+
+    [Test]
+    [Arguments("T")]
+    [Arguments("U")]
+    public async Task OverrideThatAsksInsideTheReferencedList_DeclaresThatList(string parameter)
+    {
+        var library = TwoParameterLibrary($"typeof({parameter}) == typeof(int)");
+
+        var consumer = TwoParameterConsumer(
+            $$"""
+            public class D : Base
+            {
+                internal override bool Two<T, U>() => typeof({{parameter}}) == typeof(string);
+            }
+
+            public sealed class E : D
+            {
+                internal override bool Two<T, U>() => !base.Two<T, U>();
+            }
+
+            public static class Use
+            {
+                public static string Run()
+                {
+                    Base d = new D();
+                    Base e = new E();
+
+                    return $"{d.Two<int, string>()} {d.Two<string, int>()} "
+                        + $"{e.Two<int, string>()} {e.Two<string, int>()} {d.Call()} {e.Call()}";
+                }
+            }
+            """
+        );
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            library,
+            consumer
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    files,
+                    "import { Use } from './app/use.ts';\nconsole.log(Use.run());",
+                    ("acme-lib", TranspileHelper.Transpile(library))
+                )
+            )
+            .IsEqualTo(
+                parameter == "T"
+                    ? "False True True False False True"
+                    : "True False False True True False"
+            );
+    }
+
+    /// <summary>
+    /// The consumer references only the middle library, whose inline member calls an
+    /// internal generic of the one behind it.
+    /// </summary>
+    [Test]
+    public async Task GenericReachedThroughATransitiveReference_ReceivesItsDescriptors()
+    {
+        var (behind, _) = TranspileHelper.CompileAndTranspileLibrary(
+            """
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-c")]
+            [assembly: InternalsVisibleTo("LibB")]
+
+            namespace LibC;
+
+            public static class Hidden
+            {
+                internal static bool IsOf<T>(object o) => o is T;
+            }
+            """,
+            "LibC"
+        );
+
+        var (middle, _) = TranspileHelper.CompileAndTranspileLibrary(
+            """
+            using LibC;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-b")]
+
+            namespace LibB;
+
+            public static class Api
+            {
+                [Inline]
+                public static bool IsInt(object o) => Hidden.IsOf<int>(o);
+            }
+            """,
+            "LibB",
+            behind
+        );
+
+        var files = TranspileHelper.TranspileConsumer(
+            """
+            using LibB;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static bool Run(object o) => Api.IsInt(o);
+            }
+            """,
+            middle
+        );
+
+        await Assert.That(files["app/use.ts"]).Contains("isOf<number>($o, Int32Type)");
+    }
+
+    [Test]
+    public async Task AskingAboutAReferencedMethodThatWasNeverReached_Throws()
+    {
+        var library = TranspileHelper.CompileLibrary(InternalGenericsLibrary);
+
+        var consumer = TranspileHelper.CompileConsumer(
+            """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public static class Use
+            {
+                public static int Run() => 1;
+            }
+            """,
+            library
+        );
+
+        TranspileHelper.RegisterRetargetingConsumer(consumer);
+
+        var analysis = ReifiedTypeParameterAnalysis.Analyze(
+            consumer,
+            assemblyWideTranspile: true,
+            TargetLanguage.TypeScript,
+            typeNamesBySymbol: null,
+            diagnostics: []
+        );
+
+        var unreached = consumer
+            .GetTypeByMetadataName("Lib.Hidden")!
+            .GetMembers("IsOf")
+            .OfType<IMethodSymbol>()
+            .Single();
+
+        await Assert
+            .That(() => analysis.ReifiedParametersOf(unreached))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("IsOf");
+    }
+
+    private static IReadOnlyList<MetanoDiagnostic> DiagnoseExportedOverride(string body) =>
+        TranspileHelper
+            .TranspileWithLibraryAndDiagnostics(
+                """
+                using Metano.Annotations;
+
+                [assembly: TranspileAssembly]
+                [assembly: EmitPackage("acme-lib")]
+
+                namespace Lib;
+
+                public class Base
+                {
+                    protected internal virtual bool Both<T>(object o) => o is T;
+                }
+                """,
+                $$"""
+                using Lib;
+                using Metano.Annotations;
+
+                [assembly: TranspileAssembly]
+                [assembly: EmitPackage("app-pkg")]
+
+                namespace App;
+
+                public class Derived : Base
+                {
+                    protected override bool Both<T>(object o) => {{body}};
+                }
+                """
+            )
+            .Diagnostics;
+
+    private static string TwoParameterLibrary(string baseAsks) =>
+        $$"""
+            using System.Runtime.CompilerServices;
             using Metano.Annotations;
 
             [assembly: TranspileAssembly]
             [assembly: EmitPackage("acme-lib")]
+            [assembly: InternalsVisibleTo("TestConsumer")]
 
             namespace Lib;
 
             public class Base
             {
-                protected internal virtual bool Both<T>(object o) => o is T;
+                internal virtual bool Two<T, U>() => {{baseAsks}};
+
+                public bool Call() => Two<int, string>();
             }
             """;
 
-        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
-            library,
-            $$"""
+    private static string TwoParameterConsumer(string types) =>
+        $$"""
             using Lib;
             using Metano.Annotations;
 
             [assembly: TranspileAssembly]
-            [assembly: EmitPackage("app-pkg")]
 
             namespace App;
 
-            public class Derived : Base
-            {
-                protected override bool Both<T>(object o) => {{body}};
-            }
-            """
-        );
+            {{types}}
+            """;
 
-        var errors = diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error);
+    private static async Task AssertReportsOutside(
+        IReadOnlyList<MetanoDiagnostic> diagnostics,
+        string outside
+    )
+    {
+        var errors = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter)
+            .Select(d => d.Message)
+            .ToList();
 
-        await Assert.That(errors.Any()).IsEqualTo(body != "false");
+        await Assert.That(errors).IsNotEmpty();
+
+        await Assert
+            .That(errors)
+            .Contains(message =>
+                message.Contains($"Type parameter '{outside}'")
+                || message.Contains($"'D.Two'")
+                || message.Contains($"'E.Two'")
+            );
     }
 
     /// <summary>

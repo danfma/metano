@@ -1,3 +1,4 @@
+using Metano.Compiler.Caching;
 using Metano.Compiler.Frontend.Roslyn;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,15 +15,15 @@ internal static class ReferencedBodyReach
 {
     private readonly record struct Code(SyntaxNode Root, SemanticModel Model);
 
-    /// <param name="mayTakeHiddenParameters">
+    /// <param name="candidates">
     /// The methods the caller asks about. Only names that can lead to one are bound.
     /// </param>
     public static IEnumerable<IMethodSymbol> MethodsReadBy(
         Compilation compilation,
-        Func<IMethodSymbol, bool> mayTakeHiddenParameters
+        HiddenParameterCandidates candidates
     )
     {
-        var names = NamesWorthBinding(compilation, mayTakeHiddenParameters);
+        var names = NamesWorthBinding(compilation, candidates);
 
         if (names.Count == 0)
             yield break;
@@ -60,24 +61,32 @@ internal static class ReferencedBodyReach
     }
 
     /// <summary>
-    /// The names of the referenced members that are asked about or expanded.
+    /// The names of the members of the referenced projects, transitive ones included,
+    /// that are asked about or expanded; none when no referenced project is a package.
     /// </summary>
     private static HashSet<string> NamesWorthBinding(
         Compilation compilation,
-        Func<IMethodSymbol, bool> mayTakeHiddenParameters
-    ) =>
-        compilation
-            .References.Select(compilation.GetAssemblyOrModuleSymbol)
-            .OfType<IAssemblySymbol>()
-            .Where(ProjectReferenceSources.HasSource)
+        HiddenParameterCandidates candidates
+    )
+    {
+        var projects = CacheKeyBuilder
+            .ProjectReferencesOf(compilation, [])
+            .Select(project => project.Assembly)
+            .ToList();
+
+        if (!projects.Any(candidates.IsPackage))
+            return [];
+
+        return projects
             .SelectMany(assembly => TypesIn(assembly.GlobalNamespace))
             .SelectMany(type => type.GetMembers())
             .Where(member =>
                 member.IsInlineMember()
-                || member is IMethodSymbol method && mayTakeHiddenParameters(method)
+                || (member is IMethodSymbol method && candidates.Includes(method))
             )
             .Select(member => member.Name)
             .ToHashSet(StringComparer.Ordinal);
+    }
 
     private static IEnumerable<INamedTypeSymbol> TypesIn(INamespaceOrTypeSymbol container) =>
         container
@@ -130,10 +139,11 @@ internal static class ReferencedBodyReach
 
     private static IEnumerable<Code> ExpandedBodiesOf(ISymbol member)
     {
-        var isExpanded =
-            member.IsInlineMember()
-            || member is IMethodSymbol { MethodKind: MethodKind.Constructor }
-                && member.ContainingType.HasPlainObject();
+        var isPlainObjectConstructor =
+            member is IMethodSymbol { MethodKind: MethodKind.Constructor }
+            && member.ContainingType.HasPlainObject();
+
+        var isExpanded = isPlainObjectConstructor || member.IsInlineMember();
 
         if (
             !isExpanded

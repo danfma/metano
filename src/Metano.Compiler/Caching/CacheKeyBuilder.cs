@@ -216,7 +216,7 @@ public static class CacheKeyBuilder
     /// The referenced projects, transitively: they load as source, so they have no
     /// file to fingerprint.
     /// </summary>
-    private static IEnumerable<Compilation> ProjectReferencesOf(
+    internal static IEnumerable<Compilation> ProjectReferencesOf(
         Compilation compilation,
         HashSet<Compilation> visited
     )

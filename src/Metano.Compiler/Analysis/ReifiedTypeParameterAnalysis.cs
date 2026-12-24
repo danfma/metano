@@ -115,7 +115,9 @@ public sealed class ReifiedTypeParameterAnalysis
             SymbolEqualityComparer.Default
         );
 
-        private HashSet<IMethodSymbol>? _closedGroupMembers;
+        private readonly HashSet<(IMethodSymbol, ITypeParameterSymbol)> _outsideReferencedList = [];
+
+        private GroupClassification? _groups;
 
         public Collector(
             Compilation compilation,
@@ -462,7 +464,8 @@ public sealed class ReifiedTypeParameterAnalysis
 
                         break;
 
-                    // So does an interpolated string handler for its Append calls.
+                    // An interpolated string handler calls Append the same way, with no
+                    // invocation syntax.
                     case InterpolatedStringExpressionSyntax interpolated:
                         RecordImplicitCalls(
                             ImplicitCallSyntax.AppendsOf(interpolated, model),
@@ -673,7 +676,10 @@ public sealed class ReifiedTypeParameterAnalysis
         private void DropZeroValueTriggersOfClosedMethods() =>
             _triggers.RemoveAll(trigger =>
                 trigger is { IsZeroValue: true, Owner: IMethodSymbol owner }
-                && IsClosedByGroupOrExport(owner)
+                && (
+                    IsClosedByGroupOrExport(owner)
+                    || IsOutsideReferencedList(owner, trigger.TypeParameter)
+                )
             );
 
         /// <summary>
@@ -741,17 +747,17 @@ public sealed class ReifiedTypeParameterAnalysis
         private bool IsClosedByGroupOrExport(IMethodSymbol method) =>
             IsExportedFromPackage(method)
             || HasUnreifiableGroupMember(method, out _)
-            || ClosedGroupMembers.Contains(method.OriginalDefinition);
+            || Groups.Closed.Contains(method.OriginalDefinition);
 
-        private HashSet<IMethodSymbol> ClosedGroupMembers =>
-            _closedGroupMembers ??= CollectClosedGroupMembers();
+        private GroupClassification Groups => _groups ??= ClassifyGroups();
 
         /// <summary>
         /// The members of every override/implementation group, closed transitively over
         /// <see cref="_groupEdges"/>, that holds a member exported from the package,
-        /// declared in another assembly, or unable to carry a hidden parameter.
+        /// that takes no hidden parameter in another assembly, or unable to carry one; and,
+        /// for the others, the referenced member whose list their own members declare.
         /// </summary>
-        private HashSet<IMethodSymbol> CollectClosedGroupMembers()
+        private GroupClassification ClassifyGroups()
         {
             var neighbors = new Dictionary<IMethodSymbol, List<IMethodSymbol>>(
                 SymbolEqualityComparer.Default
@@ -764,6 +770,11 @@ public sealed class ReifiedTypeParameterAnalysis
             }
 
             var closed = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
+            var referencedLists = new Dictionary<IMethodSymbol, ReferencedList>(
+                SymbolEqualityComparer.Default
+            );
+
             var visited = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
 
             foreach (var start in neighbors.Keys)
@@ -773,12 +784,54 @@ public sealed class ReifiedTypeParameterAnalysis
 
                 var group = GroupOf(start, neighbors, visited);
 
-                if (group.Any(IsClosedGroupMember))
+                var lists = group
+                    .Where(member => !IsDeclaredHere(member))
+                    .Select(ReferencedListOf)
+                    .OfType<ReferencedList>()
+                    .ToList();
+
+                // Two referenced members with different lists leave none to declare.
+                var listsDisagree =
+                    lists.Count > 1
+                    && lists.Any(list => !list.Ordinals.SetEquals(lists[0].Ordinals));
+
+                if (listsDisagree || group.Any(IsClosedGroupMember))
+                {
                     closed.UnionWith(group);
+                    continue;
+                }
+
+                if (lists.Count == 0)
+                    continue;
+
+                foreach (var member in group.Where(IsDeclaredHere))
+                    referencedLists[member] = lists[0];
             }
 
-            return closed;
+            return new GroupClassification(closed, referencedLists);
         }
+
+        private ReferencedList? ReferencedListOf(IMethodSymbol referenced)
+        {
+            if (_referenced.Of(referenced)?.TypeParametersOf(referenced) is not { } declared)
+                return null;
+
+            return new ReferencedList(
+                referenced,
+                declared.Select(parameter => parameter.Ordinal).ToHashSet()
+            );
+        }
+
+        /// <summary>
+        /// Whether <paramref name="parameter"/> is one of <paramref name="owner"/>'s own
+        /// that the referenced member of its group does not take: declaring it would move
+        /// the descriptors its callers pass into other slots.
+        /// </summary>
+        private bool IsOutsideReferencedList(ISymbol owner, ITypeParameterSymbol parameter) =>
+            owner is IMethodSymbol method
+            && parameter.DeclaringMethod is not null
+            && Groups.ReferencedLists.TryGetValue(method, out var list)
+            && !list.Ordinals.Contains(parameter.Ordinal);
 
         private static void AddNeighbor(
             Dictionary<IMethodSymbol, List<IMethodSymbol>> neighbors,
@@ -1128,6 +1181,15 @@ public sealed class ReifiedTypeParameterAnalysis
                 if (owner is null)
                     return false;
 
+                if (IsOutsideReferencedList(owner, tp))
+                {
+                    // Only a runtime question is an error: a zero value reads UnknownType.
+                    if (reifiedByQuestions is null)
+                        _outsideReferencedList.Add(((IMethodSymbol)owner, tp));
+
+                    return false;
+                }
+
                 if (!reifiedByOwner.TryGetValue(owner, out var set))
                 {
                     set = new HashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
@@ -1424,6 +1486,8 @@ public sealed class ReifiedTypeParameterAnalysis
                 }
             }
 
+            ReportOutsideReferencedList(diagnostics);
+
             // Check method/function reification, impossibility (MS0054), and interop (MS0050).
             foreach (var method in _allMethods)
             {
@@ -1579,7 +1643,6 @@ public sealed class ReifiedTypeParameterAnalysis
             }
 
             ReportUnknownReferencedDescriptors(diagnostics);
-            _referenced.ReachFrom(_compilation);
             classifier.ReportCallSites(selfTyped, reifiedClassParams, diagnostics);
             classifier.ReportHidingStatics(selfTyped, diagnostics);
 
@@ -1604,7 +1667,10 @@ public sealed class ReifiedTypeParameterAnalysis
             )
             {
                 UndescribableArguments = _undescribableArguments,
-                Referenced = _referenced.Freeze(),
+                Referenced = _referenced.FreezeReachableFrom(
+                    _compilation,
+                    _groupEdges.Select(edge => edge.BaseOrIface)
+                ),
                 ZeroValueParameters = CollectZeroValueTypeParametersByStruct(),
                 SelfTyped = new SelfTypedMembers(
                     selfTyped,
@@ -2045,17 +2111,46 @@ public sealed class ReifiedTypeParameterAnalysis
             return false;
         }
 
+        private void ReportOutsideReferencedList(List<MetanoDiagnostic> diagnostics)
+        {
+            var rejectedByOwner = _outsideReferencedList.GroupBy<
+                (IMethodSymbol Owner, ITypeParameterSymbol Parameter),
+                IMethodSymbol
+            >(rejected => rejected.Owner, ReferencedReificationFacts.KeyComparer);
+
+            foreach (var rejected in rejectedByOwner)
+            {
+                var referenced = Groups.ReferencedLists[rejected.Key].Member;
+
+                var parameters = rejected
+                    .Select(entry => entry.Parameter)
+                    .ToHashSet<ITypeParameterSymbol>(SymbolEqualityComparer.Default);
+
+                ReportUnreifiableTriggers(
+                    rejected.Key,
+                    "an override/implementation group with referenced-package member "
+                        + $"'{referenced.ContainingType.Name}.{referenced.Name}'",
+                    diagnostics,
+                    parameters.Contains
+                );
+            }
+        }
+
         private void ReportUnreifiableTriggers(
             IMethodSymbol owner,
             string reason,
-            List<MetanoDiagnostic> diagnostics
+            List<MetanoDiagnostic> diagnostics,
+            Func<ITypeParameterSymbol, bool>? reports = null
         )
         {
             var matched = false;
 
             foreach (var trigger in _triggers)
             {
-                if (!SymbolEqualityComparer.Default.Equals(trigger.Owner, owner))
+                if (
+                    !SymbolEqualityComparer.Default.Equals(trigger.Owner, owner)
+                    || reports?.Invoke(trigger.TypeParameter) == false
+                )
                     continue;
 
                 matched = true;
@@ -2109,6 +2204,13 @@ public sealed class ReifiedTypeParameterAnalysis
 
             return SymbolHelper.GetNameOverride(type, _target) ?? type.Name;
         }
+
+        private sealed record ReferencedList(IMethodSymbol Member, IReadOnlySet<int> Ordinals);
+
+        private sealed record GroupClassification(
+            IReadOnlySet<IMethodSymbol> Closed,
+            IReadOnlyDictionary<IMethodSymbol, ReferencedList> ReferencedLists
+        );
 
         private sealed record DerivedEdge(INamedTypeSymbol DerivedType, INamedTypeSymbol BaseType);
 
@@ -2342,6 +2444,9 @@ public sealed class ReifiedTypeAnalysisResult
             Referenced.Of(definition)?.Parameters
         );
 
+    public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(INamedTypeSymbol type) =>
+        _reifiedClassParams.TryGetValue(type.OriginalDefinition, out var list) ? list : [];
+
     /// <summary>
     /// The type parameters of its generic static class that <paramref name="method"/>
     /// takes a descriptor of.
@@ -2371,16 +2476,16 @@ public sealed class ReifiedTypeAnalysisResult
         );
     }
 
-    internal IEnumerable<KeyValuePair<IMethodSymbol, ReferencedReification>> OwnReifications() =>
-        _reifiedMethodParams
-            .Keys.Select(method => KeyValuePair.Create(method, OwnReificationOf(method)!))
-            .Where(fact => fact.Value is not null);
-
-    private static IMethodSymbol DefinitionCalledBy(IMethodSymbol method) =>
-        CalledDeclaration.Of(method).OriginalDefinition;
-
-    public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(INamedTypeSymbol type) =>
-        _reifiedClassParams.TryGetValue(type.OriginalDefinition, out var list) ? list : [];
+    internal IEnumerable<KeyValuePair<IMethodSymbol, ReferencedReification>> OwnReifications(
+        Func<IMethodSymbol, bool> isAskedFor
+    )
+    {
+        foreach (var method in _reifiedMethodParams.Keys.Where(isAskedFor))
+        {
+            if (OwnReificationOf(method) is { } reification)
+                yield return KeyValuePair.Create(method, reification);
+        }
+    }
 
     public string? TypeArgumentSlotOf(INamedTypeSymbol type) =>
         _classSlots.TryGetValue(type.OriginalDefinition, out var slot) ? slot : null;
@@ -2570,6 +2675,9 @@ public sealed class ReifiedTypeAnalysisResult
 
     private static string NamesOf(IReadOnlyList<ITypeParameterSymbol> parameters) =>
         string.Join(",", parameters.Select(parameter => parameter.Name));
+
+    private static IMethodSymbol DefinitionCalledBy(IMethodSymbol method) =>
+        CalledDeclaration.Of(method).OriginalDefinition;
 
     /// <summary>A local function has no documentation id; its display text has to do.</summary>
     private static string KeyOf(ISymbol symbol) =>

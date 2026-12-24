@@ -1,9 +1,7 @@
 using System.Collections.Immutable;
 using Metano.Annotations;
 using Metano.Compiler.Diagnostics;
-using Metano.Compiler.Extraction;
 using Metano.Compiler.Frontend.Roslyn;
-using Metano.Compiler.IR;
 using Microsoft.CodeAnalysis;
 
 namespace Metano.Compiler.Analysis;
@@ -18,10 +16,13 @@ namespace Metano.Compiler.Analysis;
 /// </summary>
 internal sealed class ReferencedReifications
 {
-    private readonly IAssemblySymbol _currentAssembly;
-    private readonly TargetLanguage _target;
+    private readonly HiddenParameterCandidates _candidates;
     private readonly Dictionary<Compilation, ReifiedTypeAnalysisResult> _analyzed;
     private readonly HashSet<Compilation> _reached = [];
+
+    private readonly Dictionary<IMethodSymbol, ReferencedReification?> _known = new(
+        SymbolEqualityComparer.Default
+    );
 
     /// <param name="analyzed">
     /// The referenced projects already analyzed in this run, shared so a diamond of
@@ -33,8 +34,7 @@ internal sealed class ReferencedReifications
         Dictionary<Compilation, ReifiedTypeAnalysisResult> analyzed
     )
     {
-        _currentAssembly = currentAssembly;
-        _target = target;
+        _candidates = new HiddenParameterCandidates(currentAssembly, target);
         _analyzed = analyzed;
     }
 
@@ -44,14 +44,20 @@ internal sealed class ReferencedReifications
     /// </summary>
     public ReferencedReification? Of(IMethodSymbol method)
     {
-        if (
-            !MayTakeHiddenParameters(method)
-            || ProjectReferenceSources.CompilationOf(method.ContainingAssembly)
-                is not { } compilation
-        )
-            return null;
+        if (_known.TryGetValue(method, out var known))
+            return known;
 
-        return AnalysisOf(compilation).OwnReificationOf(method.AsDeclared());
+        ReferencedReification? reification = null;
+
+        if (_candidates.SourceOf(method) is { } source)
+        {
+            _reached.Add(source);
+            reification = AnalysisOf(source).OwnReificationOf(method.AsDeclared());
+        }
+
+        _known[method] = reification;
+
+        return reification;
     }
 
     /// <summary>
@@ -59,74 +65,49 @@ internal sealed class ReferencedReifications
     /// it may, and its package is referenced as metadata only, with no body to read.
     /// </summary>
     public bool IsUnknown(IMethodSymbol method) =>
-        MayTakeHiddenParameters(method)
+        _candidates.Includes(method)
         && !ProjectReferenceSources.HasSource(method.ContainingAssembly);
 
     /// <summary>
-    /// Analyzes every referenced project the transformation of
-    /// <paramref name="compilation"/> can ask about.
+    /// What the methods of every referenced project take, for the projects asked about
+    /// and those the transformation of <paramref name="compilation"/> can ask about.
     /// </summary>
-    public void ReachFrom(Compilation compilation)
+    /// <param name="implemented">
+    /// The members the compilation overrides or implements, which it asks about without
+    /// naming them.
+    /// </param>
+    public ReferencedReificationFacts FreezeReachableFrom(
+        Compilation compilation,
+        IEnumerable<IMethodSymbol> implemented
+    )
     {
-        var referencesPackageSources = compilation
-            .References.Select(compilation.GetAssemblyOrModuleSymbol)
-            .OfType<IAssemblySymbol>()
-            .Any(assembly => ProjectReferenceSources.HasSource(assembly) && IsPackage(assembly));
-
-        if (!referencesPackageSources)
-            return;
-
-        foreach (
-            var method in ReferencedBodyReach.MethodsReadBy(compilation, MayTakeHiddenParameters)
-        )
-            Of(method);
-    }
-
-    /// <summary>What every reached project's methods take.</summary>
-    public ReferencedReificationFacts Freeze() =>
-        new(
-            _reached
-                .SelectMany(compilation => _analyzed[compilation].OwnReifications())
-                .Where(fact => MayTakeHiddenParameters(fact.Key))
-                .ToImmutableDictionary(
-                    fact => fact.Key,
-                    fact => fact.Value,
-                    ReferencedReificationFacts.KeyComparer
-                )
+        _reached.UnionWith(
+            ReferencedBodyReach
+                .MethodsReadBy(compilation, _candidates)
+                .Concat(implemented.SelectMany(SelfAndOverridden))
+                .Select(_candidates.SourceOf)
+                .OfType<Compilation>()
         );
 
-    private bool MayTakeHiddenParameters(IMethodSymbol method)
-    {
-        var isReferenced = !SymbolEqualityComparer.Default.Equals(
-            method.ContainingAssembly,
-            _currentAssembly
-        );
-
-        var hasTypeParameterToDescribe =
-            method.Arity > 0 || method is { IsStatic: true, ContainingType.IsGenericType: true };
-
-        if (!isReferenced || !hasTypeParameterToDescribe || ReifiedSymbols.IsExportedMember(method))
-            return false;
-
-        var isEmittedByItsPackage =
-            IsPackage(method.ContainingAssembly)
-            && SymbolHelper.IsTranspilable(
-                method.ContainingType,
-                method.ContainingAssembly.HasTranspileAssembly(),
-                method.ContainingAssembly
+        var methods = _reached
+            .SelectMany(source => AnalysisOf(source).OwnReifications(_candidates.Includes))
+            .ToImmutableDictionary(
+                fact => fact.Key,
+                fact => fact.Value,
+                ReferencedReificationFacts.KeyComparer
             );
 
-        return isEmittedByItsPackage;
+        return new ReferencedReificationFacts(methods, _candidates, [.. _reached]);
     }
 
-    private bool IsPackage(IAssemblySymbol assembly) =>
-        SymbolHelper.GetEmitPackage(assembly, targetEnumValue: (int)_target.ToEmitTarget())
-            is not null;
+    private static IEnumerable<IMethodSymbol> SelfAndOverridden(IMethodSymbol method)
+    {
+        for (var current = method; current is not null; current = current.OverriddenMethod)
+            yield return current.OriginalDefinition;
+    }
 
     private ReifiedTypeAnalysisResult AnalysisOf(Compilation compilation)
     {
-        _reached.Add(compilation);
-
         if (_analyzed.TryGetValue(compilation, out var known))
             return known;
 
@@ -134,7 +115,7 @@ internal sealed class ReferencedReifications
         var result = ReifiedTypeParameterAnalysis.Analyze(
             compilation,
             compilation.Assembly.HasTranspileAssembly(),
-            _target,
+            _candidates.Target,
             typeNamesBySymbol: null,
             diagnostics: new List<MetanoDiagnostic>(),
             _analyzed
