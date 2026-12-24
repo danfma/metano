@@ -447,6 +447,48 @@ public class ReducedCallDescriptorTests
             .IsEqualTo("False derived False True derived True False");
     }
 
+    [Test]
+    [Arguments("false")]
+    [Arguments("base.Both<T>(o)")]
+    public async Task OverrideInAPackageThatExportsIt_ReportsOnlyWhenItForwards(string body)
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib;
+
+            public class Base
+            {
+                protected internal virtual bool Both<T>(object o) => o is T;
+            }
+            """;
+
+        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            library,
+            $$"""
+            using Lib;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("app-pkg")]
+
+            namespace App;
+
+            public class Derived : Base
+            {
+                protected override bool Both<T>(object o) => {{body}};
+            }
+            """
+        );
+
+        var errors = diagnostics.Where(d => d.Severity == MetanoDiagnosticSeverity.Error);
+
+        await Assert.That(errors.Any()).IsEqualTo(body != "false");
+    }
+
     /// <summary>
     /// The library's internal generic is reached only through its inline member, which
     /// 300 classes expand on the threads of the transformation.

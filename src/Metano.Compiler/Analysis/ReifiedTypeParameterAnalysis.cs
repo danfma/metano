@@ -1160,8 +1160,8 @@ public sealed class ReifiedTypeParameterAnalysis
                     if (!IsDeclaredHere(bOrig))
                     {
                         // The list of a referenced member is fixed by its own build:
-                        // the override takes all of it, used or not.
-                        if (MarkAsDeclaredBy(bOrig, mOrig))
+                        // an override that can carry one takes all of it, used or not.
+                        if (!IsClosedByGroupOrExport(mOrig) && MarkAsDeclaredBy(bOrig, mOrig))
                             changed = true;
 
                         continue;
