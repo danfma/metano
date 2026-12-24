@@ -3668,15 +3668,9 @@ public sealed partial class IrExpressionExtractor
         if (AppendsOmittedParamsValue(symbol))
             (args, evaluationOrder) = WithOmittedParamsCollection(inv, args, evaluationOrder);
 
-        var reifiedCallArgs = symbol is not null
-            ? _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(symbol, t =>
-                MapTypeWithReifiedScope(t, inv)
-            )
-            : null;
-        var reifiedPosition =
-            reifiedCallArgs is { Count: > 0 } && symbol is not null
-                ? _context.ReifiedTypeAnalysis.ReifiedParametersOf(symbol)[0].Position
-                : 0;
+        var (reifiedCallArgs, reifiedPosition) = symbol is not null
+            ? ReifiedCallArgumentsOf(symbol, inv)
+            : (null, 0);
 
         return new IrCallExpression(target, args, typeArguments, BuildOrigin(symbol))
         {
@@ -3911,12 +3905,7 @@ public sealed partial class IrExpressionExtractor
         if (bound is null)
             return null;
 
-        var reifiedCallArgs = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(symbol, t =>
-            MapTypeWithReifiedScope(t, inv)
-        );
-        var reifiedPosition = reifiedCallArgs is { Count: > 0 }
-            ? _context.ReifiedTypeAnalysis.ReifiedParametersOf(symbol)[0].Position
-            : 0;
+        var (reifiedCallArgs, reifiedPosition) = ReifiedCallArgumentsOf(symbol, inv);
 
         return new IrCallExpression(
             Extract(inv.Expression),
@@ -4047,18 +4036,18 @@ public sealed partial class IrExpressionExtractor
     }
 
     /// <summary>
-    /// The type arguments <paramref name="inv"/> binds to the hidden reified
+    /// The type arguments the call at <paramref name="site"/> binds to the hidden reified
     /// parameters of <paramref name="callee"/>, and the position those
     /// parameters take in its declared parameter list; none, at position 0,
     /// for a callee that reifies nothing.
     /// </summary>
     private (IReadOnlyList<IrTypeRef>? Arguments, int Position) ReifiedCallArgumentsOf(
         IMethodSymbol callee,
-        InvocationExpressionSyntax inv
+        SyntaxNode site
     )
     {
         var arguments = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(callee, t =>
-            MapTypeWithReifiedScope(t, inv)
+            MapTypeWithReifiedScope(t, site)
         );
 
         var position = arguments is { Count: > 0 }
@@ -4832,6 +4821,22 @@ public sealed partial class IrExpressionExtractor
         )
             return null;
 
+        var (reifiedCallArgs, reifiedPosition) = ReifiedCallArgumentsOf(extensionCallee, inv);
+
+        return LowerExtensionCall(inv, extensionAccess, extensionCallee, extLowering) with
+        {
+            ReifiedTypeArguments = reifiedCallArgs,
+            ReifiedArgumentPosition = reifiedPosition,
+        };
+    }
+
+    private IrCallExpression LowerExtensionCall(
+        InvocationExpressionSyntax inv,
+        QualifiedMemberSyntax extensionAccess,
+        IMethodSymbol extensionCallee,
+        ExtensionCallLowering extLowering
+    )
+    {
         IReadOnlyList<IrTypeRef>? extensionTypeArgs = null;
         if (extensionCallee is { TypeArguments.Length: > 0 })
             extensionTypeArgs = extensionCallee
@@ -4891,10 +4896,8 @@ public sealed partial class IrExpressionExtractor
     /// A resolved overload of a dispatched extension group, called through its
     /// claimed fast path with Roslyn's bound arguments — the receiver is the
     /// group's first parameter, bound first like any other (spec 013 FR-018).
-    /// Roslyn hands back the unreduced method as its open definition, whose type
-    /// arguments are its own type parameters, so the call's are applied to it
-    /// again: error or anonymous ones keep the dispatcher, reified ones bind
-    /// their descriptors at the position the declaration gives them.
+    /// The overload is selected on the declaration the call binds
+    /// (<see cref="CalledDeclaration"/>).
     /// <c>null</c> for any other extension call, which keeps the helper rewrite.
     /// </summary>
     private IrCallExpression? TryBuildDispatchedExtensionCall(
@@ -4904,15 +4907,13 @@ public sealed partial class IrExpressionExtractor
         IReadOnlyList<IrTypeRef>? extensionTypeArgs
     )
     {
-        var unreducedCallee = UnreducedWithTypeArguments(extensionCallee);
+        var unreducedCallee = CalledDeclaration.Of(extensionCallee);
 
         if (
             DispatchedMethodCalls.RefOf(unreducedCallee, _context) is not { } overloadRef
             || ExtractBoundCall(_semantic.GetOperation(inv), overloadRef) is not { } bound
         )
             return null;
-
-        var (reifiedCallArgs, reifiedPosition) = ReifiedCallArgumentsOf(unreducedCallee, inv);
 
         return BuildExtensionHelperCall(
             extLowering.HelperContainer,
@@ -4925,23 +4926,7 @@ public sealed partial class IrExpressionExtractor
             Overload = bound.Overload,
             ExpandedParamsIndex = bound.ExpandedParamsIndex,
             HasExplicitTypeArguments = WritesTypeArguments(inv),
-            ReifiedTypeArguments = reifiedCallArgs,
-            ReifiedArgumentPosition = reifiedPosition,
         };
-    }
-
-    private static IMethodSymbol UnreducedWithTypeArguments(IMethodSymbol extensionCallee)
-    {
-        if (extensionCallee.ReducedFrom is not { } unreduced)
-            return extensionCallee;
-
-        // The reduced form keeps every type parameter of the declaration, the
-        // ones the receiver infers included, so the arities always match.
-        var typeArguments = extensionCallee.TypeArguments;
-
-        return typeArguments.IsEmpty
-            ? unreduced
-            : unreduced.OriginalDefinition.Construct([.. typeArguments]);
     }
 
     /// <summary>

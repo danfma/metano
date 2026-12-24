@@ -233,12 +233,17 @@ public sealed partial class IrExpressionExtractor
             );
 
         var origin = BuildOrigin(add);
+        var (reifiedCallArgs, reifiedPosition) = ReifiedCallArgumentsOf(add, element);
 
         return new IrCallExpression(
             new IrMemberAccess(receiver, add.Name, origin),
             AddArgumentsOf(element, add),
             Origin: origin
-        );
+        )
+        {
+            ReifiedTypeArguments = reifiedCallArgs,
+            ReifiedArgumentPosition = reifiedPosition,
+        };
     }
 
     /// <summary>

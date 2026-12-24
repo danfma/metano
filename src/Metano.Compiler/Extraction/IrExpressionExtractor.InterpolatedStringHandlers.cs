@@ -279,9 +279,7 @@ public sealed partial class IrExpressionExtractor
             ))
             .ToList();
 
-        var reified = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(method, type =>
-            MapTypeWithReifiedScope(type, append.Syntax)
-        );
+        var (reifiedCallArgs, reifiedPosition) = ReifiedCallArgumentsOf(method, append.Syntax);
 
         return new IrCallExpression(
             new IrMemberAccess(handler, method.Name, origin) { Overload = overload },
@@ -291,10 +289,8 @@ public sealed partial class IrExpressionExtractor
         )
         {
             Overload = overload,
-            ReifiedTypeArguments = reified,
-            ReifiedArgumentPosition = reified is { Count: > 0 }
-                ? _context.ReifiedTypeAnalysis.ReifiedParametersOf(method)[0].Position
-                : 0,
+            ReifiedTypeArguments = reifiedCallArgs,
+            ReifiedArgumentPosition = reifiedPosition,
         };
     }
 

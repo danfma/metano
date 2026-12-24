@@ -111,7 +111,8 @@ the skip activates.
 > - the declaration hash of the current assembly, compilation options
 >   included (ADR-0021 amendment);
 > - the fingerprint of the reified type parameter analysis
->   (`ReifiedTypeAnalysisResult.Fingerprint`). It is read from bodies (`o is T`,
+>   (`ReifiedTypeAnalysisResult.Fingerprint`), with what it learned about the
+>   non-public generics of referenced projects (#724). It is read from bodies (`o is T`,
 >   `default(T)`, `new TSelf()`), so no declaration or signature hash moves
 >   with it.
 >
