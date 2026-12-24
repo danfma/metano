@@ -234,6 +234,31 @@ public class FastPathCacheTests
         await Assert.That(built.CallerText).Contains("new Kit().addX(1)");
     }
 
+    [Test]
+    [Arguments(
+        "public class Kit {{ internal bool Is<T>(object o) => {0}; }}",
+        "new Kit().Is<int>(1)"
+    )]
+    [Arguments(
+        "public static class Kit {{ internal static bool Is<T>(this object o) => {0}; }}",
+        "1.Is<int>()"
+    )]
+    [Arguments(
+        "public static class Kit {{ [Inline] public static bool Check(object o) => Hidden.IsOf<int>(o); }} "
+            + "internal static class Hidden {{ internal static bool IsOf<T>(object o) => {0}; }}",
+        "Kit.Check(1)"
+    )]
+    public async Task AReferencedBodyThatStartsToTestItsTypeParameter_ReachesTheCachedCaller(
+        string library,
+        string call
+    )
+    {
+        await AssertIncrementalMatchesClean(
+            new Sources(CallerOfPackage(call), FriendProducer(string.Format(library, "true"))),
+            new Sources(CallerOfPackage(call), FriendProducer(string.Format(library, "o is T")))
+        );
+    }
+
     private async Task AssertIncrementalMatchesClean(Sources before, Sources after)
     {
         var first = await _incremental.Run(before);
@@ -266,6 +291,20 @@ public class FastPathCacheTests
             {
                 {{members}}
             }
+            """;
+
+    private static string FriendProducer(string types) =>
+        $$"""
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("pkg-a")]
+            [assembly: InternalsVisibleTo("App")]
+
+            namespace PkgA;
+
+            {{types}}
             """;
 
     private static SourceFile[] CallerOfPackage(string call) => [Caller("using PkgA;", call)];

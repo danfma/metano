@@ -9,6 +9,42 @@ namespace Metano.Tests;
 /// </summary>
 public class ReducedCallDescriptorTests
 {
+    private const string InternalGenericsLibrary = """
+        using System.Runtime.CompilerServices;
+        using Metano.Annotations;
+
+        [assembly: TranspileAssembly]
+        [assembly: EmitPackage("acme-lib")]
+        [assembly: InternalsVisibleTo("TestConsumer")]
+
+        namespace Lib;
+
+        public static class Hidden
+        {
+            internal static bool IsOf<T>(object o) => o is T;
+            internal static bool IsExtension<T>(this object o) => o is T;
+            internal static bool Optional<T>(object o, int a = 1, params object[] rest) =>
+                o is T && a == 1;
+            internal static string Plain<T>(T v) => "plain";
+
+            extension(object o)
+            {
+                internal bool Block<U>() => o is U;
+            }
+        }
+
+        public static class Shelf<T>
+        {
+            internal static bool Holds(object o) => o is T;
+        }
+
+        public class Base
+        {
+            protected internal bool Both<T>(object o) => o is T;
+            internal bool Own<T>(object o) => o is T;
+        }
+        """;
+
     private const string Prelude = """
         using System;
         using System.Collections.Generic;
@@ -278,11 +314,12 @@ public class ReducedCallDescriptorTests
                     object five = 5;
                     Func<object, bool> group = Hidden.IsOf<int>;
 
-                    return $"{Hidden.IsOf<int>(five)} {five.IsExtension<int>()}"
-                        + $" {Hidden.Optional<int>(five, 1, 2)} {Hidden.Plain(5)} {five.Block<int>()}"
-                        + $" {Shelf<int>.Holds(five)} {new Base().Own<int>(five)}"
-                        + $" {new Derived().Call(five)} {Forward<int>(five)} {group(five)}"
-                        + $" {Hidden.IsOf<Point>(new Point())}";
+                    return $"static={Hidden.IsOf<int>(five)} reduced={five.IsExtension<int>()}"
+                        + $" optional={Hidden.Optional<int>(five, 1, 2)} plain={Hidden.Plain(5)}"
+                        + $" block={five.Block<int>()} class={Shelf<int>.Holds(five)}"
+                        + $" instance={new Base().Own<int>(five)} derived={new Derived().Call(five)}"
+                        + $" forward={Forward<int>(five)} group={group(five)}"
+                        + $" point={Hidden.IsOf<Point>(new Point())}";
                 }
             }
             """;
@@ -304,13 +341,16 @@ public class ReducedCallDescriptorTests
                     ("acme-lib", library)
                 )
             )
-            .IsEqualTo("True True True plain True True True True True True True");
+            .IsEqualTo(
+                "static=True reduced=True optional=True plain=plain block=True class=True "
+                    + "instance=True derived=True forward=True group=True point=True"
+            );
     }
 
     [Test]
     public async Task InternalGenericOfReferencedAssemblyWithoutSources_ReportsMS0054()
     {
-        var (_, diagnostics) = TranspileHelper.TranspileWithLibraryImageAndDiagnostics(
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryImageAndDiagnostics(
             InternalGenericsLibrary,
             """
             using Lib;
@@ -322,7 +362,7 @@ public class ReducedCallDescriptorTests
 
             public static class Use
             {
-                public static bool Run(object o) => o.IsExtension<int>();
+                public static bool Run(object o) => o.IsExtension<int>() && o.IsExtension<int>();
             }
             """
         );
@@ -330,44 +370,150 @@ public class ReducedCallDescriptorTests
         var reported = diagnostics.Where(d => d.Code == DiagnosticCodes.UnreifiableTypeParameter);
 
         await Assert.That(reported.Count()).IsEqualTo(1);
+        await Assert.That(reported.Single().Severity).IsEqualTo(MetanoDiagnosticSeverity.Warning);
         await Assert.That(reported.Single().Message).Contains("Hidden.IsExtension");
+        await Assert.That(files["app/use.ts"]).Contains("isExtension(o) && isExtension(o)");
     }
 
-    private const string InternalGenericsLibrary = """
-        using System.Runtime.CompilerServices;
-        using Metano.Annotations;
+    [Test]
+    public async Task OverrideOfFriendLibraryGeneric_JoinsItsHiddenParameters()
+    {
+        const string library = """
+            using System.Runtime.CompilerServices;
+            using Metano.Annotations;
 
-        [assembly: TranspileAssembly]
-        [assembly: EmitPackage("acme-lib")]
-        [assembly: InternalsVisibleTo("TestConsumer")]
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+            [assembly: InternalsVisibleTo("TestConsumer")]
 
-        namespace Lib;
+            namespace Lib;
 
-        public static class Hidden
-        {
-            internal static bool IsOf<T>(object o) => o is T;
-            internal static bool IsExtension<T>(this object o) => o is T;
-            internal static bool Optional<T>(object o, int a = 1, params object[] rest) =>
-                o is T && a == 1;
-            internal static string Plain<T>(T v) => "plain";
-
-            extension(object o)
+            public class Base
             {
-                internal bool Block<U>() => o is U;
+                protected internal virtual bool Both<T>(object o) => o is T;
+
+                protected internal virtual string Tag<T, U>(object o) => $"{o is T}/{o is U}";
+
+                public string Ask(object o) => $"{Both<int>(o)} {Tag<int, string>(o)}";
             }
+            """;
+
+        const string consumer = """
+            using Lib;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            public class Derived : Base
+            {
+                protected internal override bool Both<T>(object o) => !base.Both<T>(o);
+
+                protected internal override string Tag<T, U>(object o) => $"derived {o is U}";
+            }
+
+            public sealed class Leaf : Derived
+            {
+                protected internal override bool Both<T>(object o) => base.Both<T>(o);
+            }
+
+            public static class Use
+            {
+                public static string Run()
+                {
+                    Base leaf = new Leaf();
+
+                    return $"{new Derived().Ask(5)} {leaf.Ask("s")} {leaf.Both<int>(5)}";
+                }
+            }
+            """;
+
+        var (files, diagnostics) = TranspileHelper.TranspileWithLibraryAndDiagnostics(
+            library,
+            consumer
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    files,
+                    "import { Use } from './app/use.ts';\nconsole.log(Use.run());",
+                    ("acme-lib", TranspileHelper.Transpile(library))
+                )
+            )
+            .IsEqualTo("False derived False True derived True False");
+    }
+
+    /// <summary>
+    /// The library's internal generic is reached only through its inline member, which
+    /// 300 classes expand on the threads of the transformation.
+    /// </summary>
+    [Test]
+    public async Task GenericReachedOnlyFromAReferencedInlineBody_ReceivesItsDescriptors()
+    {
+        const string library = """
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+            [assembly: EmitPackage("acme-lib")]
+
+            namespace Lib;
+
+            public static class Api
+            {
+                [Inline]
+                public static bool IsInt(object o) => Hidden.IsOf<int>(o);
+            }
+
+            public static class Hidden
+            {
+                internal static bool IsOf<T>(object o) => o is T;
+            }
+            """;
+
+        var classes = string.Concat(
+            Enumerable
+                .Range(0, 300)
+                .Select(index =>
+                    $"public static class U{index} {{ public static bool Run(object o) => Api.IsInt(o); }}\n"
+                )
+        );
+
+        var consumer = $$"""
+            using Lib;
+            using Metano.Annotations;
+
+            [assembly: TranspileAssembly]
+
+            namespace App;
+
+            {{classes}}
+            """;
+
+        var files = new Dictionary<string, string>();
+
+        for (var run = 0; run < 10; run++)
+        {
+            (files, _) = TranspileHelper.TranspileWithLibraryAndDiagnostics(library, consumer);
+
+            await Assert
+                .That(files.Values.Count(file => file.Contains("isOf<number>($o, Int32Type)")))
+                .IsEqualTo(300);
         }
 
-        public static class Shelf<T>
-        {
-            internal static bool Holds(object o) => o is T;
-        }
-
-        public class Base
-        {
-            protected internal bool Both<T>(object o) => o is T;
-            internal bool Own<T>(object o) => o is T;
-        }
-        """;
+        await Assert
+            .That(
+                await Support.BunTestRunner.Run(
+                    files,
+                    "import { U0 } from './app/u0.ts';\nconsole.log(U0.run(1), U0.run('s'));",
+                    ("acme-lib", TranspileHelper.Transpile(library))
+                )
+            )
+            .IsEqualTo("true false");
+    }
 
     private static async Task AssertRunsAsDotnet(string program)
     {

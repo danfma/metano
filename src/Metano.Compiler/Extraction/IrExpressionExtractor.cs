@@ -3668,15 +3668,9 @@ public sealed partial class IrExpressionExtractor
         if (AppendsOmittedParamsValue(symbol))
             (args, evaluationOrder) = WithOmittedParamsCollection(inv, args, evaluationOrder);
 
-        var reifiedCallArgs = symbol is not null
-            ? _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(symbol, t =>
-                MapTypeWithReifiedScope(t, inv)
-            )
-            : null;
-        var reifiedPosition =
-            reifiedCallArgs is { Count: > 0 } && symbol is not null
-                ? _context.ReifiedTypeAnalysis.ReifiedParametersOf(symbol)[0].Position
-                : 0;
+        var (reifiedCallArgs, reifiedPosition) = symbol is not null
+            ? ReifiedCallArgumentsOf(symbol, inv)
+            : (null, 0);
 
         return new IrCallExpression(target, args, typeArguments, BuildOrigin(symbol))
         {
@@ -3911,12 +3905,7 @@ public sealed partial class IrExpressionExtractor
         if (bound is null)
             return null;
 
-        var reifiedCallArgs = _context.ReifiedTypeAnalysis.ReifiedTypeArgumentsForCall(symbol, t =>
-            MapTypeWithReifiedScope(t, inv)
-        );
-        var reifiedPosition = reifiedCallArgs is { Count: > 0 }
-            ? _context.ReifiedTypeAnalysis.ReifiedParametersOf(symbol)[0].Position
-            : 0;
+        var (reifiedCallArgs, reifiedPosition) = ReifiedCallArgumentsOf(symbol, inv);
 
         return new IrCallExpression(
             Extract(inv.Expression),
@@ -4907,10 +4896,8 @@ public sealed partial class IrExpressionExtractor
     /// A resolved overload of a dispatched extension group, called through its
     /// claimed fast path with Roslyn's bound arguments — the receiver is the
     /// group's first parameter, bound first like any other (spec 013 FR-018).
-    /// Roslyn hands back the unreduced method as its open definition, whose type
-    /// arguments are its own type parameters, so the call's are applied to it
-    /// again: error or anonymous ones keep the dispatcher, reified ones bind
-    /// their descriptors at the position the declaration gives them.
+    /// The overload is selected on the declaration the call binds
+    /// (<see cref="CalledDeclaration"/>).
     /// <c>null</c> for any other extension call, which keeps the helper rewrite.
     /// </summary>
     private IrCallExpression? TryBuildDispatchedExtensionCall(

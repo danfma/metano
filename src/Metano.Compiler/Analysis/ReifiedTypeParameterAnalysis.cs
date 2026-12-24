@@ -47,12 +47,34 @@ public sealed class ReifiedTypeParameterAnalysis
         IReadOnlyDictionary<string, string>? typeNamesBySymbol,
         List<MetanoDiagnostic> diagnostics,
         bool supportsReifiedTypeParameters = true
+    ) =>
+        supportsReifiedTypeParameters
+            ? Analyze(
+                compilation,
+                assemblyWideTranspile,
+                target,
+                typeNamesBySymbol,
+                diagnostics,
+                new Dictionary<Compilation, ReifiedTypeAnalysisResult>()
+            )
+            : Disabled;
+
+    internal static ReifiedTypeAnalysisResult Analyze(
+        Compilation compilation,
+        bool assemblyWideTranspile,
+        TargetLanguage target,
+        IReadOnlyDictionary<string, string>? typeNamesBySymbol,
+        List<MetanoDiagnostic> diagnostics,
+        Dictionary<Compilation, ReifiedTypeAnalysisResult> analyzedReferences
     )
     {
-        if (!supportsReifiedTypeParameters)
-            return Disabled;
+        var collector = new Collector(
+            compilation,
+            assemblyWideTranspile,
+            target,
+            analyzedReferences
+        );
 
-        var collector = new Collector(compilation, assemblyWideTranspile, target);
         collector.Collect();
         return collector.Solve(typeNamesBySymbol, diagnostics);
     }
@@ -95,7 +117,12 @@ public sealed class ReifiedTypeParameterAnalysis
 
         private HashSet<IMethodSymbol>? _closedGroupMembers;
 
-        public Collector(Compilation compilation, bool assemblyWideTranspile, TargetLanguage target)
+        public Collector(
+            Compilation compilation,
+            bool assemblyWideTranspile,
+            TargetLanguage target,
+            Dictionary<Compilation, ReifiedTypeAnalysisResult> analyzedReferences
+        )
         {
             _compilation = compilation;
             _assemblyWideTranspile = assemblyWideTranspile;
@@ -107,7 +134,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     targetEnumValue: (int)target.ToEmitTarget()
                 )
                     is not null;
-            _referenced = new ReferencedReifications(_currentAssembly, target);
+            _referenced = new ReferencedReifications(_currentAssembly, target, analyzedReferences);
         }
 
         public void Collect()
@@ -428,12 +455,20 @@ public sealed class ReifiedTypeParameterAnalysis
                     // A collection initializer calls Add with no invocation syntax.
                     case InitializerExpressionSyntax initializer
                         when initializer.IsKind(SyntaxKind.CollectionInitializerExpression):
-                        ScanInitializerAdds(initializer, model, currentOwner);
+                        RecordImplicitCalls(
+                            ImplicitCallSyntax.AddsOf(initializer, model),
+                            currentOwner
+                        );
+
                         break;
 
                     // So does an interpolated string handler for its Append calls.
                     case InterpolatedStringExpressionSyntax interpolated:
-                        ScanHandlerAppends(interpolated, model, currentOwner);
+                        RecordImplicitCalls(
+                            ImplicitCallSyntax.AppendsOf(interpolated, model),
+                            currentOwner
+                        );
+
                         break;
 
                     // A method group, qualified or not: an unqualified generic one (Is<U>)
@@ -473,41 +508,12 @@ public sealed class ReifiedTypeParameterAnalysis
             }
         }
 
-        private void ScanInitializerAdds(
-            InitializerExpressionSyntax initializer,
-            SemanticModel model,
-            ISymbol owner
-        )
+        private void RecordImplicitCalls(IEnumerable<ImplicitCall> calls, ISymbol owner)
         {
-            foreach (var element in initializer.Expressions)
-            {
-                if (model.GetCollectionInitializerSymbolInfo(element).Symbol is IMethodSymbol add)
-                    _callEdges.Add(
-                        new CallEdge(owner, CalledDeclaration.Of(add), element.GetLocation())
-                    );
-            }
-        }
-
-        private void ScanHandlerAppends(
-            InterpolatedStringExpressionSyntax interpolated,
-            SemanticModel model,
-            ISymbol owner
-        )
-        {
-            if (model.GetOperation(interpolated) is not IInterpolatedStringOperation operation)
-                return;
-
-            foreach (var append in operation.Parts.OfType<IInterpolatedStringAppendOperation>())
-            {
-                if (append.AppendCall is IInvocationOperation call)
-                    _callEdges.Add(
-                        new CallEdge(
-                            owner,
-                            CalledDeclaration.Of(call.TargetMethod),
-                            append.Syntax.GetLocation()
-                        )
-                    );
-            }
+            foreach (var call in calls)
+                _callEdges.Add(
+                    new CallEdge(owner, CalledDeclaration.Of(call.Method), call.Site.GetLocation())
+                );
         }
 
         private static ISymbol ResolveOwnerForNode(
@@ -813,7 +819,17 @@ public sealed class ReifiedTypeParameterAnalysis
         private bool IsClosedGroupMember(IMethodSymbol method) =>
             CannotCarryHiddenParameter(method)
             || IsExportedFromPackage(method)
-            || !SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, _currentAssembly);
+            || IsReferencedWithoutHiddenParameters(method);
+
+        /// <summary>
+        /// A member of another assembly takes the hidden parameters its own build gave
+        /// it; one that took none can gain none here.
+        /// </summary>
+        private bool IsReferencedWithoutHiddenParameters(IMethodSymbol method) =>
+            !IsDeclaredHere(method) && _referenced.Of(method.OriginalDefinition) is null;
+
+        private bool IsDeclaredHere(ISymbol symbol) =>
+            SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, _currentAssembly);
 
         private static void ReportUnpassedZeroValueDescriptors(
             IMethodSymbol method,
@@ -1141,13 +1157,13 @@ public sealed class ReifiedTypeParameterAnalysis
                     var mOrig = member.OriginalDefinition;
                     var bOrig = baseOrIface.OriginalDefinition;
 
-                    if (
-                        !SymbolEqualityComparer.Default.Equals(
-                            bOrig.ContainingAssembly,
-                            _currentAssembly
-                        )
-                    )
+                    if (!IsDeclaredHere(bOrig))
                     {
+                        // The list of a referenced member is fixed by its own build:
+                        // the override takes all of it, used or not.
+                        if (MarkAsDeclaredBy(bOrig, mOrig))
+                            changed = true;
+
                         continue;
                     }
 
@@ -1216,10 +1232,7 @@ public sealed class ReifiedTypeParameterAnalysis
                         continue;
                     }
 
-                    var calleeSet = SymbolEqualityComparer.Default.Equals(
-                        calleeDef.ContainingAssembly,
-                        _currentAssembly
-                    )
+                    var calleeSet = IsDeclaredHere(calleeDef)
                         ? TypeParametersReachingCallers(
                             calleeDef,
                             reifiedByOwner,
@@ -1283,6 +1296,25 @@ public sealed class ReifiedTypeParameterAnalysis
             }
 
             return reifiedByOwner;
+
+            bool MarkAsDeclaredBy(IMethodSymbol referencedBase, IMethodSymbol member)
+            {
+                if (
+                    _referenced.Of(referencedBase)?.TypeParametersOf(referencedBase)
+                    is not { } declared
+                )
+                    return false;
+
+                var marked = false;
+
+                for (var i = 0; i < member.TypeParameters.Length; i++)
+                {
+                    if (declared.Contains(referencedBase.TypeParameters[i]))
+                        marked |= Mark(member, member.TypeParameters[i]);
+                }
+
+                return marked;
+            }
         }
 
         public ReifiedTypeAnalysisResult Solve(
@@ -1473,12 +1505,14 @@ public sealed class ReifiedTypeParameterAnalysis
                 var nonParamsCount = hasParams
                     ? orig.Parameters.Length - 1
                     : orig.Parameters.Length;
+
                 // The function lifted from an extension block's instance member declares
                 // the block's receiver first.
                 var liftedReceiverCount = orig
                     is { IsStatic: false, ContainingType.IsExtension: true }
                     ? 1
                     : 0;
+
                 var hasOptionalPreceding = orig
                     .Parameters.Take(nonParamsCount)
                     .Any(p => p.IsOptional);
@@ -1545,6 +1579,7 @@ public sealed class ReifiedTypeParameterAnalysis
             }
 
             ReportUnknownReferencedDescriptors(diagnostics);
+            _referenced.ReachFrom(_compilation);
             classifier.ReportCallSites(selfTyped, reifiedClassParams, diagnostics);
             classifier.ReportHidingStatics(selfTyped, diagnostics);
 
@@ -1569,7 +1604,7 @@ public sealed class ReifiedTypeParameterAnalysis
             )
             {
                 UndescribableArguments = _undescribableArguments,
-                Referenced = _referenced,
+                Referenced = _referenced.Freeze(),
                 ZeroValueParameters = CollectZeroValueTypeParametersByStruct(),
                 SelfTyped = new SelfTypedMembers(
                     selfTyped,
@@ -1584,17 +1619,19 @@ public sealed class ReifiedTypeParameterAnalysis
         }
 
         /// <summary>
-        /// Reports <c>MS0054</c> at a call into another package whose hidden parameters
-        /// cannot be told, so it passes none.
+        /// Reports <c>MS0054</c> once per method of another package whose hidden
+        /// parameters cannot be told, so its calls pass none.
         /// </summary>
         private void ReportUnknownReferencedDescriptors(List<MetanoDiagnostic> diagnostics)
         {
-            foreach (var call in _callEdges)
-            {
-                var callee = call.Callee.OriginalDefinition;
+            var unknownCalls = _callEdges
+                .Where(call => _referenced.IsUnknown(call.Callee.OriginalDefinition))
+                .GroupBy(call => call.Callee.OriginalDefinition, SymbolEqualityComparer.Default);
 
-                if (!_referenced.IsUnknown(callee))
-                    continue;
+            foreach (var calls in unknownCalls)
+            {
+                var first = calls.First();
+                var callee = first.Callee.OriginalDefinition;
 
                 diagnostics.Add(
                     new MetanoDiagnostic(
@@ -1602,9 +1639,9 @@ public sealed class ReifiedTypeParameterAnalysis
                         DiagnosticCodes.UnreifiableTypeParameter,
                         $"'{callee.ContainingType.Name}.{callee.Name}' is a non-public generic of a "
                             + "package referenced without its sources: whether it takes hidden "
-                            + "type-argument descriptors cannot be told, so this call passes none. "
+                            + "type-argument descriptors cannot be told, so its calls pass none. "
                             + "Reference the project instead.",
-                        call.Location
+                        first.Location
                     )
                 );
             }
@@ -1620,10 +1657,11 @@ public sealed class ReifiedTypeParameterAnalysis
             {
                 var calleeDef = call.Callee.OriginalDefinition;
 
-                var reifiedParams = reifiedMethodParams.GetValueOrDefault(calleeDef)
-                    ?? _referenced.Of(calleeDef)?.Parameters;
+                var reifiedParams = reifiedMethodParams.OwnElseReferenced(calleeDef, definition =>
+                    _referenced.Of(definition)?.Parameters
+                );
 
-                if (reifiedParams is null)
+                if (reifiedParams.Count == 0)
                     continue;
 
                 var reifiedNames = new HashSet<string>(
@@ -1989,12 +2027,7 @@ public sealed class ReifiedTypeParameterAnalysis
                     ? baseOrIface.OriginalDefinition
                     : member.OriginalDefinition;
 
-                if (
-                    !SymbolEqualityComparer.Default.Equals(
-                        other.ContainingAssembly,
-                        _currentAssembly
-                    )
-                )
+                if (IsReferencedWithoutHiddenParameters(other))
                 {
                     reason =
                         $"an override/implementation group with referenced-package member '{other.ContainingType.Name}.{other.Name}'";
@@ -2158,7 +2191,8 @@ public sealed class ReifiedTypeAnalysisResult
         );
 
     /// <summary>The hidden parameters of methods of referenced packages.</summary>
-    internal ReferencedReifications? Referenced { get; init; }
+    internal ReferencedReificationFacts Referenced { get; init; } =
+        ReferencedReificationFacts.Empty;
 
     /// <summary>The self-typed static members of the compilation (FR-113).</summary>
     public SelfTypedMembers SelfTyped { get; init; } = SelfTypedMembers.None;
@@ -2292,6 +2326,7 @@ public sealed class ReifiedTypeAnalysisResult
             .Concat(_unreifiableMembers.Select(member => $"unreifiable:{KeyOf(member)}"))
             .Concat(SelfTyped.Members.Select(method => $"self:{KeyOf(method)}"))
             .Concat(SelfTyped.Forwarding.Select(method => $"forwards:{KeyOf(method)}"))
+            .Concat(Entries("referenced", Referenced.Methods, Describe))
             .Order(StringComparer.Ordinal);
 
         var bytes = Encoding.UTF8.GetBytes(string.Join("\n", entries));
@@ -2302,27 +2337,47 @@ public sealed class ReifiedTypeAnalysisResult
     public bool IsUnreifiable(ISymbol member) =>
         _unreifiableMembers.Contains(member.OriginalDefinition);
 
-    public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(IMethodSymbol method)
-    {
-        var definition = CalledDeclaration.Of(method).OriginalDefinition;
-
-        return _reifiedMethodParams.TryGetValue(definition, out var list)
-            ? list
-            : Referenced?.Of(definition)?.Parameters ?? [];
-    }
+    public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(IMethodSymbol method) =>
+        _reifiedMethodParams.OwnElseReferenced(DefinitionCalledBy(method), definition =>
+            Referenced.Of(definition)?.Parameters
+        );
 
     /// <summary>
     /// The type parameters of its generic static class that <paramref name="method"/>
     /// takes a descriptor of.
     /// </summary>
-    public IReadOnlyList<ITypeParameterSymbol> StaticClassParametersOf(IMethodSymbol method)
-    {
-        var definition = method.OriginalDefinition;
+    public IReadOnlyList<ITypeParameterSymbol> StaticClassParametersOf(IMethodSymbol method) =>
+        _staticClassReifiedParams.OwnElseReferenced(DefinitionCalledBy(method), definition =>
+            Referenced.Of(definition)?.StaticClassParametersOf(definition)
+        );
 
-        return _staticClassReifiedParams.TryGetValue(definition, out var list)
-            ? list
-            : Referenced?.Of(definition)?.StaticClassParameters ?? [];
+    /// <summary>
+    /// What this compilation's <paramref name="definition"/> takes, for a consumer of it;
+    /// <c>null</c> when it takes none.
+    /// </summary>
+    internal ReferencedReification? OwnReificationOf(IMethodSymbol definition)
+    {
+        if (
+            !_reifiedMethodParams.TryGetValue(definition, out var parameters)
+            || parameters.Count == 0
+        )
+            return null;
+
+        var staticClassParameters = _staticClassReifiedParams.GetValueOrDefault(definition) ?? [];
+
+        return new ReferencedReification(
+            parameters,
+            [.. staticClassParameters.Select(parameter => parameter.Ordinal)]
+        );
     }
+
+    internal IEnumerable<KeyValuePair<IMethodSymbol, ReferencedReification>> OwnReifications() =>
+        _reifiedMethodParams
+            .Keys.Select(method => KeyValuePair.Create(method, OwnReificationOf(method)!))
+            .Where(fact => fact.Value is not null);
+
+    private static IMethodSymbol DefinitionCalledBy(IMethodSymbol method) =>
+        CalledDeclaration.Of(method).OriginalDefinition;
 
     public IReadOnlyList<IrReifiedTypeParameter> ReifiedParametersOf(INamedTypeSymbol type) =>
         _reifiedClassParams.TryGetValue(type.OriginalDefinition, out var list) ? list : [];
@@ -2346,10 +2401,10 @@ public sealed class ReifiedTypeAnalysisResult
     /// parameters, in parameter order: the containing type's reified parameters of a
     /// static member first, then the method's own. <c>null</c> when it passes none.
     /// </summary>
-    public IReadOnlyList<ITypeSymbol>? ReifiedTypeArgumentSymbolsForCall(IMethodSymbol call)
+    public IReadOnlyList<ITypeSymbol>? ReifiedTypeArgumentSymbolsForCall(IMethodSymbol callee)
     {
-        var callee = CalledDeclaration.Of(call);
-        var orig = callee.OriginalDefinition;
+        var called = CalledDeclaration.Of(callee);
+        var orig = called.OriginalDefinition;
         var reified = ReifiedParametersOf(orig);
 
         if (reified.Count == 0)
@@ -2357,14 +2412,14 @@ public sealed class ReifiedTypeAnalysisResult
 
         var args = new List<ITypeSymbol>(reified.Count);
 
-        if (orig.IsStatic && callee.ContainingType.IsGenericType)
+        if (orig.IsStatic && called.ContainingType.IsGenericType)
         {
             var containingDef = orig.ContainingType;
 
             foreach (var ctp in StaticClassParametersOf(orig))
             {
                 var idx = containingDef.TypeParameters.IndexOf(ctp);
-                args.Add(callee.ContainingType.TypeArguments[idx]);
+                args.Add(called.ContainingType.TypeArguments[idx]);
             }
         }
 
@@ -2372,8 +2427,8 @@ public sealed class ReifiedTypeAnalysisResult
         {
             var tpIdx = orig.TypeParameters.ToList().FindIndex(t => t.Name == rp.Name);
 
-            if (tpIdx >= 0 && tpIdx < callee.TypeArguments.Length)
-                args.Add(callee.TypeArguments[tpIdx]);
+            if (tpIdx >= 0 && tpIdx < called.TypeArguments.Length)
+                args.Add(called.TypeArguments[tpIdx]);
         }
 
         return args.Count > 0 ? args : null;
@@ -2506,7 +2561,12 @@ public sealed class ReifiedTypeAnalysisResult
         Func<TValue, string> describe
     )
         where TKey : ISymbol =>
-        facts.Select(fact => $"{kind}:{KeyOf(fact.Key)}={describe(fact.Value)}");
+        facts.Select(fact =>
+            $"{kind}:{fact.Key.ContainingAssembly?.Name}:{KeyOf(fact.Key)}={describe(fact.Value)}"
+        );
+
+    private static string Describe(ReferencedReification fact) =>
+        $"{string.Join(",", fact.Parameters)};{string.Join(",", fact.StaticClassOrdinals)}";
 
     private static string NamesOf(IReadOnlyList<ITypeParameterSymbol> parameters) =>
         string.Join(",", parameters.Select(parameter => parameter.Name));

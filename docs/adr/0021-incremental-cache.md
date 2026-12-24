@@ -102,6 +102,14 @@ strips the file-prefix block when present so
 `target.Transform` would return on a full run (no prefix — the host
 adds it at write time).
 
+> **Amendment (#724).** A call now passes the hidden type arguments that the
+> body of a non-public generic of a referenced package asks for, so the output
+> depends on bodies that no source or reference fingerprint covers. The host's
+> `configurationFingerprint` therefore also folds
+> `ReifiedTypeAnalysisResult.Fingerprint`, which includes what the analysis
+> learned about the referenced projects it reached. A body edit of a referenced
+> project that changes none of those facts still hits the cache.
+
 ### Why source-hash + reference-fingerprint, not type-level sig hashes (yet)
 
 Whole-build short-circuit does not need the dependency graph or

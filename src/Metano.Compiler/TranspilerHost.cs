@@ -96,7 +96,13 @@ public static class TranspilerHost
         IReadOnlyDictionary<string, string>? sourceHashes = null;
         IReadOnlyDictionary<string, string>? referenceFingerprints = null;
         IReadOnlyDictionary<string, string>? assetSourceHashes = null;
-        var configFingerprint = BuildConfigFingerprint(target, options, compilation);
+
+        var configFingerprint = BuildConfigFingerprint(
+            target,
+            options,
+            compilation,
+            ir.ReifiedTypeAnalysis
+        );
 
         if (ShouldAttemptCache(options))
         {
@@ -365,12 +371,15 @@ public static class TranspilerHost
     /// (ADR-0021). It leads with the compiler release: a Metano upgrade with unchanged
     /// sources must regenerate the output, since the new compiler may emit different code
     /// and target a different <c>metano-runtime</c> (#433). The compilation options
-    /// follow it: they change what unchanged sources mean.
+    /// follow it: they change what unchanged sources mean. So does what the reified type
+    /// analysis learned from bodies, those of referenced projects included, which no
+    /// source or reference fingerprint covers.
     /// </summary>
     private static string BuildConfigFingerprint(
         ITranspilerTarget target,
         TranspileOptions options,
-        Compilation compilation
+        Compilation compilation,
+        Analysis.ReifiedTypeAnalysisResult reifiedTypeAnalysis
     )
     {
         var properties = System.Text.Json.JsonSerializer.Serialize(
@@ -384,7 +393,8 @@ public static class TranspilerHost
             + $"{CompilationOptionsText.Of(compilation)};"
             + $"target={target.ConfigurationFingerprint};"
             + $"filePrefix={options.FilePrefix ?? string.Empty};"
-            + $"properties={properties}";
+            + $"properties={properties};"
+            + $"reified={reifiedTypeAnalysis.Fingerprint()}";
     }
 
     private static void WriteCacheIfEnabled(
